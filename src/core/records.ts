@@ -147,13 +147,21 @@ function nextTextRecord(previous: TextRecord | undefined, node: Text, original: 
 interface FightCounter {
   count: number
   since: number
+  lastAt: number
+  last: string | null
+  other: string | null | undefined
 }
 
-function bumpFight(existing: FightCounter | undefined, now: number): FightCounter {
+function bumpFight(existing: FightCounter | undefined, value: string | null, now: number): FightCounter {
   if (existing === undefined || now - existing.since > FIGHT_WINDOW_MS) {
-    return { count: 1, since: now }
+    return { count: 1, since: now, lastAt: now, last: value, other: undefined }
   }
-  return { count: existing.count + 1, since: existing.since }
+  // 新的宿主文案可以继续翻译。仅连续复写同一值或在两个值间来回切换时累加。
+  if (value !== existing.last && value !== existing.other) {
+    return { count: 2, since: existing.lastAt, lastAt: now, last: value, other: existing.last }
+  }
+  const other = value === existing.last ? existing.other : existing.last
+  return { count: existing.count + 1, since: existing.since, lastAt: now, last: value, other }
 }
 
 function countRevert<R extends WriteRecord<string | null, string | null>>(record: R, now: number): R {
@@ -306,7 +314,7 @@ export function createRecordStore(clock: () => number, isObserving: () => boolea
       // 先判断追加：置空节点被追加的文字可能恰好等于原文
       const appended = appendedPart(node, record, data)
       if (appended === undefined) {
-        const fight = bumpFight(textFights.get(node), clock())
+        const fight = bumpFight(textFights.get(node), data, clock())
         textFights.set(node, fight)
         if (data === record.original) {
           const counted = countRevert(record, clock())
@@ -468,15 +476,16 @@ export function createRecordStore(clock: () => number, isObserving: () => boolea
       if (current === record.written) return record.original
       let fMap = attrFights.get(element)
       if (!fMap) attrFights.set(element, (fMap = new Map()))
-      const fight = bumpFight(fMap.get(name), clock())
+      const fight = bumpFight(fMap.get(name), current, clock())
       fMap.set(name, fight)
       if (current === record.original) {
         const counted = countRevert(record, clock())
         setAttributeRecord(element, name, counted)
         return counted.reverts > FIGHT_LIMIT || fight.count > FIGHT_LIMIT ? CONTESTED : current
       }
+      if (fight.count > FIGHT_LIMIT) return CONTESTED
       deleteAttributeRecord(element, name)
-      return fight.count > FIGHT_LIMIT ? CONTESTED : current
+      return current
     },
 
     writeAttribute(element, name, current, source, desired) {

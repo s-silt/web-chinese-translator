@@ -1464,11 +1464,11 @@ async function dispatchTabPageAction(
       { type: 'gcn:page-translation', action, url: docUrl },
       documentId,
     )
-    if (!isGitHubPageReply(github)) return genericHandled ? { ok: true } : unsupported
-    return { ok: true }
+    if (github === undefined && genericHandled) return { ok: true }
+    return isGitHubPageReply(github) ? { ok: true } : unsupported
   } catch (error) {
     if (genericHandled && isNoReceiverError(error)) return { ok: true }
-    return genericHandled ? { ok: true } : unsupported
+    return unsupported
   }
 }
 

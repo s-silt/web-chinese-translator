@@ -335,6 +335,30 @@ describe('Wave 7 dual-review regressions', () => {
     expect(splitSelectorList('section/*,*/ > p , .keep\u00A0')).toEqual(['section/*,*/ > p', '.keep\u00A0'])
   })
 
+  it('keeps translating distinct live status updates and restores the latest status', () => {
+    const el = document.createElement('button')
+    const text = el.appendChild(document.createTextNode('Status 0'))
+    el.title = text.data
+    let now = 0
+    const store = createRecordStore(() => now)
+    for (let i = 1; i <= FIGHT_LIMIT + 3; i++) {
+      const current = `Status ${i - 1}`
+      store.writeText(text, current, `状态 ${i - 1}`)
+      store.writeAttribute(el, 'title', current, current, `状态 ${i - 1}`)
+      now += 10
+      const next = `Status ${i}`
+      text.data = el.title = next
+      expect(store.textSource(text)).toBe(next)
+      expect(store.attributeSource(el, 'title', el.title)).toBe(next)
+    }
+    const latest = text.data
+    store.writeText(text, latest, '最终状态')
+    store.writeAttribute(el, 'title', el.title, latest, '最终状态')
+    store.restoreAll(el)
+    expect(text.data).toBe(latest)
+    expect(el.title).toBe(latest)
+  })
+
   it('records trip alternating-write fight limit and restore across clobbered getAttribute forms', () => {
     document.body.innerHTML = '<form><input name="getAttribute"><span>Open</span></form>'
     const form = document.querySelector('form')!
@@ -345,11 +369,22 @@ describe('Wave 7 dual-review regressions', () => {
       now += 10
       const src = i % 2 === 0 ? 'Open' : 'Close'
       store.writeText(t, src, src === 'Open' ? '打开' : '关闭')
+      store.writeAttribute(form, 'title', form.title, src, src === 'Open' ? '打开' : '关闭')
       t.data = src === 'Open' ? '关闭' : '打开' // alternating host overwrite to another value
+      form.title = t.data
       const nextSrc = store.textSource(t)
-      if (i === FIGHT_LIMIT) expect(nextSrc).toBe(CONTESTED)
-      else expect(nextSrc).not.toBe(CONTESTED)
+      const nextTitle = store.attributeSource(form, 'title', form.title)
+      if (i === FIGHT_LIMIT) {
+        expect(nextSrc).toBe(CONTESTED)
+        expect(nextTitle).toBe(CONTESTED)
+      } else {
+        expect(nextSrc).not.toBe(CONTESTED)
+        expect(nextTitle).not.toBe(CONTESTED)
+      }
     }
+    t.data = form.title = 'Pending'
+    expect(store.textSource(t)).toBe('Pending')
+    expect(store.attributeSource(form, 'title', form.title)).toBe('Pending')
     store.writeText(t, 'Open', '打开')
     store.writeAttribute(form, 'title', 'Tip', 'Tip', '提示')
     store.restoreAll(form)

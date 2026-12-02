@@ -1,6 +1,7 @@
 /** Verify built MV3 outputs, manifests, assets, locales, bundle hygiene, and release zips. */
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs'
 import { join, relative } from 'node:path'
+import { isDeepStrictEqual } from 'node:util'
 import { gzipSync } from 'node:zlib'
 
 const OUT = '.output'
@@ -41,7 +42,15 @@ for (const target of TARGETS) {
   }
   for (const d of dictFiles) {
     const p = join(dir, 'dictionaries', d)
-    try { ok(existsSync(p) && Object.keys(JSON.parse(readFileSync(p, 'utf8')) as object).length >= 0, `${target}: invalid dictionary ${d}`) } catch { ok(false, `${target}: bad JSON dictionaries/${d}`) }
+    try {
+      const data: unknown = JSON.parse(readFileSync(p, 'utf8'))
+      const source: unknown = JSON.parse(readFileSync(join('public', 'dictionaries', d), 'utf8'))
+      const valid = typeof data === 'object' && data !== null && !Array.isArray(data) &&
+        Object.entries(data).every(([key, value]) => key.trim() !== '' && typeof value === 'string' && value.trim() !== '')
+      ok(valid && isDeepStrictEqual(data, source), `${target}: invalid or mismatched dictionary ${d}`)
+    } catch {
+      ok(false, `${target}: unreadable dictionary ${d}`)
+    }
   }
   let baseKeys: string[] = []; const phByKey = new Map<string, string>()
   for (const loc of LOCALES) {
