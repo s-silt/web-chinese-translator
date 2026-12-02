@@ -7,7 +7,7 @@ import type { PageDictionary, PageKey } from '../../../src/core/types'
 import { zhCN } from '../../../src/locales/zh-CN/index'
 import cnStacks from '../../../src/locales/zh-CN/pulls/stacks'
 import { zhTW } from '../../../src/locales/zh-TW/index'
-import twStacks from '../../../src/locales/zh-TW/pulls/stacks'
+import { twStacks } from '../../../src/locales/zh-TW/index'
 
 /** 期望译文：[简体, 繁体] */
 type Pair = readonly [cn: string, tw: string]

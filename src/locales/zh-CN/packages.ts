@@ -1,33 +1,25 @@
 import type { PageDictionary, RegExpRule } from '../../core/types'
 import { joinCjk, TIME_SOURCE, translateTime } from './helpers'
-
 /** “Learn more about …”中的注册表名；Containers 与 profile.ts 一致译为“容器”，其余是第三方品牌名，保留英文 */
 const REGISTRY_SOURCE = '(?:Apache Maven|Maven or Gradle|Maven|Gradle|NuGet|RubyGems|npm|Docker|Containers)'
-
 /** Learn more about npm packages → 了解 npm 软件包；Learn more about Maven or Gradle → 了解 Maven 或 Gradle */
 function learnMoreAbout(registry: string, packages: boolean): string {
   if (registry === 'Containers') return packages ? '了解容器软件包' : '了解容器'
   const name = registry.replace(' or ', ' 或 ')
   return packages ? `了解 ${name} 软件包` : `了解 ${name}`
 }
-
 /** 软件包名：容器 / npm / NuGet / Maven / RubyGems 名称所用字符 */
 const NAME_SOURCE = '[\\w.@/-]+'
-
 /** 设置页提示中的存储库名、软件包名、用户名（不含空白） */
 const ID_SOURCE = '[\\w.@/-]+'
-
 /** “Remove <名称> from <软件包>”中名称不会是这些界面名词（Remove access from repository 等） */
 const NOT_UI_NOUN = '(?!(?:access|collaborator|member|package|permission|repository|team|user|version)s? )'
-
 /** “Package <名称>”标题段排除的界面词：Package settings、Package Details 等 */
 const NOT_PACKAGE_WORD =
   '(?![A-Z][a-z]+$)(?!(?:access|details|description|downloads|history|name|owner|registry|settings|source|type|versions|visibility)$)'
-
 /** “<名称> versions”标题段排除的界面词：首字母大写的单词（Show versions、Older versions）与小写的 all versions 等 */
 const NOT_VERSIONS_WORD =
   '(?![A-Z][a-z]+ versions$)(?!(?:active|all|deleted|latest|more|new|newer|no|old|older|other|package|previous|recent|tagged|untagged|view) versions$)'
-
 const regexp: readonly RegExpRule[] = [
   // 版本发布时间：Published 38 minutes ago · Digest / Published over 6 years ago
   [new RegExp(`^Published (${TIME_SOURCE}) · Digest$`), (_, time) => `${joinCjk(translateTime(time), '发布')} · 摘要`],
@@ -68,7 +60,6 @@ const regexp: readonly RegExpRule[] = [
     (_, item, target, question) => (question ? `要从 ${target} 中移除 ${item} 吗？` : `从 ${target} 中移除 ${item}`),
   ],
 ]
-
 /**
  * 软件包（GitHub Packages）：组织 / 用户 / 存储库的软件包列表、软件包详情（各注册表安装说明）、版本列表、单个版本、
  * 链接存储库、软件包设置（访问权限、可见性、删除）。
@@ -86,7 +77,6 @@ export default {
     // 原文用破折号补充说明容器，译文同用破折号，不改成括号
     'A software platform used for building applications based on containers — small and lightweight execution environments.':
       '基于容器构建应用的软件平台——容器即小巧轻量的执行环境。',
-
     // 软件包详情：安装说明
     'Install from the command line': '通过命令行安装',
     'Install from the command line:': '通过命令行安装：',
@@ -98,7 +88,6 @@ export default {
     'Learn more about packages': '了解软件包',
     'Use as base image in Dockerfile:': '在 Dockerfile 中用作基础映像：',
     'Use as base image in DockerFile:': '在 Dockerfile 中用作基础映像：',
-
     // 软件包详情：版本与侧栏
     'About this package': '关于此软件包',
     'Recent tagged image versions': '最近带标记的映像版本',
@@ -114,7 +103,6 @@ export default {
     'Add a Readme to the linked repository': '为链接的存储库添加自述文件',
     "The linked repository's Readme will be shown here.": '此处将显示所链接存储库的自述文件。',
     'The linked repository’s Readme will be shown here.': '此处将显示所链接存储库的自述文件。',
-
     // 未链接存储库的软件包
     'Link this package to a repository': '将此软件包链接到存储库',
     'By linking to a repository, you can automatically add a Readme, link discussions, and show contributors on this page.':
@@ -123,7 +111,6 @@ export default {
     'Connect repository': '连接存储库',
     'Link to repository': '链接到存储库',
     'Select a repository to link to this package.': '选择要链接到此软件包的存储库。',
-
     // 单个版本
     'About this version': '关于此版本',
     'Container instructions': '容器使用说明',
@@ -144,7 +131,6 @@ export default {
     'so users and processes won’t be able to download this version.': '并让用户和进程无法再下载此版本。',
     "so users and processes won't be able to download this version.": '并让用户和进程无法再下载此版本。',
     'I understand the consequences, delete this version': '我了解后果，删除此版本',
-
     // 软件包设置：存储库来源
     'Repository source': '存储库来源',
     // This is the repository … using the <code>repository</code> field.
@@ -156,7 +142,6 @@ export default {
       '你为此软件包引用了无法验证的非 GitHub 来源。',
     'Confirm you want to unlink this repository': '确认取消链接此存储库',
     'Yes, unlink this repository': '是，取消链接此存储库',
-
     // 软件包设置：Actions / Codespaces 访问权限（产品名译成中文：Actions → 操作，Codespaces → 代码空间）
     'Manage Actions access': '管理操作访问权限',
     'Actions repository access': '操作存储库访问权限',
@@ -177,7 +162,6 @@ export default {
     'Confirm you want to remove this repository': '确认移除此存储库',
     // 访问权限列表中移除存储库的按钮（aria-label）
     'remove access to repository from this package': '移除存储库对此软件包的访问权限',
-
     // 软件包设置：角色说明（原文分句，译文同样分句）
     'Can download this package and read package metadata.': '可下载此软件包并读取软件包元数据。',
     'Can upload and download this package. Can read and write package metadata.':
@@ -191,7 +175,6 @@ export default {
     'Recommended for contributors who actively push to your package.': '推荐给积极向软件包推送的贡献者。',
     'Recommended for people who need full access to the package, including sensitive and destructive actions like managing security and package visibility.':
       '推荐给需要完全访问软件包的人员，包括管理安全设置和软件包可见性等敏感及破坏性操作。',
-
     // 软件包设置：继承的访问权限
     'Inherited access': '继承的访问权限',
     'Inherit access from source repository (recommended)': '从源存储库继承访问权限（推荐）',
@@ -199,7 +182,6 @@ export default {
     // Go to <a>owner/repo</a> to change access, or remove inherited access …
     'to change access, or remove inherited access to manage it separately. Inherited access is recommended.':
       '更改访问权限，或移除继承的访问权限以单独管理。推荐使用继承的访问权限。',
-
     // 软件包设置：危险区域
     'Change package visibility': '更改软件包可见性',
     'This package is currently public.': '此软件包当前为公共软件包。',
@@ -247,12 +229,10 @@ export default {
     Try: '试试',
     "to find what you're looking for.": '来查找你需要的内容。',
     'to find what you’re looking for.': '来查找你需要的内容。',
-
     // 列表项：Published <时间> by <所有者> in <存储库>（标签式译法，避免片段间的标点）
     Published: '发布于',
     by: '发布者',
     in: '存储库',
-
     // 软件包详情
     Latest: '最新',
     'Latest version': '最新版本',
@@ -282,7 +262,6 @@ export default {
     Deleted: '已删除',
     Digest: '摘要',
     Manifest: '清单',
-
     // 单个版本
     Installation: '安装',
     'No description provided': '未提供描述',
@@ -290,7 +269,6 @@ export default {
     'field of the manifest:': '字段中设置值：',
     'Last 30 days': '最近 30 天',
     'Last week': '最近一周',
-
     // 软件包设置
     'Danger Zone': '危险区域',
     'Danger zone': '危险区域',

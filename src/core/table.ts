@@ -82,7 +82,7 @@ function setEntry(record: Record<string, string>, key: string, value: string): v
   }
 }
 
-/** 合并成新的普通对象：同一原文先出现者优先，条目顺序同 Object.assign({}, ...[...records].reverse()) */
+/** 合并成新的普通对象：同一原文先出现者优先，后出现的表属性先建（与 Object.assign 从后往前覆盖相同） */
 function assignRecords(records: readonly Table[]): Table {
   const record: Record<string, string> = {}
   for (let i = records.length - 1; i >= 0; i--) {

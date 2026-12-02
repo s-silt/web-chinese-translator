@@ -19,7 +19,7 @@
  * 同一轮里同一节点不论经过几条路径都只取一次。全角标点两侧的空白见 fit.ts。
  */
 import { COMMENT_NODE, ELEMENT_NODE, isTextNode, textRun } from './dom'
-import { MAX_SENTENCE_CHILDREN, MAX_SENTENCE_KEY, NUM_SLOT, SLOT, sentenceKey, splitTemplate } from './inline-key'
+import { hasSlotMarker, MAX_SENTENCE_CHILDREN, MAX_SENTENCE_KEY, NUM_SLOT, SLOT, sentenceKey, splitTemplate } from './inline-key'
 import { normalizeText, withLeading, withTrailing } from './matcher'
 import { CONTESTED, type Contested, type RecordStore } from './records'
 
@@ -67,7 +67,7 @@ export function kbdNeighbor(kbd: Element): Text | null {
 }
 
 /** 宿主直接子节点中由文本、注释、kbd 组成且含 kbd 的连续片段 */
-export interface KbdSpan {
+interface KbdSpan {
   /** kbd 分隔出的文本组，比 kbd 多一个；组可以为空 */
   readonly groups: readonly (readonly Text[])[]
   /** 各 kbd 的规范化文字 */
@@ -105,9 +105,22 @@ export function kbdSpans(host: Element): KbdSpan[] {
 
 /** 元素内的全部文本节点（含后代），按文档顺序追加到 into */
 function collectTexts(element: Element, into: Text[]): void {
-  for (let child = element.firstChild; child; child = child.nextSibling) {
-    if (isTextNode(child)) into.push(child)
-    else if (child.nodeType === ELEMENT_NODE) collectTexts(child as Element, into)
+  let cur: Node | null = element.firstChild
+  while (cur) {
+    if (isTextNode(cur)) {
+      into.push(cur)
+    } else if (cur.nodeType === ELEMENT_NODE && cur.firstChild) {
+      cur = cur.firstChild
+      continue
+    }
+    while (cur && cur !== element) {
+      if (cur.nextSibling) {
+        cur = cur.nextSibling
+        break
+      }
+      cur = cur.parentNode
+    }
+    if (!cur || cur === element) return
   }
 }
 
@@ -138,11 +151,19 @@ function findKey(text: string, key: string, from: number, whole: boolean): numbe
   return -1
 }
 
-function splitAt(text: string, keys: readonly string[], whole: boolean): string[] | undefined {
+function splitAt(
+  text: string,
+  keys: readonly string[],
+  whole: boolean,
+  texts?: readonly string[],
+): string[] | undefined {
   const segments: string[] = []
   let start = 0
-  for (const key of keys) {
-    const at = key ? findKey(text, key, start, whole) : -1
+  for (let i = 0; i < keys.length; i++) {
+    const key = keys[i]!
+    const guardThis =
+      whole || (texts !== undefined && (i === 0 || texts[i] !== '') && (i + 1 >= keys.length || texts[i + 1] !== ''))
+    const at = key ? findKey(text, key, start, guardThis) : -1
     if (at < 0) return undefined
     segments.push(text.slice(start, at))
     start = at + key.length
@@ -153,10 +174,10 @@ function splitAt(text: string, keys: readonly string[], whole: boolean): string[
 
 /**
  * 按 kbd 文字依次切分译文；某个 kbd 文字为空或在译文中找不到时返回 undefined。
- * 先找独立出现的 kbd 文字，找不到再取首次出现（相邻 kbd 拼成的「CtrlK」）。
+ * 先找独立出现的 kbd 文字，只在相邻 kbd 直接拼接（中间段为空串）时放宽到词内匹配。
  */
-export function splitByKeys(text: string, keys: readonly string[]): string[] | undefined {
-  return splitAt(text, keys, true) ?? splitAt(text, keys, false)
+export function splitByKeys(text: string, keys: readonly string[], texts?: readonly string[]): string[] | undefined {
+  return splitAt(text, keys, true) ?? (texts === undefined || texts.slice(1, -1).includes('') ? splitAt(text, keys, false, texts) : undefined)
 }
 
 // ---------- 孤立标点 ----------
@@ -206,7 +227,7 @@ function isElement(node: Node | null): boolean {
  * 只包着这个节点的 span（<span class="ml-n1">.</span>）：标点按 span 的位置与 span 外的语境判断。
  * span 里还有别的内容、或 span 没有父元素时返回 null
  */
-export function punctWrapper(node: Text): Element | null {
+function punctWrapper(node: Text): Element | null {
   const parent = node.parentElement
   if (parent?.tagName !== 'SPAN' || parent.parentElement === null) return null
   return meaningfulSibling(node, false) === null && meaningfulSibling(node, true) === null ? parent : null
@@ -224,7 +245,7 @@ function punctAnchor(node: Text): Node {
  * - 不在两个数字之间（10:30、1.5）。
  * 标点单独包在 span 里时按 span 的位置判断。
  */
-export function punctFits(node: Text, source: string): boolean {
+function punctFits(node: Text, source: string): boolean {
   const anchor = punctAnchor(node)
   const previous = meaningfulSibling(anchor, false)
   const next = meaningfulSibling(anchor, true)
@@ -234,7 +255,7 @@ export function punctFits(node: Text, source: string): boolean {
 }
 
 /** 半角标点对应的全角标点；逗号两侧都是元素时用顿号 */
-export function fullWidthPunct(node: Text, source: string): string | undefined {
+function fullWidthPunct(node: Text, source: string): string | undefined {
   const mark = source.trim()
   const full = FULL_WIDTH.get(mark)
   if (full === undefined || mark !== ',') return full
@@ -253,7 +274,7 @@ function nearestText(node: Node, forward: boolean): Text | null {
 }
 
 /** 标点位置（anchor）的直接文字语境：跳过空白与纯标点后最近的前一个直接文本兄弟，没有则取后一个 */
-export type DirectContext = (anchor: Node) => Text | null
+type DirectContext = (anchor: Node) => Text | null
 
 function directContext(anchor: Node): Text | null {
   return nearestText(anchor, false) ?? nearestText(anchor, true)
@@ -293,13 +314,22 @@ function memoDirectContext(): DirectContext {
 
 /** 元素内（含后代）最后一段有意义的文字：跳过只有空白、标点、符号的文本节点；没有时返回 null */
 function lastMeaningfulText(element: Element): Text | null {
-  for (let child = element.lastChild; child; child = child.previousSibling) {
-    if (isTextNode(child)) {
-      if (!MARKS_ONLY_RE.test(child.data)) return child
-    } else if (child.nodeType === ELEMENT_NODE) {
-      const found = lastMeaningfulText(child as Element)
-      if (found) return found
+  let cur: Node | null = element.lastChild
+  while (cur) {
+    if (isTextNode(cur)) {
+      if (!MARKS_ONLY_RE.test(cur.data)) return cur
+    } else if (cur.nodeType === ELEMENT_NODE && cur.lastChild) {
+      cur = cur.lastChild
+      continue
     }
+    while (cur && cur !== element) {
+      if (cur.previousSibling) {
+        cur = cur.previousSibling
+        break
+      }
+      cur = cur.parentNode
+    }
+    if (!cur || cur === element) return null
   }
   return null
 }
@@ -310,7 +340,7 @@ function lastMeaningfulText(element: Element): Text | null {
  * 如 <span>…</span><span><a>…</a></span><span>.</span>）时，取 span 前一个有意义的兄弟元素里最后一段有意义的文字。
  * direct 取直接文字语境（轮末重算时换成记住结果的，见 memoDirectContext）
  */
-export function punctContext(node: Text, direct: DirectContext = directContext): Text | null {
+function punctContext(node: Text, direct: DirectContext = directContext): Text | null {
   const wrapper = punctWrapper(node)
   const text = direct(wrapper ?? node)
   if (text !== null || wrapper === null) return text
@@ -325,10 +355,10 @@ function desiredPunct(node: Text, source: string, chinese: boolean): string {
 
 // ---------- 行内句 ----------
 
-const NUMERIC_RE = /^\d[\d,]*$/
+const NUMERIC_RE = /^\d+(?:,\d+)*$/
 
 /** 宿主直接子节点：元素是槽位，槽位之间的文本（中间可隔注释）是一组 */
-export interface Sentence {
+interface Sentence {
   /** 槽位分隔出的文本组，比槽位多一个；组可以为空 */
   readonly groups: readonly (readonly Text[])[]
   /** 各槽位元素 */
@@ -373,7 +403,7 @@ export function sentenceOf(host: Element): Sentence | undefined {
 // ---------- 处理 ----------
 
 /** 引擎提供的写入与收集能力 */
-export interface InlineHost {
+interface InlineHost {
   readonly records: RecordStore
   /** 本轮的原文（每轮每个节点只取一次）；与页面互相覆盖、解析器刚追加标点时为 CONTESTED */
   textSource(node: Text): string | Contested
@@ -492,7 +522,7 @@ export function createInlineFragments(host: InlineHost): InlineFragments {
     }
     const raw = texts.map((text, i) => text + (keys[i] ?? '')).join('')
     const translated = host.translate(raw)
-    const segments = translated === undefined ? undefined : splitByKeys(translated, keys)
+    const segments = translated === undefined ? undefined : splitByKeys(translated, keys, texts)
     if (segments?.every((segment, i) => groups[i]!.length > 0 || !NON_SPACE_RE.test(segment))) {
       groups.forEach((group, i) =>
         group.forEach((node, j) => {
@@ -570,6 +600,7 @@ export function createInlineFragments(host: InlineHost): InlineFragments {
 
   /** 各段原文对应的切分译文；未命中、切分失败、某段需写入但该处没有文本节点时返回 undefined */
   function matchSentence(sentence: Sentence, texts: readonly string[]): string[] | undefined {
+    if (texts.some(hasSlotMarker)) return undefined
     const { groups, marks } = sentence
     const key = sentenceKey(texts, marks)
     const translation = key.length <= MAX_SENTENCE_KEY ? host.translateInline(key) : undefined

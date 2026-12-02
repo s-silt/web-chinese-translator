@@ -1,6 +1,6 @@
 <template>
   <section class="popup-engines" aria-labelledby="wt-engines-title">
-    <h2 id="wt-engines-title" class="sr-only">{{ t('wtPageTitle') }}</h2>
+    <h2 id="wt-engines-title" class="sr-only">{{ t('wtGroupFeatures') }}</h2>
 
     <div class="popup-engine">
       <span class="engine-tag engine-tag-dict">{{ t('wtEngineDict') }}</span>
@@ -56,15 +56,6 @@
             />
             <p v-if="autoReason" id="wt-auto-reason" class="ui-hint">
               {{ t(autoReason) }}
-              <button
-                v-if="autoReason === 'wtNotConfigured'"
-                type="button"
-                class="popup-reason-link"
-                data-test="wt-go-configure"
-                @click="openOptionsAt('#wt-title')"
-              >
-                {{ t('wtGoConfigure') }}
-              </button>
             </p>
           </template>
           <div v-else class="popup-model-guide">
@@ -84,37 +75,31 @@
           <span>{{ t('wtMoreFeatures') }}</span>
         </summary>
         <div class="popup-more-body">
-          <div class="popup-switch">
-            <UiSwitch
-              :checked="autoInteractionEnabled"
-              :disabled="moreDisabled"
-              :label="t('wtAutomaticInteractions')"
-              :title="t('wtAutomaticInteractionsHint')"
-              :aria-describedby="moreReason !== '' ? 'wt-more-reason' : undefined"
-              data-test="wt-popup-auto-interaction"
-              @change="setAutoInteraction"
-            />
-          </div>
-          <div class="popup-switch">
-            <UiSwitch
-              :checked="floatingEnabled"
-              :disabled="moreDisabled"
-              :label="t('wtFloatingButton')"
-              :aria-describedby="moreReason !== '' ? 'wt-more-reason' : undefined"
-              data-test="wt-popup-floating"
-              @change="setFloating"
-            />
-          </div>
-          <div class="popup-switch">
-            <UiSwitch
-              :checked="inputTranslationEnabled"
-              :disabled="moreDisabled"
-              :label="t('wtInputTranslation')"
-              :aria-describedby="moreReason !== '' ? 'wt-more-reason' : undefined"
-              data-test="wt-popup-input-translation"
-              @change="setInputTranslation"
-            />
-          </div>
+          <UiSwitch
+            :checked="autoInteractionEnabled"
+            :disabled="moreDisabled"
+            :label="t('wtAutomaticInteractions')"
+            :title="t('wtAutomaticInteractionsHint')"
+            :aria-describedby="moreReason !== '' ? 'wt-more-reason' : undefined"
+            data-test="wt-popup-auto-interaction"
+            @change="setAutoInteraction"
+          />
+          <UiSwitch
+            :checked="floatingEnabled"
+            :disabled="moreDisabled"
+            :label="t('wtFloatingButton')"
+            :aria-describedby="moreReason !== '' ? 'wt-more-reason' : undefined"
+            data-test="wt-popup-floating"
+            @change="setFloating"
+          />
+          <UiSwitch
+            :checked="inputTranslationEnabled"
+            :disabled="moreDisabled"
+            :label="t('wtInputTranslation')"
+            :aria-describedby="moreReason !== '' ? 'wt-more-reason' : undefined"
+            data-test="wt-popup-input-translation"
+            @change="setInputTranslation"
+          />
           <p v-if="moreReason" id="wt-more-reason" class="ui-hint" data-test="wt-more-reason">{{ t(moreReason) }}</p>
         </div>
       </details>
@@ -258,7 +243,7 @@ const autoReason = computed(() => {
 <style scoped>
 .popup-engines {
   display: grid;
-  gap: 12px;
+  gap: 10px;
 }
 
 .popup-engine {
@@ -292,12 +277,17 @@ const autoReason = computed(() => {
 
 .popup-engine-body {
   display: grid;
-  gap: 6px;
+  gap: 4px;
   min-width: 0;
+}
+
+.popup-engine-body :deep(.ui-switch) {
+  min-height: 28px;
 }
 
 .popup-engine-row {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
   gap: 8px;
@@ -305,6 +295,7 @@ const autoReason = computed(() => {
 }
 
 .popup-engine-name {
+  flex: 1 1 8em;
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -321,6 +312,7 @@ const autoReason = computed(() => {
   display: flex;
   align-items: center;
   gap: 4px;
+  border-radius: var(--gcn-radius);
   cursor: pointer;
   user-select: none;
   font-weight: 600;
@@ -351,8 +343,11 @@ const autoReason = computed(() => {
   font: inherit;
   font-size: 12px;
   color: var(--gcn-accent);
+  text-decoration: underline;
+  text-underline-offset: 0.18em;
   background: none;
   border: 0;
+  border-radius: 2px;
   cursor: pointer;
 }
 

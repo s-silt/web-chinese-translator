@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { createMatcher } from '../../../src/core/matcher'
-import { createRegExpIndex, hasTopLevelAlternative, headSet, literalPrefix } from '../../../src/core/regexp-index'
+import { createRegExpLookup, hasTopLevelAlternative, headSet, literalPrefix } from '../../../src/core/regexp-index'
 import type { RegExpRule } from '../../../src/core/types'
 
 const sorted = (set: ReadonlySet<string> | undefined): string[] | undefined => (set ? [...set].sort() : undefined)
@@ -105,32 +105,26 @@ describe('literalPrefix', () => {
   })
 })
 
-describe('createRegExpIndex', () => {
+describe('createRegExpLookup', () => {
   const rules: RegExpRule[] = [
-    [/^(.+) wild one$/, 'A'],
-    [/^Open (.+)$/, 'B'],
+    [/^(.+) wild one$/, 'A:$1'],
+    [/^Open (.+)$/, 'B:$1'],
     [/^\w+ wild two$/, 'C'],
-    [/^Closed (.+)$/, 'D'],
-    [/^Order (.+)$/, 'E'],
+    [/^Closed (.+)$/, 'D:$1'],
+    [/^Order (.+)$/, 'E:$1'],
+    [/^(?<tag>Named) (\d+)$/, '$1-$2-$3'],
   ]
-  const names = (text: string): string[] =>
-    createRegExpIndex(rules)
-      .candidates(text)
-      .map(({ rule }) => rule[1] as string)
 
-  it('按首字符取候选，wild 规则交错其中，保持原顺序', () => {
-    expect(names('Open issue')).toEqual(['A', 'B', 'C', 'E'])
-    expect(names('Closed issue')).toEqual(['A', 'C', 'D'])
-  })
-
-  it('没有对应首字符时只取 wild', () => {
-    expect(names('zzz')).toEqual(['A', 'C'])
-    expect(names('')).toEqual(['A', 'C'])
-  })
-
-  it('同一首字符的候选只合并一次', () => {
-    const index = createRegExpIndex(rules)
-    expect(index.candidates('Open a')).toBe(index.candidates('Order b'))
+  it('按规则顺序命中且支持 wild 交错与命名分组、越界 $n 保真', () => {
+    const lookup = createRegExpLookup(rules)
+    expect(lookup.match('Open wild one')).toBe('A:Open')
+    expect(lookup.match('Open issue')).toBe('B:issue')
+    expect(lookup.match('Closed issue')).toBe('D:issue')
+    expect(lookup.match('Order 5')).toBe('E:5')
+    expect(lookup.match('one wild two')).toBe('C')
+    expect(lookup.match('Named 7')).toBe('Named-7-$3')
+    expect(lookup.match('zzz')).toBeUndefined()
+    expect(lookup.match('')).toBeUndefined()
   })
 })
 

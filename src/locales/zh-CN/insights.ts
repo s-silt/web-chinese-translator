@@ -8,7 +8,6 @@ import network from './insights/network'
 import people from './insights/people'
 import pulse from './insights/pulse'
 import traffic from './insights/traffic'
-
 /**
  * 页面类型 insights：存储库「见解」标签页（pulse、graphs、network、forks、community、
  * stargazers、watchers）。

@@ -13,7 +13,7 @@ import checkSummary from '../../../src/locales/zh-CN/commits/check-summary'
 import checks from '../../../src/locales/zh-CN/commits/checks'
 import pullsFiles from '../../../src/locales/zh-CN/pulls/files'
 import repository from '../../../src/locales/zh-CN/repository'
-import codeTW from '../../../src/locales/zh-TW/code'
+import { twCode as codeTW } from '../../../src/locales/zh-TW/index'
 
 /** 以通用类型访问词条，便于用任意字符串取值 */
 const dict: PageDictionary = code

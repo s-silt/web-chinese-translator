@@ -226,9 +226,37 @@ onBeforeUnmount(() => window.removeEventListener('hashchange', onHashChange))
   }
 
   html:root .options .options-nav a {
+    position: relative;
     min-width: 0;
     white-space: normal;
     overflow-wrap: anywhere;
+  }
+
+  html:root:not([data-style]) .options .options-nav a {
+    border-radius: 8px;
+  }
+
+  html:root:not([data-style]) .options .options-nav a::before {
+    content: '';
+    position: absolute;
+    inset-block: 6px;
+    inset-inline-start: 0;
+    width: 3px;
+    border-radius: 999px;
+    background: var(--gcn-accent);
+    transform: scaleY(0);
+    opacity: 0;
+  }
+
+  html:root:not([data-style]) .options .options-nav a[aria-current='page']::before {
+    transform: scaleY(1);
+    opacity: 1;
+  }
+
+  @media (prefers-reduced-motion: no-preference) {
+    html:root:not([data-style]) .options .options-nav a::before {
+      transition: transform var(--gcn-duration-base) var(--gcn-ease-out), opacity var(--gcn-duration-fast) var(--gcn-ease-out);
+    }
   }
 
   html:root .options .options-title {
@@ -252,7 +280,8 @@ onBeforeUnmount(() => window.removeEventListener('hashchange', onHashChange))
 }
 
 html:root .options-main > .section,
-html:root .options-main > .wt-github-group > .section {
+html:root .options-main > .wt-github-group > .section,
+html:root .options-main > .wt-tools-group > :deep(.section) {
   padding: 20px 24px;
   background: var(--gcn-surface);
   border: 1px solid var(--gcn-surface-border);
@@ -262,7 +291,8 @@ html:root .options-main > .wt-github-group > .section {
 
 @media (max-width: 599.98px) {
   html:root .options-main > .section,
-  html:root .options-main > .wt-github-group > .section {
+  html:root .options-main > .wt-github-group > .section,
+  html:root .options-main > .wt-tools-group > :deep(.section) {
     padding: 16px;
   }
 }
@@ -352,6 +382,7 @@ html:root .options-main > .wt-github-group > .section {
 .pairs dd {
   min-width: 0;
   margin: 0;
+  font-variant-numeric: tabular-nums;
   overflow-wrap: anywhere;
 }
 
@@ -404,5 +435,28 @@ html:root .options-main > .wt-github-group > .section {
 .options-nav a[aria-current='page'] {
   color: var(--gcn-fg);
   background: var(--gcn-selection);
+  font-weight: 600;
+}
+
+html:root[data-theme='dark']:not([data-style]) .options-nav a[aria-current='page'] {
+  color: #f0f6fc;
+  background: #1b2c47;
+  border-color: #315a99;
+}
+
+@media (prefers-color-scheme: dark) {
+  html:root:not([data-theme]):not([data-style]) .options-nav a[aria-current='page'] {
+    color: #f0f6fc;
+    background: #1b2c47;
+    border-color: #315a99;
+  }
+}
+
+@media (forced-colors: active) {
+  html:root .options-nav a[aria-current='page'] {
+    color: HighlightText;
+    background: Highlight;
+    border-color: Highlight;
+  }
 }
 </style>

@@ -1,4 +1,6 @@
 import { browser } from 'wxt/browser'
+import { isFirefoxBuild } from '../shared/extension'
+import { matchesBrowserUrl } from './page-lifecycle'
 import type { MessageSender } from './background-sender'
 import type { ManualSelectionSnapshot } from './selection'
 
@@ -55,15 +57,16 @@ export function parseInjectionSnapshots(results: unknown): RawInjectionSnapshot[
   for (const item of results) {
     if (typeof item !== 'object' || item === null) continue
     const entry = item as { frameId?: unknown; documentId?: unknown; result?: unknown }
-    if (
-      typeof entry.frameId === 'number' &&
-      typeof entry.documentId === 'string' &&
-      entry.documentId !== '' &&
-      isManualSelectionSnapshot(entry.result)
-    ) {
+    const firefoxDocId =
+      isFirefoxBuild() && typeof entry.frameId === 'number' && entry.documentId === undefined && isManualSelectionSnapshot(entry.result)
+        ? `ff:${entry.frameId}`
+        : undefined
+    const docId =
+      typeof entry.documentId === 'string' && entry.documentId !== '' ? entry.documentId : firefoxDocId
+    if (typeof entry.frameId === 'number' && docId !== undefined && isManualSelectionSnapshot(entry.result)) {
       parsed.push({
         frameId: entry.frameId,
-        documentId: entry.documentId,
+        documentId: docId,
         snapshot: entry.result,
       })
     }
@@ -78,24 +81,31 @@ export function readDocumentHref(): string {
 export async function verifySelectionDocuments(tabId: number, grant: ManualGrant): Promise<boolean> {
   const scripting = browser.scripting
   if (typeof scripting?.executeScript !== 'function') return false
+  const ffFallback = isFirefoxBuild() && grant.top.documentId.startsWith('ff:')
   const documentIds =
     grant.top.documentId === grant.source.documentId
       ? [grant.top.documentId]
       : [grant.top.documentId, grant.source.documentId]
+  const frameIds =
+    grant.top.frameId === grant.source.frameId
+      ? [grant.top.frameId]
+      : [grant.top.frameId, grant.source.frameId]
   try {
     const results = await scripting.executeScript({
-      target: { tabId, documentIds },
+      target: ffFallback ? { tabId, frameIds } : { tabId, documentIds },
       func: readDocumentHref,
     })
-    if (!Array.isArray(results) || results.length !== documentIds.length) return false
+    const expectedCount = ffFallback ? frameIds.length : documentIds.length
+    if (!Array.isArray(results) || results.length !== expectedCount) return false
     const matchesDoc = (expected: SelectionDocument): boolean =>
       results.some(
         (item) =>
           typeof item === 'object' &&
           item !== null &&
           (item as { frameId?: unknown }).frameId === expected.frameId &&
-          (item as { documentId?: unknown }).documentId === expected.documentId &&
-          (item as { result?: unknown }).result === expected.url,
+          (ffFallback || (item as { documentId?: unknown }).documentId === expected.documentId) &&
+          typeof (item as { result?: unknown }).result === 'string' &&
+          matchesBrowserUrl((item as { result: string }).result, expected.url),
       )
     return matchesDoc(grant.top) && matchesDoc(grant.source)
   } catch {
@@ -119,12 +129,22 @@ export function activeGrantForTicket(
     manualGrants.delete(tabId)
     return undefined
   }
+  if (Date.now() >= grant.expires && leased) {
+    // Allow already-claimed in-flight ticket only up to double lease bound if needed, else enforce absolute 2x expiry
+    if (Date.now() >= grant.expires + MANUAL_GRANT_MS) {
+      manualGrants.delete(tabId)
+      return undefined
+    }
+  }
   if (sender !== undefined) {
+    const ffFallback = isFirefoxBuild() && grant.top.documentId.startsWith('ff:')
+    const senderDocId = (sender as { documentId?: unknown }).documentId
     if (
       sender.tab?.id !== tabId ||
       sender.frameId !== 0 ||
-      sender.documentId !== grant.top.documentId ||
-      sender.url !== grant.top.url
+      (!ffFallback && senderDocId !== grant.top.documentId) ||
+      typeof sender.url !== 'string' ||
+      !matchesBrowserUrl(sender.url, grant.top.url)
     ) {
       return undefined
     }

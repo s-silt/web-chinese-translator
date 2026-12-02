@@ -1,14 +1,11 @@
 import type { PageDictionary } from '../../../core/types'
-
 const LOGIN = '@?([\\w-]+)'
-
 /** 推荐的可用用户名：“foo-1, foo-2, or foo-3” → “foo-1、foo-2 或 foo-3” */
 export function joinNames(list: string): string {
   const names = list.split(/,? or |, /)
   if (names.length < 2) return list
   return `${names.slice(0, -1).join('、')} 或 ${names[names.length - 1]}`
 }
-
 /**
  * 帐户（/settings/admin）：更改用户名及确认对话框、更改用户名的完成页（/users/<用户>/rename）、Patreon、导出帐户数据、
  * 继任者、删除帐户及确认对话框。
@@ -20,108 +17,50 @@ export function joinNames(list: string): string {
 export default {
   static: {
     // 更改用户名
-    'Change username': '更改用户名',
-    'Changing your username can have': '更改用户名可能会产生',
-    'Really change your username?': '确定要更改用户名吗？',
-    'I understand, let’s change my username': '我已了解，更改我的用户名',
-    "I understand, let's change my username": '我已了解，更改我的用户名',
-    'Enter a new username': '输入新用户名',
-    'Choose a new username': '选择新用户名',
-    'Change my username': '更改我的用户名',
-    'Trademark Policy': '商标政策',
+    'Change username': '更改用户名', 'Changing your username can have': '更改用户名可能会产生', 'Really change your username?': '确定要更改用户名吗？', 'I understand, let’s change my username': '我已了解，更改我的用户名',
+    "I understand, let's change my username": '我已了解，更改我的用户名', 'Enter a new username': '输入新用户名', 'Choose a new username': '选择新用户名', 'Change my username': '更改我的用户名', 'Trademark Policy': '商标政策',
     'Looking to manage account security settings? You can find them in the': '想管理帐户安全设置？请前往',
     // 完成页：标题现无句号，旧版带句号；提示句被链接拆开时见 inline
-    'Your account has been renamed': '你的帐户已重命名',
-    'Your account has been renamed.': '你的帐户已重命名。',
-    'Remember to update your local repositories to point to the new location.': '记得更新本地存储库，使其指向新位置。',
+    'Your account has been renamed': '你的帐户已重命名', 'Your account has been renamed.': '你的帐户已重命名。', 'Remember to update your local repositories to point to the new location.': '记得更新本地存储库，使其指向新位置。',
     'update your local repositories': '更新本地存储库',
-
     // Patreon（组织设置收录了 “Connect a Patreon account for …” 两个片段）：connect → 连接，link → 链接
     'Successfully connected your GitHub account with Patreon.': '已将你的 GitHub 帐户与 Patreon 连接。',
     // 「Disconnect the Patreon account <电子邮件> for <@帐户> to sponsor maintainers with. …」
     // → “断开用于赞助维护者的 Patreon 帐户 <电子邮件> 与 <@帐户> 的连接。…”（for 见 scoped）
-    'Disconnect the Patreon account': '断开用于赞助维护者的 Patreon 帐户',
-    'to sponsor maintainers with. Any sponsorships made on Patreon will no longer receive recognition on GitHub.':
-      '的连接。在 Patreon 上的赞助将不再在 GitHub 上获得认可。',
+    'Disconnect the Patreon account': '断开用于赞助维护者的 Patreon 帐户', 'to sponsor maintainers with. Any sponsorships made on Patreon will no longer receive recognition on GitHub.': '的连接。在 Patreon 上的赞助将不再在 GitHub 上获得认可。',
     'Successfully disconnected your GitHub account from Patreon.': '已断开你的 GitHub 帐户与 Patreon 的连接。',
-
     // 导出帐户数据：帐户名在 <strong> 中，前后文字分别匹配（“导出帐户 @octocat 的所有存储库…”）
-    'Export account data': '导出帐户数据',
-    'Export all repositories and profile metadata for': '导出帐户',
-    '. Exports will be available for 7 days.': '的所有存储库和个人资料元数据。导出文件将保留 7 天。',
-    'Recent exports': '最近的导出',
-    'New export': '新建导出',
-    "We're preparing your export! We'll send you an email when it's finished.":
-      '正在准备导出！完成后会向你发送电子邮件。',
-    'We’re preparing your export! We’ll send you an email when it’s finished.':
-      '正在准备导出！完成后会向你发送电子邮件。',
-    'New exports cannot be requested while an export is currently in progress': '导出进行中时无法请求新的导出',
-    'Resend email with link': '重新发送含链接的电子邮件',
-    'Download deleted': '下载文件已删除',
-    'Job queued to delete file.': '已排队删除文件。',
-
+    'Export account data': '导出帐户数据', 'Export all repositories and profile metadata for': '导出帐户', '. Exports will be available for 7 days.': '的所有存储库和个人资料元数据。导出文件将保留 7 天。', 'Recent exports': '最近的导出', 'New export': '新建导出',
+    "We're preparing your export! We'll send you an email when it's finished.": '正在准备导出！完成后会向你发送电子邮件。', 'We’re preparing your export! We’ll send you an email when it’s finished.': '正在准备导出！完成后会向你发送电子邮件。',
+    'New exports cannot be requested while an export is currently in progress': '导出进行中时无法请求新的导出', 'Resend email with link': '重新发送含链接的电子邮件', 'Download deleted': '下载文件已删除', 'Job queued to delete file.': '已排队删除文件。',
     // 继任者：帐户名在 <strong> 中、“designated below” 是链接，句子被拆成多段
     'Successor settings': '继任者设置',
     // 继任者搜索框的无障碍名称
-    'Designate Successor': '指定继任者',
-    'By clicking "Add Successor" below, I acknowledge that I am the owner of the':
-      '单击下方“添加继任者”，即表示我确认自己是',
-    'By clicking “Add Successor” below, I acknowledge that I am the owner of the':
-      '单击下方“添加继任者”，即表示我确认自己是',
-    'account, and am authorizing GitHub to transfer content within that account to my GitHub Successor,':
-      '帐户的所有者，并授权 GitHub 在我去世后将该帐户中的内容转让给我的 GitHub 继任者，',
-    'designated below': '即下方指定的人',
-    ', in the event of my death. I understand that this appointment of a successor does not override legally binding next-of-kin rules or estate laws of any relevant jurisdiction, and does not create a binding will.':
-      '。我理解，指定继任者并不凌驾于任何相关司法管辖区具有法律约束力的近亲属规则或遗产法，也不构成具有法律约束力的遗嘱。',
-    'Learn more about account successors.': '了解帐户继任者。',
-    'Add Successor': '添加继任者',
-    'Add successor': '添加继任者',
-    'Search by username, full name, or email address': '按用户名、全名或电子邮件地址搜索',
-    'You have not designated a successor.': '你尚未指定继任者。',
-    'Copy invite link': '复制邀请链接',
-
+    'Designate Successor': '指定继任者', 'By clicking "Add Successor" below, I acknowledge that I am the owner of the': '单击下方“添加继任者”，即表示我确认自己是',
+    'By clicking “Add Successor” below, I acknowledge that I am the owner of the': '单击下方“添加继任者”，即表示我确认自己是',
+    'account, and am authorizing GitHub to transfer content within that account to my GitHub Successor,': '帐户的所有者，并授权 GitHub 在我去世后将该帐户中的内容转让给我的 GitHub 继任者，', 'designated below': '即下方指定的人',
+    ', in the event of my death. I understand that this appointment of a successor does not override legally binding next-of-kin rules or estate laws of any relevant jurisdiction, and does not create a binding will.': '。我理解，指定继任者并不凌驾于任何相关司法管辖区具有法律约束力的近亲属规则或遗产法，也不构成具有法律约束力的遗嘱。',
+    'Learn more about account successors.': '了解帐户继任者。', 'Add Successor': '添加继任者', 'Add successor': '添加继任者', 'Search by username, full name, or email address': '按用户名、全名或电子邮件地址搜索',
+    'You have not designated a successor.': '你尚未指定继任者。', 'Copy invite link': '复制邀请链接',
     // 删除帐户：「You must remove yourself, transfer ownership, or delete these organizations before you can …」
     // → “你必须先将自己移除、转让所有权或删除这些组织 才能删除你的帐户。”
-    'Delete account': '删除帐户',
-    'Once you delete your account, there is no going back. Please be certain.': '帐户一旦删除便无法恢复。请谨慎操作。',
-    'Your account is currently an owner in these organizations:': '你的帐户目前是以下组织的所有者：',
-    'remove yourself': '将自己移除',
-    'remove yourself from these organizations': '将自己从这些组织中移除',
-    'transfer ownership': '转让所有权',
-    'delete these organizations': '删除这些组织',
-    'before you can delete your user.': '才能删除你的帐户。',
+    'Delete account': '删除帐户', 'Once you delete your account, there is no going back. Please be certain.': '帐户一旦删除便无法恢复。请谨慎操作。', 'Your account is currently an owner in these organizations:': '你的帐户目前是以下组织的所有者：',
+    'remove yourself': '将自己移除', 'remove yourself from these organizations': '将自己从这些组织中移除', 'transfer ownership': '转让所有权', 'delete these organizations': '删除这些组织', 'before you can delete your user.': '才能删除你的帐户。',
     'Delete your account': '删除你的帐户',
     // 「Are you sure you don’t want to just [downgrade your account] to a FREE account? …」
-    'Are you sure you don’t want to just': '你确定不想只',
-    "Are you sure you don't want to just": '你确定不想只',
-    'downgrade your account': '将你的帐户降级',
-    'account? We won’t charge your credit card anymore.': '帐户吗？我们将不再从你的信用卡扣款。',
-    "account? We won't charge your credit card anymore.": '帐户吗？我们将不再从你的信用卡扣款。',
-    'account? We won’t charge your payment information anymore.': '帐户吗？我们将不再通过你的付款信息扣款。',
-    "account? We won't charge your payment information anymore.": '帐户吗？我们将不再通过你的付款信息扣款。',
-    'account? We won’t charge your PayPal account anymore.': '帐户吗？我们将不再从你的 PayPal 帐户扣款。',
+    'Are you sure you don’t want to just': '你确定不想只', "Are you sure you don't want to just": '你确定不想只', 'downgrade your account': '将你的帐户降级', 'account? We won’t charge your credit card anymore.': '帐户吗？我们将不再从你的信用卡扣款。',
+    "account? We won't charge your credit card anymore.": '帐户吗？我们将不再从你的信用卡扣款。', 'account? We won’t charge your payment information anymore.': '帐户吗？我们将不再通过你的付款信息扣款。',
+    "account? We won't charge your payment information anymore.": '帐户吗？我们将不再通过你的付款信息扣款。', 'account? We won’t charge your PayPal account anymore.': '帐户吗？我们将不再从你的 PayPal 帐户扣款。',
     "account? We won't charge your PayPal account anymore.": '帐户吗？我们将不再从你的 PayPal 帐户扣款。',
-
     // 删除确认对话框：存储库数在 <strong> 中（产品名按用户规定译成中文：GitHub Pages → GitHub 页面）
-    'Are you sure you want to do this?': '确定要执行此操作吗？',
-    'Make sure you want to do this': '请确认你要执行此操作',
-    'This is extremely important.': '这非常重要。',
-    ', along with all of your forks, wikis, issues, pull requests, and GitHub Pages sites.':
-      '，以及你的所有复刻、Wiki、议题、拉取请求和 GitHub 页面站点。',
-    'You will no longer be billed, and after 90 days your username will be available to anyone on GitHub.':
-      '我们将不再向你收费，90 天后 GitHub 上的任何人都可以使用你的用户名。',
+    'Are you sure you want to do this?': '确定要执行此操作吗？', 'Make sure you want to do this': '请确认你要执行此操作', 'This is extremely important.': '这非常重要。',
+    ', along with all of your forks, wikis, issues, pull requests, and GitHub Pages sites.': '，以及你的所有复刻、Wiki、议题、拉取请求和 GitHub 页面站点。',
+    'You will no longer be billed, and after 90 days your username will be available to anyone on GitHub.': '我们将不再向你收费，90 天后 GitHub 上的任何人都可以使用你的用户名。',
     // 文章名是链接，后面紧跟原文的 “".”：直引号版本的开引号也用直引号，与结尾配对
-    'For more help, read our article "': '如需更多帮助，请阅读我们的文章"',
-    'For more help, read our article “': '如需更多帮助，请阅读我们的文章“',
-    'Deleting your user account': '删除你的用户帐户',
-    'Your username or email:': '你的用户名或电子邮件：',
+    'For more help, read our article "': '如需更多帮助，请阅读我们的文章"', 'For more help, read our article “': '如需更多帮助，请阅读我们的文章“', 'Deleting your user account': '删除你的用户帐户', 'Your username or email:': '你的用户名或电子邮件：',
     // 「To verify, type <delete my account> exactly as it appears:」（旧版结尾为 below:）
-    'To verify, type': '请原样输入',
-    "You'll be prompted to verify your identity before account deletion.": '删除帐户前系统会提示你验证身份。',
-    'You’ll be prompted to verify your identity before account deletion.': '删除帐户前系统会提示你验证身份。',
-    'Confirm your password:': '确认你的密码：',
-    'Cancel plan and delete this account': '取消计划并删除此帐户',
-    'Delete this account': '删除此帐户',
+    'To verify, type': '请原样输入', "You'll be prompted to verify your identity before account deletion.": '删除帐户前系统会提示你验证身份。', 'You’ll be prompted to verify your identity before account deletion.': '删除帐户前系统会提示你验证身份。',
+    'Confirm your password:': '确认你的密码：', 'Cancel plan and delete this account': '取消计划并删除此帐户', 'Delete this account': '删除此帐户',
   },
   scoped: {
     // 重命名警告「We will create … / We will not set up …」中的 We 不收：按流量计费的使用情况等页面的日期选择器
@@ -129,29 +68,20 @@ export default {
     'page.': '页面。',
     // 用户名可用性检查被 <strong>、建议按钮拆开时：
     // 「Username <foo> is not available. <foo-1>, <foo-2>, or <foo-3> are available.」「<foo> is available.」
-    Username: '用户名',
-    'is not available.': '不可用。',
-    'are available.': '可用。',
-    'is available.': '可用。',
+    Username: '用户名', 'is not available.': '不可用。', 'are available.': '可用。', 'is available.': '可用。',
     // Patreon：「Disconnect the Patreon account <电子邮件> for <@帐户> to sponsor maintainers with. …」
     // 设置页内独立的 for 只见于此句
     for: '与',
     // 删除帐户：「You must remove yourself, transfer ownership, or delete …」
     'You must': '你必须先',
     // 降级提示：「… downgrade your account to a FREE account? …」（FREE 指方案，译「免费版」）
-    'to a': '为',
-    FREE: '免费版',
+    'to a': '为', FREE: '免费版',
     // 删除确认：「We will immediately delete …」「To verify, type delete my account exactly as it appears:」
-    'We will': '我们将',
-    'exactly as it appears:': '以完成验证：',
-    'below:': '：',
+    'We will': '我们将', 'exactly as it appears:': '以完成验证：', 'below:': '：',
     // 继任者状态（邀请待对方接受）
-    Pending: '待定',
-    Declined: '已拒绝',
-    Accepted: '已接受',
+    Pending: '待定', Declined: '已拒绝', Accepted: '已接受',
     // 危险区域
-    'Danger zone': '危险区域',
-    'Danger Zone': '危险区域',
+    'Danger zone': '危险区域', 'Danger Zone': '危险区域',
   },
   regexp: [
     // 更改用户名：可用性检查（标点随原文：句号不改成逗号）

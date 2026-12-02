@@ -67,6 +67,9 @@ interface InstalledBridge {
   readonly translatedUrls?: Set<string>
   /** GitHub 从这些地址的帧缓存写回的元素 */
   readonly restored?: WeakSet<Element>
+  /** 正在等待替换的失效页面及写回标题（用于桥接热替换延续） */
+  readonly stalePage?: StalePage
+  readonly restoredTitle?: string
 }
 
 interface ScrollPosition {
@@ -134,7 +137,7 @@ export function installTurboBridge(win: BridgeWindow): () => void {
    * 等重新访问换掉的页面：发起重新访问、访问进行中收到重置或强制事件时记下。
    * 其他访问开始时不作废：它结束时 body 没换（帧导航的提升访问），就再访问一次
    */
-  let stalePage: StalePage | undefined
+  let stalePage: StalePage | undefined = previous?.stalePage
   /** 正在调用 Turbo.visit 的重新访问：等它同步派发的 turbo:visit */
   let proposed: Revisit | undefined
   /** Turbo 已接手的重新访问；之后再有其他访问即作废 */
@@ -142,9 +145,11 @@ export function installTurboBridge(win: BridgeWindow): () => void {
   /** 地址已变时推迟到本轮任务结束的判断 */
   let pendingCheck: number | undefined
   /** GitHub 从带译文的帧缓存写回的标题；之后的访问会换掉它 */
-  let restoredTitle: string | undefined
+  let restoredTitle: string | undefined = previous?.restoredTitle
   /** 帧渲染之后、soft-nav:success 之前（与 GitHub 一致）：届时 GitHub 按当前地址写回帧缓存里的标题 */
   let frameNavigation = false
+  let softNavEpoch = 0
+  let failedVisit = false
   /** 已卸载：之后执行的微任务不再处理 */
   let removed = false
 
@@ -173,10 +178,14 @@ export function installTurboBridge(win: BridgeWindow): () => void {
     const href = win.location.href
     // 重置后、重新访问换掉之前，克隆体与写回的标题、元素仍带着旧译文：不论哪种重置都按过时算
     const outdated = outdatedOnPage()
-    if (outdated) outdatedUrls.add(href)
-    else outdatedUrls.delete(href)
-    if (outdated || translating()) translatedUrls.add(href)
-    else translatedUrls.delete(href)
+    if (outdated) {
+      outdatedUrls.add(href)
+      if (outdatedUrls.size > 256) outdatedUrls.clear()
+    } else outdatedUrls.delete(href)
+    if (outdated || translating()) {
+      translatedUrls.add(href)
+      if (translatedUrls.size > 256) translatedUrls.clear()
+    } else translatedUrls.delete(href)
   }
 
   /** 此前缓存的译文已过时：仍在翻译时的重置（词条、时间本地化开关变了），或强制事件 */
@@ -202,7 +211,8 @@ export function installTurboBridge(win: BridgeWindow): () => void {
     try {
       turbo.visit(proposed.url, { action: 'replace' })
     } finally {
-      // Turbo 在 visit() 内同步派发 turbo:visit；没收到即被拦下或改为整页跳转，不恢复滚动
+      // Turbo 在 visit() 内同步派发 turbo:visit；没收到即被拦下或改为整页跳转，不恢复滚动并避免强留失效快照
+      if (proposed && !visiting && stalePage && !stalePage.forced) stalePage = undefined
       proposed = undefined
     }
   }
@@ -265,19 +275,20 @@ export function installTurboBridge(win: BridgeWindow): () => void {
 
   const onVisit = (event: Event): void => {
     visiting = true
+    failedVisit = false
     const { url, action } = detailOf(event)
     if (proposed && url === proposed.url && action === 'replace') {
       revisit = proposed
       return
     }
-    // 其他访问：之前的重新访问已被取代或已失败，推迟的重置随之作废（要换掉的页面仍记着）；写回的标题随它换掉
+    // 其他访问：之前的重新访问已被取代或已失败，推迟的重置随之作废（要换掉的页面仍记着）；保留写回标题直到真正被替换
     revisit = undefined
     deferred = false
-    restoredTitle = undefined
   }
 
   const onLoad = (event: Event): void => {
     visiting = false
+    failedVisit = false
     const done = revisit
     revisit = undefined
     const page = stalePage
@@ -293,7 +304,10 @@ export function installTurboBridge(win: BridgeWindow): () => void {
       return
     } else if (page?.forced) {
       // 强制重新访问要换掉的 body 已被这次访问换掉：只需按克隆体判断
+      restoredTitle = undefined
       deferred = true
+    } else {
+      restoredTitle = undefined
     }
     if (!deferred) return
     deferred = false
@@ -328,14 +342,26 @@ export function installTurboBridge(win: BridgeWindow): () => void {
     else startRevisit(turbo, true)
   }
 
-  /** 与 GitHub 一致：帧请求的响应到达时，GitHub 缓存当前页面 */
+  /** 与 GitHub 一致：帧请求的响应到达时，GitHub 缓存当前页面；主页面失败响应渲染错误页时不再发 turbo:load */
   const onBeforeFetchResponse = (event: Event): void => {
-    if ((event.target as Element | null)?.localName === 'turbo-frame') noteCached()
+    if ((event.target as Element | null)?.localName === 'turbo-frame') {
+      noteCached()
+      return
+    }
+    const res = (event as CustomEvent<{ fetchResponse?: { succeeded?: unknown } } | null>).detail?.fetchResponse
+    if (visiting && res?.succeeded === false) failedVisit = true
+  }
+
+  const onRender = (): void => {
+    if (!failedVisit) return
+    failedVisit = false
+    onLoad(new CustomEvent('turbo:load', { detail: { url: win.location.href } }))
   }
 
   /** 帧渲染前 GitHub 用响应里的原文缓存目标地址（不带锚点） */
   const onBeforeFrameRender = (event: Event): void => {
     frameNavigation = true
+    softNavEpoch++
     const detail = (event as CustomEvent<{ fetchResponse?: { location?: { href?: unknown } } } | null>).detail
     const href = detail?.fetchResponse?.location?.href
     if (typeof href !== 'string') return
@@ -352,8 +378,10 @@ export function installTurboBridge(win: BridgeWindow): () => void {
   const onSoftNavSuccess = (): void => {
     if (!frameNavigation) return
     frameNavigation = false
+    const capturedHref = win.location.href
+    const capturedEpoch = ++softNavEpoch
     win.queueMicrotask(() => {
-      if (removed) return
+      if (removed || capturedEpoch !== softNavEpoch || win.location.href !== capturedHref) return
       // 此前设的免缓存（如提升访问的 turbo:load 里）随换掉的元素失效：等重新访问换掉的旧译文还在就再设一次
       const turbo = win.Turbo
       if (turbo && outdatedOnPage()) exemptFromCache(turbo)
@@ -363,6 +391,7 @@ export function installTurboBridge(win: BridgeWindow): () => void {
 
   doc.addEventListener('turbo:before-render', onBeforeRender)
   doc.addEventListener('turbo:visit', onVisit)
+  doc.addEventListener('turbo:render', onRender)
   // 捕获阶段：先于页面的 turbo:load 监听，不论注册先后（重装前 GitHub 注册的一次性监听写回时，这次访问已结束）
   doc.addEventListener('turbo:load', onLoad, true)
   doc.addEventListener('turbo:before-fetch-response', onBeforeFetchResponse)
@@ -377,8 +406,10 @@ export function installTurboBridge(win: BridgeWindow): () => void {
 
   const uninstall = (): void => {
     removed = true
+    failedVisit = false
     doc.removeEventListener('turbo:before-render', onBeforeRender)
     doc.removeEventListener('turbo:visit', onVisit)
+    doc.removeEventListener('turbo:render', onRender)
     doc.removeEventListener('turbo:load', onLoad, true)
     doc.removeEventListener('turbo:before-fetch-response', onBeforeFetchResponse)
     doc.removeEventListener('turbo:before-frame-render', onBeforeFrameRender)
@@ -393,6 +424,7 @@ export function installTurboBridge(win: BridgeWindow): () => void {
     revisit = undefined
     deferred = false
     stalePage = undefined
+    restoredTitle = undefined
     frameNavigation = false
     if (registry[BRIDGE_KEY] === installed) delete registry[BRIDGE_KEY]
   }
@@ -404,6 +436,12 @@ export function installTurboBridge(win: BridgeWindow): () => void {
     // 新桥接安装时读取：卸载后不再随事件变化
     get visiting() {
       return visiting
+    },
+    get stalePage() {
+      return stalePage
+    },
+    get restoredTitle() {
+      return restoredTitle
     },
   }
   registry[BRIDGE_KEY] = installed

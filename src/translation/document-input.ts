@@ -16,7 +16,9 @@ import { INPUT_AUTO_REPLACE_DELAY_DEFAULT, isInputAutoReplaceDelay } from './inp
 import { isCandidateDraft } from './target-language'
 import {
   applySurfacePreferences,
+  createCopyFeedbackTimer,
   createProgressIndicator,
+  createShadowHost,
   createSurfaceExit,
   DEFAULT_SURFACE_PREFERENCES,
   syncSurfaceVisibility,
@@ -53,14 +55,15 @@ export function createDocumentInputTranslation(options: DocumentInputOptions): D
   let disposed = false
   let sessionEpoch = 0
   let requestId: string | undefined
-  let token: { root: Element; id: string } | undefined
+  let token: { root: Element; id: string; prior: string | null } | undefined
   let originalText = ''
   let translationText = ''
   let insertedText: string | undefined
   let canReplaceDocument = false
+  let replaceFailed = false
   let busy = false
   let replacing = false
-  let copyTimer: ReturnType<typeof setTimeout> | undefined
+  const copyFeedback = createCopyFeedbackTimer(COPY_FEEDBACK_MS)
   let verifyTimer: ReturnType<typeof setTimeout> | undefined
   let verifying = false
   let verifyAgain = false
@@ -88,14 +91,10 @@ export function createDocumentInputTranslation(options: DocumentInputOptions): D
 
   function ensureDom(): void {
     if (host !== undefined) return
-    const created = document.createElement('div')
-    created.setAttribute('data-wt-root', '')
-    created.style.cssText =
-      'all: initial !important; position: fixed !important; left: 0 !important; top: 0 !important; width: 0 !important; height: 0 !important; z-index: 2147483647 !important; pointer-events: none !important; display: none !important; contain: style !important;'
-    applySurfacePreferences(created, options.appearance?.() ?? DEFAULT_SURFACE_PREFERENCES)
-    const closed = created.attachShadow({ mode: 'closed' })
-    const style = document.createElement('style')
-    style.textContent = INPUT_POPOVER_CSS
+    const { host: created, shadow: closed, style } = createShadowHost(
+      INPUT_POPOVER_CSS,
+      options.appearance?.() ?? DEFAULT_SURFACE_PREFERENCES,
+    )
     const panel = document.createElement('div')
     panel.className = 'popover'
     panel.setAttribute('role', 'dialog')
@@ -199,11 +198,11 @@ export function createDocumentInputTranslation(options: DocumentInputOptions): D
       restoreButton.setAttribute('aria-label', options.t('wtInputRestore'))
     }
     if (copyButton !== undefined) {
-      if (copyTimer === undefined) copyButton.textContent = options.t('wtToolbarCopy')
+      if (!copyFeedback.isActive()) copyButton.textContent = options.t('wtToolbarCopy')
       copyButton.setAttribute('aria-label', options.t('wtToolbarCopy'))
     }
     if (copyOriginalButton !== undefined) {
-      if (copyTimer === undefined) copyOriginalButton.textContent = options.t('wtInputCopyOriginal')
+      if (!copyFeedback.isActive()) copyOriginalButton.textContent = options.t('wtInputCopyOriginal')
       copyOriginalButton.setAttribute('aria-label', options.t('wtInputCopyOriginal'))
     }
   }
@@ -265,7 +264,7 @@ export function createDocumentInputTranslation(options: DocumentInputOptions): D
     if (hintNode !== undefined) {
       hintNode.textContent = armed
         ? ''
-        : translationText === ''
+        : translationText === '' || replaceFailed
           ? ''
           : !canReplaceDocument
             ? options.t('wtInputEditorUnsupported')
@@ -279,10 +278,7 @@ export function createDocumentInputTranslation(options: DocumentInputOptions): D
   }
 
   function clearCopyTimer(): void {
-    if (copyTimer !== undefined) {
-      clearTimeout(copyTimer)
-      copyTimer = undefined
-    }
+    copyFeedback.clear()
   }
 
   function clearVerify(): void {
@@ -346,7 +342,8 @@ export function createDocumentInputTranslation(options: DocumentInputOptions): D
     if (current === undefined) return
     try {
       if (current.root.getAttribute(TOKEN_ATTRIBUTE) === current.id) {
-        current.root.removeAttribute(TOKEN_ATTRIBUTE)
+        if (current.prior === null) current.root.removeAttribute(TOKEN_ATTRIBUTE)
+        else current.root.setAttribute(TOKEN_ATTRIBUTE, current.prior)
       }
     } catch {
       void 0
@@ -381,6 +378,7 @@ export function createDocumentInputTranslation(options: DocumentInputOptions): D
     insertedText = undefined
     knownText = undefined
     canReplaceDocument = false
+    replaceFailed = false
     clearCopyTimer()
     clearVerify()
     hidePanel()
@@ -423,7 +421,7 @@ export function createDocumentInputTranslation(options: DocumentInputOptions): D
   }
 
   function onTrustedEdit(event: Event): void {
-    if (!event.isTrusted || disposed) return
+    if (!event.isTrusted || (event.type !== 'beforeinput' && event.defaultPrevented) || disposed) return
     const root = candidateRoot()
     invalidateSession()
     if (event.type === 'compositionstart' || (event instanceof InputEvent && event.isComposing)) {
@@ -550,12 +548,7 @@ export function createDocumentInputTranslation(options: DocumentInputOptions): D
 
   function flashButton(button: HTMLButtonElement | undefined, text: string): void {
     if (button === undefined) return
-    button.textContent = text
-    clearCopyTimer()
-    copyTimer = setTimeout(() => {
-      copyTimer = undefined
-      syncLabels()
-    }, COPY_FEEDBACK_MS)
+    copyFeedback.flash(() => { button.textContent = text }, syncLabels)
   }
 
   async function onCopy(original: boolean): Promise<void> {
@@ -595,7 +588,9 @@ export function createDocumentInputTranslation(options: DocumentInputOptions): D
     if (current === undefined || busy || replacing || !canReplaceDocument || translationText === '') return
     if (restore ? insertedText === undefined : insertedText !== undefined) return
     if (!current.root.isConnected) {
+      releaseToken()
       canReplaceDocument = false
+      replaceFailed = true
       insertedText = undefined
       knownText = undefined
       setStatus(options.t('wtInputTextChanged'), true)
@@ -603,6 +598,7 @@ export function createDocumentInputTranslation(options: DocumentInputOptions): D
       return
     }
     const epoch = sessionEpoch
+    const startHref = location.href
     const expectedText = restore ? insertedText! : originalText
     const text = restore ? originalText : translationText
     if (restore) focusEditor(current.root)
@@ -626,13 +622,14 @@ export function createDocumentInputTranslation(options: DocumentInputOptions): D
       result = { status: 'failed' }
     }
     if (disposed || epoch !== sessionEpoch || token?.id !== current.id) return
-    if (!options.enabled() || !current.root.isConnected) {
+    if (!options.enabled() || !current.root.isConnected || location.href !== startHref) {
       closeSession()
       return
     }
     busy = false
     replacing = false
     if (result.status === 'ok') {
+      replaceFailed = false
       if (restore) {
         closeSession()
         setStatus('')
@@ -645,9 +642,11 @@ export function createDocumentInputTranslation(options: DocumentInputOptions): D
       canReplaceDocument = result.canReplace
       setStatus(options.t(result.canReplace ? 'wtInputRestoreHint' : 'wtInputEditorUnsupported'), !result.canReplace)
     } else if (result.status === 'unsupported' && !restore) {
+      replaceFailed = false
       canReplaceDocument = false
       setStatus(translationText)
     } else {
+      replaceFailed = true
       insertedText = undefined
       knownText = undefined
       canReplaceDocument = false
@@ -670,18 +669,21 @@ export function createDocumentInputTranslation(options: DocumentInputOptions): D
     ensureDom()
     invalidateSession()
     const epoch = sessionEpoch
+    const startHref = location.href
     const id = createId()
     const request = createId()
+    const prior = root.getAttribute(TOKEN_ATTRIBUTE)
     try {
       root.setAttribute(TOKEN_ATTRIBUTE, id)
     } catch {
       return false
     }
-    token = { root, id }
+    token = { root, id, prior }
     originalText = ''
     translationText = ''
     insertedText = undefined
     canReplaceDocument = false
+    replaceFailed = false
     busy = true
     requestId = request
     if (!automatic) {
@@ -697,7 +699,7 @@ export function createDocumentInputTranslation(options: DocumentInputOptions): D
       snapshot = { status: 'failed' }
     }
     if (disposed || epoch !== sessionEpoch || token?.id !== id) return true
-    if (!options.enabled() || candidateRoot() !== root || document.hidden || composingRoot !== undefined ||
+    if (!options.enabled() || location.href !== startHref || candidateRoot() !== root || document.hidden || composingRoot !== undefined ||
       (automatic && options.triggerMode?.() === 'manual')) {
       closeSession()
       return true
@@ -748,6 +750,10 @@ export function createDocumentInputTranslation(options: DocumentInputOptions): D
       reply = undefined
     }
     if (disposed || epoch !== sessionEpoch || token?.id !== id) return true
+    if (location.href !== startHref) {
+      closeSession()
+      return true
+    }
     requestId = undefined
     if (reply === undefined || !reply.ok || reply.texts === undefined || reply.texts.length !== 1 || (reply.texts[0] ?? '').trim() === '') {
       busy = false

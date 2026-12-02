@@ -25,7 +25,7 @@ export const requests = new Map<string, TrackedRequest>()
 export const interactive = new Set<string>()
 /** 已结束的页面会话：旧文档卸载前发出的消息可能晚于端口断开才到达。 */
 const endedPageSessions = new Set<string>()
-const ENDED_PAGE_SESSIONS_MAX = 256
+const ENDED_PAGE_SESSIONS_MAX = 1024
 
 export function assistScope(sender: MessageSender): string {
   return `${sender.tab?.id ?? -1}:${sender.documentId ?? sender.frameId ?? 0}`
@@ -44,14 +44,19 @@ export function pageSessionEnded(key: string | undefined): boolean {
  * 文档已消失：中止它的排队与在途请求，让出调度槽。中止走 cancelled 路径，不计失败，也不触发 429 暂停。
  * 按会话而不是 assistScope 匹配：Firefox 没有 documentId，同一标签页的新旧文档共用一个 scope。
  */
-export function endPageSession(key: string): void {
+export function endPageSession(key: string, docScopePrefix?: string): void {
   endedPageSessions.add(key)
   if (endedPageSessions.size > ENDED_PAGE_SESSIONS_MAX) {
     const oldest = endedPageSessions.values().next().value
     if (oldest !== undefined) endedPageSessions.delete(oldest)
   }
   for (const [requestKey, request] of requests) {
-    if (request.pageSession !== key) continue
+    const matchesSession = request.pageSession === key
+    const matchesSessionlessDoc =
+      docScopePrefix !== undefined &&
+      request.pageSession === undefined &&
+      requestKey.startsWith(docScopePrefix)
+    if (!matchesSession && !matchesSessionlessDoc) continue
     request.abort()
     requests.delete(requestKey)
     interactive.delete(requestKey)
@@ -68,6 +73,8 @@ export function abortTabRequests(tabId: number): void {
   }
 }
 
+const activeSessionPorts = new Map<string, Set<unknown>>()
+
 export function installPageSessions(): void {
   browser.runtime.onConnect.addListener((port) => {
     if (!port.name.startsWith(PAGE_PORT_PREFIX)) return
@@ -82,8 +89,21 @@ export function installPageSessions(): void {
       return
     }
     const key = pageSessionKey(sender, session)!
+    const docScopePrefix =
+      typeof sender.documentId === 'string' && sender.documentId !== ''
+        ? `${assistScope(sender)}:`
+        : undefined
+    let ports = activeSessionPorts.get(key)
+    if (!ports) {
+      ports = new Set()
+      activeSessionPorts.set(key, ports)
+    }
+    ports.add(port)
     port.onDisconnect.addListener(() => {
-      endPageSession(key)
+      const current = activeSessionPorts.get(key)
+      if (!current?.delete(port) || current.size > 0) return
+      activeSessionPorts.delete(key)
+      endPageSession(key, docScopePrefix)
     })
   })
 }

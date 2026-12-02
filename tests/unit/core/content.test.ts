@@ -135,6 +135,7 @@ vi.mock('../../../src/shared/settings', () => ({
     return state.settings
   }),
   getCustomEntries: vi.fn(async () => state.entries),
+  watchCustomEntries: vi.fn(() => () => undefined),
   watchSettings: vi.fn((listener: (settings: unknown) => void) => {
     state.settingsListener = listener
     return state.unwatchSettings

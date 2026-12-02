@@ -5,9 +5,10 @@ import { deepActiveElement } from './input-translation'
 import type { SelectionAnchor } from './selection'
 import {
   applySurfacePreferences,
+  createCopyFeedbackTimer,
   createProgressIndicator,
+  createShadowHost,
   createSurfaceExit,
-  DEFAULT_SURFACE_PREFERENCES,
   SURFACE_CSS,
   syncSurfaceVisibility,
   type SurfacePreferences,
@@ -79,8 +80,8 @@ export interface TranslationPanel {
   setStyle(style: 'classic' | 'cyber' | 'glass'): void
   setPreferences(preferences: SurfacePreferences): void
   setLabels(labels: PanelLabels): void
-  showToolbar(anchor: SelectionAnchor, configured: boolean, onAction: (action: ToolbarAction) => void): void
-  setToolbarCopyResult(copied: boolean): void
+  showToolbar(anchor: SelectionAnchor, configured: boolean, onAction: (action: ToolbarAction, copyToken?: number) => void): void
+  setToolbarCopyResult(copied: boolean, copyToken?: number): void
   focusToolbar(): boolean
   isOpen(): boolean
   showSelection(source: string): void
@@ -101,8 +102,8 @@ export interface TranslationPanel {
   setOnLiteral(handler: () => void): void
   setOnRetry(handler: () => void): void
   setOnDismissProactive(handler: () => void): void
-  setOnCopyResult(handler: (text: string) => void): void
-  setCopyResultFeedback(copied: boolean): void
+  setOnCopyResult(handler: (text: string, copyToken?: number) => void): void
+  setCopyResultFeedback(copied: boolean, copyToken?: number): void
   setFloating(view: FloatingView, labels: FloatingLabels, callbacks: FloatingCallbacks): void
 }
 
@@ -149,22 +150,22 @@ const PANEL_CSS = `${SURFACE_CSS}
 .panel-target { color: inherit; font-size: 14px; line-height: 1.6; white-space: pre-wrap; overflow-wrap: anywhere; text-wrap: pretty; }
 .panel-note { margin-top: 8px; font-size: 12.5px; line-height: 1.6; color: var(--wt-muted); white-space: pre-wrap; }
 details.panel-source { margin-top: 10px; padding: 0; border: 0; background: transparent; font-size: 12px; }
-.panel-source summary { cursor: pointer; font-weight: 500; user-select: none; min-height: var(--gcn-control-sm); }
+.panel-source summary { border-radius: var(--gcn-radius); cursor: pointer; font-weight: 500; user-select: none; min-height: var(--gcn-control-sm); }
 details.panel-source > div { margin-top: 6px; }
 .panel-source details { font-size: 12px; }
-.panel-status { padding: 10px 14px; color: var(--wt-muted); font-size: 12px; line-height: 1.55; overflow-wrap: anywhere; }
+.panel-status { padding: 10px 14px; color: var(--wt-muted); font-size: 12px; font-variant-numeric: tabular-nums; line-height: 1.55; overflow-wrap: anywhere; }
 .panel-status-error { color: var(--gcn-danger-fg); }
 .panel-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; padding: 0 14px 10px; }
 .panel-actions button { min-height: var(--gcn-control-sm); padding: 2px 0; font: inherit; font-size: 12px; color: var(--wt-accent); cursor: pointer; background: transparent; border: 1px solid transparent; border-radius: var(--gcn-radius); font-weight: 500; }
 .panel-actions button:hover { background: var(--gcn-invisible-hover-bg); }
 .panel-more { margin-left: auto; color: var(--wt-muted); font-size: 12px; }
-.panel-more summary { cursor: pointer; list-style: none; min-width: var(--gcn-control-sm); min-height: var(--gcn-control-sm); text-align: center; }
+.panel-more summary { border-radius: var(--gcn-radius); cursor: pointer; list-style: none; min-width: var(--gcn-control-sm); min-height: var(--gcn-control-sm); text-align: center; }
 .panel-more summary::-webkit-details-marker { display: none; }
 .panel-more > div { display: flex; flex-wrap: wrap; gap: 8px; padding-top: 6px; }
 .panel-mascot { width: 24px; height: 24px; border-radius: 6px; flex: none; }
 .panel.is-feedback .panel-actions { padding-top: 5px; padding-left: 46px; }
 .error-details { min-width: 0; font-size: 12px; line-height: 1.5; color: var(--wt-muted); }
-.error-details > summary { cursor: pointer; width: fit-content; min-height: var(--gcn-control-sm); }
+.error-details > summary { border-radius: var(--gcn-radius); cursor: pointer; width: fit-content; min-height: var(--gcn-control-sm); }
 .error-reason { margin-top: 4px; max-height: 6em; overflow: auto; overflow-wrap: anywhere; white-space: pre-wrap; user-select: text; }
 .panel-error-details { margin: 0 0 8px; }
 .notice-error-details { margin: 0 calc(11px / var(--wt-notice-scale)) calc(8px / var(--wt-notice-scale)); font-size: calc(11px / var(--wt-notice-scale)); }
@@ -173,9 +174,9 @@ details.panel-source > div { margin-top: 6px; }
 .notice-speech { position: relative; flex: 0 1 auto; min-width: 0; box-sizing: border-box; width: calc(176px / var(--wt-notice-scale)); color: var(--wt-ink); background: var(--wt-surface); border: 1px solid var(--wt-border); border-radius: calc(12px / var(--wt-notice-scale)); box-shadow: var(--gcn-shadow-overlay); }
 .notice-speech::before { content: ''; position: absolute; left: calc(-4px / var(--wt-notice-scale)); top: 60%; width: calc(7px / var(--wt-notice-scale)); height: calc(7px / var(--wt-notice-scale)); transform: rotate(45deg); background: var(--wt-surface); border-left: 1px solid var(--wt-border); border-bottom: 1px solid var(--wt-border); }
 .pause-status[data-side='right'] .notice-speech::before { left: auto; right: calc(-4px / var(--wt-notice-scale)); transform: rotate(225deg); }
-.pause-status .pause-resume { box-sizing: border-box; width: 100%; display: flex; flex-direction: column; align-items: flex-start; gap: 2px; padding: calc(10px / var(--wt-notice-scale)) calc(28px / var(--wt-notice-scale)) calc(10px / var(--wt-notice-scale)) calc(10px / var(--wt-notice-scale)); font: inherit; font-size: calc(12px / var(--wt-notice-scale)); line-height: 1.5; color: var(--wt-ink); background: transparent; border: 0; text-align: start; cursor: pointer; }
+.pause-status .pause-resume { box-sizing: border-box; width: 100%; display: flex; flex-direction: column; align-items: flex-start; gap: 2px; padding: calc(10px / var(--wt-notice-scale)) calc(28px / var(--wt-notice-scale)) calc(10px / var(--wt-notice-scale)) calc(10px / var(--wt-notice-scale)); font: inherit; font-size: calc(12px / var(--wt-notice-scale)); line-height: 1.5; color: var(--wt-ink); background: transparent; border: 0; border-radius: inherit; text-align: start; cursor: pointer; }
 .pause-status .pause-resume:disabled { cursor: default; }
-.pause-reason { color: inherit; }
+.pause-reason { color: inherit; font-variant-numeric: tabular-nums; }
 .notice-link { color: var(--wt-accent); font-size: calc(11px / var(--wt-notice-scale)); }
 .notice-close { position: absolute; right: calc(3px / var(--wt-notice-scale)); top: calc(3px / var(--wt-notice-scale)); width: calc(24px / var(--wt-notice-scale)); height: calc(24px / var(--wt-notice-scale)); padding: 0; color: var(--wt-muted); font: inherit; background: transparent; border: 0; border-radius: 5px; cursor: pointer; }
 @media (forced-colors: active) { .notice-speech::before { display: none; } }
@@ -185,14 +186,7 @@ const GAP = 8
 const MARGIN = 12
 
 export function createTranslationPanel(): TranslationPanel {
-  const host = document.createElement('div')
-  host.setAttribute('data-wt-root', '')
-  host.style.cssText =
-    'all: initial !important; position: fixed !important; left: 0 !important; top: 0 !important; width: 0 !important; height: 0 !important; z-index: 2147483647 !important; pointer-events: none !important; display: none !important; contain: style !important;'
-  applySurfacePreferences(host, DEFAULT_SURFACE_PREFERENCES)
-  const shadow = host.attachShadow({ mode: 'closed' })
-  const style = document.createElement('style')
-  style.textContent = PANEL_CSS
+  const { host, shadow, style } = createShadowHost(PANEL_CSS)
   let labels = DEFAULT_LABELS
   let titleIntent: AssistResult['intent'] = 'translate'
   let loading = false
@@ -356,14 +350,20 @@ export function createTranslationPanel(): TranslationPanel {
   let onLiteral: () => void = () => undefined
   let onRetry: () => void = () => undefined
   let onDismissProactive: () => void = () => undefined
-  let onCopyResult: (text: string) => void = () => undefined
+  let onCopyResult: (text: string, copyToken?: number) => void = () => undefined
   let onHintOpen: () => void = () => undefined
-  let toolbarAction: ((action: ToolbarAction) => void) | undefined
+  let toolbarAction: ((action: ToolbarAction, copyToken?: number) => void) | undefined
   let copyFeedback: boolean | undefined
   let resultText = ''
   /** 本条结果上确实点过复制：换了新结果后，迟到的反馈不能落到新结果上 */
   let copyArmed = false
-  let copyResultTimer: ReturnType<typeof setTimeout> | undefined
+  let copySurfaceGen = 0
+  let copyOpSeq = 0
+  let activeCopyOp: { readonly token: number; readonly surface: number } | undefined
+  let toolbarGen = 0
+  let toolbarCopySeq = 0
+  let activeToolbarCopy: { readonly token: number; readonly surface: number } | undefined
+  const copyResultFeedback = createCopyFeedbackTimer()
   let pendingRaf = 0
   let returnFocus: HTMLElement | undefined
   const resizeObserver =
@@ -495,6 +495,7 @@ export function createTranslationPanel(): TranslationPanel {
   }
 
   function attach(): void {
+    if (disposed) return
     const selection = window.getSelection()
     const target =
       modalFor(selection?.anchorNode ?? null) ??
@@ -545,11 +546,13 @@ export function createTranslationPanel(): TranslationPanel {
     // syncHostAttachment 调用频繁：同一个 dialog 仍在观察时直接复用，不重建、不重新上溯祖先
     if (modalObserver !== undefined && observedModalHost === modalHost) return
     disconnectModalObserver()
-    if (floatingEntry === undefined || modalHost === undefined || typeof MutationObserver !== 'function') return
+    if (disposed || modalHost === undefined || typeof MutationObserver !== 'function') return
     const observed = modalHost
     observedModalHost = observed
     const observer = new MutationObserver(() => {
       if (observed.isConnected && observed.open) return
+      releaseModal()
+      if (!disposed && host.parentElement !== document.documentElement) document.documentElement.append(host)
       floatingEntry?.closeMenu()
       if (state !== 'hidden') close()
       else applyState(state)
@@ -574,6 +577,7 @@ export function createTranslationPanel(): TranslationPanel {
   }
 
   function syncHostAttachment(): void {
+    if (disposed) return
     const visible = state !== 'hidden' || pauseShown || floatingEntry !== undefined || surfaceExits.some(({ exit }) => exit.isClosing())
     if (visible) attach()
     else {
@@ -582,7 +586,7 @@ export function createTranslationPanel(): TranslationPanel {
     }
     host.style.setProperty('display', visible ? 'block' : 'none', 'important')
     if (visible) openTopLayer()
-    if (floatingEntry !== undefined && modalHost !== undefined) watchModalHost()
+    if (visible && modalHost !== undefined) watchModalHost()
     else disconnectModalObserver()
   }
 
@@ -611,6 +615,7 @@ export function createTranslationPanel(): TranslationPanel {
   }
 
   function setFloating(view: FloatingView, labelsForFloating: FloatingLabels, callbacks: FloatingCallbacks): void {
+    if (disposed) return
     if (mascotUrl !== callbacks.imageUrl) {
       mascotUrl = callbacks.imageUrl
       pauseMascot.src = mascotUrl
@@ -852,7 +857,7 @@ export function createTranslationPanel(): TranslationPanel {
     panel.setAttribute('aria-label', labels.result)
     closeButton.setAttribute('aria-label', labels.close)
     title.textContent = feedbackError ? labels.failed ?? DEFAULT_LABELS.failed : labels[titleIntent]
-    if (copyResultTimer === undefined) copyResultButton.textContent = labels.copy
+    if (!copyResultFeedback.isActive()) copyResultButton.textContent = labels.copy
     literalButton.textContent = feedbackError ? labels.retry ?? DEFAULT_LABELS.retry : labels.literal
     moreSummary.setAttribute('aria-label', labels.more ?? DEFAULT_LABELS.more)
     panelErrorDetails.summary.textContent = labels.details
@@ -872,22 +877,29 @@ export function createTranslationPanel(): TranslationPanel {
     if (!configureHint.hidden) configureHint.textContent = labels.configureHint
     toolbarClose.setAttribute('aria-label', labels.close)
     if (toolbarAnnouncement.textContent !== '') toolbarAnnouncement.textContent = copyButton.textContent
-    if (pauseKind === 'error') pauseLink.textContent = labels.retry ?? DEFAULT_LABELS.retry
-    else if (defaultResumeLabel) pauseLink.textContent = labels.resume
+    if (pauseKind === 'error') {
+      pauseReason.textContent = labels.failed ?? DEFAULT_LABELS.failed
+      pauseLink.textContent = labels.retry ?? DEFAULT_LABELS.retry
+    } else if (pauseKind === 'limit') {
+      pauseReason.textContent = labels.limit ?? DEFAULT_LABELS.limit
+      if (defaultResumeLabel) pauseLink.textContent = labels.resume
+    } else if (pauseKind === 'paused') {
+      pauseReason.textContent = labels.paused ?? DEFAULT_LABELS.paused
+      if (defaultResumeLabel) pauseLink.textContent = labels.resume
+    }
     if (loading) status.textContent = labels.loading
     for (const summary of shadow.querySelectorAll('.panel-source > summary')) summary.textContent = labels.source
     if (state !== 'hidden' || pauseShown) applyState(state)
   }
 
   function clearCopyResultTimer(): void {
-    if (copyResultTimer !== undefined) {
-      clearTimeout(copyResultTimer)
-      copyResultTimer = undefined
-    }
+    copyResultFeedback.clear()
   }
 
   function resetBody(): void {
     clearCopyResultTimer()
+    copySurfaceGen += 1
+    activeCopyOp = undefined
     resultText = ''
     copyArmed = false
     copyResultButton.textContent = labels.copy
@@ -1006,8 +1018,11 @@ export function createTranslationPanel(): TranslationPanel {
 
   closeButton.addEventListener('click', () => close(undefined, true))
   copyResultButton.addEventListener('click', () => {
+    if (disposed) return
+    const token = ++copyOpSeq
+    activeCopyOp = { token, surface: copySurfaceGen }
     copyArmed = true
-    onCopyResult(resultText)
+    onCopyResult(resultText, token)
   })
   function onErrorDetailsToggle(event: Event): void {
     if (disposed) return
@@ -1065,7 +1080,13 @@ export function createTranslationPanel(): TranslationPanel {
   })
   for (const [action, button] of actionButtons) {
     button.addEventListener('click', (event) => {
-      if (!event.isTrusted || button.disabled || state !== 'toolbar') return
+      if (disposed || !event.isTrusted || button.disabled || state !== 'toolbar') return
+      if (action === 'copy') {
+        const token = ++toolbarCopySeq
+        activeToolbarCopy = { token, surface: toolbarGen }
+        toolbarAction?.(action, token)
+        return
+      }
       toolbarAction?.(action)
     })
   }
@@ -1084,11 +1105,15 @@ export function createTranslationPanel(): TranslationPanel {
   return {
     setStyle,
     setPreferences(preferences) {
+      if (disposed) return
       applySurfacePreferences(host, preferences)
       setStyle(preferences.uiStyle)
     },
     setLabels,
     showToolbar(nextAnchor, configured, onAction) {
+      if (disposed) return
+      toolbarGen += 1
+      activeToolbarCopy = undefined
       anchor = nextAnchor
       toolbarAction = onAction
       copyFeedback = undefined
@@ -1099,23 +1124,28 @@ export function createTranslationPanel(): TranslationPanel {
       setStatus('', false)
       applyState('toolbar')
     },
-    setToolbarCopyResult(copied) {
-      if (state !== 'toolbar') return
+    setToolbarCopyResult(copied, copyToken) {
+      if (disposed || state !== 'toolbar') return
+      if (copyToken !== undefined) {
+        if (activeToolbarCopy?.token !== copyToken || activeToolbarCopy.surface !== toolbarGen) return
+        activeToolbarCopy = undefined
+      }
       copyFeedback = copied
       copyButton.textContent = copied ? labels.copied : labels.copyFailed
       toolbarAnnouncement.textContent = copyButton.textContent
     },
     focusToolbar() {
-      if (state !== 'toolbar') return false
+      if (disposed || state !== 'toolbar') return false
       const current = enabledToolbarButtons().find((button) => button.tabIndex === 0) ?? enabledToolbarButtons()[0]
       if (current === undefined) return false
       current.focus({ preventScroll: true })
       return shadow.activeElement === current
     },
     isOpen() {
-      return state !== 'hidden' || floatingEntry?.isMenuOpen() === true
+      return !disposed && (state !== 'hidden' || floatingEntry?.isMenuOpen() === true)
     },
     showSelection() {
+      if (disposed) return
       titleIntent = 'translate'
       title.textContent = labels.translate
       resetBody()
@@ -1125,6 +1155,7 @@ export function createTranslationPanel(): TranslationPanel {
       applyState('panel')
     },
     showSelectionResult(source, translations) {
+      if (disposed) return
       titleIntent = 'translate'
       title.textContent = labels.translate
       resetBody()
@@ -1139,6 +1170,7 @@ export function createTranslationPanel(): TranslationPanel {
       applyState('panel')
     },
     showAssist(source, result) {
+      if (disposed) return
       titleIntent = result.intent
       title.textContent = labels[titleIntent]
       resetBody()
@@ -1162,6 +1194,7 @@ export function createTranslationPanel(): TranslationPanel {
       applyState('panel')
     },
     showHint(nextAnchor, onOpen) {
+      if (disposed) return
       anchor = nextAnchor
       onHintOpen = onOpen
       resetBody()
@@ -1169,6 +1202,7 @@ export function createTranslationPanel(): TranslationPanel {
       applyState('hint')
     },
     showError(message) {
+      if (disposed) return
       resetBody()
       feedbackError = true
       panel.classList.add('is-feedback')
@@ -1184,25 +1218,34 @@ export function createTranslationPanel(): TranslationPanel {
       applyState('panel')
     },
     showNotice(message) {
+      if (disposed) return
+      titleIntent = 'none'
+      title.textContent = labels.none
       resetBody()
       setStatus(message, true)
       applyState('panel')
     },
     showPauseStatus(reason, resumable, actionLabel, kind) {
+      if (disposed) return
       setPauseStatus(reason, resumable, actionLabel, kind)
     },
     hidePauseStatus() {
-      if (pauseKind !== undefined) setPauseStatus(undefined, false)
+      if (!disposed && pauseKind !== undefined) setPauseStatus(undefined, false)
     },
     setAnchor(next) {
-      anchor = next
+      if (!disposed) anchor = next
     },
     containsEvent(event) {
-      return isEventInside(event)
+      return !disposed && isEventInside(event)
     },
     close,
     dispose() {
+      if (disposed) return
       disposed = true
+      copySurfaceGen += 1
+      toolbarGen += 1
+      activeCopyOp = undefined
+      activeToolbarCopy = undefined
       panelErrorDetails.element.removeEventListener('toggle', onErrorDetailsToggle)
       noticeErrorDetails.element.removeEventListener('toggle', onErrorDetailsToggle)
       pauseShown = false
@@ -1243,18 +1286,24 @@ export function createTranslationPanel(): TranslationPanel {
     setOnCopyResult(handler) {
       onCopyResult = handler
     },
-    setCopyResultFeedback(copied) {
-      if (document.hidden || state !== 'panel' || !actions.contains(copyResultButton) || !copyArmed) return
-      clearCopyResultTimer()
+    setCopyResultFeedback(copied, copyToken) {
+      if (disposed || document.hidden || state !== 'panel' || !actions.contains(copyResultButton) || !copyArmed) return
+      if (copyToken !== undefined) {
+        if (activeCopyOp?.token !== copyToken || activeCopyOp.surface !== copySurfaceGen) return
+        activeCopyOp = undefined
+      }
       const message = copied ? labels.copied : labels.copyFailed
       // 反馈写在按钮上；读屏通过隐藏的 live 区域得到同一条消息，不在状态区重复显示
-      copyResultButton.textContent = message
-      panelAnnouncement.textContent = message
-      copyResultTimer = setTimeout(() => {
-        copyResultTimer = undefined
-        copyResultButton.textContent = labels.copy
-        panelAnnouncement.textContent = ''
-      }, 1500)
+      copyResultFeedback.flash(
+        () => {
+          copyResultButton.textContent = message
+          panelAnnouncement.textContent = message
+        },
+        () => {
+          copyResultButton.textContent = labels.copy
+          panelAnnouncement.textContent = ''
+        },
+      )
     },
     setFloating,
   }

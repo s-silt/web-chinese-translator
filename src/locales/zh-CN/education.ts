@@ -6,7 +6,6 @@ import shared from './education/shared'
 import students from './education/students'
 import teachers from './education/teachers'
 import { mergeDictionaries } from './helpers'
-
 /**
  * GitHub 教育介绍页（/education 及学生、教师、学校、合作伙伴子页）。
  * shared 收页内导航、标签页标题、共用 CTA 与常见问题、全局导航与页脚里的产品名（scoped，等待全站 sweep），

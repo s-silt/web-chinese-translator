@@ -68,10 +68,14 @@ function sameEntries(a: CustomEntries, b: CustomEntries): boolean {
 
 export function createController(options: ControllerOptions): Controller {
   const host = options.host ?? (globalThis as unknown as ControllerHost)
+  const checkExcluded = options.isPathExcluded
+  const emitReset = options.onReset
+  const emitActive = options.onActiveChange
   let settings = options.settings
   let customEntries = options.customEntries
   let bundle = options.bundle
   let disposed = false
+  let activeGeneration = 0
   /** 翻译过：缓存里可能有本实例的译文 */
   let everActive = false
   /** 停止翻译期间语言包、词条、时间本地化开关或本地时区有变化：缓存里的译文已过时，恢复翻译时补发重置 */
@@ -79,11 +83,11 @@ export function createController(options: ControllerOptions): Controller {
 
   /** 已译副本随之过时：翻译中立即通知，停止期间等恢复翻译 */
   function noteStaleCopies(): void {
-    if (translator.active) options.onReset?.('change')
+    if (translator.active) emitReset?.('change')
     else if (everActive) pendingReset = true
   }
 
-  const isExcluded = (): boolean => options.isPathExcluded(host.location.pathname, settings.excludedPaths)
+  const isExcluded = (): boolean => checkExcluded(host.location.pathname, settings.excludedPaths)
 
   const translator = createTranslator({
     matcher: createMatcher(bundle, { custom: customEntries }),
@@ -98,9 +102,10 @@ export function createController(options: ControllerOptions): Controller {
   /** 停止并还原；之前在翻译时通知重置 */
   function stopTranslator(reason: ResetReason = 'change'): void {
     if (!translator.active) return
+    activeGeneration++
     translator.stop()
-    options.onActiveChange?.(false)
-    options.onReset?.(reason)
+    emitActive?.(false)
+    emitReset?.(reason)
   }
 
   /** 按开关与排除路径启停；仍在翻译时检查页面类型 */
@@ -119,11 +124,12 @@ export function createController(options: ControllerOptions): Controller {
       zoneWatcher.check()
       translator.start()
       everActive = true
-      options.onActiveChange?.(true)
-      // 先启动再通知：桥接据「在翻译」把缓存里的译文记为过时
-      if (pendingReset) {
+      const gen = ++activeGeneration
+      emitActive?.(true)
+      // 先启动再通知：桥接据「在翻译」把缓存里的译文记为过时；回调里同步 dispose 时不再触发过期通知
+      if (!disposed && gen === activeGeneration && pendingReset) {
         pendingReset = false
-        options.onReset?.('change')
+        emitReset?.('change')
       }
     }
   }
@@ -154,7 +160,7 @@ export function createController(options: ControllerOptions): Controller {
       if (timeChanged && !wasActive && everActive) pendingReset = true
       sync()
       // 本次停止翻译时已通知过
-      if (timeChanged && wasActive && translator.active) options.onReset?.('change')
+      if (timeChanged && wasActive && translator.active) emitReset?.('change')
     },
 
     updateCustomEntries(entries) {

@@ -14,11 +14,11 @@ import developerApps from '../../../src/locales/zh-CN/settings-developer/apps'
 import accountModeration from '../../../src/locales/zh-CN/settings-developer/moderation'
 import developerPermissions from '../../../src/locales/zh-CN/settings-developer/permissions'
 import { zhTW } from '../../../src/locales/zh-TW/index'
-import twOrgSettings from '../../../src/locales/zh-TW/org-settings'
+import { twOrgSettings } from '../../../src/locales/zh-TW/index'
 import {
   DEPENDABOT_RULES_REGEXP as TW_DEPENDABOT_RULES_REGEXP,
   DEPENDABOT_RULES_SCOPED as TW_DEPENDABOT_RULES_SCOPED,
-} from '../../../src/locales/zh-TW/org-settings/security'
+} from '../../../src/locales/zh-TW/index'
 
 /** 以通用类型访问词条，便于用任意字符串取值 */
 const dict: PageDictionary = orgSettings

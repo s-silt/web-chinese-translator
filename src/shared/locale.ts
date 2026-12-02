@@ -4,11 +4,11 @@
  */
 
 /** 页面翻译语言 */
-export const PAGE_LOCALES = ['zh-CN', 'zh-TW'] as const
+const PAGE_LOCALES = ['zh-CN', 'zh-TW'] as const
 export type PageLocale = (typeof PAGE_LOCALES)[number]
 
 /** 扩展界面语言 */
-export const UI_LANGUAGES = ['zh-CN', 'zh-TW', 'en', 'ja', 'ko'] as const
+const UI_LANGUAGES = ['zh-CN', 'zh-TW', 'en', 'ja', 'ko'] as const
 export type UiLanguage = (typeof UI_LANGUAGES)[number]
 
 /** 语言设置：auto 按浏览器识别 */

@@ -244,13 +244,19 @@ async function purgeExpired(
   }
 }
 
-async function lookup(scope: PersistentCacheScope, texts: readonly string[]): Promise<Map<string, TranslationCacheEntry>> {
+async function lookup(
+  scope: PersistentCacheScope,
+  texts: readonly string[],
+  isCancelled: () => boolean,
+): Promise<Map<string, TranslationCacheEntry>> {
   const generation = clearGeneration
   const keys = await Promise.all(texts.map((text) => entryKey(scope, text)))
+  if (isCancelled()) return new Map()
   const values = await withStore('readonly', (store) => {
     const requests = keys.map((key) => store.get(key) as IDBRequest<unknown>)
     return () => requests.map((request) => request.result)
   })
+  if (isCancelled()) return new Map()
   const now = Date.now()
   const found = new Map<string, TranslationCacheEntry>()
   const stale: [string, CacheRecord][] = []
@@ -278,15 +284,18 @@ export async function readPersistentTranslations(
   texts: readonly string[],
 ): Promise<Map<string, TranslationCacheEntry>> {
   if (texts.length === 0 || !usable()) return new Map()
+  let cancelled = false
   let timer: ReturnType<typeof setTimeout> | undefined
   const timeout = new Promise<never>((_, reject) => {
     timer = setTimeout(() => {
+      cancelled = true
       reject(unavailable())
     }, READ_TIMEOUT_MS)
   })
   try {
-    return await Promise.race([lookup(scope, texts), timeout])
+    return await Promise.race([lookup(scope, texts, () => cancelled), timeout])
   } catch {
+    cancelled = true
     markFailed()
     return new Map()
   } finally {

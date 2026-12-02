@@ -9,12 +9,22 @@
  */
 import { COMMENT_NODE, ELEMENT_NODE, isTextNode } from './dom'
 import type { RecordStore } from './records'
-import { FULL_PUNCT_END_RE, FULL_PUNCT_START_RE } from './text'
+import { hasFullPunctEnd, hasFullPunctStart, isSpaceCode } from './text'
 
-const LEADING_SPACE_RE = /^\s+/
-const TRAILING_SPACE_RE = /\s+$/
 /** 只有空白（含 NBSP） */
 export const SPACE_ONLY_RE = /^\s+$/
+
+function trimLeadingSpaces(text: string): string {
+  let i = 0
+  while (i < text.length && isSpaceCode(text.charCodeAt(i))) i++
+  return i === 0 ? text : text.slice(i)
+}
+
+function trimTrailingSpaces(text: string): string {
+  let i = text.length
+  while (i > 0 && isSpaceCode(text.charCodeAt(i - 1))) i--
+  return i === text.length ? text : text.slice(0, i)
+}
 
 export interface TextFit {
   /** 译文的写入值：按当前语境去掉紧邻全角标点一侧的空白；两端有空白时记下译文，轮末重算 */
@@ -48,14 +58,26 @@ function adjacent(node: Node, forward: boolean): Node | null {
 
 /** 元素内第一个（forward）或最后一个非空文本节点 */
 function edgeText(element: Element, forward: boolean): Text | null {
-  for (let child = forward ? element.firstChild : element.lastChild; child;) {
-    if (isTextNode(child)) {
-      if (child.data !== '') return child
-    } else if (child.nodeType === ELEMENT_NODE) {
-      const found = edgeText(child as Element, forward)
-      if (found) return found
+  let cur: Node | null = forward ? element.firstChild : element.lastChild
+  while (cur) {
+    if (isTextNode(cur)) {
+      if (cur.data !== '') return cur
+    } else if (cur.nodeType === ELEMENT_NODE) {
+      const deep = forward ? cur.firstChild : cur.lastChild
+      if (deep) {
+        cur = deep
+        continue
+      }
     }
-    child = forward ? child.nextSibling : child.previousSibling
+    while (cur && cur !== element) {
+      const sib = forward ? cur.nextSibling : cur.previousSibling
+      if (sib) {
+        cur = sib
+        break
+      }
+      cur = cur.parentNode
+    }
+    if (!cur || cur === element) return null
   }
   return null
 }
@@ -77,22 +99,22 @@ export function createTextFit(records: RecordStore, spaceable: (node: Text) => b
   function ownPunctEdge(node: Node | null, start: boolean): boolean {
     if (node?.nodeType !== ELEMENT_NODE) return false
     const text = edgeText(node as Element, start)
-    return text !== null && records.ownText(text) && (start ? FULL_PUNCT_START_RE : FULL_PUNCT_END_RE).test(text.data)
+    return text !== null && records.ownText(text) && (start ? hasFullPunctStart(text.data) : hasFullPunctEnd(text.data))
   }
 
   function fitValue(node: Text, value: string): string {
     let result = value
-    if (LEADING_SPACE_RE.test(result) && ownPunctEdge(adjacent(node, false), false)) {
-      result = result.replace(LEADING_SPACE_RE, '')
+    if (result.length > 0 && isSpaceCode(result.charCodeAt(0)) && ownPunctEdge(adjacent(node, false), false)) {
+      result = trimLeadingSpaces(result)
     }
-    if (TRAILING_SPACE_RE.test(result) && ownPunctEdge(adjacent(node, true), true)) {
-      result = result.replace(TRAILING_SPACE_RE, '')
+    if (result.length > 0 && isSpaceCode(result.charCodeAt(result.length - 1)) && ownPunctEdge(adjacent(node, true), true)) {
+      result = trimTrailingSpaces(result)
     }
     return result
   }
 
   function noteEdge(node: Text, value: string): void {
-    if (FULL_PUNCT_START_RE.test(value) || FULL_PUNCT_END_RE.test(value)) edges.push(node)
+    if (hasFullPunctStart(value) || hasFullPunctEnd(value)) edges.push(node)
   }
 
   /** 仍显示上次按语境写入的值时，按当前语境重算；写回原文（记录随之清除）时不再记下 */
@@ -113,7 +135,7 @@ export function createTextFit(records: RecordStore, spaceable: (node: Text) => b
       return
     }
     const source = node.data
-    if (records.hasText(node) || !SPACE_ONLY_RE.test(source)) return
+    if (records.hasText(node) || !source.length || !isSpaceCode(source.charCodeAt(0)) || !SPACE_ONLY_RE.test(source)) return
     const value = fitValue(node, source)
     if (value === source || !spaceable(node)) return
     fitted.set(node, { value: source, written: value })
@@ -155,7 +177,8 @@ export function createTextFit(records: RecordStore, spaceable: (node: Text) => b
 
   return {
     fit(node, translated) {
-      if (!LEADING_SPACE_RE.test(translated) && !TRAILING_SPACE_RE.test(translated)) {
+      const len = translated.length
+      if (len === 0 || (!isSpaceCode(translated.charCodeAt(0)) && !isSpaceCode(translated.charCodeAt(len - 1)))) {
         fitted.delete(node)
         noteEdge(node, translated)
         return translated

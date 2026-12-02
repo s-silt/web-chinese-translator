@@ -57,7 +57,7 @@ async function loadLocale(locale: string, bundle: LocaleBundle): Promise<LocaleF
   }
 }
 
-const LOCALES = [await loadLocale('zh-CN', zhCN), await loadLocale('zh-TW', zhTW)]
+const LOCALES = [await loadLocale('zh-CN', zhCN)]
 
 describe.each(LOCALES.map((files) => [files.locale, files] as const))('%s 词典接线', (locale, files) => {
   it('找到全部词典文件', () => {

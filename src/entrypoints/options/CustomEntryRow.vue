@@ -74,4 +74,10 @@ tr:hover td {
   width: 1%;
   white-space: nowrap;
 }
+
+@media (prefers-reduced-motion: reduce) {
+  td {
+    transition: none;
+  }
+}
 </style>

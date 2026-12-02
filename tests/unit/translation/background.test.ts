@@ -4400,6 +4400,17 @@ describe('普通页面菜单与启动边界', () => {
     }, { frameId: 0, documentId: sender.documentId })
   })
 
+  it.each(['restore', 'resume'] as const)('通用引擎接受 %s 后仍须处理 GitHub 词典脚本的失败回执', async (action) => {
+    const { sender, send } = await prepareManualPage('https://github.com/vuejs/core/issues')
+    send.mockImplementation(async (_tabId, message: unknown) => ({
+      ok: (message as { type: string }).type === 'wt:page-action',
+    }))
+    expect(await trigger({ type: 'wt:page-action', action, tabId: 7, url: sender.url }, extSender))
+      .toMatchObject({ ok: false })
+    expect(send).toHaveBeenCalledWith(7, { type: 'gcn:page-translation', action, url: sender.url },
+      { frameId: 0, documentId: sender.documentId })
+  })
+
   it('指定页面已经换页时不发送动作，普通锚点仍可恢复', async () => {
     const { sender, state, send } = await prepareManualPage()
     const message = { type: 'wt:page-action', action: 'restore', tabId: 7, url: sender.url }

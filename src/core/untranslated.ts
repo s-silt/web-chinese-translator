@@ -11,7 +11,7 @@ const DEFAULT_MAX_PENDING = 2000
 const DEFAULT_MAX_LENGTH = 200
 
 /** 文本出处：文本节点、可翻译属性（标签页标题不收集：标题含仓库名、议题标题等用户内容） */
-export type UntranslatedKind = 'text' | 'attr'
+type UntranslatedKind = 'text' | 'attr'
 
 /** 出处按位合并：text = 1，attr = 2 */
 const UNTRANSLATED_KINDS: readonly UntranslatedKind[] = ['text', 'attr']
@@ -146,7 +146,7 @@ export interface UntranslatedBuffer {
   clear(): void
 }
 
-export interface BufferOptions {
+interface BufferOptions {
   readonly maxPending?: number
   readonly maxLength?: number
 }
@@ -166,6 +166,7 @@ export function createUntranslatedBuffer(options: BufferOptions = {}): Untransla
   const pending = new Map<string, PendingDelta>()
   /** 本次页面访问中已计入页面数的文本 */
   const visit = new Set<string>()
+  const maxVisit = Math.max(maxPending * 4, 256)
 
   function entryOf(text: string, page: PageKey): PendingDelta | undefined {
     const key = `${page}\n${text}`
@@ -184,7 +185,7 @@ export function createUntranslatedBuffer(options: BufferOptions = {}): Untransla
       entry.kinds |= kindBit(kind)
       entry.count += 1
       if (visit.has(text)) return
-      visit.add(text)
+      if (visit.size < maxVisit) visit.add(text)
       entry.views += 1
     },
     startVisit() {

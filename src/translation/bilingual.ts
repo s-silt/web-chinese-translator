@@ -47,7 +47,7 @@ ${LINE_SELECTOR}:focus-visible { outline: 2px solid currentColor; }
 export function isBilingualElement(node: Node | null): boolean {
   if (!node) return false
   if (node instanceof Element) return node.hasAttribute(BILINGUAL_ATTR) || node.closest(`[${BILINGUAL_ATTR}="1"]`) !== null
-  return node.parentElement?.closest(`[${BILINGUAL_ATTR}="1"]`) !== null
+  return (node.parentElement?.closest(`[${BILINGUAL_ATTR}="1"]`) ?? null) !== null
 }
 
 export function ensureBilingualStyle(target: Node): void {
@@ -133,10 +133,35 @@ export function attachBilingualBlock(
 }
 
 export function removeBilingualNode(el: HTMLElement | undefined): void {
-  el?.remove()
+  if (!el) return
+  const root = el.getRootNode()
+  el.remove()
+  const container =
+    root instanceof Document ? root.head ?? root.documentElement : root instanceof ShadowRoot ? root : undefined
+  if (!container) return
+  const hasMore = root instanceof Document || root instanceof ShadowRoot
+    ? root.querySelector(`[${BILINGUAL_ATTR}="1"]`) !== null
+    : false
+  if (!hasMore) {
+    const owned = stylesByContainer.get(container)
+    if (owned?.parentNode === container) owned.remove()
+    stylesByContainer.delete(container)
+  }
 }
 
-/** Only remove validated inline placeholders. Preserve the model's spacing and escaped literal text. */
-export function inlineTranslationText(translated: string): string {
-  return translated.replace(/<\/?\d+\/?>/g, '').replaceAll('&lt;', '<').replaceAll('&gt;', '>').replaceAll('&amp;', '&').trim()
+/** Replace inline placeholders with standalone source labels when available, stripping paired markers cleanly. */
+export function inlineTranslationText(
+  translated: string,
+  placeholders?: Readonly<Record<number, string>>,
+): string {
+  const expanded = translated.replace(/<(\/?)(\d+)(\/?)>/g, (_match, close: string, idStr: string, self: string) => {
+    if (close === '/' || self !== '/') return ''
+    return placeholders?.[Number(idStr)] ?? ''
+  })
+  return expanded
+    .replaceAll('&lt;', '<')
+    .replaceAll('&gt;', '>')
+    .replaceAll('&amp;', '&')
+    .replace(/ {2,}/g, ' ')
+    .trim()
 }

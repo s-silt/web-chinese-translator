@@ -852,7 +852,6 @@ test.describe('UI redesign baseline capture', () => {
           }
           return {
             switchKnob: pick('.ui-switch-knob'),
-            rippleWave: pick('.ui-ripple-wave'),
             detailsBody: pick('.wt-details-body'),
           }
         })

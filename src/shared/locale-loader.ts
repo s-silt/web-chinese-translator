@@ -65,12 +65,14 @@ export function registerLocale(locale: PageLocale, bundle: LocaleBundle, build: 
  * 取走登记的语言包：取后删除；不是当前构建登记的（扩展更新前的旧版本）丢弃，返回 undefined。
  * 取到时其余登记（另一语言、旧版本）一并删除：用不到，不常驻内存
  */
-export function takeLocale(locale: PageLocale): LocaleBundle | undefined {
+export function takeLocale(locale: PageLocale, preserve?: ReadonlySet<PageLocale>): LocaleBundle | undefined {
   const entries = registry()
   const entry = entries[locale]
   delete entries[locale]
   if (entry?.build !== BUILD_ID) return undefined
-  for (const key of Object.keys(entries)) delete entries[key as PageLocale]
+  for (const key of Object.keys(entries) as PageLocale[]) {
+    if (entries[key]?.build !== BUILD_ID || !preserve?.has(key)) delete entries[key]
+  }
   return entry.bundle
 }
 
@@ -110,11 +112,12 @@ export interface LocaleLoader {
 
 export function createLocaleLoader(deps: LocaleLoaderDeps): LocaleLoader {
   const loaded = new Map<PageLocale, Promise<LocaleBundle>>()
+  const inFlight = new Set<PageLocale>()
   /** 取到过语言包：取走时登记一并删除，之后看不出注册的词典脚本已执行，据此不再等 */
   let taken = false
 
   function take(locale: PageLocale): LocaleBundle | undefined {
-    const bundle = takeLocale(locale)
+    const bundle = takeLocale(locale, inFlight)
     if (bundle) taken = true
     return bundle
   }
@@ -148,7 +151,10 @@ export function createLocaleLoader(deps: LocaleLoaderDeps): LocaleLoader {
     load(locale) {
       const cached = loaded.get(locale)
       if (cached) return cached
-      const task = fetchBundle(locale)
+      inFlight.add(locale)
+      const task = fetchBundle(locale).finally(() => {
+        inFlight.delete(locale)
+      })
       loaded.set(locale, task)
       task.catch(() => loaded.delete(locale))
       return task

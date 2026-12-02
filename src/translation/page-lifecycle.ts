@@ -15,11 +15,13 @@ export function decodePageFragment(hash: string): string | undefined {
   })
 }
 
+const POLICY_FRAGMENT_RE = /(?:settings|security|privacy|billing|tokens?|keys?|passwords?|accounts?|auth|oauth|admin|secrets?)/i
+
 export function pageIdentity(href: string): string {
   const url = new URL(href)
   const fragment = decodePageFragment(url.hash)
   if (fragment === undefined) return href
-  const route = fragment.startsWith('/') || fragment.startsWith('!') ? url.hash : ''
+  const route = fragment.startsWith('/') || fragment.startsWith('!') || POLICY_FRAGMENT_RE.test(fragment) ? url.hash : ''
   return `${url.origin}${url.pathname}${url.search}${route}`
 }
 
@@ -93,15 +95,15 @@ export function watchPageLifecycle(options: {
   window.addEventListener('keyup', onTrusted, true)
 
   const navigation = (window as Window & { navigation?: EventTarget }).navigation
-  if (navigation !== undefined) navigation.addEventListener('navigatesuccess', check)
+  if (navigation !== undefined) {
+    navigation.addEventListener('navigatesuccess', check)
+    navigation.addEventListener('currententrychange', check)
+  }
 
-  const observer =
-    navigation === undefined
-      ? new MutationObserver(() => {
-          check()
-        })
-      : undefined
-  observer?.observe(document.documentElement, { childList: true, subtree: true })
+  const observer = new MutationObserver(() => {
+    check()
+  })
+  observer.observe(document.documentElement, { childList: true, subtree: true })
 
   return () => {
     disposed = true
@@ -113,6 +115,7 @@ export function watchPageLifecycle(options: {
     window.removeEventListener('pointerdown', onTrusted, true)
     window.removeEventListener('keyup', onTrusted, true)
     navigation?.removeEventListener('navigatesuccess', check)
-    observer?.disconnect()
+    navigation?.removeEventListener('currententrychange', check)
+    observer.disconnect()
   }
 }

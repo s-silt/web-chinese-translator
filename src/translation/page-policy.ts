@@ -45,7 +45,8 @@ export function normalizeExcludedHost(value: string): string {
 export function sanitizeExcludedHosts(value: unknown): string[] {
   if (!Array.isArray(value)) return []
   const hosts = new Set<string>()
-  for (const item of value.slice(0, MAX_EXCLUDED_HOSTS)) {
+  for (const item of value) {
+    if (hosts.size >= MAX_EXCLUDED_HOSTS) break
     if (typeof item !== 'string') continue
     const host = normalizeExcludedHost(item)
     if (host !== '') hosts.add(host)
@@ -115,9 +116,10 @@ export function pageModelPolicy(value: string): PageModelPolicy {
     }
     const pathnamePolicy = pathPolicy(url.pathname, url.searchParams, url.origin)
     if (pathnamePolicy === 'selection-only' || url.hash === '') return pathnamePolicy
-    const route = decodePageFragment(url.hash)
+    const rawRoute = url.hash.slice(1).split('#', 1)[0] ?? ''
+    const route = decodePageFragment(`#${rawRoute}`)
     if (route === undefined) return 'selection-only'
-    const fragment = route.replace(/^!/, '').split('#', 1)[0] ?? ''
+    const fragment = route.replace(/^!/, '')
     const queryIndex = fragment.indexOf('?')
     const path = queryIndex === -1 ? fragment : fragment.slice(0, queryIndex)
     const search = new URLSearchParams(queryIndex === -1 ? '' : fragment.slice(queryIndex + 1))

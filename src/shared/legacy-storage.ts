@@ -6,7 +6,7 @@
  */
 import { browser } from 'wxt/browser'
 import { storage } from 'wxt/utils/storage'
-import { LEGACY_SETTING_VALUES, settingsItem } from './settings'
+import { enqueueSettingsWrite, LEGACY_SETTING_VALUES, settingsItem } from './settings'
 
 /** 未翻译记录的键前缀 */
 const LEGACY_UNTRANSLATED_PREFIX = 'untranslated:'
@@ -42,9 +42,11 @@ export async function removeLegacyUntranslated(): Promise<void> {
 }
 
 /** 存储的设置中已删除的设置项改为固定值，其余字段原样保留；已是固定值或没有存储的设置时不写入 */
-export async function applyLegacySettingValues(): Promise<void> {
-  const stored = await storage.getItem<unknown>(settingsItem.key)
-  if (!isRecord(stored)) return
-  if (Object.entries(LEGACY_SETTING_VALUES).every(([field, value]) => stored[field] === value)) return
-  await storage.setItem(settingsItem.key, { ...stored, ...LEGACY_SETTING_VALUES })
+export function applyLegacySettingValues(): Promise<void> {
+  return enqueueSettingsWrite(async () => {
+    const stored = await storage.getItem<unknown>(settingsItem.key)
+    if (!isRecord(stored)) return
+    if (Object.entries(LEGACY_SETTING_VALUES).every(([field, value]) => stored[field] === value)) return
+    await storage.setItem(settingsItem.key, { ...stored, ...LEGACY_SETTING_VALUES })
+  })
 }

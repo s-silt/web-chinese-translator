@@ -16,8 +16,8 @@ import { PAGE_KEYS, type LocaleBundle, type PageDictionary, type PageKey } from 
 import cnRegions from '../../../src/locales/zh-CN/common/regions'
 import cnModels from '../../../src/locales/zh-CN/copilot/models'
 import { zhCN } from '../../../src/locales/zh-CN/index'
-import twRegions from '../../../src/locales/zh-TW/common/regions'
-import twModels from '../../../src/locales/zh-TW/copilot/models'
+import { twRegions } from '../../../src/locales/zh-TW/index'
+import { twModels } from '../../../src/locales/zh-TW/index'
 import { zhTW } from '../../../src/locales/zh-TW/index'
 
 const ROOT = resolve(__dirname, '../../..')
@@ -178,8 +178,8 @@ describe('全部词典模块', () => {
           count++
         }
       }
-      // 简繁合计七百多张；骤减说明改写条件或词典写法变了
-      expect(count).toBeGreaterThan(600)
+      // zh-CN 单源词典三百多张表；骤减说明改写条件或词典写法变了
+      expect(count).toBeGreaterThan(300)
     },
     SLOW_TIMEOUT,
   )

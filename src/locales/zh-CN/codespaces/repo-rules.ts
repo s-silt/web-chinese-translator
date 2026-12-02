@@ -1,5 +1,4 @@
 import type { PageDictionary } from '../../../core/types'
-
 /**
  * 含变量的代码空间文本：计算机规格、提交领先数、按分支创建、编辑器内打开（产品名译法见 codespaces.ts 文件头）。
  * 这些文字主要出现在存储库页 Code 下拉框（页面类型 repository / code），
@@ -15,11 +14,9 @@ export default {
     [/^(\d+)-core [·•] (\d+) ?GB RAM [·•] (\d+) ?GB(?: storage)?$/, '$1 核 · $2 GB 内存 · $3 GB 存储'],
     [/^(\d+) ?GB RAM$/, '$1 GB 内存'],
     [/^(\d+) ?GB storage$/, '$1 GB 存储'],
-
     // Git 状态
     [/^(\d+) commits? ahead$/, '领先 $1 个提交'],
     [/^(\d+) commits? ahead, uncommitted changes$/, '领先 $1 个提交，有未提交的更改'],
-
     // 创建与打开（代码空间显示名可含空格）
     [/^Create (?:a )?codespace on (\S+)$/, '在 $1 上创建代码空间'],
     [/^Open (.+) in editor$/, '在编辑器中打开 $1'],

@@ -1,54 +1,22 @@
 import type { PageDictionary } from '../../../core/types'
-
 const ENTITY: Readonly<Record<string, string>> = {
-  alert: '警报',
-  alerts: '警报',
-  finding: '发现',
-  findings: '发现',
+  alert: '警报', alerts: '警报', finding: '发现', findings: '发现',
 }
-
 const REASON: Readonly<Record<string, string>> = {
-  'not valid': '无效',
-  'not in production code': '不在生产代码中',
-  'not relevant': '不相关',
-  'mitigated by a compensating control': '已由补偿性控制缓解',
+  'not valid': '无效', 'not in production code': '不在生产代码中', 'not relevant': '不相关', 'mitigated by a compensating control': '已由补偿性控制缓解',
 }
-
 /** 消除原因（小写形式出现在「requested to dismiss this as …」里） */
 const RESOLUTION: Readonly<Record<string, string>> = {
-  'false positive': '误报',
-  'used in tests': '用于测试',
-  "won't fix": '不予修复',
-  'won’t fix': '不予修复',
-  mitigated: '已缓解',
-  'a fix has already been started': '已开始修复',
-  'no bandwidth to fix this': '无暇修复',
-  'risk is tolerable to this project': '风险可容忍',
-  'this alert is inaccurate or incorrect': '警报不准确',
-  'vulnerable code is not actually used': '未使用存在漏洞的代码',
-  'tolerable risk': '风险可容忍',
-  inaccurate: '不准确',
-  'not used': '未使用',
-  'fix started': '已开始修复',
-  'no bandwidth': '无暇修复',
+  'false positive': '误报', 'used in tests': '用于测试', "won't fix": '不予修复', 'won’t fix': '不予修复', mitigated: '已缓解', 'a fix has already been started': '已开始修复', 'no bandwidth to fix this': '无暇修复',
+  'risk is tolerable to this project': '风险可容忍', 'this alert is inaccurate or incorrect': '警报不准确', 'vulnerable code is not actually used': '未使用存在漏洞的代码', 'tolerable risk': '风险可容忍', inaccurate: '不准确', 'not used': '未使用',
+  'fix started': '已开始修复', 'no bandwidth': '无暇修复',
 }
-
 const SEVERITY_LABEL: Readonly<Record<string, string>> = {
-  critical: '严重',
-  high: '高',
-  medium: '中',
-  moderate: '中',
-  low: '低',
-  error: '错误',
-  warning: '警告',
-  note: '注意',
-  unknown: '未知',
+  critical: '严重', high: '高', medium: '中', moderate: '中', low: '低', error: '错误', warning: '警告', note: '注意', unknown: '未知',
 }
-
 function resolution(text: string): string {
   return RESOLUTION[text.toLowerCase()] ?? text
 }
-
 /**
  * Dependabot、代码扫描、机密扫描共用的警报界面：
  * 警报页头部、消除 / 重新打开、消除原因、受理人、跟踪议题、元数据侧栏。
@@ -56,97 +24,34 @@ function resolution(text: string): string {
 export default {
   static: {
     // 消除对话框
-    'Dismiss alerts': '消除警报',
-    'Select a reason to dismiss this alert.': '选择消除此警报的原因。',
-    'Request to dismiss alert': '请求消除警报',
-    'This alert needs approval before it can be dismissed. Requests are sent to all approvers.':
-      '此警报需经批准才能消除。请求将发送给所有审批者。',
-    'Submit request': '提交请求',
-    'Request comment (required)': '请求说明（必填）',
-    'Dismissal reason': '消除原因',
-    'Dismissal comment': '消除说明',
-    'Add a comment about this dismissal': '添加关于此次消除的说明',
-    'Comment cannot be empty': '说明不能为空',
-    'Dismissal reason is required': '必须选择消除原因',
-    'Submitting your request': '正在提交请求',
-    'False positive': '误报',
-    'Used in tests': '用于测试',
-    "Won't fix": '不予修复',
-    'Won’t fix': '不予修复',
-    Mitigated: '已缓解',
-
+    'Dismiss alerts': '消除警报', 'Select a reason to dismiss this alert.': '选择消除此警报的原因。', 'Request to dismiss alert': '请求消除警报',
+    'This alert needs approval before it can be dismissed. Requests are sent to all approvers.': '此警报需经批准才能消除。请求将发送给所有审批者。', 'Submit request': '提交请求', 'Request comment (required)': '请求说明（必填）', 'Dismissal reason': '消除原因',
+    'Dismissal comment': '消除说明', 'Add a comment about this dismissal': '添加关于此次消除的说明', 'Comment cannot be empty': '说明不能为空', 'Dismissal reason is required': '必须选择消除原因', 'Submitting your request': '正在提交请求',
+    'False positive': '误报', 'Used in tests': '用于测试', "Won't fix": '不予修复', 'Won’t fix': '不予修复', Mitigated: '已缓解',
     // 重新打开、消除请求
-    'Reopen alert': '重新打开警报',
-    'Reopen alerts': '重新打开警报',
-    'Reopening alert': '正在重新打开警报',
-    'Request pending': '请求待处理',
-    'Dismissal request pending': '消除请求待处理',
-    'Cancel dismissal request': '取消消除请求',
-    'Cancelling dismissal request': '正在取消消除请求',
-    'There was an issue cancelling the dismissal request. Please try again.': '取消消除请求时出错。请重试。',
-    'There was an issue reopening the alert. Please try again.': '重新打开警报时出错。请重试。',
-    'Approve dismissal': '批准消除',
-    'Deny dismissal': '拒绝消除',
-    'Dismissal request': '消除请求',
-    'Dismissal requests': '消除请求',
-
+    'Reopen alert': '重新打开警报', 'Reopen alerts': '重新打开警报', 'Reopening alert': '正在重新打开警报', 'Request pending': '请求待处理', 'Dismissal request pending': '消除请求待处理', 'Cancel dismissal request': '取消消除请求',
+    'Cancelling dismissal request': '正在取消消除请求', 'There was an issue cancelling the dismissal request. Please try again.': '取消消除请求时出错。请重试。', 'There was an issue reopening the alert. Please try again.': '重新打开警报时出错。请重试。',
+    'Approve dismissal': '批准消除', 'Deny dismissal': '拒绝消除', 'Dismissal request': '消除请求', 'Dismissal requests': '消除请求',
     // 元数据侧栏
-    'Alert metadata': '警报元数据',
-    'View all fields': '查看所有字段',
-    'There was an error rendering this section.': '渲染此部分时出错。',
-    Weakness: '弱点',
-    Weaknesses: '弱点',
-    'No CWEs': '无 CWE',
-    'Loading CWE…': '正在加载 CWE…',
-    'Learn more on MITRE.': '在 MITRE 上了解更多。',
-    'Runtime risks': '运行时风险',
-    'Active deployment records impacted by this vulnerability have been detected and tagged with runtime risks.':
-      '已检测到受此漏洞影响的活跃部署记录并已标记运行时风险。',
-    'Learn more about runtime risks': '了解运行时风险',
-    'Security campaign': '安全活动',
-    'No campaign is currently tracking this alert.': '当前没有活动在跟踪此警报。',
-
+    'Alert metadata': '警报元数据', 'View all fields': '查看所有字段', 'There was an error rendering this section.': '渲染此部分时出错。', Weakness: '弱点', Weaknesses: '弱点', 'No CWEs': '无 CWE', 'Loading CWE…': '正在加载 CWE…',
+    'Learn more on MITRE.': '在 MITRE 上了解更多。', 'Runtime risks': '运行时风险', 'Active deployment records impacted by this vulnerability have been detected and tagged with runtime risks.': '已检测到受此漏洞影响的活跃部署记录并已标记运行时风险。',
+    'Learn more about runtime risks': '了解运行时风险', 'Security campaign': '安全活动', 'No campaign is currently tracking this alert.': '当前没有活动在跟踪此警报。',
     // 受理人
-    'Successfully assigned to Copilot to generate a fix. Copilot will open a pull request.':
-      '已分配给 Copilot 生成修复。Copilot 将创建拉取请求。',
-    'Successfully assigned to Copilot to apply the autofix for this alert. Copilot will open a PR.':
-      '已分配给 Copilot 为此警报应用自动修复。Copilot 将创建 PR。',
-    'Failed to assign Copilot': '分配 Copilot 失败',
-    'Failed to assign to Copilot': '分配给 Copilot 失败',
-    'Failed to assign to Copilot. Please try again.': '分配给 Copilot 失败。请重试。',
-    'Assign agent to alert': '为警报分配代理',
-    'The agent will analyze this vulnerability and open a draft pull request with a proposed fix, including updating the dependency and resolving any breaking changes introduced by the update.':
-      '代理将分析此漏洞并创建包含修复方案的草稿拉取请求，包括更新依赖项并解决更新引入的破坏性变更。',
-    'Assignee limit reached': '已达受理人上限',
-    'Ensure a fix has been generated.': '请确认已生成修复。',
-    'Unable to complete the search for assignees. Try again later.': '无法完成受理人搜索。请稍后重试。',
-    'Assignee search results': '受理人搜索结果',
-    'Unable to save your selection due to server error. Try again later.': '因服务器出错无法保存所选内容。请稍后重试。',
-    'Unable to save your selection due to server error. Try a moment later.':
-      '因服务器出错无法保存所选内容。请稍后重试。',
+    'Successfully assigned to Copilot to generate a fix. Copilot will open a pull request.': '已分配给 Copilot 生成修复。Copilot 将创建拉取请求。',
+    'Successfully assigned to Copilot to apply the autofix for this alert. Copilot will open a PR.': '已分配给 Copilot 为此警报应用自动修复。Copilot 将创建 PR。', 'Failed to assign Copilot': '分配 Copilot 失败',
+    'Failed to assign to Copilot': '分配给 Copilot 失败', 'Failed to assign to Copilot. Please try again.': '分配给 Copilot 失败。请重试。', 'Assign agent to alert': '为警报分配代理',
+    'The agent will analyze this vulnerability and open a draft pull request with a proposed fix, including updating the dependency and resolving any breaking changes introduced by the update.': '代理将分析此漏洞并创建包含修复方案的草稿拉取请求，包括更新依赖项并解决更新引入的破坏性变更。',
+    'Assignee limit reached': '已达受理人上限', 'Ensure a fix has been generated.': '请确认已生成修复。', 'Unable to complete the search for assignees. Try again later.': '无法完成受理人搜索。请稍后重试。', 'Assignee search results': '受理人搜索结果',
+    'Unable to save your selection due to server error. Try again later.': '因服务器出错无法保存所选内容。请稍后重试。', 'Unable to save your selection due to server error. Try a moment later.': '因服务器出错无法保存所选内容。请稍后重试。',
     'Learn more about alert assignees': '了解警报受理人',
-
     // 跟踪议题
-    'Link an issue to this alert.': '将议题链接到此警报。',
-    'Add existing GitHub issue': '添加现有 GitHub 议题',
-    'Change or remove issue': '更改或删除议题',
-    Tracking: '跟踪',
+    'Link an issue to this alert.': '将议题链接到此警报。', 'Add existing GitHub issue': '添加现有 GitHub 议题', 'Change or remove issue': '更改或删除议题', Tracking: '跟踪',
   },
   scoped: {
     // 其他区域也出现的同形文字，本区域内单独生效
-    'Security campaigns': '安全活动',
-    'Dismiss alert': '消除警报',
-    Dismiss: '消除',
-    'Filter assignees': '筛选受理人',
+    'Security campaigns': '安全活动', 'Dismiss alert': '消除警报', Dismiss: '消除', 'Filter assignees': '筛选受理人',
     // 受理人：No one - <Assign yourself>
-    Assignees: '受理人',
-    'No one -': '无人 -',
-    'Assign yourself': '分配给自己',
-    'No one assigned': '无受理人',
-    'Search error': '搜索出错',
-    'Save error': '保存出错',
-    'Sorry, something went wrong. Please try again.': '抱歉，出错了。请重试。',
-    Tags: '标记',
+    Assignees: '受理人', 'No one -': '无人 -', 'Assign yourself': '分配给自己', 'No one assigned': '无受理人', 'Search error': '搜索出错', 'Save error': '保存出错', 'Sorry, something went wrong. Please try again.': '抱歉，出错了。请重试。', Tags: '标记',
     Development: '开发',
     // 警报列表与详情的状态（Closed 由 common 译作「已关闭」）
     Open: '未解决',

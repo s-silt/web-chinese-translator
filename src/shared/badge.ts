@@ -1,11 +1,17 @@
 import { browser } from 'wxt/browser'
-import { translateMessage } from '../i18n'
 import { languageEnvironment } from './language-env'
-import { resolveUiLanguage, type LanguageEnvironment } from './locale'
+import { resolveUiLanguage, type LanguageEnvironment, type UiLanguage } from './locale'
 import type { Settings } from './settings'
 
 /** 徽标背景色（Primer neutral emphasis） */
 export const BADGE_COLOR = '#59636e'
+const BADGE_OFF: Readonly<Record<UiLanguage, string>> = {
+  'zh-CN': '关',
+  'zh-TW': '關',
+  en: 'OFF',
+  ja: 'OFF',
+  ko: '꺼짐',
+}
 
 /** 按总开关同步扩展图标徽标：停用显示「关」（随界面语言），启用清空 */
 export async function syncBadge(
@@ -20,5 +26,5 @@ export async function syncBadge(
     return
   }
   await action.setBadgeBackgroundColor({ color: BADGE_COLOR })
-  await action.setBadgeText({ text: translateMessage(resolveUiLanguage(settings.uiLanguage, env), 'badgeOff') })
+  await action.setBadgeText({ text: BADGE_OFF[resolveUiLanguage(settings.uiLanguage, env)] })
 }

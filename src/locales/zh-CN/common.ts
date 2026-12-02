@@ -8,7 +8,6 @@ import search from './common/search'
 import securityPages from './common/security-pages'
 import site from './common/site'
 import { mergeDictionaries } from './helpers'
-
 /**
  * 站点框架：营销头部与页脚、登录后全局导航栏与菜单、全局搜索与命令面板、
  * 键盘快捷方式等全局对话框、会话提醒与 Cookie 横幅、错误页；

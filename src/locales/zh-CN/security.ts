@@ -9,7 +9,6 @@ import cvssCalculator from './security/cvss-calculator'
 import dependabot from './security/dependabot'
 import overview from './security/overview'
 import secretScanning from './security/secret-scanning'
-
 /** 页面类型 security：存储库「安全和质量」标签页（/owner/repo/security/*）与全局 GitHub Advisory Database（/advisories）。 */
 export default mergeDictionaries(
   overview,

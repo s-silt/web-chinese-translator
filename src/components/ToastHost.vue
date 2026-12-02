@@ -45,11 +45,17 @@ const { t } = useI18n()
 }
 
 /* 从上方滑入、淡入；收起时向上淡出 */
-.toast-enter-active,
-.toast-leave-active {
+.toast-enter-active {
   transition:
     opacity var(--gcn-duration-base) var(--gcn-ease-out),
     transform var(--gcn-duration-base) var(--gcn-ease-out);
+}
+
+.toast-leave-active {
+  pointer-events: none;
+  transition:
+    opacity var(--gcn-duration-exit) var(--gcn-ease),
+    transform var(--gcn-duration-exit) var(--gcn-ease);
 }
 
 .toast-enter-from,
@@ -59,6 +65,11 @@ const { t } = useI18n()
 }
 
 @media (prefers-reduced-motion: reduce) {
+  .toast-enter-active,
+  .toast-leave-active {
+    transition: none;
+  }
+
   .toast-enter-from,
   .toast-leave-to {
     transform: none;

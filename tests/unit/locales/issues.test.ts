@@ -12,8 +12,8 @@ import { joinName } from '../../../src/locales/zh-CN/issues/list'
 import pulls from '../../../src/locales/zh-CN/pulls'
 import { zhCN } from '../../../src/locales/zh-CN/index'
 import { zhTW } from '../../../src/locales/zh-TW/index'
-import { LABEL_SUGGESTION_IGNORE as TW_LABEL_SUGGESTION_IGNORE } from '../../../src/locales/zh-TW/issues/filter'
-import { labelName as twLabelName } from '../../../src/locales/zh-TW/issues/labels'
+import { LABEL_SUGGESTION_IGNORE as TW_LABEL_SUGGESTION_IGNORE } from '../../../src/locales/zh-TW/index'
+import { labelName as twLabelName } from '../../../src/locales/zh-TW/index'
 
 /** 以通用类型访问词条，便于用任意字符串取值 */
 const dict: PageDictionary = issues

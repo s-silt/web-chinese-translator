@@ -21,7 +21,6 @@ import rulesetImport from './repo-settings/ruleset-import'
 import rulesetInsights from './repo-settings/ruleset-insights'
 import rulesetRules from './repo-settings/ruleset-rules'
 import rulesets from './repo-settings/rulesets'
-
 /**
  * 组织设置（/organizations/<组织>/settings/…、/orgs/<组织>/settings/…）。
  * 人员、团队页属于 organization 页面类型，只能靠本区域的 static 词条生效。

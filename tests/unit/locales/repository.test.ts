@@ -6,7 +6,7 @@ import type { PageDictionary, PageKey } from '../../../src/core/types'
 import codespacesRepoRules from '../../../src/locales/zh-CN/codespaces/repo-rules'
 import common from '../../../src/locales/zh-CN/common'
 import repository from '../../../src/locales/zh-CN/repository'
-import repositoryTW from '../../../src/locales/zh-TW/repository'
+import { twRepository as repositoryTW } from '../../../src/locales/zh-TW/index'
 
 /** 以通用类型访问词条，便于用任意字符串取值 */
 const dict: PageDictionary = repository

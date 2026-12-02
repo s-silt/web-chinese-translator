@@ -124,10 +124,15 @@ export function createDomScanner(options: {
         if (job !== undefined && root.contains(job.root)) roots.splice(i, 1)
       }
       if (current?.root === root && current.rootPending) return
+      if (roots.some((job) => job.root === root)) return
+      const docRoot = document.body ?? document.documentElement
       if (roots.length >= ROOT_CAP) {
+        const isShadow = root.getRootNode() !== document
+        if (isShadow) return
+        if (roots.some((job) => job.root === docRoot) || current?.root === docRoot) return
         roots.length = 0
         current = undefined
-        roots.push(makeJob(document.body ?? document.documentElement))
+        roots.push(makeJob(docRoot))
       } else {
         roots.push(makeJob(root))
       }

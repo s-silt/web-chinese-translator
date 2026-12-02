@@ -7,7 +7,6 @@ import tree from './code/tree'
 import checkSummary from './commits/check-summary'
 import checks from './commits/checks'
 import { mergeDictionaries } from './helpers'
-
 /**
  * 页面类型 code：存储库代码页（概述、tree、blob、blame、edit、new、upload、delete、find），
  * 以及许可证、行为准则模板选择页。

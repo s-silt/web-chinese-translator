@@ -16,7 +16,7 @@ import {
   watchCustomDictionaries,
   type CustomDictionary,
 } from '../../translation/custom-dictionaries'
-import type { TranslationConfig } from '../../translation/config'
+import { watchTranslationConfig, type TranslationConfig } from '../../translation/config'
 import type { TranslationConfigPatch } from '../../translation/messages'
 import { sendTranslationMessage } from '../../translation/client'
 
@@ -39,6 +39,7 @@ export interface CustomRow {
 export interface UseCustomDictionaries {
   readonly ready: Readonly<Ref<boolean>>
   readonly busy: Readonly<Ref<boolean>>
+  readonly loadFailed: Readonly<Ref<boolean>>
   readonly builtins: ComputedRef<BuiltinRow[]>
   readonly custom: Readonly<Ref<CustomDictionary[]>>
   readonly editing: Ref<string | 'new' | undefined>
@@ -70,6 +71,7 @@ async function requestOrigins(hosts: readonly string[]): Promise<boolean> {
 export function useCustomDictionaries(): UseCustomDictionaries {
   const ready = ref(false)
   const busy = ref(false)
+  const loadFailed = ref(false)
   const disabledBuiltins = ref<readonly string[]>([])
   const custom = shallowRef<CustomDictionary[]>([])
   const editing = ref<string | 'new' | undefined>()
@@ -78,6 +80,27 @@ export function useCustomDictionaries(): UseCustomDictionaries {
   const draftEntries = ref('')
   const toast = createToastSource()
   let changed = false
+  let configChanged = false
+  let importSeq = 0
+  let draftSeq = 0
+  let draftBase: { readonly id: string; readonly label: string; readonly hosts: readonly string[]; readonly entriesText: string } | undefined
+
+  async function withDictLock<T>(task: () => Promise<T>): Promise<T> {
+    const locks = typeof navigator !== 'undefined' ? navigator.locks : undefined
+    return typeof locks?.request === 'function' ? await locks.request('wt:custom-dictionaries', task) : task()
+  }
+
+  const readBaseDictionaries = async (): Promise<readonly CustomDictionary[] | undefined> => {
+    try {
+      const list = await getCustomDictionaries()
+      loadFailed.value = false
+      custom.value = list
+      return list
+    } catch {
+      toast.show('danger', 'readFailed')
+      return undefined
+    }
+  }
 
   const builtins = computed<BuiltinRow[]>(() =>
     BUILTIN_DICTIONARY_META.map((d) => ({
@@ -91,16 +114,27 @@ export function useCustomDictionaries(): UseCustomDictionaries {
 
   const stopWatch = watchCustomDictionaries((next) => {
     changed = true
+    loadFailed.value = false
     custom.value = next
   })
-  onScopeDispose(stopWatch)
+  const stopConfigWatch = watchTranslationConfig((next) => {
+    configChanged = true
+    disabledBuiltins.value = next.disabledDictionaries
+  })
+  onScopeDispose(() => {
+    stopWatch()
+    stopConfigWatch()
+  })
 
   Promise.all([
     sendTranslationMessage({ type: 'wt:get-config' }).catch(() => undefined),
     getCustomDictionaries().catch(() => undefined),
   ]).then(([reply, stored]) => {
-    if (reply?.ok && reply.config !== undefined) disabledBuiltins.value = reply.config.disabledDictionaries
-    if (stored !== undefined && !changed) custom.value = stored
+    if (reply?.ok && reply.config !== undefined) {
+      if (!configChanged) disabledBuiltins.value = reply.config.disabledDictionaries
+    }
+    if (stored === undefined && !changed) loadFailed.value = true
+    else if (stored !== undefined && !changed) custom.value = stored
     ready.value = true
   })
 
@@ -119,14 +153,21 @@ export function useCustomDictionaries(): UseCustomDictionaries {
         toast.show('danger', 'wtPermissionDenied')
         return
       }
-      const disabled = disabledBuiltins.value.filter((x) => x !== id)
-      const next = enabled ? disabled : [...disabled, id]
-      const saved = await saveConfigPatch({ disabledDictionaries: next })
-      if (saved === undefined) {
-        toast.show('danger', 'saveFailed')
-        return
-      }
-      disabledBuiltins.value = saved.disabledDictionaries
+      await withDictLock(async () => {
+        const latest = await sendTranslationMessage({ type: 'wt:get-config' }).catch(() => undefined)
+        if (!latest?.ok || latest.config === undefined) {
+          toast.show('danger', 'readFailed')
+          return
+        }
+        const disabled = latest.config.disabledDictionaries.filter((x) => x !== id)
+        const next = enabled ? disabled : [...disabled, id]
+        const saved = await saveConfigPatch({ disabledDictionaries: next })
+        if (saved === undefined) {
+          toast.show('danger', 'saveFailed')
+          return
+        }
+        disabledBuiltins.value = saved.disabledDictionaries
+      })
     } finally {
       busy.value = false
     }
@@ -134,8 +175,10 @@ export function useCustomDictionaries(): UseCustomDictionaries {
 
   async function persist(next: readonly CustomDictionary[]): Promise<boolean> {
     try {
+      const stored = await setCustomDictionaries(next)
       changed = true
-      custom.value = await setCustomDictionaries(next)
+      custom.value = stored
+      loadFailed.value = false
       return true
     } catch {
       toast.show('danger', 'saveFailed')
@@ -153,13 +196,26 @@ export function useCustomDictionaries(): UseCustomDictionaries {
         toast.show('danger', 'wtPermissionDenied')
         return
       }
-      await persist(custom.value.map((d) => (d.id === id ? { ...d, enabled } : d)))
+      await withDictLock(async () => {
+        const latest = await readBaseDictionaries()
+        if (latest === undefined) return
+        const current = latest.find((d) => d.id === id)
+        if (current === undefined) return
+        if (enabled && (current.hosts.length !== dictionary.hosts.length || current.hosts.some((h, i) => h !== dictionary.hosts[i]))) {
+          toast.show('danger', 'saveFailed')
+          return
+        }
+        await persist(latest.map((d) => (d.id === id ? { ...d, enabled } : d)))
+      })
     } finally {
       busy.value = false
     }
   }
 
   function startNew(): void {
+    importSeq += 1
+    draftSeq += 1
+    draftBase = undefined
     editing.value = 'new'
     draftLabel.value = ''
     draftHosts.value = ''
@@ -167,14 +223,28 @@ export function useCustomDictionaries(): UseCustomDictionaries {
   }
 
   function startEdit(dictionary: CustomDictionary): void {
+    importSeq += 1
+    draftSeq += 1
+    const entriesText = serializeEntryLines(dictionary.entries)
+    draftBase = { id: dictionary.id, label: dictionary.label, hosts: [...dictionary.hosts], entriesText }
     editing.value = dictionary.id
     draftLabel.value = dictionary.label
     draftHosts.value = dictionary.hosts.join(', ')
-    draftEntries.value = serializeEntryLines(dictionary.entries)
+    draftEntries.value = entriesText
+  }
+
+  function clearDraft(): void {
+    draftSeq += 1
+    draftBase = undefined
+    editing.value = undefined
+    draftLabel.value = ''
+    draftHosts.value = ''
+    draftEntries.value = ''
   }
 
   function cancelEdit(): void {
-    editing.value = undefined
+    importSeq += 1
+    clearDraft()
   }
 
   function parseHostInput(): string[] {
@@ -201,31 +271,85 @@ export function useCustomDictionaries(): UseCustomDictionaries {
       toast.show('danger', 'wtDictionaryInvalidLines', { count: invalid.length })
       return
     }
+    const targetId = editing.value
+    const startSnap = { label: draftLabel.value, hosts: draftHosts.value, entries: draftEntries.value }
+    const rawEntriesText = startSnap.entries
+    const baseSnapshot = draftBase
+    const startDraftSeq = draftSeq
+    const existingBefore = custom.value.find((d) => d.id === targetId)
+    if (existingBefore === undefined && custom.value.length >= LIMITS.dictionaries) {
+      toast.show('danger', 'wtDictionaryLimit')
+      return
+    }
     busy.value = true
     try {
       if (!(await requestOrigins(hosts))) {
         toast.show('danger', 'wtPermissionDenied')
         return
       }
-      const existing = custom.value.find((d) => d.id === editing.value)
-      const next: CustomDictionary = {
-        id: existing?.id ?? newCustomDictionaryId(),
-        label,
-        hosts,
-        entries,
-        enabled: existing?.enabled ?? true,
-      }
-      const list = existing === undefined
-        ? [...custom.value, next]
-        : custom.value.map((d) => (d.id === existing.id ? next : d))
-      if (list.length > LIMITS.dictionaries) {
-        toast.show('danger', 'wtDictionaryLimit')
-        return
-      }
-      if (await persist(list)) {
-        editing.value = undefined
-        toast.show('success', 'wtDictionarySaved')
-      }
+      await withDictLock(async () => {
+        const latest = await readBaseDictionaries()
+        if (latest === undefined) return
+        const existing = targetId === 'new' ? undefined : latest.find((d) => d.id === targetId)
+        if (targetId !== 'new' && existing === undefined) {
+          toast.show('danger', 'saveFailed')
+          return
+        }
+        if (existing === undefined && latest.length >= LIMITS.dictionaries) {
+          toast.show('danger', 'wtDictionaryLimit')
+          return
+        }
+        let nextLabel = label
+        let nextHosts = hosts
+        let nextEntries = entries
+        if (existing !== undefined && baseSnapshot?.id === targetId) {
+          const sameHosts = (a: readonly string[], b: readonly string[]) => a.length === b.length && a.every((v, i) => v === b[i])
+          if (label === baseSnapshot.label) nextLabel = existing.label
+          else if (existing.label !== baseSnapshot.label) {
+            toast.show('danger', 'saveFailed')
+            return
+          }
+          if (sameHosts(hosts, baseSnapshot.hosts)) nextHosts = [...existing.hosts]
+          else if (!sameHosts(existing.hosts, baseSnapshot.hosts)) {
+            toast.show('danger', 'saveFailed')
+            return
+          }
+          const latestEntriesText = serializeEntryLines(existing.entries)
+          if (rawEntriesText === baseSnapshot.entriesText) nextEntries = existing.entries
+          else if (latestEntriesText !== baseSnapshot.entriesText) {
+            toast.show('danger', 'saveFailed')
+            return
+          }
+        }
+        const next: CustomDictionary = {
+          id: existing?.id ?? newCustomDictionaryId(),
+          label: nextLabel,
+          hosts: nextHosts,
+          entries: nextEntries,
+          enabled: existing?.enabled ?? true,
+        }
+        const list = existing === undefined
+          ? [...latest, next]
+          : latest.map((d) => (d.id === existing.id ? next : d))
+        if (list.length > LIMITS.dictionaries) {
+          toast.show('danger', 'wtDictionaryLimit')
+          return
+        }
+        if (await persist(list)) {
+          if (editing.value === targetId && draftSeq === startDraftSeq) {
+            if (
+              draftLabel.value === startSnap.label &&
+              draftHosts.value === startSnap.hosts &&
+              draftEntries.value === startSnap.entries
+            ) clearDraft()
+            else {
+              editing.value = next.id
+              draftBase = { id: next.id, label: next.label, hosts: [...next.hosts], entriesText: serializeEntryLines(next.entries) }
+            }
+          }
+          toast.show('success', 'wtDictionarySaved')
+        }
+      })
     } finally {
       busy.value = false
     }
@@ -235,9 +359,13 @@ export function useCustomDictionaries(): UseCustomDictionaries {
     if (busy.value) return
     busy.value = true
     try {
-      if (await persist(custom.value.filter((d) => d.id !== id))) {
-        if (editing.value === id) editing.value = undefined
-      }
+      await withDictLock(async () => {
+        const latest = await readBaseDictionaries()
+        if (latest === undefined) return
+        if (await persist(latest.filter((d) => d.id !== id))) {
+          if (editing.value === id) clearDraft()
+        }
+      })
     } finally {
       busy.value = false
     }
@@ -248,18 +376,36 @@ export function useCustomDictionaries(): UseCustomDictionaries {
   }
 
   async function importFile(file: Blob): Promise<boolean> {
+    const seq = ++importSeq
+    const snap = {
+      editing: editing.value,
+      seq: draftSeq,
+      label: draftLabel.value,
+      hosts: draftHosts.value,
+      entries: draftEntries.value,
+    }
     let text: string
     try {
       text = await file.text()
     } catch {
-      toast.show('danger', 'invalidFormat')
+      if (seq === importSeq) toast.show('danger', 'invalidFormat')
       return false
     }
+    if (
+      seq !== importSeq ||
+      draftSeq !== snap.seq ||
+      editing.value !== snap.editing ||
+      draftLabel.value !== snap.label ||
+      draftHosts.value !== snap.hosts ||
+      draftEntries.value !== snap.entries
+    ) return false
     const draft = parseDictionaryJson(text)
     if (draft === undefined) {
       toast.show('danger', 'invalidFormat')
       return false
     }
+    draftSeq += 1
+    draftBase = undefined
     editing.value = 'new'
     draftLabel.value = draft.label
     draftHosts.value = draft.hosts.join(', ')
@@ -268,7 +414,7 @@ export function useCustomDictionaries(): UseCustomDictionaries {
   }
 
   return {
-    ready, busy, builtins, custom, editing,
+    ready, busy, loadFailed, builtins, custom, editing,
     draftLabel, draftHosts, draftEntries,
     setBuiltin, setCustomEnabled, startNew, startEdit, cancelEdit,
     saveDraft, removeDictionary, exportDictionary, importFile,

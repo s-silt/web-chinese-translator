@@ -1,5 +1,4 @@
 import type { PageDictionary } from '../../../core/types'
-
 /**
  * 堆栈页：堆栈列表（/<所有者>/<存储库>/stacks）与堆栈详情（/<所有者>/<存储库>/stack/<编号>），两页的作用域含 pulls（见 page.ts）；
  * 另有拉取请求页上可堆叠横幅、堆栈创建横幅、预览堆栈对话框中被链接拆开的句子。
@@ -13,13 +12,9 @@ export default {
     // 窄屏时打开侧栏的按钮：Open + 侧栏名称 Pull requests navigation
     'Open Pull requests navigation': '打开拉取请求导航',
     // 拉取请求页面数据接口的错误信息：取消堆叠、创建堆栈失败时显示在对话框中
-    'Unable to perform this operation. Please check your internet connection and try again later.':
-      '无法执行此操作。请检查网络连接并稍后重试。',
-    'The server is currently unable to perform this operation. Please try again later.':
-      '服务器当前无法执行此操作。请稍后重试。',
-    'Unable to read response from the server. Please try again later.': '无法读取服务器的响应。请稍后重试。',
-    'You need to sign in again to perform this action. Please refresh the page and try again.':
-      '你需要重新登录才能执行此操作。请刷新页面后重试。',
+    'Unable to perform this operation. Please check your internet connection and try again later.': '无法执行此操作。请检查网络连接并稍后重试。',
+    'The server is currently unable to perform this operation. Please try again later.': '服务器当前无法执行此操作。请稍后重试。', 'Unable to read response from the server. Please try again later.': '无法读取服务器的响应。请稍后重试。',
+    'You need to sign in again to perform this action. Please refresh the page and try again.': '你需要重新登录才能执行此操作。请刷新页面后重试。',
   },
   scoped: {
     // 列表项堆栈徽章打开的对话框：数据加载完成前标题只有 Stack（加载后为 Stack #N，见 header.ts）

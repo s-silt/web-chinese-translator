@@ -6,19 +6,22 @@
  *   :is() / :where() 展开为多个特征；属性选择器的 *= ^= $= ~= |= 先用字符串预判。
  */
 
+import { MIRROR_ATTRIBUTES, RULE_ONLY_ATTRIBUTES, TRANSLATABLE_ATTRIBUTES } from './ignore'
+
 /** 属性条件：运算符与小写值；运算符为空表示只要求属性存在 */
-export interface AttributeCondition {
+interface AttributeCondition {
+  readonly rawName?: string
   readonly name: string
   readonly operator: string
   readonly value: string
 }
 
 /** 选择器特征 */
-export type SelectorKey =
+type SelectorKey =
   | { readonly kind: 'class' | 'id' | 'tag'; readonly name: string }
   | { readonly kind: 'attribute'; readonly condition: AttributeCondition }
 
-export interface IndexedSelector {
+interface IndexedSelector {
   readonly selector: string
   /** 属性索引的预判条件 */
   readonly condition?: AttributeCondition
@@ -51,20 +54,62 @@ interface CompoundParts {
 const IDENT = '[\\w\\u0080-\\uFFFF-]+'
 const CLASS_RE = new RegExp(`\\.(${IDENT})`)
 const ID_RE = new RegExp(`#(${IDENT})`)
-const TAG_RE = /^([a-zA-Z][\w-]*)/
+const TAG_RE = /^([a-zA-Z][\w-]*)(?![\w\u0080-\uFFFF-])/
 const ATTRIBUTE_RE = new RegExp(
-  `^\\[\\s*(${IDENT})\\s*(?:([~|^$*]?=)\\s*(?:"([^"]*)"|'([^']*)'|(${IDENT}))\\s*(?:[is]\\s*)?)?\\]$`,
+  `^\\[[ \\t\\n\\f\\r]*(${IDENT})[ \\t\\n\\f\\r]*(?:([~|^$*]?=)[ \\t\\n\\f\\r]*(?:"([^"]*)"|'([^']*)'|(${IDENT}))[ \\t\\n\\f\\r]*(?:[is][ \\t\\n\\f\\r]*)?)?\\]$`,
   'i',
 )
 const ANY_OF_RE = /:(?:is|where|matches|-webkit-any|-moz-any)$/i
 const PSEUDO_RE = /::?[\w-]+/g
-const WHITESPACE_RE = /\s/
-const SPACES_RE = /\s+/
+const WHITESPACE_RE = /[ \t\n\f\r]/
+const SPACES_RE = /[ \t\n\f\r]+/
 const MAX_DEPTH = 4
+const HEX_ESCAPE_SPACE_RE = /\\[0-9a-fA-F]{1,6}[ \t\n\f\r]/
 
-/** 扫描顶层字符（跳过转义、引号、括号内容），对每个顶层字符回调 */
+function trimCssSpaces(s: string): string {
+  let start = 0
+  let end = s.length
+  while (start < end && isCssSpaceCode(s.charCodeAt(start))) start++
+  while (end > start && isCssSpaceCode(s.charCodeAt(end - 1))) {
+    // 逗号前的空格若被奇数个反斜杠转义（例如 #keep\ , .other），属于标识符一部分，不能裁掉
+    let bs = 0
+    for (let k = end - 2; k >= start && s.charCodeAt(k) === 92; k--) bs++
+    if ((bs & 1) === 1) break
+    end--
+  }
+  return start === 0 && end === s.length ? s : s.slice(start, end)
+}
+
+function isSelfTerminated(selector: string): boolean {
+  const stack: string[] = []
+  let quote = ''
+  for (let i = 0; i < selector.length; i++) {
+    const char = selector[i]!
+    if (char === '\\') {
+      if (++i >= selector.length) return false
+    } else if (quote) {
+      if (char === quote) quote = ''
+    } else if (char === '/' && selector[i + 1] === '*') {
+      const close = selector.indexOf('*/', i + 2)
+      if (close < 0) return false
+      i = close + 1
+    } else if (char === '"' || char === "'") {
+      quote = char
+    } else if (char === '(' || char === '[' || char === '{') {
+      stack.push(char === '(' ? ')' : char === '[' ? ']' : '}')
+    } else if (char === ')' || char === '}') {
+      if (stack.pop() !== char) return false
+    } else if (char === ']') {
+      if (stack.length === 0) return false
+      if (stack[stack.length - 1] === ']') stack.pop()
+    }
+  }
+  return stack.length === 0 && quote === ''
+}
+
+/** 扫描顶层字符（跳过转义、注释、引号、括号内容），对每个顶层字符回调 */
 function scanTopLevel(selector: string, onChar: (char: string, index: number) => void): void {
-  let depth = 0
+  const stack: string[] = []
   let quote = ''
   for (let i = 0; i < selector.length; i++) {
     const char = selector[i]!
@@ -72,13 +117,19 @@ function scanTopLevel(selector: string, onChar: (char: string, index: number) =>
       i++
     } else if (quote) {
       if (char === quote) quote = ''
+    } else if (char === '/' && selector[i + 1] === '*') {
+      const close = selector.indexOf('*/', i + 2)
+      if (close < 0) break
+      i = close + 1
     } else if (char === '"' || char === "'") {
       quote = char
     } else if (char === '(' || char === '[') {
-      depth++
-    } else if (char === ')' || char === ']') {
-      depth--
-    } else if (depth === 0) {
+      stack.push(char === '(' ? ')' : ']')
+    } else if (char === ')') {
+      if (stack[stack.length - 1] === ')') stack.pop()
+    } else if (char === ']') {
+      if (stack[stack.length - 1] === ']') stack.pop()
+    } else if (stack.length === 0) {
       onChar(char, i)
     }
   }
@@ -94,7 +145,7 @@ export function splitSelectorList(selector: string): string[] {
     start = index + 1
   })
   parts.push(selector.slice(start))
-  return parts.map((part) => part.trim()).filter(Boolean)
+  return parts.map(trimCssSpaces).filter(Boolean)
 }
 
 /** 最右复合选择器（最后一个顶层组合符之后的部分） */
@@ -103,14 +154,21 @@ function rightmostCompound(selector: string): string {
   scanTopLevel(selector, (char, index) => {
     if (char === '>' || char === '+' || char === '~' || WHITESPACE_RE.test(char)) start = index + 1
   })
-  return selector.slice(start).trim()
+  return trimCssSpaces(selector.slice(start))
+}
+
+function asciiLower(s: string): string {
+  return /[A-Z]/.test(s) ? s.replace(/[A-Z]/g, (c) => String.fromCharCode(c.charCodeAt(0) + 32)) : s
 }
 
 function parseAttribute(group: string): AttributeCondition | undefined {
   const match = ATTRIBUTE_RE.exec(group)
   if (!match) return undefined
-  const value = match[3] ?? match[4] ?? match[5] ?? ''
-  return { name: match[1]!.toLowerCase(), operator: match[2] ?? '', value: value.toLowerCase() }
+  const rawName = match[1]!
+  const name = asciiLower(rawName)
+  const operator = match[2] ?? ''
+  const value = asciiLower(match[3] ?? match[4] ?? match[5] ?? '')
+  return rawName === name ? { name, operator, value } : { rawName, name, operator, value }
 }
 
 /** 拆分复合选择器：属性条件、:is() 参数与其余部分；遇到无法识别的属性选择器返回 undefined */
@@ -163,6 +221,7 @@ function attributeRank(condition: AttributeCondition): number {
  * 提取不到返回 undefined（需要对每个元素匹配）。
  */
 export function selectorKeys(selector: string, depth = 0): SelectorKey[] | undefined {
+  if (selector.includes('/*') || selector.includes('\0') || HEX_ESCAPE_SPACE_RE.test(selector)) return undefined
   const compound = rightmostCompound(selector)
   if (!compound || compound.includes('\\') || depth > MAX_DEPTH) return undefined
   const parts = splitCompound(compound)
@@ -181,38 +240,39 @@ export function selectorKeys(selector: string, depth = 0): SelectorKey[] | undef
   for (const alternative of splitSelectorList(parts.alternatives[0]!)) {
     const alternativeKeys = selectorKeys(alternative, depth + 1)
     if (!alternativeKeys) return undefined
-    keys.push(...alternativeKeys)
+    for (const k of alternativeKeys) keys.push(k)
   }
   return keys.length > 0 ? keys : undefined
 }
 
-/** 属性值是否可能满足条件（小写比较，宁多勿漏） */
+/** 属性值是否可能满足条件（ASCII 折叠比较，宁多勿漏） */
 export function conditionHolds(condition: AttributeCondition, value: string): boolean {
   const expected = condition.value
   switch (condition.operator) {
     case '~=':
-      return expected !== '' && !SPACES_RE.test(expected) && value.toLowerCase().split(SPACES_RE).includes(expected)
+      return expected !== '' && !SPACES_RE.test(expected) && asciiLower(value).split(SPACES_RE).includes(expected)
     case '|=': {
-      const actual = value.toLowerCase()
+      const actual = asciiLower(value)
       return actual === expected || actual.startsWith(`${expected}-`)
     }
     case '^=':
-      return expected !== '' && value.toLowerCase().startsWith(expected)
+      return expected !== '' && asciiLower(value).startsWith(expected)
     case '$=':
-      return expected !== '' && value.toLowerCase().endsWith(expected)
+      return expected !== '' && asciiLower(value).endsWith(expected)
     case '*=':
-      return expected !== '' && value.toLowerCase().includes(expected)
+      return expected !== '' && asciiLower(value).includes(expected)
     case '=':
-      return value.toLowerCase() === expected
+      return asciiLower(value) === expected
     default:
       return true
   }
 }
 
 function isValidSelector(selector: unknown, probe: Element): selector is string {
-  if (typeof selector !== 'string' || !selector.trim()) return false
+  if (typeof selector !== 'string' || !trimCssSpaces(selector) || !isSelfTerminated(selector)) return false
   try {
-    probe.matches(selector)
+    if (nativeMatches) nativeMatches.call(probe, selector)
+    else probe.matches(selector)
     return true
   } catch {
     return false
@@ -256,7 +316,13 @@ export function compileIgnoreIndex(selectors: readonly unknown[], probe: Element
 
   for (const selector of new Set(selectors)) {
     if (!isValidSelector(selector, probe)) {
-      invalid.push(String(selector))
+      let raw: string
+      try {
+        raw = String(selector)
+      } catch {
+        raw = '[non-string selector]'
+      }
+      invalid.push(raw)
       continue
     }
     valid.push(selector)
@@ -269,56 +335,304 @@ export function compileIgnoreIndex(selectors: readonly unknown[], probe: Element
   return { selector: valid.join(', '), invalid, byClass, byId, byValue, byAttribute, byTag, universal }
 }
 
+const SIMPLE_CLASS_RE = /^\.([A-Za-z0-9_-]+)$/
+const SIMPLE_ID_RE = /^#([A-Za-z0-9_-]+)$/
+const SIMPLE_TAG_RE = /^[a-z][a-z0-9-]*$/
+const MAX_GUARD_CACHE = 4096
+const compiledGuardCache = new Map<string, (el: Element) => boolean>()
+const parentElementGetter =
+  typeof Node !== 'undefined' ? Object.getOwnPropertyDescriptor(Node.prototype, 'parentElement')?.get : undefined
+const ownerDocumentGetter =
+  typeof Node !== 'undefined' ? Object.getOwnPropertyDescriptor(Node.prototype, 'ownerDocument')?.get : undefined
+const compatModeGetter =
+  typeof Document !== 'undefined' ? Object.getOwnPropertyDescriptor(Document.prototype, 'compatMode')?.get : undefined
+const localNameGetter =
+  typeof Element !== 'undefined' ? Object.getOwnPropertyDescriptor(Element.prototype, 'localName')?.get : undefined
+const attributesGetter =
+  typeof Element !== 'undefined' ? Object.getOwnPropertyDescriptor(Element.prototype, 'attributes')?.get : undefined
+const idGetter =
+  typeof Element !== 'undefined' ? Object.getOwnPropertyDescriptor(Element.prototype, 'id')?.get : undefined
+const nativeGetAttribute = typeof Element !== 'undefined' ? Element.prototype.getAttribute : undefined
+const nativeMatches = typeof Element !== 'undefined' ? Element.prototype.matches : undefined
+
+function getParentElement(el: Element): Element | null {
+  return parentElementGetter
+    ? parentElementGetter.call(el)
+    : (el.parentNode?.nodeType === 1 ? (el.parentNode as Element) : null)
+}
+
+function getOwnerDocument(el: Element): Document | null | undefined {
+  return ownerDocumentGetter ? ownerDocumentGetter.call(el) : el.ownerDocument
+}
+
+function isBackCompat(el: Element): boolean {
+  const doc = getOwnerDocument(el)
+  return doc ? (compatModeGetter ? compatModeGetter.call(doc) : doc.compatMode) === 'BackCompat' : false
+}
+
+function getLocalName(el: Element): string {
+  return localNameGetter ? localNameGetter.call(el) : el.tagName.toLowerCase()
+}
+
+function getAttributes(el: Element): NamedNodeMap {
+  return attributesGetter ? attributesGetter.call(el) : el.attributes
+}
+
+function getId(el: Element): string {
+  const id = idGetter ? idGetter.call(el) : getAttr(el, 'id')
+  return typeof id === 'string' ? id : ''
+}
+
+function getAttr(el: Element, name: string): string | null {
+  return nativeGetAttribute ? nativeGetAttribute.call(el, name) : el.getAttribute(name)
+}
+
+function hasClassToken(classAttr: string | null, token: string): boolean {
+  if (!classAttr || token === '') return false
+  let pos = 0
+  const n = token.length
+  const len = classAttr.length
+  while ((pos = classAttr.indexOf(token, pos)) >= 0) {
+    const startOk = pos === 0 || isCssSpaceCode(classAttr.charCodeAt(pos - 1))
+    const endOk = pos + n === len || isCssSpaceCode(classAttr.charCodeAt(pos + n))
+    if (startOk && endOk) return true
+    pos += n
+  }
+  return false
+}
+
+function isCssSpaceCode(code: number): boolean {
+  return code === 0x20 || code === 0x09 || code === 0x0a || code === 0x0c || code === 0x0d
+}
+
+function matchesSelectorKey(el: Element, key: SelectorKey): boolean {
+  switch (key.kind) {
+    case 'class':
+      return isBackCompat(el) ? true : hasClassToken(getAttr(el, 'class'), key.name)
+    case 'id':
+      return isBackCompat(el) ? true : getId(el) === key.name
+    case 'tag':
+      return asciiLower(getLocalName(el)) === key.name
+    case 'attribute': {
+      let val = key.condition.rawName ? getAttr(el, key.condition.rawName) : null
+      if (val === null) val = getAttr(el, key.condition.name)
+      return val !== null && (!key.condition.operator || conditionHolds(key.condition, val))
+    }
+  }
+}
+
+function lastTopCombinator(selector: string): { readonly type: string; readonly sepStart: number } | undefined {
+  let depth = 0
+  let quote = ''
+  let inComb = false
+  let curCombStart = 0
+  let curCombType = ' '
+  let lastSepStart = -1
+  let lastCombType = ''
+  for (let i = 0; i < selector.length; i++) {
+    const char = selector[i]!
+    if (quote) {
+      if (char === '\\') i++
+      else if (char === quote) quote = ''
+      continue
+    }
+    if (depth > 0) {
+      if (char === '\\') i++
+      else if (char === '"' || char === "'") quote = char
+      else if (char === '(' || char === '[') depth++
+      else if (char === ')' || char === ']') depth--
+      continue
+    }
+    if (char === '>' || char === '+' || char === '~' || isCssSpaceCode(char.charCodeAt(0))) {
+      if (!inComb) {
+        inComb = true
+        curCombStart = i
+        curCombType = isCssSpaceCode(char.charCodeAt(0)) ? ' ' : char
+      } else if (char === '>' || char === '+' || char === '~') {
+        curCombType = char
+      }
+      continue
+    }
+    if (inComb) {
+      lastSepStart = curCombStart
+      lastCombType = curCombType
+      inComb = false
+    }
+    if (char === '\\') i++
+    else if (char === '"' || char === "'") quote = char
+    else if (char === '(' || char === '[') depth++
+  }
+  return lastSepStart >= 0 ? { type: lastCombType, sepStart: lastSepStart } : undefined
+}
+
+let selectorRoundDepth = 0
+let selectorRoundId = 0
+
+export function beginSelectorRound(): void {
+  if (selectorRoundDepth === 0) selectorRoundId++
+  selectorRoundDepth++
+}
+
+export function endSelectorRound(): void {
+  if (selectorRoundDepth > 0) selectorRoundDepth--
+}
+
+const MEMO_UNSAFE_ATTRS: ReadonlySet<string> = new Set([
+  ...TRANSLATABLE_ATTRIBUTES,
+  ...RULE_ONLY_ATTRIBUTES,
+  ...MIRROR_ATTRIBUTES,
+  'alt',
+])
+
+function compileSelectorGuard(selector: string): (el: Element) => boolean {
+  const cm = SIMPLE_CLASS_RE.exec(selector)
+  if (cm) {
+    const cls = cm[1]!
+    return (el) => (!isBackCompat(el) ? hasClassToken(getAttr(el, 'class'), cls) : safeMatches(el, selector))
+  }
+  const im = SIMPLE_ID_RE.exec(selector)
+  if (im) {
+    const id = im[1]!
+    return (el) => (!isBackCompat(el) ? getId(el) === id : safeMatches(el, selector))
+  }
+  if (SIMPLE_TAG_RE.test(selector)) {
+    return (el) => getLocalName(el) === selector
+  }
+  const trimmed = trimCssSpaces(selector)
+  if (!trimmed.includes('/*') && !HEX_ESCAPE_SPACE_RE.test(trimmed) && splitSelectorList(trimmed).length === 1) {
+    const last = lastTopCombinator(trimmed)
+    if (last !== undefined && (last.type === '>' || last.type === ' ')) {
+      const prevCompound = rightmostCompound(trimmed.slice(0, last.sepStart))
+      const prevKeys = selectorKeys(prevCompound)
+      if (prevKeys !== undefined && prevKeys.length === 1) {
+        const prevKey = prevKeys[0]!
+        if (last.type === '>') {
+          return (el) => {
+            const p = getParentElement(el)
+            return p !== null && matchesSelectorKey(p, prevKey) && safeMatches(el, selector)
+          }
+        }
+        const canMemo = prevKey.kind !== 'attribute' || !MEMO_UNSAFE_ATTRS.has(prevKey.condition.name)
+        let localRound = 0
+        let localMemo = new WeakMap<Element, boolean>()
+        return (el) => {
+          if (!canMemo || selectorRoundDepth === 0) {
+            for (let p = getParentElement(el); p !== null; p = getParentElement(p)) {
+              if (matchesSelectorKey(p, prevKey)) return safeMatches(el, selector)
+            }
+            return false
+          }
+          if (localRound !== selectorRoundId) {
+            localRound = selectorRoundId
+            localMemo = new WeakMap()
+          }
+          let cur: Element | null = getParentElement(el)
+          const seen: Element[] = []
+          let hit = false
+          while (cur !== null) {
+            const cached = localMemo.get(cur)
+            if (cached !== undefined) {
+              hit = cached
+              break
+            }
+            if (matchesSelectorKey(cur, prevKey)) {
+              hit = true
+              localMemo.set(cur, true)
+              break
+            }
+            seen.push(cur)
+            cur = getParentElement(cur)
+          }
+          for (let i = 0; i < seen.length; i++) localMemo.set(seen[i]!, hit)
+          return hit && safeMatches(el, selector)
+        }
+      }
+    }
+  }
+  return (el) => safeMatches(el, selector)
+}
+
 /** matches 出错（个别引擎对已通过校验的选择器仍可能在匹配时抛错）按未命中处理 */
 export function safeMatches(element: Element, selector: string): boolean {
   try {
-    return element.matches(selector)
+    return nativeMatches ? nativeMatches.call(element, selector) : element.matches(selector)
   } catch {
     return false
   }
 }
 
+function fastSafeMatches(element: Element, selector: string): boolean {
+  if (typeof Element !== 'undefined' && !(element instanceof Element)) return safeMatches(element, selector)
+  let guard = compiledGuardCache.get(selector)
+  if (guard === undefined) {
+    if (compiledGuardCache.size >= MAX_GUARD_CACHE) compiledGuardCache.clear()
+    guard = compileSelectorGuard(selector)
+    compiledGuardCache.set(selector, guard)
+  }
+  return guard(element)
+}
+
 function anyMatches(element: Element, selectors: readonly string[] | undefined): boolean {
   if (!selectors) return false
-  for (const selector of selectors) {
-    if (safeMatches(element, selector)) return true
+  for (let i = 0; i < selectors.length; i++) {
+    if (fastSafeMatches(element, selectors[i]!)) return true
   }
   return false
 }
 
 /** class 属性值中命中索引的选择器是否匹配 */
-export function classMatches(index: IgnoreIndex, element: Element, classValue: string): boolean {
+function classMatches(index: IgnoreIndex, element: Element, classValue: string): boolean {
   if (index.byClass.size === 0) return false
-  for (const token of classValue.split(SPACES_RE)) {
-    if (token && anyMatches(element, index.byClass.get(token))) return true
+  if (getOwnerDocument(element)?.compatMode === 'BackCompat') {
+    for (const selectors of index.byClass.values()) {
+      if (anyMatches(element, selectors)) return true
+    }
+    return false
+  }
+  const len = classValue.length
+  let i = 0
+  while (i < len) {
+    while (i < len && isCssSpaceCode(classValue.charCodeAt(i))) i++
+    if (i >= len) break
+    const start = i
+    while (i < len && !isCssSpaceCode(classValue.charCodeAt(i))) i++
+    const token = start === 0 && i === len ? classValue : classValue.slice(start, i)
+    if (anyMatches(element, index.byClass.get(token))) return true
   }
   return false
 }
 
 /** 单个属性（名、值）命中索引的选择器是否匹配 */
 export function attributeMatches(index: IgnoreIndex, element: Element, name: string, value: string): boolean {
-  const indexed = index.byAttribute.get(name)
+  const keyName = asciiLower(name)
+  const indexed = index.byAttribute.get(keyName)
   if (indexed) {
-    for (const entry of indexed) {
-      if ((!entry.condition || conditionHolds(entry.condition, value)) && safeMatches(element, entry.selector))
+    for (let i = 0; i < indexed.length; i++) {
+      const entry = indexed[i]!
+      if ((!entry.condition || conditionHolds(entry.condition, value)) && fastSafeMatches(element, entry.selector))
         return true
     }
   }
-  const byValue = index.byValue.get(name)
-  if (byValue && anyMatches(element, byValue.get(value.toLowerCase()))) return true
-  if (name === 'class') return classMatches(index, element, value)
-  return name === 'id' && anyMatches(element, index.byId.get(value))
+  const byValue = index.byValue.get(keyName)
+  if (byValue && anyMatches(element, byValue.get(asciiLower(value)))) return true
+  if (keyName === 'class') return classMatches(index, element, value)
+  if (keyName !== 'id') return false
+  if (getOwnerDocument(element)?.compatMode === 'BackCompat') {
+    for (const selectors of index.byId.values()) if (anyMatches(element, selectors)) return true
+    return false
+  }
+  return anyMatches(element, index.byId.get(value))
 }
 
 /** 不依赖属性的选择器（标签、无特征）是否匹配 */
 export function tagMatches(index: IgnoreIndex, element: Element, localName: string): boolean {
-  return anyMatches(element, index.byTag.get(localName)) || anyMatches(element, index.universal)
+  return anyMatches(element, index.byTag.get(asciiLower(localName))) || anyMatches(element, index.universal)
 }
 
 /** 元素自身是否命中忽略选择器 */
 export function elementMatches(index: IgnoreIndex, element: Element): boolean {
-  if (tagMatches(index, element, element.localName)) return true
-  const attributes = element.attributes
+  if (tagMatches(index, element, getLocalName(element))) return true
+  const attributes = getAttributes(element)
   for (let i = 0; i < attributes.length; i++) {
     const attribute = attributes[i]!
     if (attributeMatches(index, element, attribute.name, attribute.value)) return true

@@ -672,18 +672,19 @@ export function createFloatingEntry(
   }
 
   function persist(next: FloatingPosition): void {
+    if (disposed) return
     pendingWrite = { ...next, collapsed: true }
     if (writing || callbacks === undefined) return
     writing = true
-    void flushWrites()
+    void flushWrites(callbacks)
   }
 
-  async function flushWrites(): Promise<void> {
-    while (pendingWrite !== undefined && !disposed && callbacks !== undefined) {
+  async function flushWrites(writer: FloatingCallbacks): Promise<void> {
+    while (pendingWrite !== undefined) {
       const job = pendingWrite
       pendingWrite = undefined
       try {
-        await callbacks.writePosition(job)
+        await writer.writePosition(job)
         if (pendingWrite === undefined && !disposed) {
           positionFailed = false
           render()
@@ -696,9 +697,9 @@ export function createFloatingEntry(
       }
     }
     writing = false
-    if (pendingWrite !== undefined && !disposed) {
+    if (pendingWrite !== undefined && callbacks !== undefined && !disposed) {
       writing = true
-      await flushWrites()
+      await flushWrites(callbacks)
     }
   }
 

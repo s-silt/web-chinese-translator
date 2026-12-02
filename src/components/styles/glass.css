@@ -17,6 +17,16 @@
   -webkit-backdrop-filter: blur(var(--gcn-surface-blur));
 }
 
+:root[data-style='glass'] .section:focus-within {
+  position: relative;
+  z-index: 15;
+}
+
+:root[data-style='glass'] .section:has([aria-expanded='true']) {
+  position: relative;
+  z-index: 20;
+}
+
 @media (prefers-reduced-transparency: reduce) {
   :root[data-style='glass'] {
     --gcn-surface: light-dark(#ffffff, #1a2437);
@@ -54,15 +64,6 @@
   font-size: 20px;
   line-height: 30px;
   font-weight: 600;
-}
-
-/* 嵌套面板（details 内分区）不加壳 */
-:root[data-style='glass'] .section .section {
-  background: none;
-  border: 0;
-  box-shadow: none;
-  padding: 0;
-  backdrop-filter: none;
 }
 
 /* 毛玻璃字段间隔 16px，列数沿用共享响应式布局 */
@@ -153,8 +154,7 @@
   background: transparent;
 }
 
-:root[data-style='glass'] .popup .ui-button-primary,
-:root[data-style='glass'] .popup button[data-test$='-primary'] {
+:root[data-style='glass'] .popup .ui-button-primary {
   width: 100%;
 }
 
@@ -170,15 +170,6 @@
 :root[data-style='glass'] .popup-card {
   backdrop-filter: blur(var(--gcn-surface-blur));
   -webkit-backdrop-filter: blur(var(--gcn-surface-blur));
-  border-radius: 14px;
-}
-
-:root[data-style='glass'] .popup-card-actions {
-  grid-template-columns: minmax(0, 1fr);
-}
-
-:root[data-style='glass'] .popup-card-actions .ui-button-primary {
-  width: 100%;
 }
 
 @media (min-width: 900px) {

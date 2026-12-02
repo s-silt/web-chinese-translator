@@ -23,7 +23,7 @@ import secrets from '../../../src/locales/zh-CN/repo-settings/secrets'
 import security from '../../../src/locales/zh-CN/repo-settings/security'
 import webhooks from '../../../src/locales/zh-CN/repo-settings/webhooks'
 import { zhTW } from '../../../src/locales/zh-TW/index'
-import { DEPENDABOT_RULES_SCOPED as TW_DEPENDABOT_RULES_SCOPED } from '../../../src/locales/zh-TW/org-settings/security'
+import { DEPENDABOT_RULES_SCOPED as TW_DEPENDABOT_RULES_SCOPED } from '../../../src/locales/zh-TW/index'
 
 /** 以通用类型访问词条，便于用任意字符串取值 */
 const dict: PageDictionary = repoSettings

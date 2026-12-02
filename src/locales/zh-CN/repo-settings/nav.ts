@@ -1,5 +1,4 @@
 import type { PageDictionary } from '../../../core/types'
-
 /**
  * 存储库设置：左侧导航（分组与菜单项）、标签页标题片段、设置页通用提示。
  * common 已收录的 Settings、Security、Security and quality、Code security、Code review、Models、
@@ -19,86 +18,26 @@ export default {
   static: {
     // 分组
     'Code and automation': '代码和自动化',
-
     // 存储库设置专有菜单项
-    'Collaborators and teams': '协作者和团队',
-    'Collaborators & teams': '协作者和团队',
-    'Team and member roles': '团队和成员角色',
-    'Moderation options': '调解选项',
-    'Reported content': '报告的内容',
-    'Email notifications': '电子邮件通知',
-    'Autolink references': '自动链接引用',
-    'MCP servers': 'MCP 服务器',
-    'Agent suggestions for issues': '议题的代理建议',
-
+    'Collaborators and teams': '协作者和团队', 'Collaborators & teams': '协作者和团队', 'Team and member roles': '团队和成员角色', 'Moderation options': '调解选项', 'Reported content': '报告的内容', 'Email notifications': '电子邮件通知',
+    'Autolink references': '自动链接引用', 'MCP servers': 'MCP 服务器', 'Agent suggestions for issues': '议题的代理建议',
     // 标签页标题片段
-    'Actions settings': '操作设置',
-    'Actions policies': '操作策略',
-    'Actions policy insights': '操作策略见解',
-    'Actions secrets': '操作机密',
-    'Actions variables': '操作变量',
-    'Add Actions secret': '添加操作机密',
-    'Add Actions variable': '添加操作变量',
-    'Agents secrets': '代理机密',
-    'Agents variables': '代理变量',
-    'Agents secrets and variables': '代理机密和变量',
-    'Add Agents secret': '添加代理机密',
-    'Add Agents variable': '添加代理变量',
-    'Codespaces secrets': '代码空间机密',
-    'Add Codespaces secret': '添加代码空间机密',
-    'Dependabot secrets': 'Dependabot 机密',
-    'Add Dependabot secret': '添加 Dependabot 机密',
-    'New branch protection rule': '新建分支保护规则',
-    'Edit branch protection rule': '编辑分支保护规则',
-    'Configure email notifications': '配置电子邮件通知',
-    'GitHub Models access policy': 'GitHub 模型访问策略',
-    'Copilot in the cloud': '云端 Copilot',
-    'Create environment': '创建环境',
-    'OIDC Configuration': 'OIDC 配置',
+    'Actions settings': '操作设置', 'Actions policies': '操作策略', 'Actions policy insights': '操作策略见解', 'Actions secrets': '操作机密', 'Actions variables': '操作变量', 'Add Actions secret': '添加操作机密', 'Add Actions variable': '添加操作变量',
+    'Agents secrets': '代理机密', 'Agents variables': '代理变量', 'Agents secrets and variables': '代理机密和变量', 'Add Agents secret': '添加代理机密', 'Add Agents variable': '添加代理变量', 'Codespaces secrets': '代码空间机密',
+    'Add Codespaces secret': '添加代码空间机密', 'Dependabot secrets': 'Dependabot 机密', 'Add Dependabot secret': '添加 Dependabot 机密', 'New branch protection rule': '新建分支保护规则', 'Edit branch protection rule': '编辑分支保护规则',
+    'Configure email notifications': '配置电子邮件通知', 'GitHub Models access policy': 'GitHub 模型访问策略', 'Copilot in the cloud': '云端 Copilot', 'Create environment': '创建环境', 'OIDC Configuration': 'OIDC 配置',
     'OIDC configuration': 'OIDC 配置',
-
     // 设置页通用提示
-    'Repository settings saved.': '存储库设置已保存。',
-    'Most repository settings are hidden for archived repositories. This repository must be unarchived to change them.':
-      '已存档存储库的大多数设置已隐藏。须先取消存档此存储库才能更改这些设置。',
-    "You don't have access to repository options": '你无权访问存储库选项',
-    'You don’t have access to repository options': '你无权访问存储库选项',
-    'Check the sidebar for available repository settings.': '请在侧栏中查看可用的存储库设置。',
+    'Repository settings saved.': '存储库设置已保存。', 'Most repository settings are hidden for archived repositories. This repository must be unarchived to change them.': '已存档存储库的大多数设置已隐藏。须先取消存档此存储库才能更改这些设置。',
+    "You don't have access to repository options": '你无权访问存储库选项', 'You don’t have access to repository options': '你无权访问存储库选项', 'Check the sidebar for available repository settings.': '请在侧栏中查看可用的存储库设置。',
   },
   scoped: {
     // 与组织设置、个人设置同名的菜单项
-    General: '常规',
-    Access: '访问',
-    Collaborators: '协作者',
-    Moderation: '调解',
-    'Interaction limits': '交互限制',
-    'Code review limits': '代码审查限制',
-    Branches: '分支',
-    Tags: '标记',
-    Rules: '规则',
-    Rulesets: '规则集',
-    Runners: '运行器',
-    Policies: '策略',
-    'Policy insights': '策略见解',
-    Webhooks: 'Web 钩子',
-    'Coding agent': '编码代理',
-    'Cloud agent': '云代理',
-    Cloud: '云端',
-    'Internet access': '互联网访问',
-    Planning: '规划',
-    Environments: '环境',
-    Pages: '页面',
+    General: '常规', Access: '访问', Collaborators: '协作者', Moderation: '调解', 'Interaction limits': '交互限制', 'Code review limits': '代码审查限制', Branches: '分支', Tags: '标记', Rules: '规则', Rulesets: '规则集', Runners: '运行器',
+    Policies: '策略', 'Policy insights': '策略见解', Webhooks: 'Web 钩子', 'Coding agent': '编码代理', 'Cloud agent': '云代理', Cloud: '云端', 'Internet access': '互联网访问', Planning: '规划', Environments: '环境', Pages: '页面',
     // 侧栏里单独出现的产品名（「Secrets and variables」下的 Actions、Codespaces 子项同形；见文件头）
-    Actions: '操作',
-    Codespaces: '代码空间',
-    'Advanced Security': '高级安全',
-    'Custom properties': '自定义属性',
-    'Deploy keys': '部署密钥',
-    'Secrets and variables': '机密和变量',
-    'Private registries': '专用注册表',
-    'GitHub Apps': 'GitHub 应用',
-    'Rule insights': '规则见解',
-    'Rule Insights': '规则见解',
+    Actions: '操作', Codespaces: '代码空间', 'Advanced Security': '高级安全', 'Custom properties': '自定义属性', 'Deploy keys': '部署密钥', 'Secrets and variables': '机密和变量', 'Private registries': '专用注册表', 'GitHub Apps': 'GitHub 应用',
+    'Rule insights': '规则见解', 'Rule Insights': '规则见解',
   },
   regexp: [
     // 侧栏标题（读屏）：Settings: owner/repo

@@ -34,7 +34,6 @@ import settingsDeveloper from './settings-developer'
 import sponsors from './sponsors'
 import status from './status'
 import wiki from './wiki'
-
 /** 简体中文语言包；common 在前，页面词典按页面类型排列 */
 export const zhCN: LocaleBundle = [
   ['common', common],

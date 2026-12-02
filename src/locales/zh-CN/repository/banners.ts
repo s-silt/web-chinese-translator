@@ -1,51 +1,29 @@
 import type { PageDictionary, RegExpRule } from '../../../core/types'
 import { joinCjk, spaceDigits, translateTime } from '../helpers'
-
 const COUNT = '(\\d[\\d,]*)'
-
 /** 部署横幅与侧栏中的框架名：Deploy your <框架> to GitHub Pages */
 const FRAMEWORKS: Readonly<Record<string, string>> = {
-  'Vite app': 'Vite 应用',
-  'Astro app': 'Astro 应用',
-  'Next.js app': 'Next.js 应用',
-  'Gatsby site': 'Gatsby 站点',
-  'Nuxt.js app': 'Nuxt.js 应用',
-  'Eleventy site': 'Eleventy 站点',
-  project: '项目',
-  site: '站点',
+  'Vite app': 'Vite 应用', 'Astro app': 'Astro 应用', 'Next.js app': 'Next.js 应用', 'Gatsby site': 'Gatsby 站点', 'Nuxt.js app': 'Nuxt.js 应用', 'Eleventy site': 'Eleventy 站点', project: '项目', site: '站点',
 }
-
 /** 交互限制剩余时间的单位 */
 const LIMIT_UNITS: Readonly<Record<string, string>> = {
-  minute: '分钟',
-  hour: '小时',
-  day: '天',
-  week: '周',
-  month: '个月',
-  year: '年',
+  minute: '分钟', hour: '小时', day: '天', week: '周', month: '个月', year: '年',
 }
-
 /** 交互限制剩余时间的修饰词 */
 const LIMIT_QUALIFIERS: Readonly<Record<string, string>> = {
-  about: '约',
-  almost: '将近',
-  over: '超过',
-  'less than': '不到',
+  about: '约', almost: '将近', over: '超过', 'less than': '不到',
 }
-
 /** 同步复刻后的提示：Successfully <操作> upstream <base>（原文无逗号，译文不加） */
 const SYNC_RESULTS: Readonly<Record<string, (base: string) => string>> = {
   'fetched and fast-forwarded from': (base) => `已成功从上游 ${base} 获取并快进`,
   'fetched and merged from': (base) => `已成功从上游 ${base} 获取并合并`,
   'discarded changes and synchronized branch to match': (base) => `已成功放弃更改并将分支同步为与上游 ${base} 一致`,
 }
-
 /** 部署横幅：将你的 <框架> 部署到 GitHub 页面；未收录的框架名原样保留，与两侧中文之间补空格 */
 function deployTo(prefix: string, name: string): string {
   const framework = Object.hasOwn(FRAMEWORKS, name) ? (FRAMEWORKS[name] ?? name) : name
   return joinCjk(joinCjk(prefix, framework), '部署到 GitHub 页面')
 }
-
 /**
  * 最近推送的时间：5 minutes ago、yesterday、on Oct 26；
  * 超过一个月时日期由浏览器按本地语言格式化（on 10月26日），去掉 on，中文与数字之间补空格（10 月 26 日）。
@@ -55,14 +33,12 @@ function pushTime(time: string): string {
   const translated = translateTime(time)
   return translated === time ? spaceDigits(time.replace(/^on /, '')) : translated
 }
-
 /** 剩余时间：23 hours → 剩余 23 小时；about 1 month → 剩余约 1 个月（数字与单位之间加空格） */
 function remaining(qualifier: string, amount: string, unit: string): string {
   const count = /^\d+$/.test(amount) ? amount : '1'
   const duration = `${count} ${LIMIT_UNITS[unit] ?? unit}`
   return joinCjk('剩余', joinCjk(LIMIT_QUALIFIERS[qualifier] ?? '', duration))
 }
-
 const regexp: readonly RegExpRule[] = [
   // 复刻 / 分支信息条：This branch is <N commits ahead of> and <M commits behind> <base>.
   [new RegExp(`^${COUNT} commits? ahead of$`), '领先 $1 个提交'],
@@ -120,7 +96,6 @@ const regexp: readonly RegExpRule[] = [
     (_, action: string, base: string, dot: string) => `${SYNC_RESULTS[action]?.(base) ?? base}${dot ? '。' : ''}`,
   ],
 ]
-
 /**
  * 存储库首页的提示与横幅：复刻 / 分支信息条及「贡献」「同步复刻」弹层与同步结果提示、分支保护建议、协作邀请、
  * 发布操作、部署到 GitHub 页面、默认分支改名、最近推送的分支、交互限制、阻止的用户、必填自定义属性、
@@ -135,20 +110,16 @@ export default {
       '保护此分支免遭强制推送或删除，或要求合并前通过状态检查。',
     'View documentation.': '查看文档。',
     'Protect this branch': '保护此分支',
-
     // 协作邀请：@<用户> 邀请你成为此存储库的协作者
     'has invited you to collaborate on this repository': '邀请你成为此存储库的协作者',
     'View invitation': '查看邀请',
-
     // 发布操作
     'Use this GitHub action with your project': '在你的项目中使用此 GitHub 操作',
     'Add this Action to an existing workflow or create a new one': '将此操作添加到现有工作流或创建新工作流',
     'View on Marketplace': '在市场中查看',
-
     // 部署到 GitHub 页面
     'Deploy to Pages': '部署到页面',
     'Dismiss deploy banner': '关闭部署横幅',
-
     // 默认分支改名：<旧名> 现已重命名为 <新名>
     'The default branch has been renamed!': '默认分支已重命名！',
     'is now named': '现已重命名为',
@@ -165,27 +136,22 @@ export default {
     "You can rename this fork's default branch to match in": '如需重命名此复刻的默认分支以保持一致可前往',
     'You can rename this fork’s default branch to match in': '如需重命名此复刻的默认分支以保持一致可前往',
     'branch settings': '分支设置',
-
     // 最近推送的分支
     'Compare & pull request': '比较和拉取请求',
-
     // 交互限制
     'Users that have recently created their account will be unable to interact with the repository.':
       '最近创建帐户的用户将无法与此存储库交互。',
-
     // 阻止的用户贡献过的提醒
     'A user you’ve blocked has previously contributed to this repository.': '你阻止的一个用户曾为此存储库做过贡献。',
     "A user you've blocked has previously contributed to this repository.": '你阻止的一个用户曾为此存储库做过贡献。',
     'Manage blocked users': '管理已阻止的用户',
     'disable this warning': '禁用此警告',
-
     // 缺少必填自定义属性
     'This repository is missing a required custom property value': '此存储库缺少必填的自定义属性值',
     "Set the required custom property values to keep this repository compliant with your organization's policies.":
       '设置必填的自定义属性值以使此存储库符合组织的策略。',
     'Set the required custom property values to keep this repository compliant with your organization’s policies.':
       '设置必填的自定义属性值以使此存储库符合组织的策略。',
-
     // 不可变操作迁移
     'Make your GitHub Action Immutable': '将你的 GitHub 操作设为不可变',
     'Upgrade to a newer, more secure, and more reliable way of releasing and referencing GitHub Actions by recreating your existing tags as immutable package versions.':
@@ -209,18 +175,15 @@ export default {
     'cannot be recreated because they did not follow semantic versioning at the time of their release. To include these tags, re-release these versions following semantic versioning. You can still continue with the migration process without re-releasing these versions, but they will not be recreated as immutable package versions.':
       '因发布时未遵循语义化版本而无法重新创建。要包含这些标记，请按语义化版本重新发布这些版本。也可以不重新发布这些版本而继续迁移，但它们不会被重新创建为不可变软件包版本。',
     'Only the first 100 invalid tags are listed.': '仅列出前 100 个无效标记。',
-
     // 所有者被标记为垃圾信息发布者（员工可见）
     'Spammy Owner': '所有者疑似发布垃圾信息',
     'The owner of this repository is flagged as spammy.': '此存储库的所有者已被标记为疑似发布垃圾信息。',
-
     // 依赖漏洞提醒
     'We found potential security vulnerabilities in your dependencies.': '在你的依赖项中发现了潜在的安全漏洞。',
     'Only the owner of this repository can see this message.': '只有此存储库的所有者能看到此消息。',
     'You can see this message because you have been granted access to Dependabot alerts for this repository.':
       '你能看到此消息是因为你有权访问此存储库的 Dependabot 警报。',
     'See Dependabot alerts': '查看 Dependabot 警报',
-
     // 帐户继任者提醒
     'Ensure the future of your work!': '确保你的工作得以延续！',
     'Consider inviting another GitHub user to be your successor.': '考虑邀请另一个 GitHub 用户作为你的继任者。',
@@ -257,7 +220,6 @@ export default {
       '抱歉，获取此分支的领先/落后信息耗时过长。',
     'Cannot retrieve ahead/behind information for this branch.': '无法获取此分支的领先/落后信息。',
     'Cannot retrieve comparison with upstream repository.': '无法获取与上游存储库的比较结果。',
-
     // 发布操作
     'Draft a release': '起草发行版',
     // 部署横幅按钮

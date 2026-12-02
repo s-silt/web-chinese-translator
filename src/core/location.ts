@@ -32,6 +32,7 @@ export interface NavigationWatcher {
 }
 
 interface NavigationApi {
+  readonly currentEntry?: { readonly id?: string; readonly key?: string }
   addEventListener(type: string, listener: () => void): void
   removeEventListener(type: string, listener: () => void): void
 }
@@ -39,14 +40,17 @@ interface NavigationApi {
 export function createNavigationWatcher(host: NavigationHost, onChange: (href: string) => void): NavigationWatcher {
   let running = false
   let lastHref = ''
+  let lastEntryKey: string | undefined
   let observer: MutationObserver | null = null
   const navigation = (host as { readonly navigation?: NavigationApi }).navigation
 
   const check = (): void => {
     if (!running) return
     const href = host.location.href
-    if (href === lastHref) return
+    const entryKey = navigation?.currentEntry?.key
+    if (href === lastHref && entryKey === lastEntryKey) return
     lastHref = href
+    lastEntryKey = entryKey
     onChange(href)
   }
 
@@ -59,6 +63,7 @@ export function createNavigationWatcher(host: NavigationHost, onChange: (href: s
       if (running) return
       running = true
       lastHref = host.location.href
+      lastEntryKey = navigation?.currentEntry?.key
       for (const type of DOCUMENT_NAVIGATION_EVENTS) host.document.addEventListener(type, check)
       for (const type of WINDOW_NAVIGATION_EVENTS) host.addEventListener(type, check)
       navigation?.addEventListener('currententrychange', check)

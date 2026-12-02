@@ -111,11 +111,25 @@ export async function getSettings(): Promise<Settings> {
   return mergeSettings(await settingsItem.getValue())
 }
 
-/** 合并写入；已删除的设置项一并写入固定值（见 LEGACY_SETTING_VALUES） */
-export async function updateSettings(patch: Partial<Settings>): Promise<Settings> {
-  const next = { ...(await getSettings()), ...patch }
-  await settingsItem.setValue({ ...next, ...LEGACY_SETTING_VALUES })
+let settingsWriteChain: Promise<void> = Promise.resolve()
+
+/** 串行执行 settings 读写，避免并发更新互相覆盖 */
+export function enqueueSettingsWrite<T>(task: () => Promise<T>): Promise<T> {
+  const next = settingsWriteChain.then(task, task)
+  settingsWriteChain = next.then(
+    () => undefined,
+    () => undefined,
+  )
   return next
+}
+
+/** 合并写入；已删除的设置项一并写入固定值（见 LEGACY_SETTING_VALUES） */
+export function updateSettings(patch: Partial<Settings>): Promise<Settings> {
+  return enqueueSettingsWrite(async () => {
+    const next = { ...(await getSettings()), ...patch }
+    await settingsItem.setValue({ ...next, ...LEGACY_SETTING_VALUES })
+    return next
+  })
 }
 
 export function watchSettings(callback: (settings: Settings) => void): () => void {
@@ -133,8 +147,9 @@ export function watchCustomEntries(callback: (entries: CustomEntries) => void): 
 function globToRegExp(pattern: string): RegExp {
   const source = pattern
     .replace(/\/+$/, '')
-    .split(/(\*\*|\*)/)
+    .split(/(\/(?:\*\*\/)+|\*\*|\*)/)
     .map((part) => {
+      if (/^\/(?:\*\*\/)+$/.test(part)) return '(?:/|/.*/)'
       if (part === '**') return '.*'
       if (part === '*') return '[^/]*'
       return part.replace(/[.+?^${}()|[\]\\]/g, '\\$&')

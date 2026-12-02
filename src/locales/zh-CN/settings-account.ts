@@ -12,7 +12,6 @@ import profile from './settings-account/profile'
 import security from './settings-account/security'
 import sessions from './settings-account/sessions'
 import timeZones from './settings-account/time-zones'
-
 /**
  * 个人设置（/settings/…，以及同组件的 /account/… 升级、选择计划、付款历史）：左侧导航、公开个人资料（含时区下拉框）、帐户、外观、
  * 辅助功能、通知设置、计费和许可、电子邮件、密码和身份验证、会话。其余设置页见 settings-developer。

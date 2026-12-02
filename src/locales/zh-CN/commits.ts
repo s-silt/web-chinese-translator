@@ -9,7 +9,6 @@ import datePicker from './commits/date-picker'
 import diff from './commits/diff'
 import list from './commits/list'
 import { mergeDictionaries } from './helpers'
-
 /**
  * 页面类型 commits：提交列表（/commits）、提交详情（/commit/<sha>）、分支页（/branches）、
  * 活动页（/activity）、比较页（/compare，作用域另含 pulls）。

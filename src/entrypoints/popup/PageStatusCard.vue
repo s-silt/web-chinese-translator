@@ -21,7 +21,7 @@
       </UiButton>
       <div class="popup-card-secondary-actions">
         <UiButton
-          v-if="canRestoreFixed || (canRestore && canResume)"
+          v-if="!sensitive && (canRestoreFixed || (canRestore && canResume))"
           variant="default"
           size="sm"
           :disabled="busy"
@@ -104,7 +104,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed } from 'vue'
+import { computed, nextTick, watch } from 'vue'
 import UiBadge from '../../components/ui/UiBadge.vue'
 import UiButton from '../../components/ui/UiButton.vue'
 import { useI18n } from '../../components/ui-preferences'
@@ -143,6 +143,18 @@ const {
 
 // 敏感页禁止发送内容：不能翻译或继续，但右键手动翻译过的内容仍可恢复原文（恢复不发送任何内容）
 const restoreOnly = computed(() => canRestore.value && !canResume.value)
+let lastActionSelector = ''
+
+watch(busy, (isBusy, wasBusy) => {
+  if (wasBusy && !isBusy && lastActionSelector && document.activeElement === document.body) {
+    const sel = lastActionSelector
+    lastActionSelector = ''
+    void nextTick(() => {
+      const btn = document.querySelector<HTMLButtonElement>(sel)
+      if (btn && !btn.disabled) btn.focus({ preventScroll: true })
+    })
+  }
+})
 
 const primaryLabel = computed(() => {
   if (busy.value) return t('wtProcessing')
@@ -184,6 +196,7 @@ const reasonNoteKey = computed<MessageKey | ''>(() => {
 })
 
 function onPrimary(): void {
+  lastActionSelector = '[data-test="wt-translate-page"]'
   if (restoreOnly.value) void restore()
   else if (canResume.value) void resume()
   else void translatePage()
@@ -211,10 +224,12 @@ const skipHints = computed(() => {
 
 const skipAnnouncement = computed(() => skipHints.value.map(({ note }) => t(note)).join(' '))
 
+const compactFormat = computed(() => new Intl.NumberFormat(language.value, { notation: 'compact', maximumFractionDigits: 1 }))
+
 const progressText = computed(() => {
   const value = progress.value
   if (value === undefined) return ''
-  const format = new Intl.NumberFormat(language.value, { notation: 'compact', maximumFractionDigits: 1 })
+  const format = compactFormat.value
   const parts: string[] = [
     value.budget > 0
       ? t('wtProgressUsed', { used: format.format(value.spent), limit: format.format(value.budget) })
@@ -229,7 +244,7 @@ const progressText = computed(() => {
 <style scoped>
 .popup-card {
   display: grid;
-  gap: 10px;
+  gap: 8px;
   background: var(--gcn-card-bg);
   border: 1px solid var(--gcn-card-border);
   border-radius: var(--gcn-card-radius);
@@ -247,6 +262,8 @@ const progressText = computed(() => {
 .popup-card-head :deep(.ui-badge) {
   flex: none;
   max-width: 100%;
+  white-space: normal;
+  text-align: start;
 }
 
 .popup-card-host {
@@ -261,7 +278,7 @@ const progressText = computed(() => {
 .popup-card-actions {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
-  gap: 8px;
+  gap: 6px;
 }
 
 .popup-card-secondary-actions {
@@ -285,6 +302,7 @@ const progressText = computed(() => {
   display: grid;
   gap: 4px;
   min-width: 0;
+  font-variant-numeric: tabular-nums;
 }
 
 .popup-card-meter {
@@ -307,6 +325,7 @@ const progressText = computed(() => {
   align-items: center;
   justify-content: space-between;
   gap: 8px;
+  font-variant-numeric: tabular-nums;
 }
 
 .popup-card-failed .ui-hint:last-child {
@@ -317,8 +336,11 @@ const progressText = computed(() => {
   padding: 0;
   font: inherit;
   color: var(--gcn-accent);
+  text-decoration: underline;
+  text-underline-offset: 0.18em;
   background: none;
   border: 0;
+  border-radius: 2px;
   cursor: pointer;
 }
 

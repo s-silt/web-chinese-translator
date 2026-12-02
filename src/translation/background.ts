@@ -817,7 +817,7 @@ async function saveConfig(
           rollbackFailed = true
         }
       }
-      if (wroteHeaders) {
+      if (wroteHeaders && !storedHeadersFailed) {
         try {
           await writeStoredCustomHeaders(storedHeaders)
         } catch {
@@ -1132,13 +1132,15 @@ async function handleTranslate(
     }
     const stillAllowed = async (snap: ModelSnapshot): Promise<boolean> => {
       try {
-        if (isHover) {
+        if (isHover || message.mode === 'auto') {
           const tabId = sender.tab!.id!
-          if (sender.documentId) {
+          if (isHover && sender.documentId) {
             if (!(await verifiedRouteSender(sender, sourceUrl))) throw new CompletionCancelledError()
-          } else {
+          } else if (isHover) {
             const active = await browser.tabs.get(tabId)
             if (typeof active.url !== 'string' || !matchesBrowserUrl(sourceUrl, active.url)) throw new CompletionCancelledError()
+          } else if (tabNavigatedAway(tabId, sourceUrl, sender.tab?.url)) {
+            throw new CompletionCancelledError()
           }
         }
         let currentGrant: ManualGrant | undefined
@@ -1411,45 +1413,97 @@ function handleCancelModels(
   return { ok: true }
 }
 
+const observedTabUrls = new Map<number, string>()
+
+function tabNavigatedAway(tabId: number, expectedUrl: string, senderTabUrl?: string): boolean {
+  if (typeof senderTabUrl === 'string' && !matchesBrowserUrl(expectedUrl, senderTabUrl)) return true
+  const observed = observedTabUrls.get(tabId)
+  return observed !== undefined && !matchesBrowserUrl(expectedUrl, observed)
+}
+
+const pageActionQueues = new Map<number, Promise<unknown>>()
+
+function serializeTabAction<T>(tabId: number, task: () => Promise<T>): Promise<T> {
+  const prev = pageActionQueues.get(tabId) ?? Promise.resolve()
+  const next = prev.catch(() => undefined).then(task)
+  pageActionQueues.set(tabId, next)
+  void next.finally(() => {
+    if (pageActionQueues.get(tabId) === next) pageActionQueues.delete(tabId)
+  })
+  return next
+}
+
+async function dispatchTabPageAction(
+  tabId: number,
+  action: Extract<TranslationMessage, { type: 'wt:page-action' }>['action'],
+  docUrl: string | undefined,
+  documentId: string | undefined,
+): Promise<TranslationReply<'wt:page-action'>> {
+  const unsupported = { ok: false as const, error: '当前页面不支持' }
+  const forward: ContentTranslationMessage = {
+    type: 'wt:page-action',
+    action,
+    ...(docUrl === undefined ? {} : { url: docUrl }),
+  }
+  const canTryGithub = action !== 'retry-failed' && docUrl !== undefined && parseGitHubUrl(docUrl) !== undefined
+  let genericHandled = false
+  try {
+    const reply = await sendToTabMessage(tabId, forward, documentId)
+    if (!isContentTranslationReply(reply, forward)) return unsupported
+    if (!reply.ok) return { ok: false, error: reply.error }
+    genericHandled = true
+  } catch (error) {
+    if (!canTryGithub || !isNoReceiverError(error)) return unsupported
+  }
+  if (!canTryGithub || (action !== 'restore' && action !== 'resume')) {
+    return genericHandled ? { ok: true } : unsupported
+  }
+  try {
+    const github = await sendToTabMessage(
+      tabId,
+      { type: 'gcn:page-translation', action, url: docUrl },
+      documentId,
+    )
+    if (github === undefined && genericHandled) return { ok: true }
+    return isGitHubPageReply(github) ? { ok: true } : unsupported
+  } catch (error) {
+    if (genericHandled && isNoReceiverError(error)) return { ok: true }
+    return unsupported
+  }
+}
+
 async function handlePageAction(
   message: Extract<TranslationMessage, { type: 'wt:page-action' }>,
 ): Promise<TranslationReply<'wt:page-action'>> {
   const tabs = browser.tabs
   if (message.tabId !== undefined && message.url !== undefined) {
-    try {
-      const requestedDocUrl = documentFormOfBrowserUrl(message.url)
-      const tab = await tabs.get(message.tabId)
-      if (tab.incognito) return { ok: false, error: '无痕窗口不启用模型功能' }
-      if (typeof tab.url !== 'string' || !sameManualPage(documentFormOfBrowserUrl(tab.url), requestedDocUrl)) {
-        return { ok: false, error: PAGE_CHANGED_ERROR }
+    const requestedTabId = message.tabId
+    const requestedDocUrl = documentFormOfBrowserUrl(message.url)
+    return serializeTabAction(requestedTabId, async () => {
+      try {
+        const tab = await tabs.get(requestedTabId)
+        if (tab.incognito) return { ok: false, error: '无痕窗口不启用模型功能' }
+        if (typeof tab.url !== 'string' || !sameManualPage(documentFormOfBrowserUrl(tab.url), requestedDocUrl)) {
+          return { ok: false, error: PAGE_CHANGED_ERROR }
+        }
+        const top = await readTopDocument(requestedTabId)
+        if (top === undefined || !sameManualPage(top.url, requestedDocUrl)) {
+          return { ok: false, error: PAGE_CHANGED_ERROR }
+        }
+        return await dispatchTabPageAction(requestedTabId, message.action, requestedDocUrl, top.documentId)
+      } catch {
+        return { ok: false, error: '当前页面不支持' }
       }
-      const top = await readTopDocument(message.tabId)
-      if (top === undefined || !sameManualPage(top.url, requestedDocUrl)) {
-        return { ok: false, error: PAGE_CHANGED_ERROR }
-      }
-      const forward: ContentTranslationMessage = {
-        type: 'wt:page-action', action: message.action, url: requestedDocUrl,
-      }
-      const reply = await sendToTabMessage(message.tabId, forward, top.documentId)
-      if (!isContentTranslationReply(reply, forward)) return { ok: false, error: '当前页面不支持' }
-      return reply.ok ? { ok: true } : { ok: false, error: reply.error }
-    } catch {
-      return { ok: false, error: '当前页面不支持' }
-    }
+    })
   }
   if (typeof tabs?.query !== 'function' || typeof tabs.sendMessage !== 'function') {
     return { ok: false, error: '当前页面不支持' }
   }
   const [tab] = await tabs.query({ active: true, currentWindow: true }).catch(() => [])
   if (tab?.id === undefined) return { ok: false, error: '当前页面不支持' }
-  const forward: ContentTranslationMessage = { type: 'wt:page-action', action: message.action }
-  try {
-    const reply: unknown = await tabs.sendMessage(tab.id, forward, { frameId: 0 })
-    if (!isContentTranslationReply(reply, forward)) return { ok: false, error: '当前页面不支持' }
-    return reply.ok ? { ok: true } : { ok: false, error: reply.error }
-  } catch {
-    return { ok: false, error: '当前页面不支持' }
-  }
+  const targetTabId = tab.id
+  const docUrl = typeof tab.url === 'string' ? documentFormOfBrowserUrl(tab.url) : undefined
+  return serializeTabAction(targetTabId, () => dispatchTabPageAction(targetTabId, message.action, docUrl, undefined))
 }
 
 /** 标签页里没有对应内容脚本（Chromium：Receiving end does not exist），区别于脚本在场但回复失败 */
@@ -1514,8 +1568,11 @@ async function handleCurrentPageControls(
       return unsupported
     }
   }
-  return forwardPageAction(tabId, documentId, url, message.action, async () =>
-    floatingFailure(await getTranslationConfig(), sender),
+  const action = message.action
+  return serializeTabAction(tabId, () =>
+    forwardPageAction(tabId, documentId, url, action, async () =>
+      floatingFailure(await getTranslationConfig(), sender),
+    ),
   )
 }
 
@@ -1558,6 +1615,9 @@ async function handleRichInputReplacement(
       pageSender: sender,
     })
     checkCurrent(snapshot, signal)
+    if (tabNavigatedAway(tabId, pageUrl, sender.tab?.url)) {
+      return { ok: false, error: PAGE_CHANGED_ERROR }
+    }
     const func = message.type === 'wt:replace-discord-input' ? replaceDiscordDraftInMainWorld : replaceChatDraftInMainWorld
     const results = await browser.scripting.executeScript({
       target: { tabId, documentIds: [documentId] },
@@ -1604,6 +1664,11 @@ async function handleDocumentInput(
       pageSender: sender,
     })
     checkCurrent(snapshot, controller.signal)
+    const liveTab = await browser.tabs?.get?.(tabId).catch(() => undefined)
+    const expectedRoute = isFrame ? documentFormOfBrowserUrl(topUrl) : sourceUrl
+    if (liveTab !== undefined && (typeof liveTab.url !== 'string' || !matchesBrowserUrl(expectedRoute, liveTab.url))) {
+      return { ok: false, error: PAGE_CHANGED_ERROR }
+    }
     const request =
       message.action === 'read'
         ? { elementId: message.elementId, action: 'read' as const }
@@ -2058,7 +2123,10 @@ async function grantAndShowSelection(
   raw: string,
 ): Promise<void> {
   pruneManualGrants()
-  if (manualGrants.size >= MANUAL_GRANT_MAX) manualGrants.clear()
+  if (manualGrants.size >= MANUAL_GRANT_MAX) {
+    const oldest = manualGrants.keys().next().value
+    if (oldest !== undefined) manualGrants.delete(oldest)
+  }
   const grant: ManualGrant = {
     id: crypto.randomUUID(),
     top,
@@ -2356,7 +2424,7 @@ function installMenuClickListener(): void {
           if (typeof info.frameUrl === 'string' && info.frameUrl !== '' && !matchesBrowserUrl(source.url, info.frameUrl)) {
             return
           }
-          if (sourceFrameId === 0 && typeof info.pageUrl === 'string' && info.pageUrl !== '' && !matchesBrowserUrl(top.url, info.pageUrl)) {
+          if (typeof info.pageUrl === 'string' && info.pageUrl !== '' && !matchesBrowserUrl(top.url, info.pageUrl)) {
             return
           }
           if (sourceFrameId !== 0) {
@@ -2375,7 +2443,7 @@ function installMenuClickListener(): void {
             await showSelectionInTab(tabId, { type: 'wt:show-selection', text: '', error: '选中文字过长（最多 6000 字）' }, top.documentId)
             return
           }
-          if (selectedText === '' || selectedText.replace(/\s+/gu, ' ') !== raw.replace(/\s+/gu, ' ')) {
+          if (selectedText === '' || selectedText.trim().replace(/\s+/gu, ' ') !== raw.replace(/\s+/gu, ' ')) {
             await showSelectionInTab(tabId, { type: 'wt:show-selection', text: '', error: NO_SELECTION_ERROR }, top.documentId)
             return
           }
@@ -2445,9 +2513,12 @@ function installCommandListener(): void {
               await showSelectionInTab(tabId, { type: 'wt:show-selection', text: '', error: NOTHING_TO_TOGGLE_ERROR })
               return
             }
-            // 两次往返期间总开关、运行范围可能已变化：动作链里再查一次，与悬浮菜单路径一致
-            await forwardPageAction(tabId, undefined, docUrl, action, async () =>
-              (await shortcutBlocked(url, tabId)) ? SITE_SCOPE_BLOCKED_ERROR : undefined,
+            // 两次往返期间总开关、运行范围可能已变化：先于动作链阻断并在动作链里再查一次
+            if (await shortcutBlocked(url, tabId)) return
+            await serializeTabAction(tabId, () =>
+              forwardPageAction(tabId, undefined, docUrl, action, async () =>
+                (await shortcutBlocked(url, tabId)) ? SITE_SCOPE_BLOCKED_ERROR : undefined,
+              ),
             )
             return
           }
@@ -2519,6 +2590,7 @@ function installCommandListener(): void {
 }
 
 export function installTranslationBackground(): void {
+  observedTabUrls.clear()
   browser.runtime.onMessage.addListener((message: unknown, sender: MessageSender, sendResponse) => {
     if (!isTranslationMessage(message)) {
       if (typeof message === 'object' && message !== null && (message as { type?: unknown }).type === 'wt:save-config') {
@@ -2560,6 +2632,7 @@ export function installTranslationBackground(): void {
   try {
     if (typeof browser.tabs?.onRemoved?.addListener === 'function') {
       browser.tabs.onRemoved.addListener((tabId) => {
+        observedTabUrls.delete(tabId)
         manualGrants.delete(tabId)
         void revokeManualPageGrant(tabId).catch(reportError)
         abortTabRequests(tabId)
@@ -2573,6 +2646,7 @@ export function installTranslationBackground(): void {
       browser.tabs.onUpdated.addListener((tabId, changeInfo) => {
         // 子框架导航也会触发 loading；只按顶层地址变化清票据，同 URL 重载由 documentId 复查拦截。
         if (typeof changeInfo.url === 'string') {
+          observedTabUrls.set(tabId, changeInfo.url)
           void expireNavigatedManualPage(tabId, documentFormOfBrowserUrl(changeInfo.url)).catch(reportError)
           const grant = manualGrants.get(tabId)
           if (grant !== undefined && !matchesBrowserUrl(grant.top.url, changeInfo.url)) manualGrants.delete(tabId)
@@ -2595,18 +2669,26 @@ export function installTranslationBackground(): void {
     void 0
   }
   let previousMenuLanguage: UiLanguage | undefined
-  watchSettings((settings) => {
-    const language = resolveUiLanguage(settings.uiLanguage, languageEnvironment())
+  let currentUiSetting: 'auto' | UiLanguage = 'auto'
+  const syncMenuLanguage = (uiLanguage: 'auto' | UiLanguage): void => {
+    currentUiSetting = uiLanguage
+    const language = resolveUiLanguage(uiLanguage, languageEnvironment())
     if (previousMenuLanguage !== language) {
       previousMenuLanguage = language
       installSelectionMenu()
     }
+  }
+  watchSettings((settings) => {
+    syncMenuLanguage(settings.uiLanguage)
     if (!settings.enabled) {
       clearManualGrants()
       void clearManualPages().catch(reportError)
       invalidateModelState(invalidateModelWork)
       void clearPageContexts().catch(() => undefined)
     }
+  })
+  globalThis.addEventListener?.('languagechange', () => {
+    if (currentUiSetting === 'auto') syncMenuLanguage('auto')
   })
   watchTranslationConfig((next, previous) => {
     if (!next.proactiveAssistEnabled || !next.selectionPopupEnabled) {

@@ -11,7 +11,6 @@ import sessionLog from './copilot/session-log'
 import skills from './copilot/skills'
 import spaces from './copilot/spaces'
 import workbench from './copilot/workbench'
-
 /**
  * Copilot 页：聊天与输入框、模型与使用量、技能调用、工作台与工件、代理任务与会话日志、空间、
  * 应用外壳与代理首页、代码 / 拉取请求中的 Copilot 入口，以及订阅与试用页（/github-copilot/…）。

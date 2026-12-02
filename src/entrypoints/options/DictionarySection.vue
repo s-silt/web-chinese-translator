@@ -177,6 +177,7 @@ async function onImportPicked(event: Event): Promise<void> {
 .wt-builtin-count {
   font-size: 12px;
   font-weight: 400;
+  font-variant-numeric: tabular-nums;
   color: var(--gcn-fg-muted);
 }
 
@@ -256,6 +257,7 @@ async function onImportPicked(event: Event): Promise<void> {
   flex-direction: column;
   gap: 2px;
   min-width: 0;
+  font-variant-numeric: tabular-nums;
 }
 
 .wt-origin {

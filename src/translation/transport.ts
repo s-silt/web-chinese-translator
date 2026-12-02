@@ -163,6 +163,7 @@ export async function requestCompletion(
     if (!response.ok) {
       const retryAfterMs = parseRetryAfter(response.headers.get('retry-after'))
       await cancelBody(response)
+      if (signal?.aborted) throw new CompletionCancelledError()
       throw httpError(response.status, retryAfterMs)
     }
     const body = await readLimitedText(response)
@@ -378,6 +379,7 @@ export async function requestCompletionStream(
     if (!response.ok) {
       const retryAfterMs = parseRetryAfter(response.headers.get('retry-after'))
       await cancelBody(response)
+      if (signal?.aborted) throw new CompletionCancelledError()
       throw httpError(response.status, retryAfterMs)
     }
     const contentType = (response.headers.get('content-type') ?? '').toLowerCase()
@@ -394,14 +396,14 @@ export async function requestCompletionStream(
     const reader = response.body.getReader()
     const decoder = new TextDecoder('utf-8')
     let buffer = ''
+    let eventLines: string[] = []
     let accumulated = ''
     let received = 0
     let lastUsagePayload: unknown
     let completed = false
     let chatFinished = false
-    function consumeLine(line: string): void {
-      if (!line.startsWith('data:')) return
-      const data = line.slice(5).trim()
+    function consumeDataPayload(raw: string): void {
+      const data = raw.trim()
       if (data === '[DONE]') {
         completed = true
         return
@@ -430,11 +432,42 @@ export async function requestCompletionStream(
       }
       if (parsed.type === 'message_stop' || parsed.type === 'response.completed') completed = true
     }
+    function isCompleteJsonOrDone(raw: string): boolean {
+      const data = raw.trim()
+      if (data === '[DONE]') return true
+      if (!data.startsWith('{') && !data.startsWith('[')) return false
+      try {
+        JSON.parse(data)
+        return true
+      } catch {
+        return false
+      }
+    }
+    function flushEvent(): void {
+      if (eventLines.length === 0) return
+      const payload = eventLines.join('\n')
+      eventLines = []
+      consumeDataPayload(payload)
+    }
+    function consumeLine(rawLine: string): void {
+      const line = rawLine.endsWith('\r') ? rawLine.slice(0, -1) : rawLine
+      if (line.trim() === '') {
+        flushEvent()
+        return
+      }
+      if (!line.startsWith('data:')) return
+      const fieldValue = line.startsWith('data: ') ? line.slice(6) : line.slice(5)
+      if (eventLines.length > 0 && isCompleteJsonOrDone(eventLines.join('\n'))) flushEvent()
+      eventLines.push(fieldValue)
+      if (isCompleteJsonOrDone(eventLines.join('\n'))) flushEvent()
+    }
     try {
       while (!completed) {
         const chunk = await reader.read()
         if (chunk.done) {
-          consumeLine((buffer + decoder.decode()).trim())
+          const tail = buffer + decoder.decode()
+          if (tail !== '') consumeLine(tail)
+          flushEvent()
           break
         }
         received += chunk.value.byteLength
@@ -442,7 +475,7 @@ export async function requestCompletionStream(
         const lines = (buffer + decoder.decode(chunk.value, { stream: true })).split('\n')
         buffer = lines.pop()!
         for (const line of lines) {
-          consumeLine(line.trim())
+          consumeLine(line)
           if (completed) break
         }
       }

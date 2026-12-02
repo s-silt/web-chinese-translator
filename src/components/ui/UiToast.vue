@@ -90,6 +90,7 @@ onBeforeUnmount(() => {
   padding: 8px 14px 8px 12px;
   font-size: 14px;
   font-weight: 500;
+  font-variant-numeric: tabular-nums;
   line-height: 20px;
   color: var(--gcn-fg);
   overflow-wrap: anywhere;
