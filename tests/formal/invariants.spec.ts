@@ -1,6 +1,6 @@
 // @vitest-environment-options { "url": "https://github.com/vuejs/core/issues" }
 import fc from 'fast-check'
-import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { ControllerHost } from '../../src/core/controller'
 import { createController } from '../../src/core/controller'
 import { sentenceKey, splitTemplate } from '../../src/core/inline-key'
@@ -371,7 +371,7 @@ describe('Formal Invariants I1–I6 (Bounded Model Checking + fast-check)', () =
     )
   })
 
-  it(`I6 (Navigation Epoch Linearizability): Exhaustive bounded & ${FULL_RUNS} random Turbo/Controller transition traces remain consistent`, { timeout: 60_000 }, () => {
+  describe('I6 (Navigation Epoch Linearizability): Turbo/Controller transition traces remain consistent', () => {
     const routes = ['/vuejs/core/issues', '/vuejs/core/pulls', '/settings/profile']
     type Op =
       | 'nav_issues'
@@ -586,8 +586,11 @@ describe('Formal Invariants I1–I6 (Bounded Model Checking + fast-check)', () =
       }
     }
 
-    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
-    try {
+    beforeEach(() => {
+      vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+    })
+
+    it('covers all bounded traces and known navigation sequences', { timeout: 60_000 }, () => {
       // Exhaustive bounded trace check: all length-3 sequences over representative subset
       const coreOps: readonly Op[] = ['nav_issues', 'nav_excluded', 'visit_start', 'visit_load', 'visit_abort', 'clone_render', 'disable']
       for (const a of coreOps) {
@@ -600,15 +603,21 @@ describe('Formal Invariants I1–I6 (Bounded Model Checking + fast-check)', () =
 
       runTrace(['visit_start', 'clone_render', 'nav_pulls', 'disable', 'visit_load', 'nav_issues'])
       runTrace(['clone_render', 'nav_pulls', 'disable', 'visit_start', 'visit_load'])
+    })
 
+    // Keep the full CI sample count within the per-test timeout under coverage.
+    const batchSize = 1_000
+    const batches = Array.from({ length: Math.ceil(FULL_RUNS / batchSize) }, (_, i) => ({
+      first: i * batchSize + 1,
+      last: Math.min((i + 1) * batchSize, FULL_RUNS),
+    }))
+    it.each(batches)('checks random traces $first–$last', { timeout: 60_000 }, ({ first, last }) => {
       fc.assert(
         fc.property(fc.array(fc.constantFrom(...ops), { minLength: 1, maxLength: 12 }), (trace) => {
           runTrace(trace)
         }),
-        { numRuns: FULL_RUNS },
+        { numRuns: last - first + 1 },
       )
-    } finally {
-      vi.useRealTimers()
-    }
+    })
   })
 })
