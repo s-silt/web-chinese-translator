@@ -56,7 +56,7 @@
     "@types/lodash": "4.17.27",
     "@types/node": "^26.6.6",
     "@types/react": "19.3.0",
-    "@vitejs/plugin-vue": "^6.0.10",
+    "@vitejs/plugin-vue": "^6.0.11",
     "@vitest/coverage-v8": "^5.1.0",
     "@vue/test-utils": "^2.5.1",
     "@wxt-dev/module-vue": "^1.0.3",
