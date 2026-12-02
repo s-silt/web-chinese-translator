@@ -219,7 +219,7 @@ export function createDomEngine(options: DomEngineOptions): DomEngine {
   const modifiedElements = new Set<Element>()
   const pending = new Map<Text, AutoEntry>()
   /** 网站在已译文本末尾追加原文时，记下已译前缀，只翻译新增部分 */
-  const appendedTails = new WeakMap<Text, AppendedTail>()
+  const appendedTails = new Map<Text, AppendedTail>()
   /** 已属于某个 pending/在途行内单元的文本节点 → 其 AutoEntry；避免重复排队与逐节点抢译。 */
   let unitMembers = new WeakMap<Text, AutoEntry>()
   /** 单元译文解析失败过一次：这些节点退回到逐节点路径，不再尝试单元。 */
@@ -235,6 +235,7 @@ export function createDomEngine(options: DomEngineOptions): DomEngine {
   let visibilityTimer: ReturnType<typeof setTimeout> | undefined
   let capReason: 'characters' | 'records' | undefined
   let generation = 0
+  let navEpoch = 0
   let lastLocation = pageIdentity(location.href)
   let spent = 0
   let reservedChars = 0
@@ -523,11 +524,14 @@ export function createDomEngine(options: DomEngineOptions): DomEngine {
     const hidden = layoutHidden.has(anchor)
     if (!hidden && (mode === 'bilingual') === (bilingual !== undefined)) return
     const current = changes.filter(({ node }) => node.isConnected && modelTexts.get(node) === rendering &&
-      records.get(node)?.applied === node.data && (!block || block.contains(node)) &&
-      (!hidden || (layoutHidden.get(node) === node.parentElement && node.parentElement && !isExcludedElement(node.parentElement))))
-    if (hidden && current.length !== changes.length) {
-      forgetNode(anchor)
-      return
+      records.get(node)?.applied === node.data && (!block || (block.contains(node) && !isExcludedElement(block))) &&
+      node.parentElement !== null && !isExcludedElement(node.parentElement) &&
+      (!hidden || layoutHidden.get(node) === node.parentElement))
+    if (current.length !== changes.length) {
+      for (const { node } of changes) {
+        if (!current.some((item) => item.node === node)) forgetNode(node)
+      }
+      if (hidden || current.length === 0) return
     }
     if (mode === 'bilingual') {
       if (current.length === changes.length) showBilingual(rendering)
@@ -733,6 +737,7 @@ export function createDomEngine(options: DomEngineOptions): DomEngine {
     isFrozen: (text: Text) =>
       records.has(text) ||
       fixedWrites.has(text) ||
+      appendedTails.has(text) ||
       ownership.ownerOf(text) === 'github' ||
       wasRejected(text, textValue(text)) ||
       failedItems.get(text) === textValue(text),
@@ -813,7 +818,7 @@ export function createDomEngine(options: DomEngineOptions): DomEngine {
       clearUnit(anchored)
       if (pending.get(anchored.node) === anchored) pending.delete(anchored.node)
     }
-    const unit = unitFallback.has(node)
+    const unit = unitFallback.has(node) || appendedTails.has(node)
       ? undefined
       : inlineUnitFor(node, inlineOptions)
     if (unit !== undefined) {
@@ -1280,6 +1285,12 @@ export function createDomEngine(options: DomEngineOptions): DomEngine {
     retryFailures = 0
     restartRetries = 0
     failedStreak = 0
+    for (const batch of splitQueue) {
+      for (const groupedEntries of batch.grouped.values()) {
+        for (const entry of groupedEntries) clearUnit(entry)
+      }
+    }
+    for (const entry of pending.values()) clearUnit(entry)
     splitQueue.length = 0
     longTexts.clear()
     releaseCharacterCap()
@@ -1324,6 +1335,7 @@ export function createDomEngine(options: DomEngineOptions): DomEngine {
     const ticket = Symbol('batch')
     activeBatch = ticket
     const gen = generation
+    const batchNav = navEpoch
     const href = pageIdentity(location.href)
     spent += chars
     reservedChars = chars
@@ -1361,7 +1373,13 @@ export function createDomEngine(options: DomEngineOptions): DomEngine {
       return cancelled ? 'dropped' : 'retrying'
     }
     const complete: AutoBatchApply = (results, failure, cachedChars = 0) => {
-      if (settled || disposed || suspended || activeBatch !== ticket || generation !== gen || pageIdentity(location.href) !== href) {
+      if (settled || disposed || suspended || activeBatch !== ticket || generation !== gen || navEpoch !== batchNav || pageIdentity(location.href) !== href) {
+        if (!settled && activeBatch === ticket) {
+          settled = true
+          activeBatch = undefined
+          const released = releaseBatchReservation()
+          if (released) releaseCharacterCap()
+        }
         return 'stale'
       }
       settled = true
@@ -1440,9 +1458,9 @@ export function createDomEngine(options: DomEngineOptions): DomEngine {
               const source = unit.sources[i]!
               const lead = source.slice(0, source.length - source.trimStart().length)
               const trail = source.slice(source.trimEnd().length)
-              return { node: member, source, translated: `${lead}${segments[i]!}${trail}` }
+              return { node: member, source, translated: `${lead}${segments[i]!.trim()}${trail}` }
             })
-            const rendering = { changes, block: unit.block, text: inlineTranslationText(translated) }
+            const rendering = { changes, block: unit.block, text: inlineTranslationText(translated, unit.placeholders) }
             if ((options.displayMode?.() ?? 'replace') === 'bilingual') {
               const anchor = unit.nodes[0]
               if (anchor !== undefined && rendering.text !== '') {
@@ -1475,7 +1493,11 @@ export function createDomEngine(options: DomEngineOptions): DomEngine {
           }
           if (!entry.node.isConnected || textValue(entry.node) !== entry.source) continue
           const parent = entry.node.parentElement
-          if (parent === null || isExcludedElement(parent) || !isVisible(parent)) continue
+          if (parent === null || isExcludedElement(parent)) continue
+          if (!isVisible(parent)) {
+            defer(entry.node, parent)
+            continue
+          }
           attempted += 1
           const append = entry.append
           if (append !== undefined) {
@@ -1591,14 +1613,16 @@ export function createDomEngine(options: DomEngineOptions): DomEngine {
       releaseRecordCap()
       yield
     }
-    for (const node of deferred.keys()) {
-      const parent = deferred.get(node)
-      if (parent === undefined) continue
+    for (const [node, parent] of [...deferred.entries()]) {
       if (!node.isConnected || !parent.isConnected) {
         dropEntry(node)
-      } else if (node.parentElement !== parent) {
-        dropEntry(node)
-        queueAuto(node)
+      } else {
+        const anchoredUnit = unitMembers.get(node)?.unit
+        const moved = anchoredUnit !== undefined ? (!parent.contains(node) || !unitCurrent(anchoredUnit)) : node.parentElement !== parent
+        if (moved) {
+          dropEntry(node)
+          queueAuto(node)
+        }
       }
       yield
     }
@@ -1671,7 +1695,7 @@ export function createDomEngine(options: DomEngineOptions): DomEngine {
       return false
     })
     if (translationMutations.length === 0 && roots.size === 0) return
-    syncPageIdentity()
+    const navigated = syncPageIdentity()
     const fixedAttrTargets = new Set<Element>()
     let removed = false
     let inspected = 0
@@ -1682,6 +1706,8 @@ export function createDomEngine(options: DomEngineOptions): DomEngine {
       fixedAttrTargets.clear()
       if (document.body !== null) roots.add(document.body)
     }
+    if (navigated) fullScan()
+    else {
     mutationLoop:
     for (const mutation of translationMutations) {
       if (mutation.target instanceof Element && mutation.target.closest('[data-wt-root]') !== null) {
@@ -1746,6 +1772,8 @@ export function createDomEngine(options: DomEngineOptions): DomEngine {
       }
     }
     if (removed) scheduleCleanup()
+    }
+    if (navigated) scheduleCleanup()
     if (roots.size > 0) redrawBatch += 1
     for (const element of fixedAttrTargets) {
       if (!element.isConnected || rootsContain(roots, element)) continue
@@ -1850,11 +1878,13 @@ export function createDomEngine(options: DomEngineOptions): DomEngine {
     return false
   }
 
-  function syncPageIdentity(): void {
+  function syncPageIdentity(): boolean {
     const current = pageIdentity(location.href)
-    if (current === lastLocation) return
+    if (current === lastLocation) return false
+    navEpoch += 1
     for (const node of layoutHidden.keys()) forgetNode(node)
     lastLocation = current
+    appendedTails.clear()
     releaseBatchReservation()
     spent = 0
     budgetShares = 1
@@ -1864,6 +1894,7 @@ export function createDomEngine(options: DomEngineOptions): DomEngine {
     autoPaused = false
     invalidateLayout()
     stopPending()
+    return true
   }
 
   function stopPending(): void {
@@ -1909,6 +1940,15 @@ export function createDomEngine(options: DomEngineOptions): DomEngine {
     for (const node of modifiedTexts) {
       restoreNode(node)
     }
+    for (const [node, tail] of appendedTails) {
+      if (node.isConnected) {
+        const value = textValue(node)
+        if (value.startsWith(tail.applied) && value.length > tail.applied.length) {
+          node.nodeValue = `${tail.original}${value.slice(tail.applied.length)}`
+        }
+      }
+    }
+    appendedTails.clear()
     for (const element of modifiedElements) {
       const map = attrRecords.get(element)
       if (map !== undefined) {
@@ -2053,10 +2093,18 @@ export function createDomEngine(options: DomEngineOptions): DomEngine {
       }
     },
     retryFailed() {
-      if (!autoActive()) return false
+      if (!autoActive()) {
+        if (!(!disposed && !suspended && capped && capReason === 'records' && !autoPaused && options.autoEnabled())) return false
+      }
+      const wasRecordCapped = capped && capReason === 'records'
       const nodes = [...failedItems.keys()]
       failedStreak = 0
       clearFailed()
+      if (wasRecordCapped && trackedCount() < recordBudget) {
+        capped = false
+        capReason = undefined
+        cappedNotified = false
+      }
       for (const node of nodes) queueAuto(node)
       return true
     },

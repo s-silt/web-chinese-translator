@@ -19,7 +19,7 @@ interface Verdict {
   readonly version: number
   /** 元素自身与各级祖先（到根为止）的编号 */
   readonly path: readonly number[]
-  /** path 中各元素判断时的 class */
+  /** path 中各元素判断时的 class 属性值；非 class 属性变更按既定契约沿用缓存直至 invalidate() */
   readonly classes: readonly (string | null)[]
 }
 

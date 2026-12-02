@@ -21,6 +21,8 @@ export interface InlineUnit {
   readonly structure: readonly Node[]
   /** 占位编号 n 对应 tags[n-1]：元素标签名，冻结文本为 '#text'；同一模板下区分不同标签结构 */
   readonly tags: readonly string[]
+  /** 独立占位 n 对应的原文/可读文本（供双语对照行保留行内 code/kbd/alt） */
+  readonly placeholders: Readonly<Record<number, string>>
   /** 序列化文本：节点原文 + 成对 <n>…</n>（可嵌套）+ 独立 <n/> */
   readonly template: string
 }
@@ -73,10 +75,11 @@ export function inlineUnitFor(node: Text, options: InlineUnitOptions): InlineUni
   if (block === null) return undefined
   let climb = 0
   while (PHRASING_TAGS.has(tagName(block)) && block.parentElement !== null) {
+    if (isStandalone(block, isExcluded)) return undefined
     if ((climb += 1) > MAX_ANCESTOR_CLIMB) return undefined
     block = block.parentElement
   }
-  if (isExcluded(block)) return undefined
+  if (isStandalone(block, isExcluded)) return undefined
   if (block.closest('[translate="no"], .notranslate') !== null ||
     (block instanceof HTMLElement && block.isContentEditable)) return undefined
 
@@ -87,9 +90,11 @@ export function inlineUnitFor(node: Text, options: InlineUnitOptions): InlineUni
   const standalone = new Set<number>()
   const structure: Node[] = []
   const tags: string[] = []
+  const placeholders: Record<number, string> = {}
   const stack: number[] = []
   let next = 1
   let template = ''
+  let lastNonFrozenText = false
 
   const append = (text: string): boolean => {
     template += text
@@ -105,25 +110,31 @@ export function inlineUnitFor(node: Text, options: InlineUnitOptions): InlineUni
         const text = child.nodeValue ?? ''
         // 冻结节点（已有 records，例如固定词典写过）：独立占位，不发送、不参与写回
         if (text.trim() !== '' && isFrozen?.(child as Text) === true) {
+          lastNonFrozenText = false
           standalone.add(next)
           tags.push('#text')
+          placeholders[next] = text
           if (!append(`<${next}/>`)) return false
           next += 1
           continue
         }
-        if (!append(escapeText(text))) return false
         if (text.trim() !== '') {
+          if (lastNonFrozenText) return false
+          lastNonFrozenText = true
           nodes.push(child as Text)
           sources.push(text)
           containers.push(stack.at(-1))
         }
+        if (!append(escapeText(text))) return false
         continue
       }
       if (child.nodeType !== Node.ELEMENT_NODE) continue
+      lastNonFrozenText = false
       const el2 = child as Element
       if (isStandalone(el2, isExcluded)) {
         standalone.add(next)
         tags.push(tagName(el2))
+        if (!isExcluded(el2)) placeholders[next] = (el2.textContent ?? '').trim() || el2.getAttribute('alt')?.trim() || ''
         if (!append(`<${next}/>`)) return false
         next += 1
         continue
@@ -137,13 +148,14 @@ export function inlineUnitFor(node: Text, options: InlineUnitOptions): InlineUni
       if (!append(`<${id}>`)) return false
       if (!serialize(el2, depth + 1)) return false
       stack.pop()
+      lastNonFrozenText = false
       if (!append(`</${id}>`)) return false
     }
     return true
   }
   if (!serialize(block, 1)) return undefined
   if (nodes.length < 2) return undefined
-  return { block, nodes, sources, containers, pairedTags: paired, standaloneTags: standalone, structure, tags, template }
+  return { block, nodes, sources, containers, pairedTags: paired, standaloneTags: standalone, structure, tags, placeholders, template }
 }
 
 /** 快照有效性：block 仍挂载、重序列化结果与单元完全一致（结构/节点/原文均未变） */
@@ -209,26 +221,49 @@ export function parseInlineResult(translated: string, unit: InlineUnit): string[
   if (nest.length > 0) return undefined
   if (seenOpen.size !== unit.pairedTags.size || seenSelf.size !== unit.standaloneTags.size) return undefined
 
-  // 每容器一个游标：文本串按出现顺序分给该容器下还没领段的节点；多余的段或漏段都判失败
+  const expectedSteps: number[] = []
+  {
+    let step = 0
+    let srcLast = 0
+    for (const m of unit.template.matchAll(/<\/?(\d+)\/?>/g)) {
+      if (m.index > srcLast && unescapeText(unit.template.slice(srcLast, m.index)).trim() !== '') {
+        expectedSteps.push(step)
+      }
+      step += 1
+      srcLast = m.index + m[0].length
+    }
+    if (srcLast < unit.template.length && unescapeText(unit.template.slice(srcLast)).trim() !== '') {
+      expectedSteps.push(step)
+    }
+  }
+  if (expectedSteps.length !== unit.nodes.length) return undefined
+
+  // 每容器与槽段游标：文本串须落在与源模板完全相同的占位标签槽位区间
   const segments = new Map<number, string>()
   const cursors = new Map<number, number>()
   const runStack: number[] = []
+  let tagStep = 0
   for (const tok of toks) {
     if (tok.kind === 'open') {
       runStack.push(tok.tag!)
+      tagStep += 1
       continue
     }
     if (tok.kind === 'close') {
       runStack.pop()
+      tagStep += 1
       continue
     }
-    if (tok.kind !== 'text') continue
+    if (tok.kind === 'self') {
+      tagStep += 1
+      continue
+    }
     // 纯空白段只是占位间隔，不占节点段（序列化时空白原样写入、不计入 nodes）
     if ((tok.text ?? '').trim() === '') continue
     const container = runStack.at(-1) ?? 0
     let i = cursors.get(container) ?? 0
     while (i < unit.nodes.length && (unit.containers[i] ?? 0) !== container) i += 1
-    if (i >= unit.nodes.length) return undefined
+    if (i >= unit.nodes.length || expectedSteps[i] !== tagStep) return undefined
     segments.set(i, tok.text ?? '')
     cursors.set(container, i + 1)
   }

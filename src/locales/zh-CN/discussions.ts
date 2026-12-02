@@ -4,7 +4,6 @@ import compose from './discussions/compose'
 import list from './discussions/list'
 import viewer from './discussions/viewer'
 import { mergeDictionaries } from './helpers'
-
 /**
  * 讨论（GitHub Discussions）：讨论列表与类别页、讨论详情、回答、投票、新建讨论、类别与分组管理、讨论操作。
  * 页面类型 discussions 覆盖 /<owner>/<repo>/discussions…、/orgs/<org>/discussions…、/discussions。

@@ -227,10 +227,10 @@ export async function readApiKey(baseUrl: string): Promise<string> {
   return value.key
 }
 
-export function writeApiKey(value: string, baseUrl: string): Promise<void> {
+export async function writeApiKey(value: string, baseUrl: string): Promise<void> {
   const origin = credentialOrigin(baseUrl)
-  if (origin === '') return Promise.reject(new Error('请先配置接口地址'))
-  return writeStoredApiKey({ key: validateApiKey(value), origin })
+  if (origin === '') throw new Error('请先配置接口地址')
+  await writeStoredApiKey({ key: validateApiKey(value), origin })
 }
 
 export function clearApiKey(): Promise<void> {

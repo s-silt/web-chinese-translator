@@ -99,13 +99,15 @@ export function planConfigBackupRestore(
     ...(connectionAllowed && previousOrigin !== nextOrigin ? { requestParams: {} } : {}),
     ...profiles,
     // 避免将导入的主动功能指向另一份仍在使用的本机连接。
-    ...(connectionAllowed && siteAccess ? {
+    ...(connectionAllowed && siteAccess && restoreSelection ? {
       selectionPopupEnabled, selectionToolbarEnabled, proactiveAssistEnabled, hoverTranslateEnabled,
       autoInteractionEnabled,
     } : {}),
     // 部分恢复不能把原来已启用的草稿翻译静默移至另一端点。
     ...(restoreInput ? { inputTranslationEnabled, inputUsesSelectionProfile }
-      : current.inputTranslationEnabled && nextInputUrl !== oldInputUrl ? { inputTranslationEnabled: false } : {}),
+      : current.inputTranslationEnabled && (nextInputUrl !== oldInputUrl || !connectionAllowed || !restoreSelection)
+        ? { inputTranslationEnabled: false }
+        : {}),
   }
   return { patch, omittedProfiles }
 }

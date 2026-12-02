@@ -279,7 +279,9 @@ function sanitizeOrigins(value: unknown): string[] {
   return origins
 }
 
-const BUILTIN_IDS: ReadonlySet<string> = new Set(BUILTIN_DICTIONARY_META.map((d) => d.id))
+const BUILTIN_IDS: ReadonlySet<string> = /* @__PURE__ */ new Set(
+  /* @__PURE__ */ BUILTIN_DICTIONARY_META.map((d) => d.id),
+)
 
 /** 迁移旧 devinEnabled/cursorEnabled 开关；未知 id 过滤、去重。 */
 function sanitizeDisabledDictionaries(value: Record<string, unknown>): string[] {

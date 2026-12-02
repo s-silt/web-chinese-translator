@@ -41,19 +41,19 @@ export function sourceLanguageInstruction(source: SourceLanguage = 'auto'): stri
   return `The source language is ${TARGET_LANGUAGE_PROMPT_NAME[source]}. Interpret the source text in that language; do not infer a different source language from isolated borrowed words or technical identifiers.`
 }
 
-const HAN = /[㐀-鿿]/
-const KANA = /[぀-ヿㇰ-ㇿ]/
-const HANGUL = /[가-힯ᄀ-ᇿꥠ-꥿]/
+const HAN = /\p{Script=Han}/u
+const KANA = /[\u3040-\u30ff\u31f0-\u31ff\uff66-\uff9f]/
+const HANGUL = /[\uac00-\ud7af\u1100-\u11ff\ua960-\ua97f]/
 const NON_ASCII_LETTER = /(?=\p{L})[^ -~]/u
 
-/** 文本是否已经像目标语言：zh-* → 含汉字；ja → 含假名；ko → 含谚文；en → 全部字符都是 ASCII 且不含 CJK/谚文/假名。 */
+/** 文本是否已经像目标语言：zh-* → 含汉字且不含日语假名；ja → 含假名；ko → 含谚文；en → 全部字符都是 ASCII 且不含 CJK/谚文/假名。 */
 export function looksLikeTargetLanguage(text: string, language: TargetLanguage): boolean {
   const trimmed = text.trim()
   if (trimmed === '') return false
   switch (language) {
     case 'zh-CN':
     case 'zh-TW':
-      return HAN.test(trimmed)
+      return HAN.test(trimmed) && !KANA.test(trimmed)
     case 'ja':
       return KANA.test(trimmed)
     case 'ko':

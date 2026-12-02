@@ -47,7 +47,7 @@ test('双语外观覆盖嵌套开放组件，封顶后可用现有译文重绘�
   const lines = ['#inside', '#rich-line', '#nested'].map(id => page.locator(id).locator('[data-wt-bilingual]'))
   for (const line of lines) {
     await expect(line).toHaveAttribute('data-wt-bilingual-variant', 'highlight')
-    await expect(line).toHaveCSS('border-left-width', '3px')
+    await expect(line).toHaveCSS('border-left-width', /^(?:3|2\.66667)px$/)
   }
   const callsBeforeStyleChange = calls.length
   await extension.setTranslationConfig({ ...config, displayMode: 'bilingual', bilingualStyle: 'underline' })

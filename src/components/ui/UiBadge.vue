@@ -21,9 +21,11 @@ const { tone = 'neutral', dot = false, live = false } = defineProps<{
   display: inline-flex;
   align-items: center;
   gap: 6px;
+  max-width: 100%;
   padding: 2px 10px;
   font-size: 12px;
   font-weight: 500;
+  font-variant-numeric: tabular-nums;
   line-height: 18px;
   white-space: nowrap;
   color: var(--gcn-fg-muted);
@@ -32,6 +34,7 @@ const { tone = 'neutral', dot = false, live = false } = defineProps<{
 }
 
 .ui-badge-dot {
+  flex: none;
   width: 6px;
   height: 6px;
   background: currentColor;
@@ -55,7 +58,7 @@ const { tone = 'neutral', dot = false, live = false } = defineProps<{
 
 .ui-badge-accent {
   color: var(--gcn-accent);
-  background: var(--gcn-selection);
+  background: var(--gcn-accent-bg);
 }
 
 @media (forced-colors: active) {

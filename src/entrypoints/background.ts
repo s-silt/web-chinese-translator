@@ -28,9 +28,35 @@ function scheduleLocaleScriptSync(settings?: Settings): void {
     .catch(reportError)
 }
 
+/** 徽标更新严格串行，避免旧的异步读取把更新后的启用状态覆盖回 OFF */
+let badgeSyncChain: Promise<void> = Promise.resolve()
+let badgeSyncSeq = 0
+const PENDING_REINJECT_KEY = 'gcnPendingReinject'
+let pendingReinjectTask: Promise<void> | undefined
+
 /** 按存储中的设置刷新徽标 */
 function syncBadgeFromStorage(): Promise<void> {
-  return getSettings().then(syncBadge).catch(reportError)
+  const seq = ++badgeSyncSeq
+  badgeSyncChain = badgeSyncChain
+    .then(async () => {
+      if (seq !== badgeSyncSeq) return
+      const settings = await getSettings()
+      if (seq !== badgeSyncSeq) return
+      await syncBadge(settings)
+    })
+    .catch(reportError)
+  return badgeSyncChain
+}
+
+function scheduleBadgeSync(settings: Settings): Promise<void> {
+  const seq = ++badgeSyncSeq
+  badgeSyncChain = badgeSyncChain
+    .then(async () => {
+      if (seq !== badgeSyncSeq) return
+      await syncBadge(settings)
+    })
+    .catch(reportError)
+  return badgeSyncChain
 }
 
 /** 来自 GitHub 页面的内容脚本 */
@@ -71,13 +97,18 @@ async function hasLiveContentScript(tabId: number): Promise<boolean> {
 }
 
 /** 先注入主世界桥接：新内容脚本启动时旧实例还原、派发重置事件，要有桥接接收 */
-async function injectIntoTab(tabId: number): Promise<void> {
-  if (await hasLiveContentScript(tabId)) return
+async function injectIntoTab(tab: Browser.tabs.Tab): Promise<void> {
+  const tabId = tab.id
+  if (tabId === undefined || (await hasLiveContentScript(tabId))) return
+  const current = (await browser.tabs.get(tabId).catch(() => undefined)) ?? tab
+  if (current.discarded || parseGitHubUrl(current.url) === undefined) return
   const target = { tabId }
   // 立即注入：缺省要等到 document_idle，仍在加载的页面会先显示英文
   await browser.scripting
     .executeScript({ target, files: BRIDGE_SCRIPT_FILES, world: 'MAIN', injectImmediately: true })
     .catch(() => undefined)
+  const refreshed = (await browser.tabs.get(tabId).catch(() => undefined)) ?? current
+  if (refreshed.discarded || parseGitHubUrl(refreshed.url) === undefined) return
   await browser.scripting
     .executeScript({ target, files: CONTENT_SCRIPT_FILES, injectImmediately: true })
     .catch(() => undefined)
@@ -85,27 +116,56 @@ async function injectIntoTab(tabId: number): Promise<void> {
 
 /**
  * 把词典脚本注入内容脚本所在的框架（内容脚本动态导入失败时的退路，Firefox 同样适用）。
- * 没有 scripting API 时返回 false
+ * Chromium MV3 绑定 documentId，避免导航到后继文档时错注。没有 scripting API 时返回 false
  */
-async function injectLocale(tabId: number, frameId: number, locale: PageLocale): Promise<boolean> {
+async function injectLocale(tabId: number, frameId: number, locale: PageLocale, documentId?: string): Promise<boolean> {
   if (typeof browser.scripting?.executeScript !== 'function') return false
   const files = [LOCALE_SCRIPT_FILES[locale] as ScriptPublicPath]
+  const target =
+    !isFirefoxBuild() && typeof documentId === 'string' && documentId !== ''
+      ? { tabId, documentIds: [documentId] }
+      : { tabId, frameIds: [frameId] }
   // 内容脚本已在等待：立即注入，不等 document_idle
-  await browser.scripting.executeScript({ target: { tabId, frameIds: [frameId] }, files, injectImmediately: true })
+  await browser.scripting.executeScript({ target, files, injectImmediately: true })
   return true
 }
 
-/**
- * 扩展安装、更新后向已打开的 GitHub 页面注入内容脚本与桥接：Chromium 不自动注入，旧内容脚本失效后页面还原为英文。
- * Firefox 自动注入已打开的页面，再注入会出现两个实例：不注入
- */
-async function injectIntoOpenTabs(): Promise<void> {
-  if (isFirefoxBuild() || typeof browser.scripting?.executeScript !== 'function') return
-  // 休眠的标签页不注入：恢复时重新加载，自动注入
-  const tabs = (await browser.tabs.query({})).filter(
-    (tab) => tab.id !== undefined && !tab.discarded && parseGitHubUrl(tab.url) !== undefined,
-  )
-  await Promise.all(tabs.map((tab) => injectIntoTab(tab.id!)))
+function runPendingReinject(clearStaleKey = false): Promise<void> {
+  if (isFirefoxBuild() || typeof browser.scripting?.executeScript !== 'function') return Promise.resolve()
+  if (pendingReinjectTask) return pendingReinjectTask
+  pendingReinjectTask = (async () => {
+    // 休眠的标签页不注入：恢复时重新加载，自动注入
+    const tabs = (await browser.tabs.query({})).filter(
+      (tab) => tab.id !== undefined && !tab.discarded && parseGitHubUrl(tab.url) !== undefined,
+    )
+    if (tabs.length === 0) {
+      if (clearStaleKey) await browser.storage?.local?.remove(PENDING_REINJECT_KEY).catch(() => undefined)
+      return
+    }
+    let version: string
+    try {
+      version = typeof browser.runtime?.getManifest === 'function' ? browser.runtime.getManifest().version : ''
+    } catch {
+      version = ''
+    }
+    await browser.storage?.local?.set({ [PENDING_REINJECT_KEY]: version }).catch(() => undefined)
+    await Promise.all(tabs.map((tab) => injectIntoTab(tab)))
+    await browser.storage?.local?.remove(PENDING_REINJECT_KEY).catch(() => undefined)
+  })().finally(() => {
+    pendingReinjectTask = undefined
+  })
+  return pendingReinjectTask
+}
+
+function resumePendingReinjectIfNeeded(): void {
+  if (isFirefoxBuild() || !browser.storage?.local) return
+  void browser.storage.local
+    .get(PENDING_REINJECT_KEY)
+    .then((stored) => {
+      if (stored[PENDING_REINJECT_KEY] !== undefined) return runPendingReinject(true)
+      return undefined
+    })
+    .catch(reportError)
 }
 
 export default defineBackground(() => {
@@ -116,13 +176,19 @@ export default defineBackground(() => {
     switch (message.type) {
       case 'gcn:custom-entries-saved':
         if (!fromExtensionPage(sender)) return undefined
-        notifyGitHubTabs({ type: 'gcn:custom-entries-changed' }).catch(reportError)
-        sendResponse({ ok: true })
-        return undefined
+        notifyGitHubTabs({ type: 'gcn:custom-entries-changed' }).then(
+          () => sendResponse({ ok: true }),
+          (error: unknown) => {
+            reportError(error)
+            sendResponse({ ok: false })
+          },
+        )
+        return true
       case 'gcn:inject-locale': {
         const tabId = sender.tab?.id
         if (!fromGitHubTab(sender) || tabId === undefined) return undefined
-        injectLocale(tabId, sender.frameId ?? 0, message.locale).then(
+        const documentId = (sender as { documentId?: string }).documentId
+        injectLocale(tabId, sender.frameId ?? 0, message.locale, documentId).then(
           (ok) => sendResponse({ ok }),
           (error: unknown) => {
             reportError(error)
@@ -137,12 +203,13 @@ export default defineBackground(() => {
   browser.runtime.onStartup.addListener(() => {
     void syncBadgeFromStorage()
     removeLegacyUntranslated().catch(reportError)
+    resumePendingReinjectIfNeeded()
   })
   browser.runtime.onInstalled.addListener(({ reason }) => {
     void syncBadgeFromStorage()
     // 安装、更新扩展时浏览器清空注册（Chromium、Firefox 都是），在此与顶层同步补回
     scheduleLocaleScriptSync()
-    if (reason === 'install' || reason === 'update') injectIntoOpenTabs().catch(reportError)
+    if (reason === 'install' || reason === 'update') runPendingReinject().catch(reportError)
     if (reason === 'update') {
       removeLegacyUntranslated().catch(reportError)
       // 设置中旧版本的「收集未翻译」开关改为关闭：同步到未更新的旧版本，它们随之停止收集
@@ -150,12 +217,13 @@ export default defineBackground(() => {
     }
   })
   watchSettings((settings) => {
-    syncBadge(settings).catch(reportError)
+    void scheduleBadgeSync(settings)
     scheduleLocaleScriptSync(settings)
   })
   // 浏览器语言变化：自动识别的翻译语言随之变化，按新语言注册
   globalThis.addEventListener('languagechange', () => scheduleLocaleScriptSync())
   void syncBadgeFromStorage()
   scheduleLocaleScriptSync()
+  resumePendingReinjectIfNeeded()
   if (!isFirefoxBuild()) installTranslationBackground()
 })

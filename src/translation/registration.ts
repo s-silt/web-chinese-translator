@@ -30,6 +30,18 @@ function sameSet(a: readonly string[] | undefined, b: readonly string[]): boolea
   return have.size === want.size && [...want].every((value) => have.has(value))
 }
 
+function withTimeout<T>(task: Promise<T>, fallback: T, ms = 1000): Promise<T> {
+  let timer: ReturnType<typeof setTimeout> | undefined
+  return Promise.race([
+    task.catch(() => fallback),
+    new Promise<T>((resolve) => {
+      timer = setTimeout(() => resolve(fallback), ms)
+    }),
+  ]).finally(() => {
+    if (timer !== undefined) clearTimeout(timer)
+  })
+}
+
 export const ALL_HTTP_MATCHES = ['http://*/*', 'https://*/*']
 
 async function granted(pattern: string): Promise<boolean> {
@@ -204,8 +216,14 @@ async function syncInputFrameScript(config: TranslationConfig, masterOn: boolean
 
 async function syncNow(config: TranslationConfig): Promise<void> {
   if (typeof browser.scripting?.getRegisteredContentScripts !== 'function') return
-  const settings = await getSettings().catch(() => undefined)
-  const masterOn = settings?.enabled === true
+  let settings: Awaited<ReturnType<typeof getSettings>>
+  try {
+    settings = await getSettings()
+  } catch (error) {
+    reportError(error)
+    return
+  }
+  const masterOn = settings.enabled === true
   await syncMainScript(config, masterOn)
   await syncInputFrameScript(config, masterOn)
 }
@@ -268,11 +286,44 @@ async function sendInputFrameControl(
   }
 }
 
+function matchesScriptPattern(url: string, pattern: string): boolean {
+  try {
+    const parsed = new URL(url)
+    const scheme = parsed.protocol.slice(0, -1).toLowerCase()
+    if (pattern === '<all_urls>') return scheme === 'http' || scheme === 'https' || scheme === 'file'
+    const sep = pattern.indexOf('://')
+    if (sep < 0) return false
+    const patScheme = pattern.slice(0, sep).toLowerCase()
+    const rest = pattern.slice(sep + 3)
+    const slash = rest.indexOf('/')
+    const patHost = (slash < 0 ? rest : rest.slice(0, slash)).toLowerCase()
+    if (patScheme === '*' ? scheme !== 'http' && scheme !== 'https' : scheme !== patScheme) return false
+    const bracketEnd = patHost.startsWith('[') ? patHost.indexOf(']') : -1
+    const colon = patHost.indexOf(':', bracketEnd + 1)
+    const patHostname = colon < 0 ? patHost : patHost.slice(0, colon)
+    const patPort = colon < 0 ? '' : patHost.slice(colon + 1)
+    if (patPort !== '' && patPort !== '*') {
+      const effectivePort = parsed.port || (scheme === 'https' ? '443' : scheme === 'http' ? '80' : '')
+      if (effectivePort !== patPort) return false
+    }
+    const host = parsed.hostname.toLowerCase()
+    if (patHostname === '*') return true
+    if (patHostname.startsWith('*.')) {
+      const base = patHostname.slice(2)
+      return host === base || host.endsWith(`.${base}`)
+    }
+    return host === patHostname
+  } catch {
+    return false
+  }
+}
+
 async function syncInputFramesInTab(
   tabId: number,
   browserUrl: string,
   config: TranslationConfig,
   masterOn: boolean,
+  framePatterns: readonly string[],
 ): Promise<void> {
   const scripting = browser.scripting
   const tabUrl = documentFormOfBrowserUrl(browserUrl)
@@ -284,12 +335,13 @@ async function syncInputFramesInTab(
     isSiteScopeAllowed(tabUrl, config) &&
     !isExcludedSite(tabUrl, config.excludedHosts) &&
     !isSensitivePage(tabUrl) &&
+    framePatterns.some((p) => matchesScriptPattern(tabUrl, p)) &&
     (await granted(hostPermissionPattern(origin)))
   await sendInputFrameControl(tabId, {
     type: enabled ? 'wt:refresh-input-frame' : 'wt:stop-input-frame',
   })
   if (!enabled || typeof scripting?.executeScript !== 'function') return
-  const docs = await readInputFrameDocuments(tabId)
+  const docs = await withTimeout(readInputFrameDocuments(tabId), [])
   const matching = docs.filter((doc) => {
     if (doc.frameId <= 0 || !matchesBrowserUrl(doc.snapshot.topUrl, browserUrl)) return false
     const effectiveUrl = inputFrameUrl(tabUrl, doc.snapshot.url)
@@ -297,17 +349,22 @@ async function syncInputFramesInTab(
       effectiveUrl !== undefined &&
       isSiteScopeAllowed(effectiveUrl, config) &&
       !isExcludedSite(effectiveUrl, config.excludedHosts) &&
-      !isSensitivePage(effectiveUrl)
+      !isSensitivePage(effectiveUrl) &&
+      framePatterns.some((p) => matchesScriptPattern(effectiveUrl, p))
     )
   })
   await Promise.all(
     matching.map(async (doc) => {
       try {
-        await scripting.executeScript({
-          target: { tabId, documentIds: [doc.documentId] },
-          files: INPUT_FRAME_SCRIPT_FILES,
-          injectImmediately: true,
-        })
+        const injected = await withTimeout(
+          scripting.executeScript({
+            target: { tabId, documentIds: [doc.documentId] },
+            files: INPUT_FRAME_SCRIPT_FILES,
+            injectImmediately: true,
+          }).then(() => true, () => false),
+          false,
+        )
+        if (!injected) return
         await sendInputFrameControl(
           tabId,
           { type: 'wt:refresh-input-frame' },
@@ -320,60 +377,133 @@ async function syncInputFramesInTab(
   )
 }
 
-export async function syncSiteTabs(previous: TranslationConfig, next: TranslationConfig): Promise<void> {
-  const scripting = browser.scripting
-  const tabs = browser.tabs
-  if (typeof tabs?.query !== 'function') return
-  const settings = await getSettings().catch(() => undefined)
-  const masterOn = settings?.enabled === true
-  const current = await getTranslationConfig().catch(() => next)
-  const after = masterOn ? new Set(await siteScriptMatches(current).catch(() => [] as string[])) : new Set<string>()
-  const syncFrames = masterOn && (previous.inputTranslationEnabled || current.inputTranslationEnabled)
-  const allTabs = (await tabs.query({}).catch(() => [] as Browser.tabs.Tab[])).filter(
-    (tab) => typeof tab.id === 'number',
-  )
-  const matched =
-    after.size === 0 ? [] : (await tabs.query({ url: [...after] }).catch(() => [] as Browser.tabs.Tab[]))
-  const eligible =
-    current.siteScopeMode === 'all'
-      ? matched
-      : matched.filter((tab) => typeof tab.url === 'string' && isSiteScopeAllowed(tab.url, current))
-  const eligibleIds = new Set(eligible.map((tab) => tab.id).filter((id): id is number => id !== undefined))
-  const jobs: Promise<unknown>[] = []
-  for (const tab of allTabs) {
-    const id = tab.id
-    if (id === undefined) continue
-    if (syncFrames && typeof tab.url === 'string' && normalizeOrigin(tab.url) !== '') {
-      jobs.push(syncInputFramesInTab(id, tab.url, current, masterOn).catch(() => undefined))
-    }
-    if (!masterOn) {
-      jobs.push(sendToTab(id, { type: 'wt:stop' }).catch(() => undefined))
-      jobs.push(sendInputFrameControl(id, { type: 'wt:stop-input-frame' }).catch(() => undefined))
-      continue
-    }
-    if (eligibleIds.has(id)) {
-      jobs.push(
-        sendToTab(id, { type: 'wt:refresh' })
-          .catch((): TabReply => 'unavailable')
-          .then(async (result) => {
-            if (result !== 'missing' || typeof scripting?.executeScript !== 'function') return
-            await scripting
-              .executeScript({ target: { tabId: id }, files: SITE_SCRIPT_FILES, injectImmediately: true })
-              .catch(() => undefined)
-            await sendToTab(id, { type: 'wt:refresh' }).catch(() => 'unavailable' as const)
-          }),
-      )
-    } else {
-      jobs.push(sendToTab(id, { type: 'wt:refresh' }).catch(() => undefined))
-    }
+let tabSyncChain: Promise<void> = Promise.resolve()
+let tabSyncSeq = 0
+let pendingFrameSync = false
+
+export function syncSiteTabs(previous: TranslationConfig, next: TranslationConfig): Promise<void> {
+  if (previous.inputTranslationEnabled || next.inputTranslationEnabled) {
+    pendingFrameSync = true
   }
-  await Promise.all(jobs)
+  const seq = ++tabSyncSeq
+  const run = tabSyncChain.then(async () => {
+    if (seq !== tabSyncSeq) return
+    const scripting = browser.scripting
+    const tabs = browser.tabs
+    if (typeof tabs?.query !== 'function') return
+    let settingsOk = true
+    const settings = await getSettings().catch(() => {
+      settingsOk = false
+      return undefined
+    })
+    if (seq !== tabSyncSeq || !settingsOk) return
+    const masterOn = settings?.enabled === true
+    const current = await getTranslationConfig().catch(() => next)
+    if (seq !== tabSyncSeq) return
+    const after = masterOn ? new Set(await siteScriptMatches(current).catch(() => [] as string[])) : new Set<string>()
+    if (seq !== tabSyncSeq) return
+    const syncFrames = masterOn && (pendingFrameSync || current.inputTranslationEnabled)
+    let frameMatchesOk = true
+    const frameMatches = syncFrames
+      ? await inputFrameScriptMatches(current).catch(() => {
+          frameMatchesOk = false
+          return [] as string[]
+        })
+      : []
+    if (seq !== tabSyncSeq) return
+    let tabQueryOk = true
+    const allTabs = (await tabs.query({}).catch(() => {
+      tabQueryOk = false
+      return [] as Browser.tabs.Tab[]
+    })).filter(
+      (tab) => typeof tab.id === 'number',
+    )
+    if (seq !== tabSyncSeq) return
+    const matched =
+      after.size === 0 ? [] : (await tabs.query({ url: [...after] }).catch(() => {
+        tabQueryOk = false
+        return [] as Browser.tabs.Tab[]
+      }))
+    if (seq !== tabSyncSeq) return
+    const eligible =
+      current.siteScopeMode === 'all'
+        ? matched
+        : matched.filter((tab) => typeof tab.url === 'string' && isSiteScopeAllowed(tab.url, current))
+    const eligibleIds = new Set(eligible.map((tab) => tab.id).filter((id): id is number => id !== undefined))
+    if (tabQueryOk && (!masterOn || (syncFrames && frameMatchesOk))) pendingFrameSync = false
+    if (!tabQueryOk && !masterOn) return
+    const jobs: Promise<unknown>[] = []
+    for (const tab of allTabs) {
+      const id = tab.id
+      if (id === undefined) continue
+      if (syncFrames && frameMatchesOk && typeof tab.url === 'string' && normalizeOrigin(tab.url) !== '') {
+        jobs.push(syncInputFramesInTab(id, tab.url, current, masterOn, frameMatches).catch(() => undefined))
+      }
+      if (!masterOn) {
+        jobs.push(sendToTab(id, { type: 'wt:stop' }).catch(() => undefined))
+        jobs.push(sendInputFrameControl(id, { type: 'wt:stop-input-frame' }).catch(() => undefined))
+        continue
+      }
+      if (eligibleIds.has(id)) {
+        jobs.push(
+          sendToTab(id, { type: 'wt:refresh' })
+            .catch((): TabReply => 'unavailable')
+            .then(async (result) => {
+              if (result !== 'missing' || typeof scripting?.executeScript !== 'function' || seq !== tabSyncSeq) return
+              const fresh = typeof tabs.get === 'function' ? await withTimeout(tabs.get(id), undefined) : tab
+              if (
+                !fresh ||
+                fresh.incognito === true ||
+                typeof fresh.url !== 'string' ||
+                normalizeOrigin(fresh.url) === '' ||
+                normalizeOrigin(fresh.url) !== normalizeOrigin(tab.url ?? '') ||
+                !isSiteScopeAllowed(fresh.url, current) ||
+                seq !== tabSyncSeq
+              ) return
+              const webNavGetFrame = (browser as { webNavigation?: { getFrame?: (d: { tabId: number; frameId: number }) => Promise<{ url?: string; documentId?: string } | null | undefined> } }).webNavigation?.getFrame
+              let target: { tabId: number; documentIds?: [string] } = { tabId: id }
+              if (typeof webNavGetFrame === 'function') {
+                const topFrame = await withTimeout(
+                  Promise.resolve()
+                    .then(() => webNavGetFrame({ tabId: id, frameId: 0 }))
+                    .catch((error: unknown) =>
+                      error instanceof Error && error.message.includes('not implemented') ? ('unimplemented' as const) : undefined,
+                    ),
+                  undefined,
+                )
+                if (topFrame !== 'unimplemented') {
+                  if (!topFrame) return
+                  if (typeof topFrame.url === 'string' && (normalizeOrigin(topFrame.url) !== normalizeOrigin(fresh.url) || !isSiteScopeAllowed(topFrame.url, current))) return
+                  if (typeof topFrame.documentId === 'string') target = { tabId: id, documentIds: [topFrame.documentId] }
+                }
+              }
+              if (seq !== tabSyncSeq) return
+              const injected = await withTimeout(
+                scripting.executeScript({ target, files: SITE_SCRIPT_FILES, injectImmediately: true }).then(() => true, () => false),
+                false,
+              )
+              if (!injected || seq !== tabSyncSeq) return
+              await sendToTab(id, { type: 'wt:refresh' }).catch(() => 'unavailable' as const)
+            }),
+        )
+      } else {
+        jobs.push(sendToTab(id, { type: 'wt:refresh' }).catch(() => undefined))
+      }
+    }
+    await Promise.all(jobs)
+  })
+  tabSyncChain = run.catch(() => undefined)
+  return run
 }
 
 export async function syncAllSiteScripts(): Promise<void> {
-  await syncSiteScript()
+  const regErr = await syncSiteScript().then(
+    () => undefined,
+    (error: unknown) => error,
+  )
   const config = await getTranslationConfig()
   await syncSiteTabs(config, config)
+  if (regErr !== undefined) throw regErr
 }
 
 export function installSiteScriptSync(): void {

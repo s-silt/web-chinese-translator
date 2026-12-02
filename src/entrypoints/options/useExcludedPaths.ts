@@ -64,13 +64,16 @@ export function useExcludedPaths(): UseExcludedPaths {
       toast.show('danger', 'invalidFormat')
       return
     }
+    const submitted = text.value
     if (!(await update({ excludedPaths: parsed.paths }))) {
       toast.show('danger', 'saveFailed')
       return
     }
-    dirty = false
-    invalid.value = false
-    text.value = parsed.paths.join('\n')
+    if (text.value === submitted) {
+      dirty = false
+      invalid.value = false
+      text.value = parsed.paths.join('\n')
+    }
     toast.show('success', 'saved')
   }
 

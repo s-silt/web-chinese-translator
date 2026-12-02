@@ -491,33 +491,29 @@ function checkShape(dict: unknown, report: Report): dict is PageDictionary {
   return true
 }
 
+const TABLE_LABELS = ['static', 'scoped', 'labels', 'labelDescriptions', 'listNames'] as const
+
 function checkDictionary(value: PageDictionary, report: Report, redos: RedosTask[]): void {
-  checkEntries('static', value.static, report)
-  checkEntries('scoped', value.scoped, report)
-  checkEntries('labels', value.labels, report)
-  checkEntries('labelDescriptions', value.labelDescriptions, report)
-  checkEntries('listNames', value.listNames, report)
-  if (value.regexp !== undefined && !Array.isArray(value.regexp)) report.errors.push('regexp 必须是数组')
-  else value.regexp?.forEach((rule, index) => checkRule(`regexp[${index}]`, rule, report, redos))
-  if (value.labelRegexp !== undefined && !Array.isArray(value.labelRegexp)) report.errors.push('labelRegexp 必须是数组')
-  else value.labelRegexp?.forEach((rule, index) => checkRule(`labelRegexp[${index}]`, rule, report, redos))
-  if (value.ignore !== undefined && !Array.isArray(value.ignore)) report.errors.push('ignore 必须是数组')
-  else
-    value.ignore?.forEach((selector, index) => {
-      if (typeof selector !== 'string' || !selector.trim()) report.errors.push(`ignore[${index}]：选择器为空`)
-    })
-  if (value.attributeRules !== undefined && !Array.isArray(value.attributeRules)) {
-    report.errors.push('attributeRules 必须是数组')
-  } else {
-    value.attributeRules?.forEach((rule, index) => checkAttributeRule(`attributeRules[${index}]`, rule, report, redos))
+  for (const label of TABLE_LABELS) checkEntries(label, value[label], report)
+  const checkArr = (
+    name: 'regexp' | 'labelRegexp' | 'ignore' | 'attributeRules' | 'inline' | 'mergeText',
+    fn: (item: unknown, i: number) => void,
+  ) => {
+    const arr = value[name]
+    if (arr === undefined) return
+    if (!Array.isArray(arr)) report.errors.push(`${name} 必须是数组`)
+    else arr.forEach(fn)
   }
-  if (value.inline !== undefined && !Array.isArray(value.inline)) report.errors.push('inline 必须是数组')
-  else value.inline?.forEach((rule, index) => checkInlineRule(`inline[${index}]`, rule, report, redos))
-  if (value.mergeText !== undefined && !Array.isArray(value.mergeText)) report.errors.push('mergeText 必须是数组')
-  else
-    value.mergeText?.forEach((selector, index) => {
-      if (typeof selector !== 'string' || !selector.trim()) report.errors.push(`mergeText[${index}]：选择器为空`)
-    })
+  checkArr('regexp', (r, i) => checkRule(`regexp[${i}]`, r, report, redos))
+  checkArr('labelRegexp', (r, i) => checkRule(`labelRegexp[${i}]`, r, report, redos))
+  checkArr('ignore', (s, i) => {
+    if (typeof s !== 'string' || !s.trim()) report.errors.push(`ignore[${i}]：选择器为空`)
+  })
+  checkArr('attributeRules', (r, i) => checkAttributeRule(`attributeRules[${i}]`, r, report, redos))
+  checkArr('inline', (r, i) => checkInlineRule(`inline[${i}]`, r, report, redos))
+  checkArr('mergeText', (s, i) => {
+    if (typeof s !== 'string' || !s.trim()) report.errors.push(`mergeText[${i}]：选择器为空`)
+  })
   const statics = recordOf(value.static)
   for (const key of Object.keys(recordOf(value.scoped))) {
     if (Object.hasOwn(statics, key)) report.warnings.push(`scoped 与 static 重复：${JSON.stringify(key)}`)
@@ -780,22 +776,16 @@ function claim(owners: Map<string, Owner>, label: string, key: string, unit: Uni
     )
 }
 
-/** static、labels、labelDescriptions、listNames 全站合并，同一原文只能有一种译法；scoped 在同一页面类型内合并 */
 function checkConflicts(units: readonly Unit[]): void {
-  const staticOwners = new Map<string, Owner>()
-  const labelOwners = new Map<string, Owner>()
-  const descriptionOwners = new Map<string, Owner>()
-  const listNameOwners = new Map<string, Owner>()
+  const globalOwners = Object.fromEntries(
+    (['static', 'labels', 'labelDescriptions', 'listNames'] as const).map((k) => [k, new Map<string, Owner>()]),
+  ) as Record<'static' | 'labels' | 'labelDescriptions' | 'listNames', Map<string, Owner>>
   const scopedOwners = new Map<PageKey, Map<string, Owner>>()
   for (const unit of units) {
-    for (const [key, value] of Object.entries(recordOf(unit.own?.static)))
-      claim(staticOwners, 'static', key, unit, value)
-    for (const [key, value] of Object.entries(recordOf(unit.own?.labels)))
-      claim(labelOwners, 'labels', key, unit, value)
-    for (const [key, value] of Object.entries(recordOf(unit.own?.labelDescriptions)))
-      claim(descriptionOwners, 'labelDescriptions', key, unit, value)
-    for (const [key, value] of Object.entries(recordOf(unit.own?.listNames)))
-      claim(listNameOwners, 'listNames', key, unit, value)
+    for (const label of ['static', 'labels', 'labelDescriptions', 'listNames'] as const) {
+      for (const [key, value] of Object.entries(recordOf(unit.own?.[label])))
+        claim(globalOwners[label], label, key, unit, value)
+    }
     for (const page of new Set(unit.keys)) {
       const owners = scopedOwners.get(page) ?? new Map<string, Owner>()
       scopedOwners.set(page, owners)
@@ -921,24 +911,66 @@ function hasProblems(report: Report): boolean {
   return report.errors.length > 0 || report.warnings.length > 0
 }
 
-/** 繁体全量检查时另扫描的源码：顶层 helpers.ts、index.ts 与简繁共用的 src/locales/shared/ */
+/** 繁体全量检查时另扫描的源码：顶层 helpers.ts、index.ts、单源构建文件与 src/locales/shared/ */
 function extraSources(): string[] {
   const shared = existsSync(SHARED_DIR)
     ? readdirSync(SHARED_DIR)
         .filter((name) => name.endsWith('.ts'))
         .map((name) => resolve(SHARED_DIR, name))
     : []
-  return [resolve(ROOT, 'helpers.ts'), INDEX_FILE, ...shared].filter((file) => existsSync(file))
+  return [
+    resolve(ROOT, 'helpers.ts'),
+    INDEX_FILE,
+    resolve(ROOT, 'overrides.ts'),
+    resolve(ROOT, 'replacers.ts'),
+    ...shared,
+  ].filter((file) => existsSync(file))
 }
 
 async function main(): Promise<void> {
   const { redundant } = COMMAND
   const whole = COMMAND.files.length === 0
+  const compiledTW =
+    TRADITIONAL && existsSync(resolve(ROOT, 'overrides.ts')) && existsSync(resolve(ROOT, 'replacers.ts'))
+  const redos: RedosTask[] = []
+  let units: Unit[] = []
+
+  if (compiledTW && whole) {
+    for (const file of extraSources()) {
+      const unit = unitOf(file)
+      scanLiterals(file, unit.report)
+      if (hasProblems(unit.report)) units.push(unit)
+    }
+    const { bundle, error } = await loadBundle()
+    if (error) {
+      units.push({
+        file: INDEX_FILE,
+        name: displayPath(INDEX_FILE),
+        report: { errors: [error], warnings: [] },
+        keys: [],
+      })
+    } else if (bundle) {
+      const slotUnits: Unit[] = bundle.map(([page, dict], idx) => ({
+        file: INDEX_FILE,
+        name: `zh-TW[${idx}] ${page}`,
+        report: { errors: [], warnings: [] },
+        dict,
+        own: dict,
+        keys: [page],
+      }))
+      for (const u of slotUnits) checkDictionary(u.dict!, u.report, redos)
+      checkConflicts(slotUnits)
+      units = [...units, ...slotUnits]
+    }
+    await checkRedos(redos)
+    process.exitCode = print(units) > 0 ? 1 : 0
+    return
+  }
+
   const loaded = (whole ? listDictionaryFiles(ROOT) : COMMAND.files).map(unitOf)
   for (const unit of loaded) await load(unit)
   if (TRADITIONAL) for (const unit of loaded) scanLiterals(unit.file, unit.report)
-  // 共用工具不是词典：指定时照常列出，全量检查时只列有问题的
-  const units = loaded.filter((unit) => !unit.helper || !whole || hasProblems(unit.report))
+  units = loaded.filter((unit) => !unit.helper || !whole || hasProblems(unit.report))
   if (TRADITIONAL && whole) {
     for (const file of extraSources()) {
       const unit = unitOf(file)
@@ -946,16 +978,13 @@ async function main(): Promise<void> {
       if (hasProblems(unit.report)) units.push(unit)
     }
   }
-  const redos: RedosTask[] = []
 
   if (!whole) {
-    // 指定文件时按默认导出的整体检查
     for (const unit of units) {
       unit.own = unit.dict
       if (unit.dict) checkDictionary(unit.dict, unit.report, redos)
     }
   } else {
-    // 全量检查时每个文件只查自己的词条，跨文件检查也按各自的词条
     const dicts = new Map(units.flatMap((unit) => (unit.dict ? [[unit.file, unit.dict] as const] : [])))
     const merged = mergedFiles(dicts, ROOT)
     const own = ownEntriesByFile(dicts, merged)

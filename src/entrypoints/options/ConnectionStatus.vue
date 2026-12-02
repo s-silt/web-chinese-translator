@@ -186,6 +186,7 @@ const label = computed(() => {
   align-items: center;
   gap: 6px;
   min-width: 0;
+  font-variant-numeric: tabular-nums;
 }
 
 .connection-status-actions {

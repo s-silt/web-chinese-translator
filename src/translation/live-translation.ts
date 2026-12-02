@@ -1,4 +1,4 @@
-import type { MessageKey, MessageParams } from '../i18n'
+import type { MessageKey, MessageParams } from '../i18n/surface'
 import type { TranslationReply } from './messages'
 import type { SurfacePreferences } from './ui-surface'
 

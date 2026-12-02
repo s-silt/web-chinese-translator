@@ -94,17 +94,29 @@ function sanitizeHosts(value: unknown): string[] {
   return hosts
 }
 
+function setOwnEntry(target: Record<string, string>, key: string, value: string): boolean {
+  const existed = Object.prototype.hasOwnProperty.call(target, key)
+  Object.defineProperty(target, key, {
+    value,
+    enumerable: true,
+    configurable: true,
+    writable: true,
+  })
+  return !existed
+}
+
 function sanitizeEntries(value: unknown): Record<string, string> {
   if (!isRecord(value)) return {}
   const entries: Record<string, string> = {}
+  let count = 0
   for (const [key, translated] of Object.entries(value)) {
-    if (Object.keys(entries).length >= LIMITS.entries) break
     if (typeof translated !== 'string') continue
     const source = key.trim()
     const target = translated.trim()
     if (source === '' || target === '') continue
     if (source.length > LIMITS.keyLength || target.length > LIMITS.valueLength) continue
-    entries[source] = target
+    if (count >= LIMITS.entries && !Object.prototype.hasOwnProperty.call(entries, source)) continue
+    if (setOwnEntry(entries, source, target)) count += 1
   }
   return entries
 }
@@ -148,13 +160,16 @@ export function parseEntryLines(text: string): { entries: Record<string, string>
       invalid.push(line)
       continue
     }
-    entries[source] = target
+    setOwnEntry(entries, source, target)
   }
   return { entries, invalid }
 }
 
 export function serializeEntryLines(entries: Readonly<Record<string, string>>): string {
-  return Object.entries(entries).map(([source, target]) => `${source} = ${target}`).join('\n')
+  const oneLine = (value: string): string => value.replace(/[\r\n]+/g, ' ').trim()
+  return Object.entries(entries)
+    .map(([source, target]) => `${oneLine(source)} = ${oneLine(target)}`)
+    .join('\n')
 }
 
 /** 接受 {label, hosts, entries, enabled?}，也接受纯 {原文:译文}（label/hosts 留空由表单补）。 */

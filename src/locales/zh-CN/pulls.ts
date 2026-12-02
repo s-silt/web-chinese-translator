@@ -16,7 +16,6 @@ import sidebar from './pulls/sidebar'
 import stacks from './pulls/stacks'
 import timeline from './pulls/timeline'
 import { mergeDictionaries } from './helpers'
-
 /**
  * 页面类型 pulls：存储库拉取请求列表、全局 /pulls 收件箱、拉取请求详情（头部、对话、概述、提交、检查、已更改的文件）、
  * 合并框、时间线、审查、评论面板、侧栏、冲突编辑器，堆栈列表与堆栈详情（/stacks、/stack/<编号>），以及比较页（/compare，作用域另含 commits）的拉取请求创建表单。

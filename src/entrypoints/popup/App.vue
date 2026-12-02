@@ -8,7 +8,7 @@
       </div>
       <div class="popup-header-actions">
         <UiButton
-          v-if="settings.uiStyle !== 'cyber'"
+          v-if="settings.uiStyle !== 'cyber' && (settingsReady || !initialCyber)"
           variant="invisible"
           size="sm"
           icon
@@ -55,7 +55,7 @@
     <PageStatusCard v-if="translationSupported" class="popup-section" />
 
     <section v-if="translationSupported" class="popup-text-entry">
-      <UiButton data-test="wt-open-translate" @click="openTranslateWindow">{{ t('textTranslate') }}</UiButton>
+      <UiButton size="sm" data-test="wt-open-translate" @click="openTranslateWindow">{{ t('textTranslate') }}</UiButton>
       <p class="ui-hint">{{ t('textTranslateEntryHint') }}</p>
     </section>
 
@@ -113,6 +113,7 @@ import { usePopup } from './usePopup'
 import { provideTranslationControls } from './useTranslationControls'
 
 const translationSupported = !isFirefoxBuild()
+const initialCyber = typeof document !== 'undefined' && document.documentElement.dataset.style === 'cyber'
 
 /** 扩展图标（public/ 下的文件）。用绑定而非静态属性：模板里静态的绝对路径会被编译成模块导入 */
 const LOGO_URL = '/icon/48.png'
@@ -150,13 +151,20 @@ function openTranslateWindow(): void {
  * 宽度：中文界面下语言标签（4 字）与下拉（最小 180px）同一行，英文界面下拉换到标签下方。
  * 不设高度上限、不做内层滚动：内容低于弹出页上限 600px；超出时（页面缩放、最小字号）整页滚动。
  * Chromium 不随窗口收窄：自适应尺寸时先在很窄的窗口里排版，收窄后内容变高、超出上限，
- * 量出的宽度带上了滚动条；内容恢复 320px 后滚动条消失，宽度不变，右侧留下一条空白。
- * 计算弹窗固有宽度时保留 320px；视口确定后铺满可用宽度，包括纵向滚动条占位后的窄窗口。
+ * 量出的宽度带上了滚动条；内容恢复 360px 后滚动条消失，宽度不变，右侧留下一条空白。
+ * 计算弹窗固有宽度时保留 360px；视口确定后铺满可用宽度，包括纵向滚动条占位后的窄窗口。
  */
 .popup {
-  width: 320px;
+  width: 360px;
   min-width: 100%;
   max-width: 100%;
+}
+
+@media (pointer: fine) {
+  .popup {
+    --gcn-control-sm: 28px;
+    --gcn-control-md: 32px;
+  }
 }
 
 /* 设置读取前显示的是默认值，避免开关从默认状态动画切换 */
@@ -169,8 +177,8 @@ function openTranslateWindow(): void {
   display: flex;
   align-items: center;
   gap: 8px;
-  min-height: 48px;
-  padding: 12px 16px;
+  min-height: 44px;
+  padding: 8px 14px;
   background: var(--gcn-bg-muted);
   border-bottom: 1px solid var(--gcn-border-muted);
 }
@@ -226,20 +234,20 @@ function openTranslateWindow(): void {
 .popup-section {
   display: grid;
   gap: 8px;
-  padding: 14px 16px;
+  padding: 10px 14px;
   border-bottom: 1px solid var(--gcn-border-muted);
 }
 
 .popup-section.popup-card {
-  margin: 12px 12px 0;
-  padding: 12px;
+  margin: 10px 12px 0;
+  padding: 10px 12px;
   border-bottom: 0;
 }
 
 .popup-text-entry {
   display: grid;
-  gap: 6px;
-  padding: 12px 16px 0;
+  gap: 4px;
+  padding: 8px 14px 0;
 }
 
 .popup-text-entry .ui-button {
@@ -268,6 +276,7 @@ function openTranslateWindow(): void {
 }
 
 .popup-enable :deep(.ui-switch-track) {
+  --gcn-switch-shift: 20px;
   width: 44px;
   height: 24px;
   border-radius: 12px;
@@ -278,24 +287,13 @@ function openTranslateWindow(): void {
   height: 20px;
 }
 
-.popup-enable :deep(.ui-switch-track[aria-checked='true'] .ui-switch-knob),
-.popup-enable :deep(.ui-switch-track[aria-checked='true'] > .ui-switch-ripple) {
-  transform: translateX(20px);
-}
-
-.popup-enable :deep(.ui-switch-track > .ui-switch-ripple) {
-  top: -6px;
-  left: -6px;
-  width: 36px;
-  height: 36px;
-}
-
 /* 右侧同顶部：图标与上方开关的右缘对齐 */
 .popup-footer {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 8px;
-  padding: 12px 12px 12px 16px;
+  padding: 8px 12px 8px 14px;
   background: var(--gcn-bg-muted);
 }
 </style>

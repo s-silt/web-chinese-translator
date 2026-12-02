@@ -34,9 +34,9 @@ function sameSet(a: readonly string[] | undefined, b: readonly string[]): boolea
   return have.size === want.size && [...want].every((value) => have.has(value))
 }
 
-/** 注册报 ID 已存在 */
+/** 注册报 ID 已存在（兼容 Chromium / Firefox） */
 function isDuplicateId(error: unknown): boolean {
-  return error instanceof Error && error.message.includes('Duplicate script ID')
+  return error instanceof Error && /Duplicate script ID|already exists/i.test(error.message)
 }
 
 /** 按设置注册、更新或注销词典脚本；与已注册的相同时不改动 */
@@ -69,7 +69,8 @@ export async function syncLocaleScript(settings: Settings): Promise<void> {
   try {
     await scripting.registerContentScripts([script])
   } catch (error) {
-    // 浏览器启动初期持久注册还在加载：查询不到，注册却报 ID 已存在。按已注册处理，之后的同步再核对
+    // 浏览器启动初期持久注册还在加载：查询不到，注册却报 ID 已存在。尝试更新以纠正过期脚本
     if (!isDuplicateId(error)) throw error
+    await scripting.updateContentScripts([script]).catch(() => undefined)
   }
 }

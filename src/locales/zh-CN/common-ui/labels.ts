@@ -9,7 +9,6 @@ import {
   labelTokenName,
 } from '../issues/labels'
 import { joinName } from '../issues/list'
-
 /**
  * 标签令牌所在控件的无障碍名称（全站）：默认标签名与说明和令牌、说明提示里显示的译文一致（名称表、说明表见 issues/labels.ts）；
  * 自定义标签名保持原文。选择器不依赖被改写的 aria-label。

@@ -8,8 +8,11 @@ export function downloadText(fileName: string, text: string, type = 'application
   link.href = url
   link.download = fileName
   link.hidden = true
-  document.body.append(link)
-  link.click()
-  link.remove()
-  setTimeout(() => URL.revokeObjectURL(url), REVOKE_DELAY_MS)
+  try {
+    ;(document.body ?? document.documentElement)?.append(link)
+    link.click()
+    link.remove()
+  } finally {
+    setTimeout(() => URL.revokeObjectURL(url), REVOKE_DELAY_MS)
+  }
 }

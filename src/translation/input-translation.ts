@@ -39,7 +39,9 @@ import {
 } from './target-language'
 import {
   applySurfacePreferences,
+  createCopyFeedbackTimer,
   createProgressIndicator,
+  createShadowHost,
   createSurfaceExit,
   DEFAULT_SURFACE_PREFERENCES,
   SURFACE_CSS,
@@ -78,13 +80,43 @@ const RICH_EDITOR_SELECTOR =
 
 const SENSITIVE_AUTOCOMPLETE = /^(?:username|current-password|new-password|one-time-code|cc-[a-z-]+)$/i
 const SENSITIVE_METADATA_PATTERN =
-  /(?:(?<![a-z\d])(?:pass(?:word|code|phrase)?|pwd|token|secret|api[-_\s]?key|private[-_\s]?key|access[-_\s]?key|auth(?:entication)?[-_\s]?(?:code|key|token)?|otp|totp|2fa|mfa|verif(?:y|ication)[-_\s]?code|security[-_\s]?code|card[-_\s]?(?:number|no|num)|credit[-_\s]?card|debit[-_\s]?card|cvv|cvc|csc|pin(?:\b|[-_\s]?code)|ssn|tax[-_\s]?id|bank[-_\s]?account|routing[-_\s]?number|iban|swift|mnemonic|seed[-_\s]?phrase)(?![a-z\d])|密码|口令|密钥|秘钥|私钥|令牌|验证码|动态码|安全码|校验码|银行卡|信用卡|卡号|身份证|社保|支付密码|助记词|パスワード|暗証番号|トークン|シークレット|秘密鍵|APIキー|認証コード|確認コード|ワンタイム|セキュリティコード|カード番号|クレジットカード|口座番号)/i
+  /(?:(?<![a-z\d])(?:(?:pass(?:word|code|phrase)?|pwd|pin)(?:\d{1,3})?(?![a-z\d])|(?:token|secret|api[-_\s]?key|private[-_\s]?key|access[-_\s]?key|auth(?:entication)?[-_\s]?(?:code|key|token)?|otp|totp|2fa|mfa|verif(?:y|ication)[-_\s]?code|security[-_\s]?code|card[-_\s]?(?:number|no|num)|credit[-_\s]?card|debit[-_\s]?card|cvv|cvc|csc|pin[-_\s]?code|ssn|tax[-_\s]?id|bank[-_\s]?account|routing[-_\s]?number|iban|swift|mnemonic|(?:seed|recovery)[-_\s]?phrase)(?![a-z\d]))|密码|口令|密钥|秘钥|私钥|令牌|验证码|动态码|安全码|校验码|银行卡|信用卡|卡号|身份证|社保|支付密码|助记词|密碼|密鑰|金鑰|權杖|驗證碼|動態碼|校驗碼|銀行卡|卡號|安全碼|身分證|護照|支付密碼|助記詞|私鑰|パスワード|暗証番号|トークン|シークレット|秘密鍵|APIキー|認証コード|確認コード|ワンタイム|セキュリティコード|カード番号|クレジットカード|口座番号|비밀번호|패스워드|암호|토큰|인증번호|인증코드|보안코드|카드번호|신용카드|비밀키|개인키|니모닉)/i
+const CAMEL_SENSITIVE_PATTERN =
+  /(?<=[a-z])(?:Pass(?:word|code|phrase)?|Pwd|Token|Secret|ApiKey|PrivateKey|AccessKey|Auth(?:entication)?(?:Code|Key|Token)?|Otp|Totp|Mfa|Verif(?:y|ication)Code|SecurityCode|Card(?:Number|No|Num)|CreditCard|DebitCard|Pin(?:Code)?|TaxId|BankAccount|RoutingNumber|Mnemonic|(?:Seed|Recovery)Phrase)(?![a-z])/
+const parentElGetter =
+  typeof Node !== 'undefined' ? Object.getOwnPropertyDescriptor(Node.prototype, 'parentElement')?.get : undefined
+const formElementsGetter =
+  typeof HTMLFormElement !== 'undefined' ? Object.getOwnPropertyDescriptor(HTMLFormElement.prototype, 'elements')?.get : undefined
+const nativeGetAttr = typeof Element !== 'undefined' ? Element.prototype.getAttribute : undefined
+const nativeHasAttr = typeof Element !== 'undefined' ? Element.prototype.hasAttribute : undefined
+const nativeMatches = typeof Element !== 'undefined' ? Element.prototype.matches : undefined
+const nativeQuerySelector = typeof Element !== 'undefined' ? Element.prototype.querySelector : undefined
+const getParentEl = (node: Node): Element | null =>
+  parentElGetter ? parentElGetter.call(node) : (node.parentNode instanceof Element ? node.parentNode : null)
+const elAttr = (el: Element, name: string): string | null =>
+  nativeGetAttr ? nativeGetAttr.call(el, name) : el.getAttribute(name)
+const elHasAttr = (el: Element, name: string): boolean =>
+  nativeHasAttr ? nativeHasAttr.call(el, name) : el.hasAttribute(name)
+const elMatches = (el: Element, sel: string): boolean => {
+  try { return nativeMatches ? nativeMatches.call(el, sel) : el.matches(sel) } catch { return false }
+}
+const elQuery = (el: Element, sel: string): Element | null => {
+  try { return nativeQuerySelector ? nativeQuerySelector.call(el, sel) : el.querySelector(sel) } catch { return null }
+}
+const assignedSlotGetter =
+  typeof Element !== 'undefined' ? Object.getOwnPropertyDescriptor(Element.prototype, 'assignedSlot')?.get : undefined
+const nativeGetRootNode = typeof Node !== 'undefined' ? Node.prototype.getRootNode : undefined
+const hasSensitiveMeta = (text: string): boolean => {
+  if (SENSITIVE_METADATA_PATTERN.test(text) || CAMEL_SENSITIVE_PATTERN.test(text)) return true
+  const split = text.replace(/([a-z\d])([A-Z])/g, '$1 $2').replace(/(?<=[A-Z])(?=[A-Z][a-z])/g, ' ')
+  return split !== text && SENSITIVE_METADATA_PATTERN.test(split)
+}
 
 const PLAIN_EDITABLE_CHILD_TAGS = new Set(['BR', 'DIV', 'P', 'SPAN'])
 const PLAIN_EDITABLE_ALLOWED_ATTRS = new Set(['dir', 'lang', 'style'])
 
 export const INPUT_POPOVER_CSS = `${SURFACE_CSS}
-.popover { box-sizing: border-box; position: fixed; z-index: 2147483647; max-width: min(400px,calc(100vw - 16px)); min-width: min(240px,calc(100vw - 16px)); max-height: min(480px,calc(100vh - 16px)); overflow: auto; padding: 12px; font: 13px/1.5 var(--gcn-font); color: var(--gcn-fg); background: var(--gcn-surface); border: 1px solid var(--gcn-surface-border); border-radius: var(--gcn-radius-overlay); box-shadow: var(--gcn-shadow-overlay); pointer-events: auto; }
+.popover { box-sizing: border-box; position: fixed; z-index: 2147483647; max-width: min(400px,calc(100vw - 16px)); min-width: min(240px,calc(100vw - 16px)); max-height: min(480px,calc(100vh - 16px)); overflow: auto; padding: 12px; font: 13px/1.5 var(--gcn-font); color: var(--gcn-fg); background: var(--wt-surface); border: 1px solid var(--gcn-surface-border); border-radius: var(--gcn-radius-overlay); box-shadow: var(--gcn-shadow-overlay); pointer-events: auto; }
 :host([data-style='glass']) .popover { backdrop-filter: blur(var(--gcn-surface-blur)); -webkit-backdrop-filter: blur(var(--gcn-surface-blur)); }
 .header { display: flex; align-items: center; gap: 8px; margin-bottom: 8px; }
 .input-logo { width: 24px; height: 24px; flex: none; border-radius: 6px; }
@@ -103,7 +135,7 @@ export const INPUT_POPOVER_CSS = `${SURFACE_CSS}
 .actions button[data-action='replace']:hover:not(:disabled) { background: var(--gcn-primary-hover-bg); }
 .actions button:disabled { color: var(--gcn-fg-disabled); background: var(--gcn-bg-disabled); cursor: default; }
 .popover button.is-key-focus:focus { outline: 2px solid var(--gcn-focus); outline-offset: 2px; }
-.auto-hint { flex-basis: 100%; font-size: 12px; color: var(--gcn-fg-muted); }
+.auto-hint { flex-basis: 100%; font-size: 12px; font-variant-numeric: tabular-nums; color: var(--gcn-fg-muted); }
 `
 
 type EditableElement = HTMLInputElement | HTMLTextAreaElement | HTMLElement
@@ -121,11 +153,11 @@ function isTextControl(node: Element): node is HTMLInputElement | HTMLTextAreaEl
 
 function isPlainContentEditable(node: Element): node is HTMLElement {
   if (!(node instanceof HTMLElement)) return false
-  const attr = node.getAttribute('contenteditable')
+  const attr = elAttr(node, 'contenteditable')
   if (attr === null) {
     if (!node.isContentEditable) return false
   } else {
-    const normalized = attr.trim().toLowerCase()
+    const normalized = attr.toLowerCase()
     if (normalized !== '' && normalized !== 'true' && normalized !== 'plaintext-only') return false
   }
   if (closestComposed(node, RICH_EDITOR_SELECTOR) !== null) return false
@@ -146,12 +178,12 @@ function collectLabelsText(element: HTMLElement): string {
   const push = (val: string | null | undefined): void => {
     if (typeof val === 'string' && val.trim() !== '') parts.push(val.trim())
   }
-  push(element.getAttribute('name'))
-  push(element.getAttribute('id'))
-  push(element.getAttribute('placeholder'))
-  push(element.getAttribute('aria-label'))
-  push(element.getAttribute('title'))
-  const labelledBy = element.getAttribute('aria-labelledby')
+  push(elAttr(element, 'name'))
+  push(elAttr(element, 'id'))
+  push(elAttr(element, 'placeholder'))
+  push(elAttr(element, 'aria-label'))
+  push(elAttr(element, 'title'))
+  const labelledBy = elAttr(element, 'aria-labelledby')
   if (labelledBy !== null && labelledBy.trim() !== '') {
     const root = element.getRootNode()
     const scope: Document | ShadowRoot | null =
@@ -171,7 +203,7 @@ function collectLabelsText(element: HTMLElement): string {
   }
   const parentLabel = closestComposed(element, 'label')
   if (parentLabel !== null) push(parentLabel.textContent)
-  const id = element.id
+  const id = elAttr(element, 'id') ?? ''
   if (id !== '') {
     try {
       const root = element.getRootNode()
@@ -189,36 +221,87 @@ function collectLabelsText(element: HTMLElement): string {
 
 export function isSensitiveField(element: HTMLElement): boolean {
   if (closestComposed(element, '[data-sensitive],[data-wt-root]') !== null) return true
-  const autoComplete = (element.getAttribute('autocomplete') ?? '').trim().toLowerCase()
+  const elWin = element.ownerDocument?.defaultView
+  let sec = ''
+  try {
+    const cs = elWin?.getComputedStyle?.(element) as (CSSStyleDeclaration & { webkitTextSecurity?: string }) | undefined
+    sec = (cs?.webkitTextSecurity || cs?.getPropertyValue('-webkit-text-security') || '').trim().toLowerCase()
+  } catch { /* ignore */ }
+  if (!sec) {
+    sec = (elAttr(element, 'style')?.match(/-webkit-text-security\s*:\s*([a-z-]+)(?![\s\S]*-webkit-text-security\s*:)/i)?.[1] ?? '').toLowerCase()
+  }
+  if (sec === 'disc' || sec === 'circle' || sec === 'square') return true
+  const autoComplete = (elAttr(element, 'autocomplete') ?? '').trim().toLowerCase()
   if (autoComplete !== '') {
     const tokens = autoComplete.split(/\s+/)
     if (tokens.some((token) => SENSITIVE_AUTOCOMPLETE.test(token))) return true
   }
   const metadata = collectLabelsText(element)
-  if (metadata !== '' && SENSITIVE_METADATA_PATTERN.test(metadata)) return true
-  const form = closestComposed(element, 'form')
-  if (form !== null && form instanceof HTMLElement) {
-    if (form.querySelector('input[type="password" i]') !== null) return true
-    const formMeta = [form.getAttribute('name'), form.getAttribute('id'), form.getAttribute('action'), form.getAttribute('aria-label')]
+  if (metadata !== '' && hasSensitiveMeta(metadata)) return true
+  const forms: Element[] = []
+  const ownerForm = element instanceof HTMLInputElement || element instanceof HTMLTextAreaElement ? element.form : null
+  if (ownerForm !== null) forms.push(ownerForm)
+  const ancestorForm = closestComposed(element, 'form')
+  if (ancestorForm !== null && ancestorForm !== ownerForm) forms.push(ancestorForm)
+  for (const form of forms) {
+    if (!(form instanceof HTMLElement)) continue
+    if (closestComposed(form, '[data-sensitive],[data-wt-root]') !== null) return true
+    if (elQuery(form, 'input[type="password" i]') !== null) return true
+    if (form instanceof HTMLFormElement) {
+      const controls = formElementsGetter ? formElementsGetter.call(form) : form.elements
+      if (Array.from(controls).some((el) => el instanceof HTMLInputElement && el.type.toLowerCase() === 'password')) {
+        return true
+      }
+    }
+    const formMeta = [elAttr(form, 'name'), elAttr(form, 'id'), elAttr(form, 'action'), elAttr(form, 'aria-label')]
       .filter((v): v is string => typeof v === 'string' && v !== '')
       .join(' ')
-    if (formMeta !== '' && SENSITIVE_METADATA_PATTERN.test(formMeta)) return true
+    if (formMeta !== '' && hasSensitiveMeta(formMeta)) return true
   }
   return false
 }
 
+function isHiddenByStyle(el: Element, self = true): boolean {
+  if (elHasAttr(el, 'hidden') || elHasAttr(el, 'inert') || elAttr(el, 'aria-hidden') === 'true') return true
+  const win = el.ownerDocument?.defaultView
+  if (win && typeof win.getComputedStyle === 'function') {
+    try {
+      const cs = win.getComputedStyle(el) as CSSStyleDeclaration & { contentVisibility?: string }
+      return cs.display === 'none' || cs.contentVisibility === 'hidden' || (self && cs.visibility === 'hidden')
+    } catch {
+      // Fallback to inline styles below when getComputedStyle fails
+    }
+  }
+  return el instanceof HTMLElement && (el.style.display === 'none' || (self && el.style.visibility === 'hidden'))
+}
+
 export function isHiddenOrDisabled(element: HTMLElement): boolean {
   if (!element.isConnected) return true
-  if (element.hidden || closestComposed(element, '[hidden],[inert],[aria-hidden="true"]') !== null) return true
-  if ((element as HTMLElement & { inert?: boolean }).inert === true) return true
-  if (element instanceof HTMLInputElement || element instanceof HTMLTextAreaElement) {
-    if (element.disabled || element.readOnly) return true
-  }
-  if (element.getAttribute('aria-disabled') === 'true' || closestComposed(element, '[aria-disabled="true"],[aria-readonly="true"]') !== null) {
+  if (closestComposed(element, '[hidden],[inert],[aria-hidden="true"],[aria-disabled="true"],[aria-readonly="true"]') !== null) {
     return true
   }
-  const style = element.style
-  if (style.display === 'none' || style.visibility === 'hidden') return true
+  if (element instanceof HTMLInputElement || element instanceof HTMLTextAreaElement) {
+    if (element.disabled || element.readOnly || elMatches(element, ':disabled')) return true
+  } else if (elMatches(element, ':disabled')) {
+    return true
+  }
+  const queue: Element[] = [element]
+  const seen = new Set<Element>()
+  for (let i = 0; i < queue.length; i += 1) {
+    if (seen.size >= 4096) return true
+    const cur = queue[i]!
+    if (seen.has(cur)) continue
+    seen.add(cur)
+    if (isHiddenByStyle(cur, cur === element)) return true
+    const slot = assignedSlotGetter ? assignedSlotGetter.call(cur) : cur.assignedSlot
+    if (slot instanceof Element) queue.push(slot)
+    const p = getParentEl(cur)
+    if (p !== null) queue.push(p)
+    else {
+      const root = nativeGetRootNode ? nativeGetRootNode.call(cur) : cur.getRootNode()
+      if (root instanceof ShadowRoot && root.host instanceof Element) queue.push(root.host)
+    }
+  }
   return false
 }
 
@@ -229,27 +312,31 @@ function resolveEditableField(target: EventTarget | null): EditableElement | und
   }
   if (!(node instanceof Element)) return undefined
   if (closestComposed(node, '[data-wt-root]') !== null) return undefined
-  if (isTextControl(node)) {
+  if (node instanceof HTMLInputElement || node instanceof HTMLTextAreaElement) {
+    if (!isTextControl(node)) return undefined
     if (isHiddenOrDisabled(node) || isSensitiveField(node)) return undefined
     if (closestComposed(node, RICH_EDITOR_SELECTOR) !== null) return undefined
     return node
   }
   let current: Element | null = node
-  while (current !== null) {
-    if (current instanceof HTMLElement && current.hasAttribute('contenteditable')) {
-      const ce = (current.getAttribute('contenteditable') ?? '').trim().toLowerCase()
+  const seen = new Set<Element>()
+  while (current !== null && !seen.has(current)) {
+    seen.add(current)
+    if (current instanceof HTMLElement && elHasAttr(current, 'contenteditable')) {
+      const ce = (elAttr(current, 'contenteditable') ?? '').toLowerCase()
       if (ce === 'false') return undefined
       if (ce === '' || ce === 'true' || ce === 'plaintext-only') break
     }
-    if (current.parentElement !== null) {
-      current = current.parentElement
+    const parent = getParentEl(current)
+    if (parent !== null) {
+      current = parent
     } else {
       const rootNode = current.getRootNode()
       current = rootNode instanceof ShadowRoot ? rootNode.host : null
     }
   }
   const editableCandidate =
-    current instanceof HTMLElement && current.hasAttribute('contenteditable')
+    current instanceof HTMLElement && elHasAttr(current, 'contenteditable')
       ? current
       : node instanceof HTMLElement && node.isContentEditable
         ? node
@@ -268,22 +355,52 @@ function isCurrentEditable(field: EditableElement): boolean {
   return resolveEditableField(field) === field
 }
 
-function readPlainEditable(element: HTMLElement): string {
+function elementIsHiddenShallow(el: HTMLElement): boolean {
+  return (
+    el.hidden ||
+    (el as HTMLElement & { inert?: boolean }).inert === true ||
+    elAttr(el, 'aria-hidden') === 'true' ||
+    elAttr(el, 'aria-disabled') === 'true' ||
+    elAttr(el, 'aria-readonly') === 'true' ||
+    isHiddenByStyle(el)
+  )
+}
+
+function readPlainEditableWithHidden(element: HTMLElement): { text: string; skippedHidden: boolean } {
   let result = ''
-  for (const node of element.childNodes) {
+  let skippedHidden = false
+  type Frame = { readonly kind: 'visit'; readonly node: Node } | { readonly kind: 'block-end'; readonly node: HTMLElement }
+  const stack: Frame[] = []
+  for (let i = element.childNodes.length - 1; i >= 0; i--) stack.push({ kind: 'visit', node: element.childNodes[i]! })
+  while (stack.length > 0) {
+    const frame = stack.pop()!
+    if (frame.kind === 'block-end') {
+      if (frame.node.nextSibling !== null && !result.endsWith('\n')) result += '\n'
+      continue
+    }
+    const node = frame.node
     if (node instanceof Text) {
       result += node.data
-    } else if (node instanceof HTMLElement && node.tagName === 'BR') {
-      result += '\n'
-    } else if (node instanceof HTMLElement && node.tagName === 'SPAN') {
-      result += readPlainEditable(node)
     } else if (node instanceof HTMLElement) {
-      if (result !== '' && !result.endsWith('\n')) result += '\n'
-      result += readPlainEditable(node)
-      if (node.nextSibling !== null && !result.endsWith('\n')) result += '\n'
+      if (elementIsHiddenShallow(node)) {
+        skippedHidden = true
+        continue
+      }
+      if (node.tagName === 'BR') {
+        result += '\n'
+      } else {
+        const isInline = node.tagName === 'SPAN'
+        if (!isInline && result !== '' && !result.endsWith('\n')) result += '\n'
+        if (!isInline) stack.push({ kind: 'block-end', node })
+        for (let i = node.childNodes.length - 1; i >= 0; i--) stack.push({ kind: 'visit', node: node.childNodes[i]! })
+      }
     }
   }
-  return result
+  return { text: result, skippedHidden }
+}
+
+function readPlainEditable(element: HTMLElement): string {
+  return readPlainEditableWithHidden(element).text
 }
 
 function readFieldValue(field: EditableElement): string {
@@ -330,6 +447,8 @@ function applyFieldReplacement(
   field: EditableElement,
   expectedBefore: string,
   nextValue: string,
+  canProceed?: () => boolean,
+  popoverHost?: Element,
 ): 'ok' | 'changed' | 'canceled' | 'failed' | 'failed-modified' {
   if (!isCurrentEditable(field)) return 'failed'
   if (readFieldValue(field) !== expectedBefore) return 'changed'
@@ -342,6 +461,15 @@ function applyFieldReplacement(
       ? planNativeVideoChatDraft(normalizedNext)
       : undefined
   if (nativeVideoField !== undefined && plan === undefined) return 'failed'
+  if (
+    !(field instanceof HTMLInputElement || field instanceof HTMLTextAreaElement) &&
+    !isDiscordPlainEditor(field) &&
+    !isChatPlainEditor(field) &&
+    nativeVideoField === undefined &&
+    readPlainEditableWithHidden(field).skippedHidden
+  ) {
+    return 'failed'
+  }
   if (field instanceof HTMLInputElement && normalizedNext.includes('\n')) return 'failed'
 
   const beforeInput = new InputEvent('beforeinput', {
@@ -352,8 +480,18 @@ function applyFieldReplacement(
     data: normalizedNext,
   })
   const allowed = field.dispatchEvent(beforeInput)
-  if (!allowed || beforeInput.defaultPrevented) return 'canceled'
+  if (!allowed || beforeInput.defaultPrevented || canProceed?.() === false) return 'canceled'
   if (!isCurrentEditable(field)) return 'failed'
+  if (
+    !(field instanceof HTMLInputElement || field instanceof HTMLTextAreaElement) &&
+    !isDiscordPlainEditor(field) &&
+    !isChatPlainEditor(field) &&
+    nativeVideoField === undefined
+  ) {
+    const afterBeforeInput = readPlainEditableWithHidden(field)
+    if (afterBeforeInput.skippedHidden) return 'failed'
+    if (afterBeforeInput.text !== expectedBefore) return 'changed'
+  }
   if (readFieldValue(field) !== expectedBefore) return 'changed'
 
   if (field instanceof HTMLInputElement || field instanceof HTMLTextAreaElement) {
@@ -379,13 +517,14 @@ function applyFieldReplacement(
       )
     }
     const edit = (command: string, value?: string): boolean => {
-      if (!canEdit()) return false
+      if (canProceed?.() === false || !canEdit()) return false
       const ok = field.ownerDocument.execCommand(command, false, value)
       if (ok) wrote = true
       return ok
     }
-    const failure = (): 'failed' | 'failed-modified' => {
-      if (readNativeVideoChatDraft(field) === expectedBefore) return 'failed'
+    const failure = (): 'canceled' | 'failed' | 'failed-modified' => {
+      const canceled = canProceed?.() === false
+      if (readNativeVideoChatDraft(field) === expectedBefore) return canceled ? 'canceled' : 'failed'
       if (wrote && canEdit()) {
         try {
           field.ownerDocument.execCommand('undo', false)
@@ -393,7 +532,8 @@ function applyFieldReplacement(
           void 0
         }
       }
-      return readNativeVideoChatDraft(field) === expectedBefore ? 'failed' : 'failed-modified'
+      if (readNativeVideoChatDraft(field) === expectedBefore) return canceled ? 'canceled' : 'failed'
+      return 'failed-modified'
     }
     try {
       if (
@@ -404,7 +544,7 @@ function applyFieldReplacement(
         return failure()
       }
       field.focus({ preventScroll: true })
-      if (!isCurrentEditable(field)) return failure()
+      if (canProceed?.() === false || !isCurrentEditable(field)) return failure()
       if (readFieldValue(field) !== expectedBefore) return 'changed'
       const selection = getSelectionForField()
       if (selection === null || typeof field.ownerDocument.execCommand !== 'function') return failure()
@@ -426,14 +566,16 @@ function applyFieldReplacement(
           if (!edit('insertLineBreak')) return failure()
         }
       }
-      if (!isCurrentEditable(field) || readFieldValue(field) !== normalizedNext) return failure()
+      if (canProceed?.() === false || !isCurrentEditable(field) || readFieldValue(field) !== normalizedNext) return failure()
       return 'ok'
     } catch {
       return failure()
     }
+  } else if (!normalizedNext.includes('\n') && field.childNodes.length === 1 && field.firstChild instanceof Text) {
+    field.firstChild.data = normalizedNext
   } else {
     const fragment = field.ownerDocument.createDocumentFragment()
-    normalizedNext.replace(/\r\n?/g, '\n').split('\n').forEach((line, index) => {
+    normalizedNext.split('\n').forEach((line, index) => {
       if (index > 0) fragment.append(field.ownerDocument.createElement('br'))
       fragment.append(field.ownerDocument.createTextNode(line))
     })
@@ -453,12 +595,18 @@ function applyFieldReplacement(
   if (!isCurrentEditable(field) || readFieldValue(field) !== normalizedNext) {
     return readFieldValue(field) === expectedBefore ? 'failed' : 'failed-modified'
   }
-  try {
-    field.focus({ preventScroll: true })
-  } catch {
-    void 0
+  const activeAfterInput = deepActiveElement(field.ownerDocument)
+  if (activeAfterInput === field || activeAfterInput === popoverHost || activeAfterInput === field.ownerDocument.body) {
+    try {
+      field.focus({ preventScroll: true })
+    } catch {
+      void 0
+    }
+    moveCaretToEnd(field)
+    if (!isCurrentEditable(field) || readFieldValue(field) !== normalizedNext) {
+      return readFieldValue(field) === expectedBefore ? 'failed' : 'failed-modified'
+    }
   }
-  moveCaretToEnd(field)
   return 'ok'
 }
 
@@ -524,21 +672,19 @@ export function createInputTranslation(options: InputTranslationOptions): InputT
         readonly language: TargetLanguage
       }
     | undefined
-  let copyTimer: ReturnType<typeof setTimeout> | undefined
-  let copyOriginalTimer: ReturnType<typeof setTimeout> | undefined
+  const copyFeedback = createCopyFeedbackTimer()
+  const copyOriginalFeedback = createCopyFeedbackTimer()
   let pointerInsidePopover = false
   let replacementBusy = false
   let previewVisible = false
-  let pendingManagedToken: { field: HTMLElement; token: string; attribute: 'data-wt-discord-input' | 'data-wt-chat-input' } | undefined
+  let pendingManagedToken:
+    | { field: HTMLElement; token: string; attribute: 'data-wt-discord-input' | 'data-wt-chat-input'; prior: string | null }
+    | undefined
 
-  const host = document.createElement('div')
-  host.setAttribute('data-wt-root', '')
-  host.style.cssText =
-    'all: initial !important; position: fixed !important; left: 0 !important; top: 0 !important; width: 0 !important; height: 0 !important; z-index: 2147483647 !important; pointer-events: none !important; display: none !important; contain: style !important;'
-  applySurfacePreferences(host, options.appearance?.() ?? DEFAULT_SURFACE_PREFERENCES)
-  const shadow = host.attachShadow({ mode: 'closed' })
-  const style = document.createElement('style')
-  style.textContent = INPUT_POPOVER_CSS
+  const { host, shadow, style } = createShadowHost(
+    INPUT_POPOVER_CSS,
+    options.appearance?.() ?? DEFAULT_SURFACE_PREFERENCES,
+  )
 
   const popover = document.createElement('div')
   popover.className = 'popover'
@@ -656,8 +802,8 @@ export function createInputTranslation(options: InputTranslationOptions): InputT
       // ARIA 规定修饰键写作 Control
       replaceButton.setAttribute('aria-keyshortcuts', replaceKey.replace(/^Ctrl\+/, 'Control+'))
     }
-    if (copyTimer === undefined) copyButton.textContent = options.t('wtToolbarCopy')
-    if (copyOriginalTimer === undefined) copyOriginalButton.textContent = options.t('wtInputCopyOriginal')
+    if (!copyFeedback.isActive()) copyButton.textContent = options.t('wtToolbarCopy')
+    if (!copyOriginalFeedback.isActive()) copyOriginalButton.textContent = options.t('wtInputCopyOriginal')
     restoreButton.textContent = options.t('wtInputRestore')
     restoreButton.setAttribute('aria-keyshortcuts', 'Alt+Z')
   }
@@ -689,14 +835,8 @@ export function createInputTranslation(options: InputTranslationOptions): InputT
   }
 
   function clearCopyTimer(): void {
-    if (copyTimer !== undefined) {
-      clearTimeout(copyTimer)
-      copyTimer = undefined
-    }
-    if (copyOriginalTimer !== undefined) {
-      clearTimeout(copyOriginalTimer)
-      copyOriginalTimer = undefined
-    }
+    copyFeedback.clear()
+    copyOriginalFeedback.clear()
   }
 
   function cancelInFlight(): void {
@@ -785,7 +925,8 @@ export function createInputTranslation(options: InputTranslationOptions): InputT
     const pending = pendingManagedToken
     if (pending === undefined) return
     if (pending.field.getAttribute(pending.attribute) === pending.token) {
-      pending.field.removeAttribute(pending.attribute)
+      if (pending.prior === null) pending.field.removeAttribute(pending.attribute)
+      else pending.field.setAttribute(pending.attribute, pending.prior)
     }
     pendingManagedToken = undefined
   }
@@ -902,10 +1043,18 @@ export function createInputTranslation(options: InputTranslationOptions): InputT
     const delay = currentAutoReplaceDelayMs()
     const elapsed = Date.now() - lastEditAt
     const remaining = delay - elapsed
+    const isStalePreview = (): boolean =>
+      disposed ||
+      requestEpoch !== epoch ||
+      activeField !== field ||
+      !isCurrentEditable(field) ||
+      readFieldValue(field) !== snapshotText
     if (remaining <= 0) {
       renderPreview(translation)
       if (canAutoReplace(field, requestEpoch)) {
         replacePreview()
+      } else if (!replacementBusy && isStalePreview()) {
+        hidePopover(false)
       }
       return
     }
@@ -918,6 +1067,8 @@ export function createInputTranslation(options: InputTranslationOptions): InputT
       autoHintNode.remove()
       if (canAutoReplace(field, requestEpoch)) {
         replacePreview()
+      } else if (!replacementBusy && isStalePreview()) {
+        hidePopover(false)
       }
     }, remaining)
   }
@@ -1098,11 +1249,14 @@ export function createInputTranslation(options: InputTranslationOptions): InputT
   }
 
   function onBeforeInput(event: Event): void {
-    if (disposed || !event.isTrusted || !(event instanceof InputEvent) || isEventInsidePopover(event)) return
+    if (disposed || !event.isTrusted || !(event instanceof InputEvent) || isEventInsidePopover(event)) {
+      return
+    }
     const field = resolveEditableField(eventTarget(event))
+    if (event.defaultPrevented && (field === undefined || !isManagedPlainEditor(field))) return
     if (field !== undefined && field === ownInputWrite) return
-    backupState = undefined
-    if (activeField !== undefined) clearAllState(true)
+    if (activeField !== undefined) clearAllState(activeField !== field)
+    else if (backupState !== undefined && backupState.field !== field) backupState = undefined
     if (field !== undefined && (event.inputType === 'historyUndo' || event.inputType === 'historyRedo')) {
       activeField = field
       beforeInputTimer = setTimeout(() => {
@@ -1134,7 +1288,7 @@ export function createInputTranslation(options: InputTranslationOptions): InputT
     releasePendingManagedToken()
     const field = resolveEditableField(eventTarget(event))
     if (field === undefined) return
-    backupState = undefined
+    if (backupState !== undefined && backupState.field !== field) backupState = undefined
     composingField = field
     epoch += 1
     clearDebounce()
@@ -1296,6 +1450,9 @@ export function createInputTranslation(options: InputTranslationOptions): InputT
   function onViewportChange(): void {
     if (disposed) return
     if (activeField !== undefined && !activeField.isConnected) {
+      activeField = undefined
+      composingField = undefined
+      suppressedSnapshot = undefined
       clearAllState(true)
       return
     }
@@ -1326,8 +1483,16 @@ export function createInputTranslation(options: InputTranslationOptions): InputT
     }
   })
 
-  function removeManagedToken(field: HTMLElement, token: string, attribute: 'data-wt-discord-input' | 'data-wt-chat-input'): void {
-    if (field.getAttribute(attribute) === token) field.removeAttribute(attribute)
+  function removeManagedToken(
+    field: HTMLElement,
+    token: string,
+    attribute: 'data-wt-discord-input' | 'data-wt-chat-input',
+    prior: string | null,
+  ): void {
+    if (field.getAttribute(attribute) === token) {
+      if (prior === null) field.removeAttribute(attribute)
+      else field.setAttribute(attribute, prior)
+    }
     if (pendingManagedToken?.token === token) pendingManagedToken = undefined
   }
 
@@ -1353,15 +1518,16 @@ export function createInputTranslation(options: InputTranslationOptions): InputT
     const attribute = discord ? 'data-wt-discord-input' : 'data-wt-chat-input'
     if (replace === undefined) return 'unsupported'
     releasePendingManagedToken()
+    const priorAttr = field.getAttribute(attribute)
     const token = createId()
     field.setAttribute(attribute, token)
-    pendingManagedToken = { field, token, attribute }
+    pendingManagedToken = { field, token, attribute, prior: priorAttr }
     let timer: ReturnType<typeof setTimeout> | undefined
     let timedOut = false
     const timeout = new Promise<DiscordReplacementStatus>((resolve) => {
       timer = setTimeout(() => {
         timedOut = true
-        removeManagedToken(field, token, attribute)
+        removeManagedToken(field, token, attribute, priorAttr)
         resolve('failed')
       }, MANAGED_BRIDGE_MS)
     })
@@ -1375,7 +1541,7 @@ export function createInputTranslation(options: InputTranslationOptions): InputT
       return 'failed'
     } finally {
       if (timer !== undefined) clearTimeout(timer)
-      removeManagedToken(field, token, attribute)
+      removeManagedToken(field, token, attribute, priorAttr)
     }
   }
 
@@ -1401,7 +1567,13 @@ export function createInputTranslation(options: InputTranslationOptions): InputT
         renderError(options.t('wtInputTextChanged'))
         return
       }
-      const originalText = (mode === 'replace' ? backupState?.original ?? expected : next).replace(/\r\n?/g, '\n')
+      const normalizedExpected = expected.replace(/\r\n?/g, '\n')
+      const reuseBackup =
+        mode === 'replace' &&
+        backupState !== undefined &&
+        backupState.field === field &&
+        backupState.inserted === normalizedExpected
+      const originalText = (mode === 'replace' ? (reuseBackup ? backupState!.original : expected) : next).replace(/\r\n?/g, '\n')
       const failWith = (key: 'wtInputEditorUnsupported' | 'wtInputReplaceFailed'): void => {
         // 桥可能已写入一部分再报错；草稿不再等于写入前的内容时，给出复制原文。
         if (readFieldValue(field) !== expected.replace(/\r\n?/g, '\n')) {
@@ -1433,6 +1605,11 @@ export function createInputTranslation(options: InputTranslationOptions): InputT
         void 0
       }
       const normalizedNext = next.replace(/\r\n?/g, '\n')
+      if (disposed || requestEpoch !== epoch || activeField !== field || !isCurrentEditable(field)) return
+      if (readFieldValue(field) !== normalizedNext) {
+        failWith('wtInputReplaceFailed')
+        return
+      }
       recoveryOriginalText = undefined
       if (mode === 'replace') {
         backupState = { field, original: originalText, inserted: normalizedNext, language: language ?? options.targetLanguage?.() ?? 'en' }
@@ -1453,9 +1630,10 @@ export function createInputTranslation(options: InputTranslationOptions): InputT
     expected: string,
     next: string,
   ): ReturnType<typeof applyFieldReplacement> {
+    const startEpoch = epoch
     ownInputWrite = field
     try {
-      return applyFieldReplacement(field, expected, next)
+      return applyFieldReplacement(field, expected, next, () => !disposed && epoch === startEpoch, host)
     } finally {
       ownInputWrite = undefined
     }
@@ -1485,7 +1663,10 @@ export function createInputTranslation(options: InputTranslationOptions): InputT
       renderError(options.t('wtInputReplaceFailed'))
       return
     }
-    const original = (backupState?.original ?? snapshotText).replace(/\r\n?/g, '\n')
+    const original =
+      backupState !== undefined && backupState.field === field && backupState.inserted === snapshotText
+        ? backupState.original
+        : snapshotText
     const targetText = previewTranslation.replace(/\r\n?/g, '\n')
     const outcome = commitPlainDraft(field, snapshotText, targetText)
     if (outcome === 'ok') {
@@ -1545,7 +1726,7 @@ export function createInputTranslation(options: InputTranslationOptions): InputT
     const { field, original, inserted } = backupState
     recoveryOriginalText = undefined
     if (activeField !== field || composingField === field) {
-      backupState = undefined
+      if (activeField !== field) backupState = undefined
       renderError(options.t('wtInputReplaceFailed'))
       return
     }
@@ -1554,7 +1735,6 @@ export function createInputTranslation(options: InputTranslationOptions): InputT
       return
     }
     if (!isCurrentEditable(field)) {
-      backupState = undefined
       renderError(options.t('wtInputReplaceFailed'))
       return
     }
@@ -1563,24 +1743,21 @@ export function createInputTranslation(options: InputTranslationOptions): InputT
       renderError(options.t('wtInputTextChanged'))
       return
     }
-    const normalizedOriginal = original.replace(/\r\n?/g, '\n')
     if (isManagedCandidate(field)) {
-      if (!isManagedPlainEditor(field)) {
-        renderError(options.t('wtInputEditorUnsupported'))
-        return
-      }
       const requestEpoch = epoch
-      void commitManagedDraft(field, inserted, normalizedOriginal, requestEpoch, 'restore')
+      void commitManagedDraft(field, inserted, original.replace(/\r\n?/g, '\n'), requestEpoch, 'restore')
       return
     }
-    const outcome = commitPlainDraft(field, inserted, normalizedOriginal)
+    const outcome = commitPlainDraft(field, inserted, original)
     if (outcome === 'ok') {
-      suppressedSnapshot = { field, value: normalizedOriginal }
+      suppressedSnapshot = { field, value: original }
       clearPopoverContent()
       clearAllState(true)
       return
     }
-    backupState = undefined
+    if (outcome === 'changed' || outcome === 'failed-modified') {
+      backupState = undefined
+    }
     if (outcome === 'failed-modified') {
       recoveryOriginalText = original
       renderError(options.t('wtInputReplacePartial'))
@@ -1595,12 +1772,10 @@ export function createInputTranslation(options: InputTranslationOptions): InputT
     const copyEpoch = epoch
     void copySelectionText(textToCopy).then((copied) => {
       if (disposed || copyEpoch !== epoch || host.style.display === 'none') return
-      clearCopyTimer()
-      copyButton.textContent = options.t(copied ? 'wtToolbarCopied' : 'wtToolbarCopyFailed')
-      copyTimer = setTimeout(() => {
-        copyTimer = undefined
-        copyButton.textContent = options.t('wtToolbarCopy')
-      }, 1500)
+      copyFeedback.flash(
+        () => { copyButton.textContent = options.t(copied ? 'wtToolbarCopied' : 'wtToolbarCopyFailed') },
+        () => { copyButton.textContent = options.t('wtToolbarCopy') },
+      )
     })
   })
 
@@ -1610,15 +1785,10 @@ export function createInputTranslation(options: InputTranslationOptions): InputT
     const copyEpoch = epoch
     void copySelectionText(textToCopy).then((copied) => {
       if (disposed || copyEpoch !== epoch || host.style.display === 'none') return
-      if (copyOriginalTimer !== undefined) {
-        clearTimeout(copyOriginalTimer)
-        copyOriginalTimer = undefined
-      }
-      copyOriginalButton.textContent = options.t(copied ? 'wtToolbarCopied' : 'wtToolbarCopyFailed')
-      copyOriginalTimer = setTimeout(() => {
-        copyOriginalTimer = undefined
-        copyOriginalButton.textContent = options.t('wtInputCopyOriginal')
-      }, 1500)
+      copyOriginalFeedback.flash(
+        () => { copyOriginalButton.textContent = options.t(copied ? 'wtToolbarCopied' : 'wtToolbarCopyFailed') },
+        () => { copyOriginalButton.textContent = options.t('wtInputCopyOriginal') },
+      )
     })
   })
 

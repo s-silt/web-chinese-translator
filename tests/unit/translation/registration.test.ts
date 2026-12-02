@@ -164,6 +164,11 @@ describe('syncSiteTabs/sendToTab', () => {
       if ((query as { url?: string[] }).url !== undefined) return [tabs[0]!] as never
       return tabs as never
     })
+    vi.spyOn(fakeBrowser.tabs, 'get').mockImplementation(async (tabId) => {
+      const found = tabs.find((item) => item.id === tabId)
+      if (!found) throw new Error('Tab not found')
+      return found as never
+    })
     vi.spyOn(fakeBrowser.tabs, 'sendMessage').mockImplementation(async () => {
       throw new Error('no receiver')
     })
@@ -192,6 +197,11 @@ describe('syncSiteTabs/sendToTab', () => {
       { id: 2, url: 'https://other.example/' },
     ]
     vi.spyOn(fakeBrowser.tabs, 'query').mockImplementation(async () => tabs as never)
+    vi.spyOn(fakeBrowser.tabs, 'get').mockImplementation(async (tabId) => {
+      const found = tabs.find((item) => item.id === tabId)
+      if (!found) throw new Error('Tab not found')
+      return found as never
+    })
     const sent: unknown[] = []
     vi.spyOn(fakeBrowser.tabs, 'sendMessage').mockImplementation(async (_id: number, m: unknown) => {
       sent.push(m)
@@ -220,6 +230,11 @@ describe('installSiteScriptSync', () => {
   it('sendMessage 超时属于不可用，不注入', async () => {
     const tabs = [{ id: 1, url: 'https://app.devin.ai/x' }]
     vi.spyOn(fakeBrowser.tabs, 'query').mockImplementation(async () => tabs as never)
+    vi.spyOn(fakeBrowser.tabs, 'get').mockImplementation(async (tabId) => {
+      const found = tabs.find((item) => item.id === tabId)
+      if (!found) throw new Error('Tab not found')
+      return found as never
+    })
     vi.spyOn(fakeBrowser.tabs, 'sendMessage').mockImplementation(async () => await new Promise<never>(() => undefined))
     const exec = vi.spyOn(fakeBrowser.scripting, 'executeScript')
     await syncAllSiteScripts()
@@ -367,6 +382,11 @@ describe('网站运行范围脚本注册', () => {
       { id: 3 },
     ]
     vi.spyOn(fakeBrowser.tabs, 'query').mockImplementation(async () => tabs as never)
+    vi.spyOn(fakeBrowser.tabs, 'get').mockImplementation(async (tabId) => {
+      const found = tabs.find((item) => item.id === tabId)
+      if (!found) throw new Error('Tab not found')
+      return found as never
+    })
     vi.spyOn(fakeBrowser.tabs, 'sendMessage').mockImplementation(async () => {
       throw new Error('no receiver')
     })
@@ -740,6 +760,11 @@ describe('同源输入子框架注册与同步', () => {
       { id: 11, url: 'https://app.devin.ai/work' },
     ]
     vi.spyOn(fakeBrowser.tabs, 'query').mockImplementation(async () => tabs as never)
+    vi.spyOn(fakeBrowser.tabs, 'get').mockImplementation(async (tabId) => {
+      const found = tabs.find((item) => item.id === tabId)
+      if (!found) throw new Error('Tab not found')
+      return found as never
+    })
 
     const sent: Array<{ tabId: number; message: unknown; options?: unknown }> = []
     vi.spyOn(fakeBrowser.tabs, 'sendMessage').mockImplementation(

@@ -8,9 +8,10 @@ export default defineConfig({
   plugins: [vue({ template: { compilerOptions: VUE_COMPILER_OPTIONS } }), WxtVitest()],
   test: {
     environment: 'happy-dom',
+    execArgv: ['--max-old-space-size=4096'],
     // 时区固定为 GMT+8：完整时间是否写时区取决于浏览器本地时区（见 time-text.ts、common-ui/time.ts）
     env: { TZ: 'Asia/Shanghai' },
-    include: ['tests/unit/**/*.test.ts'],
+    include: ['tests/unit/**/*.test.ts', 'tests/properties/**/*.spec.ts', 'tests/formal/**/*.spec.ts'],
     globals: true,
     // 样式默认不处理；这几个组件的布局约束（列表限高、表头固定、弹出页宽度）有用例按计算样式断言
     css: { include: [/options[\\/]CustomEntriesSection\.vue/, /popup[\\/]App\.vue/] },

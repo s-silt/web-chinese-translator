@@ -25,6 +25,61 @@ const REGEXP_SLOT_RE = / ?\\?\{(#?)\\?\} ?/g
 /** 译文中的槽位：{} / {#}，以及正则替换带入的槽位字符 */
 const TEMPLATE_SLOT_RE = new RegExp(`\\{#?\\}|[${SLOT}${NUM_SLOT}]`)
 
+/** 文本是否自带用于表示行内槽位的私用区字符 */
+export function hasSlotMarker(text: string): boolean {
+  return text.includes(SLOT) || text.includes(NUM_SLOT)
+}
+
+function scanRegexpSlots(source: string, replaceSlots: boolean): { source: string; count: number } {
+  let out = ''
+  let count = 0
+  let inClass = false
+  let i = 0
+  while (i < source.length) {
+    const ch = source[i]!
+    if (ch === '\\') {
+      if (!inClass) {
+        REGEXP_SLOT_RE.lastIndex = i
+        const m = REGEXP_SLOT_RE.exec(source)
+        if (m && m.index === i) {
+          count += 1
+          if (replaceSlots) out += m[1] ? NUM_SLOT : `[${SLOT}${NUM_SLOT}]`
+          i += m[0].length
+          continue
+        }
+      }
+      if (replaceSlots) out += source.slice(i, i + 2)
+      i += 2
+      continue
+    }
+    if (ch === '[' && !inClass) {
+      inClass = true
+      if (replaceSlots) out += ch
+      i += 1
+      continue
+    }
+    if (ch === ']' && inClass) {
+      inClass = false
+      if (replaceSlots) out += ch
+      i += 1
+      continue
+    }
+    if (!inClass && (ch === ' ' || ch === '{')) {
+      REGEXP_SLOT_RE.lastIndex = i
+      const m = REGEXP_SLOT_RE.exec(source)
+      if (m && m.index === i) {
+        count += 1
+        if (replaceSlots) out += m[1] ? NUM_SLOT : `[${SLOT}${NUM_SLOT}]`
+        i += m[0].length
+        continue
+      }
+    }
+    if (replaceSlots) out += ch
+    i += 1
+  }
+  return { source: out, count }
+}
+
 /** 句型键：texts 比 marks 多一个，依次穿插 */
 export function sentenceKey(texts: readonly string[], marks: readonly string[]): string {
   let raw = texts[0] ?? ''
@@ -62,8 +117,7 @@ export function minChildren(key: string): number {
 
 /** 正则句型：{} 匹配任一槽位，{#} 只匹配数字槽位 */
 export function patternRegExp(pattern: RegExp): RegExp {
-  const source = pattern.source.replace(REGEXP_SLOT_RE, (_, hash: string) => (hash ? NUM_SLOT : `[${SLOT}${NUM_SLOT}]`))
-  return new RegExp(source, pattern.flags)
+  return new RegExp(scanRegexpSlots(pattern.source, true).source, pattern.flags)
 }
 
 /** 句型或译文中的槽位数 */
@@ -73,7 +127,7 @@ export function slotCount(text: string): number {
 
 /** 句型的槽位数：字符串句型数 {} / {#}，正则句型数 \{\} / \{#\} */
 export function patternSlots(pattern: string | RegExp): number {
-  return typeof pattern === 'string' ? slotCount(pattern) : (pattern.source.match(REGEXP_SLOT_RE) ?? []).length
+  return typeof pattern === 'string' ? slotCount(pattern) : scanRegexpSlots(pattern.source, false).count
 }
 
 /** 按槽位切分译文；段数不是槽位数 + 1 时返回 undefined */

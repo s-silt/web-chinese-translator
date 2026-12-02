@@ -26,50 +26,92 @@ export function createInstanceId(): string {
 }
 
 function marksOn(root: Element): string[] {
-  return root.getAttributeNames().filter((attr) => attr.startsWith(INSTANCE_MARK_PREFIX))
+  return root.getAttributeNames().filter((attr) => attr.startsWith(INSTANCE_MARK_PREFIX) && root.getAttribute(attr) === '')
 }
 
 export function createInstanceMark(doc: Document, id: string = createInstanceId()): InstanceMark {
   const name = `${INSTANCE_MARK_PREFIX}${id}`
-  const root = doc.documentElement
+  let observedRoot: Element | null = null
   let active = false
+  let disconnected = false
   /** 启动时就在的其他实例的标记：那些实例已失效，译文没有还原 */
-  const stale = new Set(root ? marksOn(root) : [])
+  const stale = new Set(doc.documentElement ? marksOn(doc.documentElement) : [])
+
+  const drainRecords = (records: MutationRecord[], root: Element): void => {
+    for (const r of records) {
+      if (r.attributeName && r.attributeName !== name && stale.has(r.attributeName) && (r.oldValue === null || r.oldValue !== '')) {
+        stale.delete(r.attributeName)
+      }
+    }
+    for (const attr of stale) if (root.getAttribute(attr) !== '') stale.delete(attr)
+  }
+
+  const syncRoot = (): Element | null => {
+    if (disconnected) return null
+    const root = doc.documentElement
+    if (root !== observedRoot) {
+      if (observedRoot) {
+        drainRecords(observer.takeRecords(), observedRoot)
+        observer.disconnect()
+        observedRoot.removeAttribute(name)
+        stale.clear()
+      }
+      observedRoot = root
+      if (root) observer.observe(root, { attributes: true, attributeOldValue: true })
+    }
+    return root
+  }
 
   const write = (): void => {
+    const root = syncRoot()
     if (!root) return
     if (active) root.setAttribute(name, '')
     else root.removeAttribute(name)
   }
 
   // 不移除之后出现的其他标记：同时装着两份扩展时，两边的观察器会来回改
-  const observer = new MutationObserver(() => {
+  const observer = new MutationObserver((records) => {
+    const root = syncRoot()
     if (!root) return
-    if (root.hasAttribute(name) !== active) write()
-    // 被移除过的：旧实例已自己还原，或被页面改掉；之后再出现的是页面写回的
-    for (const attr of stale) if (!root.hasAttribute(attr)) stale.delete(attr)
+    drainRecords(records, root)
+    if ((root.getAttribute(name) === '') !== active) write()
   })
-  if (root) observer.observe(root, { attributes: true })
+  const docObserver = new MutationObserver(() => {
+    if (!disconnected) write()
+  })
+  syncRoot()
+  docObserver.observe(doc, { childList: true })
 
   return {
     name,
 
     update(next) {
+      if (disconnected) return
       active = next
       write()
     },
 
     clearOthers() {
+      const root = syncRoot()
       if (!root) return false
+      for (const r of observer.takeRecords()) {
+        if (r.attributeName && r.attributeName !== name && stale.has(r.attributeName) && (r.oldValue === null || r.oldValue !== '')) {
+          stale.delete(r.attributeName)
+        }
+      }
       const others = marksOn(root).filter((attr) => attr !== name)
       const found = others.some((attr) => stale.has(attr))
       for (const attr of others) root.removeAttribute(attr)
       stale.clear()
+      if ((root.getAttribute(name) === '') !== active) write()
       return found
     },
 
     disconnect() {
+      disconnected = true
       observer.disconnect()
+      docObserver.disconnect()
+      observedRoot = null
     },
   }
 }

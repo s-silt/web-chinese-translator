@@ -4,6 +4,7 @@ import { createController } from '../core/controller'
 import { createInstanceMark } from '../core/instance-mark'
 import { TURBO_RESET_EVENT, TURBO_REVISIT_EVENT, TURBO_TRANSLATING_EVENT } from '../core/turbo-bridge'
 import type { LocaleBundle } from '../core/types'
+import { parseGitHubUrl } from '../shared/github'
 import { pageLanguageEnvironment } from '../shared/language-env'
 import { resolvePageLocale, type PageLocale } from '../shared/locale'
 import { createLocaleLoader, TIME_LANGS, waitForRegistration } from '../shared/locale-loader'
@@ -14,6 +15,7 @@ import {
   getCustomEntries,
   getSettings,
   isPathExcluded,
+  watchCustomEntries,
   watchSettings,
   type Settings,
 } from '../shared/settings'
@@ -30,6 +32,8 @@ interface MessageGate {
   readonly listener: (message: unknown, sender: unknown, sendResponse: SendResponse) => true | undefined
   /** 启动完成：按序处理排队的消息，之后直接交给 handler */
   open(handler: MessageHandler): void
+  /** 启动失败或上下文失效：清空排队请求；respond 为 true 时应答 { ok: false } */
+  abandon(respond?: boolean): void
 }
 
 /** 要应答的消息（popup、后台的查询）：启动完成前收到时保持消息通道 */
@@ -70,21 +74,39 @@ const STATUS_WAIT_MS = 1000
  */
 const INVALIDATION_CHECK_MS = 3000
 
+interface QueuedMessage {
+  readonly message: ContentMessage
+  readonly sendResponse: SendResponse
+  readonly navEpoch: number
+  readonly identity: string
+}
+
 /** 消息入口：启动完成前收到的消息排队 */
-function createMessageGate(): MessageGate {
+function createMessageGate(getEpoch: () => number, getIdentity: () => string): MessageGate {
   let handle: MessageHandler | undefined
-  const queued: { readonly message: ContentMessage; readonly sendResponse: SendResponse }[] = []
+  const queued: QueuedMessage[] = []
   return {
     listener(message, sender, sendResponse) {
       if (!isContentMessage(message)) return undefined
       if (message.type === 'gcn:page-translation' && !isDirectExtensionSender(sender)) return undefined
       if (handle) return handle(message, sendResponse)
-      queued.push({ message, sendResponse })
+      queued.push({ message, sendResponse, navEpoch: getEpoch(), identity: getIdentity() })
       return expectsResponse(message) ? true : undefined
     },
     open(handler) {
       handle = handler
-      for (const { message, sendResponse } of queued.splice(0)) handler(message, sendResponse)
+      for (const { message, sendResponse, navEpoch, identity } of queued.splice(0)) {
+        if (message.type === 'gcn:page-translation' && (navEpoch !== getEpoch() || identity !== getIdentity())) {
+          sendResponse({ ok: false })
+          continue
+        }
+        handler(message, sendResponse)
+      }
+    },
+    abandon(respond = true) {
+      for (const { message, sendResponse } of queued.splice(0)) {
+        if (respond && expectsResponse(message)) sendResponse({ ok: false })
+      }
     },
   }
 }
@@ -95,10 +117,23 @@ export default defineContentScript({
   // 新实例只用 document 上的自定义事件让旧实例失效，不经 window.postMessage 把事件名广播给页面脚本
   noScriptStartedPostMessage: true,
   async main(ctx) {
-    if (ctx.isInvalid) return
+    if (ctx.isInvalid || parseGitHubUrl(location.href) === undefined) return
+    let navIdentity = pageIdentity(location.href)
+    let navigationEpoch = 0
+    const syncNavigationEpoch = (): number => {
+      const next = pageIdentity(location.href)
+      if (next !== navIdentity) {
+        navIdentity = next
+        navigationEpoch += 1
+      }
+      return navigationEpoch
+    }
+    ctx.addEventListener(window, 'popstate', syncNavigationEpoch)
+    ctx.addEventListener(window, 'hashchange', syncNavigationEpoch)
+    ctx.addEventListener(window, 'wxt:locationchange', syncNavigationEpoch)
     // 先注册消息监听再读存储：扩展安装、更新后后台先探测页面上有没有本版本的内容脚本（见 background.ts），
     // 读存储期间没有应答会被当成没有，再注入一份让本实例失效，整页先还原成英文再重译
-    const gate = createMessageGate()
+    const gate = createMessageGate(syncNavigationEpoch, () => pageIdentity(location.href))
     browser.runtime.onMessage.addListener(gate.listener)
     const removeMessageListener = (): void => {
       try {
@@ -121,8 +156,9 @@ export default defineContentScript({
     // 总开关关闭或不在运行范围时不加载语言包，开启且允许时再加载（见 syncLocale）
     const bundle: LocaleBundle | undefined =
       ctx.isInvalid || !settings.enabled || !siteAllowed ? undefined : await locales.load(locale).catch(() => undefined)
-    // 不再启动（已失效，或开启且在运行范围内时语言包加载失败）。排队的查询不应答：页面上有新实例时由它应答
+    // 不再启动（已失效，或开启且在运行范围内时语言包加载失败）。仅上下文仍有效时应答排队请求，失效时留待新实例应答
     if (ctx.isInvalid || (settings.enabled && siteAllowed && !bundle)) {
+      gate.abandon(!ctx.isInvalid)
       removeMessageListener()
       return
     }
@@ -130,6 +166,7 @@ export default defineContentScript({
     let loadedLocale: PageLocale | undefined = bundle ? locale : undefined
     let pageRestored = false
     let locationIdentity = pageIdentity(location.href)
+    let locationEpochSeen = syncNavigationEpoch()
     let pageActionEpoch = 0
     /** 交给控制器的设置：语言包换上之前，或页面不在运行范围内，一律停止 */
     const effective = (next: Settings): Settings =>
@@ -207,8 +244,8 @@ export default defineContentScript({
         settle(task)
       })
 
-    const applySettings = (next: Settings): void => {
-      if (next.enabled !== current.enabled) pageRestored = false
+    const applySettings = (next: Settings, preserveRestored = false): void => {
+      if (!preserveRestored && next.enabled !== current.enabled) pageRestored = false
       current = next
       controller.updateSettings(effective(next))
       requestLocale()
@@ -224,8 +261,16 @@ export default defineContentScript({
       requestLocale()
     }
 
-    // 只监听 sync 区（设置）；自定义词条变化由后台转发
-    const unwatchSettings = watchSettings(applySettings)
+    let customEntriesRequest = 0
+    // 同时监听 sync 设置与 local 自定义词条存储，后台 Worker 休眠或断开时仍可实时同步
+    const unwatchSettings = watchSettings((next) => {
+      settingsRequest += 1
+      applySettings(next)
+    })
+    const unwatchCustomEntries = watchCustomEntries((entries) => {
+      customEntriesRequest += 1
+      if (ctx.isValid) controller.updateCustomEntries(entries)
+    })
     // 浏览器语言变化：自动识别的翻译语言随之变化
     ctx.addEventListener(window, 'languagechange', () => void refreshLanguages())
     // 主世界桥接询问是否在翻译：翻译中取消询问事件。实例标记会被 GitHub 前进后退时写回，桥接不据此判断
@@ -234,37 +279,52 @@ export default defineContentScript({
     })
 
     const refreshCustomEntries = async (): Promise<void> => {
+      const request = ++customEntriesRequest
       try {
         const entries = await getCustomEntries()
-        if (ctx.isValid) controller.updateCustomEntries(entries)
+        if (request === customEntriesRequest && ctx.isValid) controller.updateCustomEntries(entries)
       } catch {
         // 读取失败时沿用当前词条
       }
     }
 
+    let settingsRequest = 0
     const refreshSettings = async (): Promise<void> => {
+      const request = ++settingsRequest
+      const actionBefore = pageActionEpoch
       try {
         const next = await getSettings()
-        if (ctx.isValid) applySettings(next)
+        if (request === settingsRequest && ctx.isValid) {
+          applySettings(next, actionBefore !== pageActionEpoch && pageRestored)
+        }
       } catch {
         // 读取失败时沿用当前设置
       }
     }
 
     let policyRequest = 0
-    const applyPolicy = (next: TranslationConfig | undefined): void => {
+    const applyPolicy = (next: TranslationConfig | undefined, preserveRestored = false): void => {
       if (ctx.isInvalid) return
       const allowed = next !== undefined && isSiteScopeAllowed(location.href, next)
       if (allowed === siteAllowed) return
-      pageRestored = false
       siteAllowed = allowed
-      applySettings(current)
+      if (!preserveRestored) pageRestored = false
+      applySettings(current, preserveRestored)
     }
     const refreshPolicy = async (): Promise<void> => {
       const request = ++policyRequest
-      const next = await getTranslationConfig().catch(() => undefined)
+      const actionBefore = pageActionEpoch
+      let next: TranslationConfig
+      try {
+        next = await getTranslationConfig()
+      } catch {
+        if (request === policyRequest && ctx.isValid) {
+          applyPolicy(undefined, actionBefore !== pageActionEpoch && pageRestored)
+        }
+        return
+      }
       if (request !== policyRequest || ctx.isInvalid) return
-      applyPolicy(next)
+      applyPolicy(next, actionBefore !== pageActionEpoch && pageRestored)
     }
     const unwatchTranslation = watchTranslationConfig((next) => {
       policyRequest += 1
@@ -285,10 +345,20 @@ export default defineContentScript({
         sendResponse({ ok: false })
         return undefined
       }
+      const requestedEpoch = syncNavigationEpoch()
       const requestedIdentity = pageIdentity(location.href)
+      const navAdvanced = requestedIdentity !== locationIdentity || requestedEpoch !== locationEpochSeen
+      if (navAdvanced) {
+        controller.checkLocation()
+        pageRestored = false
+        locationIdentity = requestedIdentity
+        locationEpochSeen = requestedEpoch
+      }
       if (message.action === 'restore' || message.action === 'resume') {
         pageActionEpoch += 1
         pageRestored = message.action === 'restore'
+        applySettings(current)
+      } else if (navAdvanced) {
         applySettings(current)
       }
       const epoch = message.action === 'status' ? undefined : pageActionEpoch
@@ -301,7 +371,12 @@ export default defineContentScript({
         loadedLocale === undefined &&
         task !== undefined
       const finish = (): void => {
-        if (!ctx.isValid || requestedIdentity !== pageIdentity(location.href) || (epoch !== undefined && epoch !== pageActionEpoch)) {
+        if (
+          !ctx.isValid ||
+          syncNavigationEpoch() !== requestedEpoch ||
+          requestedIdentity !== pageIdentity(location.href) ||
+          (epoch !== undefined && epoch !== pageActionEpoch)
+        ) {
           sendResponse({ ok: false })
           return
         }
@@ -348,10 +423,12 @@ export default defineContentScript({
     ctx.addEventListener(window, 'wxt:locationchange', () => {
       if (!ctx.isValid) return
       controller.checkLocation()
+      const currentEpoch = syncNavigationEpoch()
       const nextIdentity = pageIdentity(location.href)
-      if (nextIdentity === locationIdentity) return
+      if (nextIdentity === locationIdentity && currentEpoch === locationEpochSeen) return
       pageRestored = false
       locationIdentity = nextIdentity
+      locationEpochSeen = currentEpoch
       applySettings(current)
     })
     // 不导航时定时检查（见 INVALIDATION_CHECK_MS）：检查由 ctx.setInterval 完成，回调不做事
@@ -364,15 +441,17 @@ export default defineContentScript({
       removeMessageListener()
       try {
         unwatchSettings()
+        unwatchCustomEntries()
         unwatchTranslation()
       } catch {
         // 上下文已失效，监听随之作废
       }
     })
 
-    // 设置、浏览器语言的监听在读完存储（开启时还有加载语言包）后才注册，期间的变化收不到：补读一次
+    // 设置、自定义词条与浏览器语言的监听在读完存储后才注册，期间的变化收不到：补读一次
     void refreshLanguages()
     void refreshSettings()
+    void refreshCustomEntries()
     void refreshPolicy()
 
     // 启动完成：处理读存储期间排队的消息

@@ -66,19 +66,58 @@ export function useCustomEntries(): UseCustomEntries {
   /** 已解析、待用户确认的导入内容 */
   const pending = shallowRef<CustomEntries>()
   let changed = false
+  let loaded = false
+  let initialSettled = false
+  let watchVersion = 0
+  let importSeq = 0
+
+  const rowIds = new Map<string, number>()
+  const activeRenames = new Set<string>()
+  let nextRowId = 0
+  let writeQueue: Promise<unknown> = Promise.resolve()
+
+  async function withStorageLock<T>(task: () => Promise<T>): Promise<T> {
+    const locks = typeof navigator !== 'undefined' ? navigator.locks : undefined
+    return typeof locks?.request === 'function' ? await locks.request('gcn:custom-entries', task) : task()
+  }
+
+  function pruneRowIds(next: CustomEntries): void {
+    for (const key of rowIds.keys()) {
+      if (!Object.hasOwn(next, key) && !activeRenames.has(key)) rowIds.delete(key)
+    }
+  }
+
+  function enqueueWrite(task: () => Promise<boolean>): Promise<boolean> {
+    const run = () => withStorageLock(task)
+    const next = writeQueue.then(run, run)
+    writeQueue = next
+    return next
+  }
 
   const stopWatch = watchCustomEntries((next) => {
     changed = true
+    loaded = true
+    initialSettled = true
+    watchVersion += 1
     loadFailed.value = false
     entries.value = next
+    pruneRowIds(next)
   })
   onScopeDispose(stopWatch)
 
   getCustomEntries().then(
     (value) => {
-      if (!changed) entries.value = value
+      if (initialSettled) return
+      initialSettled = true
+      loaded = true
+      if (!changed) {
+        entries.value = value
+        pruneRowIds(value)
+      }
     },
     () => {
+      if (initialSettled) return
+      initialSettled = true
       if (!changed) loadFailed.value = true
     },
   )
@@ -89,9 +128,6 @@ export function useCustomEntries(): UseCustomEntries {
     pending.value === undefined ? undefined : previewImport(entries.value, pending.value),
   )
 
-  const rowIds = new Map<string, number>()
-  let nextRowId = 0
-
   function rowKey(source: string): number {
     let id = rowIds.get(source)
     if (id === undefined) {
@@ -101,10 +137,30 @@ export function useCustomEntries(): UseCustomEntries {
     return id
   }
 
+  async function readBase(): Promise<CustomEntries | undefined> {
+    try {
+      const value = await getCustomEntries()
+      loaded = true
+      initialSettled = true
+      loadFailed.value = false
+      entries.value = value
+      pruneRowIds(value)
+      return value
+    } catch {
+      if (!loaded && loadFailed.value) return entries.value
+      toast.show('danger', 'readFailed')
+      return undefined
+    }
+  }
+
   async function save(next: CustomEntries): Promise<boolean> {
     try {
+      const stored = await setCustomEntries(next)
       changed = true
-      entries.value = await setCustomEntries(next)
+      loaded = true
+      initialSettled = true
+      entries.value = stored
+      pruneRowIds(stored)
       loadFailed.value = false
       notifySaved()
       return true
@@ -124,27 +180,46 @@ export function useCustomEntries(): UseCustomEntries {
   }
 
   function add(source: string, target: string): Promise<boolean> {
-    return apply(addEntry(entries.value, source, target))
+    return enqueueWrite(async () => {
+      const base = await readBase()
+      return base === undefined ? false : apply(addEntry(base, source, target))
+    })
   }
 
-  async function edit(original: string, source: string, target: string): Promise<boolean> {
-    const result = editEntry(entries.value, original, source, target)
-    const renamed = result.ok ? normalizeEntry(source, target)?.[0] : undefined
-    if (renamed === undefined || renamed === original) return apply(result)
-    // 保存期间新旧原文共用一个键：保存前（列表仍是原文）、保存后（列表换成新原文）渲染的都是原来那一行
-    rowIds.set(renamed, rowKey(original))
-    const saved = await apply(result)
-    rowIds.delete(saved ? original : renamed)
-    return saved
+  function edit(original: string, source: string, target: string): Promise<boolean> {
+    return enqueueWrite(async () => {
+      const base = await readBase()
+      if (base === undefined) return false
+      const result = editEntry(base, original, source, target)
+      const renamed = result.ok ? normalizeEntry(source, target)?.[0] : undefined
+      if (renamed === undefined || renamed === original) return apply(result)
+      // 保存期间新旧原文共用一个键：保存前（列表仍是原文）、保存后（列表换成新原文）渲染的都是原来那一行
+      activeRenames.add(original)
+      activeRenames.add(renamed)
+      rowIds.set(renamed, rowKey(original))
+      try {
+        const saved = await apply(result)
+        rowIds.delete(saved ? original : renamed)
+        return saved
+      } finally {
+        activeRenames.delete(original)
+        activeRenames.delete(renamed)
+        pruneRowIds(entries.value)
+      }
+    })
   }
 
   function remove(source: string): Promise<boolean> {
-    toast.clear()
-    return save(removeEntry(entries.value, source))
+    return enqueueWrite(async () => {
+      toast.clear()
+      const base = await readBase()
+      return base === undefined ? false : save(removeEntry(base, source))
+    })
   }
 
   /** 解析导入文件：全部与现有相同时直接提示，否则进入待确认预览，不写存储 */
   async function importText(text: string): Promise<boolean> {
+    const seq = ++importSeq
     // 开始处理新文件即作废上一轮预览
     pending.value = undefined
     const imported = parseCustomEntriesJson(text)
@@ -152,10 +227,31 @@ export function useCustomEntries(): UseCustomEntries {
       toast.show('danger', 'invalidFormat')
       return false
     }
-    const preview = previewImport(entries.value, imported)
+    let preview = previewImport(entries.value, imported)
     if (preview.added.length === 0 && preview.changed.length === 0) {
-      toast.show('success', 'importNothing', { count: preview.unchanged })
-      return true
+      const verBefore = watchVersion
+      let latest: CustomEntries | undefined
+      try {
+        latest = await getCustomEntries()
+      } catch {
+        if (seq !== importSeq) return false
+        if (!loaded && loadFailed.value) latest = entries.value
+        else {
+          toast.show('danger', 'readFailed')
+          return false
+        }
+      }
+      if (seq !== importSeq) return false
+      const currentBase = watchVersion === verBefore ? latest : entries.value
+      preview = previewImport(currentBase, imported)
+      if (preview.added.length === 0 && preview.changed.length === 0) {
+        toast.show('success', 'importNothing', { count: preview.unchanged })
+        return true
+      }
+      if (watchVersion === verBefore) {
+        entries.value = currentBase
+        pruneRowIds(currentBase)
+      }
     }
     pending.value = imported
     toast.clear()
@@ -165,30 +261,41 @@ export function useCustomEntries(): UseCustomEntries {
   async function confirmImport(overwrite: boolean): Promise<boolean> {
     const current = pending.value
     if (current === undefined) return false
-    // 按确认这一刻的词条算条数：保存后 entries 已是合并结果，再算会全部相同
-    const preview = previewImport(entries.value, current)
-    if (!(await save(mergeEntries(entries.value, current, overwrite)))) return false
-    pending.value = undefined
-    toast.show('success', 'imported', {
-      count: overwrite ? preview.added.length + preview.changed.length : preview.added.length,
+    const seq = importSeq
+    return enqueueWrite(async () => {
+      if (pending.value !== current) return false
+      const base = await readBase()
+      if (base === undefined || pending.value !== current) return false
+      // 按确认这一刻的词条算条数：保存后 entries 已是合并结果，再算会全部相同
+      const preview = previewImport(base, current)
+      if (!(await save(mergeEntries(base, current, overwrite)))) return false
+      if (pending.value === current) pending.value = undefined
+      if (seq === importSeq) {
+        toast.show('success', 'imported', {
+          count: overwrite ? preview.added.length + preview.changed.length : preview.added.length,
+        })
+      }
+      return true
     })
-    return true
   }
 
   function cancelImport(): void {
+    importSeq += 1
     pending.value = undefined
     toast.clear()
   }
 
   async function importFile(file: Blob): Promise<boolean> {
+    const seq = ++importSeq
     pending.value = undefined
     let text: string
     try {
       text = await file.text()
     } catch {
-      toast.show('danger', 'readFailed')
+      if (seq === importSeq) toast.show('danger', 'readFailed')
       return false
     }
+    if (seq !== importSeq) return false
     return importText(text)
   }
 

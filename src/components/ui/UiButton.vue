@@ -8,13 +8,11 @@
     :disabled="href === undefined ? disabled : undefined"
   >
     <slot />
-    <UiRipple />
   </component>
 </template>
 
 <script setup lang="ts">
 import type { UiButtonSize, UiButtonVariant } from './types'
-import UiRipple from './UiRipple.vue'
 
 /**
  * 按钮。点击等事件与 aria-*、title、data-test 等属性直接落在原生 button 上。
@@ -65,7 +63,8 @@ const {
   transition:
     color var(--gcn-duration-fast) var(--gcn-ease),
     background-color var(--gcn-duration-fast) var(--gcn-ease),
-    border-color var(--gcn-duration-fast) var(--gcn-ease);
+    border-color var(--gcn-duration-fast) var(--gcn-ease),
+    transform var(--gcn-duration-fast) var(--gcn-ease-out);
 }
 
 .ui-button:hover:not(:disabled) {
@@ -76,6 +75,13 @@ const {
 .ui-button:active:not(:disabled) {
   background: var(--gcn-btn-active-bg);
   transition-duration: 0s;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .ui-button:active:not(:disabled) {
+    transform: scale(0.97);
+    transition-duration: 60ms;
+  }
 }
 
 .ui-button:disabled {
@@ -126,13 +132,13 @@ const {
 }
 
 .ui-button-danger:hover:not(:disabled) {
-  color: var(--gcn-primary-fg);
+  color: var(--gcn-danger-hover-fg, #ffffff);
   background: var(--gcn-danger-hover-bg);
   border-color: var(--gcn-primary-border);
 }
 
 .ui-button-danger:active:not(:disabled) {
-  color: var(--gcn-primary-fg);
+  color: var(--gcn-danger-hover-fg, #ffffff);
   background: var(--gcn-danger-active-bg);
 }
 

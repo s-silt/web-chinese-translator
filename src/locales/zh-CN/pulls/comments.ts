@@ -1,34 +1,24 @@
 import type { PageDictionary } from '../../../core/types'
 import { ARIA_DATE_SOURCE, translateAriaDate } from '../common-ui/time'
 import { joinCjk } from '../helpers'
-
 /** 评论条目类型：Failed to load comment / Edit review */
 const ITEM_TYPE: Readonly<Record<string, string>> = { comment: '评论', review: '审查' }
-
 /** 线程的解决原因：Resolved as Won't fix */
 const RESOLUTION_REASON: Readonly<Record<string, string>> = {
-  Addressed: '已处理',
-  "Won't fix": '不予修复',
-  Incorrect: '不正确',
+  Addressed: '已处理', "Won't fix": '不予修复', Incorrect: '不正确',
 }
-
 /** 批次无法提交的原因（横幅把前缀、原因、提示拼成一句） */
 const BATCH_PREFIX: Readonly<Record<string, string>> = {
-  'This batch doesn’t contain any suggestions to commit': '此批次不包含可提交的建议',
-  'This batch contains items other than committable suggestions, so it can’t be committed':
-    '此批次包含可提交建议以外的项，无法提交',
+  'This batch doesn’t contain any suggestions to commit': '此批次不包含可提交的建议', 'This batch contains items other than committable suggestions, so it can’t be committed': '此批次包含可提交建议以外的项，无法提交',
 }
 const BATCH_REASON: Readonly<Record<string, string>> = {
-  'Fix with Copilot isn’t available on your account': '你的帐户不支持使用 Copilot 修复',
-  'Fix with Copilot isn’t available on pull requests from a fork': '来自复刻的拉取请求不支持使用 Copilot 修复',
+  'Fix with Copilot isn’t available on your account': '你的帐户不支持使用 Copilot 修复', 'Fix with Copilot isn’t available on pull requests from a fork': '来自复刻的拉取请求不支持使用 Copilot 修复',
 }
-
 function escapeSource(texts: Readonly<Record<string, string>>): string {
   return Object.keys(texts)
     .map((text) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'))
     .join('|')
 }
-
 /**
  * 线程位置加后缀：src/app.ts, lines 3 to 5 + 的评论 → src/app.ts 第 3 至 5 行的评论；
  * 没有行号时以路径结尾，后缀前加空格。
@@ -37,10 +27,8 @@ function threadLabel(label: string, suffix: string): string {
   const located = label.replace(/, lines (\d+) to (\d+)$/, ' 第 $1 至 $2 行').replace(/, line (\d+)$/, ' 第 $1 行')
   return located.endsWith('行') ? located + suffix : `${located} ${suffix}`
 }
-
 /** 评论的读屏名称：octocat's comment, 3:45 PM today（时间与 common-ui 的读屏时间同一格式：今天 15:45） */
 const COMMENT_LABEL_SOURCE = `(?:[\\w-]+(?:\\[bot\\])?'s )?(?:comment|review), ${ARIA_DATE_SOURCE}`
-
 /** octocat's comment, 3:45 PM today + 的更多操作 → octocat 的评论的更多操作，今天 15:45 */
 function commentLabel(text: string, suffix = ''): string {
   const match = /^(?:([\w-]+(?:\[bot\])?)'s )?(comment|review), (.+)$/.exec(text)
@@ -48,7 +36,6 @@ function commentLabel(text: string, suffix = ''): string {
   const [, login, kind, date] = match
   return `${login ? `${login} 的` : ''}${ITEM_TYPE[kind!]}${suffix}，${translateAriaDate(date!)}`
 }
-
 /**
  * 评论面板与批次管理：新版“已更改的文件”与概述页的评论列表（筛选、排序、空状态、线程预览与标题）、
  * 评论操作（隐藏、最小化、编辑历史记录）、批次管理面板（提交建议、交给 Copilot 修复）、工件标签页、堆栈详细信息、单文件模式提示。
@@ -111,7 +98,6 @@ export default {
       '新版更快、辅助功能更完善，并带来可在已更改的文件中任意位置评论和文件树指示器等新功能。',
     "You're in single-file mode": '你正在使用单文件模式',
     'No alerts found': '未找到警报',
-
     // 批次管理
     'No comments in batch': '批次中没有评论',
     "Add a review comment to the batch from any comment's resolve row.": '可从任意评论的解决行将审查评论添加到批次。',
@@ -137,7 +123,6 @@ export default {
     'This batch contains items other than committable suggestions, so it can’t be committed.':
       '此批次包含可提交建议以外的项，无法提交。',
     'Manage batch action mode': '批次操作模式',
-
     // 工件标签页
     'Loading artifacts…': '正在加载工件…',
     'Unable to load artifacts': '无法加载工件',

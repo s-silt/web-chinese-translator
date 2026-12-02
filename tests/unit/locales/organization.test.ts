@@ -11,7 +11,7 @@ import { zhCN } from '../../../src/locales/zh-CN/index'
 import organization from '../../../src/locales/zh-CN/organization'
 import { SORT_VALUE } from '../../../src/locales/zh-CN/organization/repos-filter'
 import { zhTW } from '../../../src/locales/zh-TW/index'
-import { SORT_VALUE as SORT_VALUE_TW } from '../../../src/locales/zh-TW/organization/repos-filter'
+import { SORT_VALUE as SORT_VALUE_TW } from '../../../src/locales/zh-TW/index'
 
 /** 以通用类型访问词条，便于用任意字符串取值 */
 const dict: PageDictionary = organization

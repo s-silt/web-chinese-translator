@@ -48,6 +48,8 @@ function isPressed(url: string): boolean {
   font: inherit;
   font-size: 13px;
   font-weight: 500;
+  line-height: 1.35;
+  overflow-wrap: anywhere;
   color: var(--gcn-fg);
   background: var(--gcn-btn-bg);
   border: 1px solid var(--gcn-btn-border);

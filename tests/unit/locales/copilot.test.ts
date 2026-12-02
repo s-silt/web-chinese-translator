@@ -5,9 +5,9 @@ import type { PageDictionary, PageKey } from '../../../src/core/types'
 import common from '../../../src/locales/zh-CN/common'
 import commonUi from '../../../src/locales/zh-CN/common-ui'
 import copilot from '../../../src/locales/zh-CN/copilot'
-import twCommon from '../../../src/locales/zh-TW/common'
-import twCommonUi from '../../../src/locales/zh-TW/common-ui'
-import twCopilot from '../../../src/locales/zh-TW/copilot'
+import { twCommon } from '../../../src/locales/zh-TW/index'
+import { twCommonUi } from '../../../src/locales/zh-TW/index'
+import { twCopilot } from '../../../src/locales/zh-TW/index'
 
 /** 以通用类型访问词条，便于用任意字符串取值 */
 const dict: PageDictionary = copilot

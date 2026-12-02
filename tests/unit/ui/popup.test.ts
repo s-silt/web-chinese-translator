@@ -336,11 +336,11 @@ describe.skipIf(!App)('弹出页组件', () => {
       expect(gear.get('svg').attributes('viewBox')).toBe('0 0 24 24')
     })
 
-    it('宽度 320px，弹出页更宽时铺满（右侧不留空白）', async () => {
+    it('宽度 360px，弹出页更宽时铺满（右侧不留空白）', async () => {
       mockContent(contentWith())
       const wrapper = await render(true)
       const style = getComputedStyle(wrapper.get('main').element)
-      expect(style.width).toBe('320px')
+      expect(style.width).toBe('360px')
       expect(style.minWidth).toBe('100%')
     })
 

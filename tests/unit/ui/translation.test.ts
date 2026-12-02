@@ -1705,6 +1705,7 @@ describe('弹出页站点控制', () => {
   })
 
   function mountStatusCard() {
+    // eslint-disable-next-line vue/one-component-per-file
     const Host = defineComponent({
       name: 'StatusHost',
       setup() {
@@ -1716,6 +1717,7 @@ describe('弹出页站点控制', () => {
   }
 
   function mountStatusAndControls() {
+    // eslint-disable-next-line vue/one-component-per-file
     return mount(defineComponent({
       setup() {
         provideTranslationControls()

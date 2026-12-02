@@ -13,7 +13,7 @@ import organization from '../../../src/locales/zh-CN/organization'
 import profile from '../../../src/locales/zh-CN/profile'
 import { STAR_LIST_NAMES } from '../../../src/locales/zh-CN/profile/tabs'
 import { zhTW } from '../../../src/locales/zh-TW/index'
-import { STAR_LIST_NAMES as TW_STAR_LIST_NAMES } from '../../../src/locales/zh-TW/profile/tabs'
+import { STAR_LIST_NAMES as TW_STAR_LIST_NAMES } from '../../../src/locales/zh-TW/index'
 
 const matcher = createMatcher([['profile', profile]])
 

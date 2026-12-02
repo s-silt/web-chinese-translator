@@ -43,13 +43,14 @@ export const EXIT_SELECTORS: readonly string[] = [
   '[translate="no"]',
   '.notranslate',
   '[contenteditable=""]',
-  '[contenteditable="true"]',
+  '[contenteditable="true" i]',
+  '[contenteditable="plaintext-only" i]',
   '[data-gcn-ignore]',
 ]
 
 /**
  * 退出标记用到的属性（class 除外）：引擎观察其变化，元素因此进入忽略区域时还原其中的译文。
- * class 变化太频繁，不观察；由类名决定的忽略（.notranslate、全局与词典的类名规则）在遍历到时才生效
+ * class 变化太频繁，仅对携带 .notranslate 类的变化做轻量级入口检查
  */
 export const EXIT_ATTRIBUTES: readonly string[] = ['translate', 'contenteditable', 'data-gcn-ignore']
 
@@ -329,7 +330,7 @@ export const PLACEHOLDER_SELECTOR = [
 ].join(', ')
 
 /** 占位段落所在的区域根：经典评论框（.js-previewable-comment-form）的预览区 .comment-body.markdown-body.js-preview-body */
-export const CLASSIC_PREVIEW_SELECTOR = '.js-preview-body'
+export const CLASSIC_PREVIEW_SELECTOR = '.js-previewable-comment-form .comment-body.markdown-body.js-preview-body'
 
 /** 重新进入区域的容器类：REENTRY_SELECTORS 的目标都是它的直接子元素，引擎先按类名找容器 */
 export const REENTRY_CONTAINER_CLASS = 'js-suggested-changes-blob'

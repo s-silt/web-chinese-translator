@@ -7,8 +7,8 @@ import type { PageDictionary, PageKey } from '../../../src/core/types'
 import pagesDictionary from '../../../src/locales/zh-CN/common/pages'
 import regionsDictionary from '../../../src/locales/zh-CN/common/regions'
 import { zhCN } from '../../../src/locales/zh-CN/index'
-import twPagesDictionary from '../../../src/locales/zh-TW/common/pages'
-import twRegionsDictionary from '../../../src/locales/zh-TW/common/regions'
+import { twPagesDictionary } from '../../../src/locales/zh-TW/index'
+import { twRegions as twRegionsDictionary } from '../../../src/locales/zh-TW/index'
 import { zhTW } from '../../../src/locales/zh-TW/index'
 
 const pages: PageDictionary = pagesDictionary

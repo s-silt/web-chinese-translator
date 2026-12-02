@@ -11,6 +11,29 @@ export {
 } from './chat-input-detect'
 
 export function replaceChatDraftInMainWorld(request: ChatReplacementRequest): ChatReplacementStatus {
+  const IGNORED_ANCESTOR_SEL =
+    '.public-DraftEditorPlaceholder-root,[data-placeholder],[data-slate-zero-width],[data-slate-placeholder]'
+  const parentGetter = Object.getOwnPropertyDescriptor(Node.prototype, 'parentElement')?.get
+  const nativeAssignedSlotGetter = Object.getOwnPropertyDescriptor(Element.prototype, 'assignedSlot')?.get
+  const nativeElMatches = Element.prototype.matches
+  const nativeElAttr = Element.prototype.getAttribute
+  const getParent = (n: Node): Element | null =>
+    parentGetter ? parentGetter.call(n) : (n.parentNode instanceof Element ? n.parentNode : null)
+  const elMatch = (el: Element, sel: string): boolean => {
+    try { return nativeElMatches.call(el, sel) } catch { return false }
+  }
+  const elAttr = (el: Element, name: string): string | null => nativeElAttr.call(el, name)
+  const elHidden = (el: Element, self = true): boolean => {
+    if (el instanceof HTMLElement && (el.style.display === 'none' || (self && el.style.visibility === 'hidden'))) return true
+    if (el.hasAttribute('hidden') || el.hasAttribute('inert') || elAttr(el, 'aria-hidden') === 'true') return true
+    const win = el.ownerDocument?.defaultView
+    if (!win || typeof win.getComputedStyle !== 'function') return false
+    try {
+      const cs = win.getComputedStyle(el) as CSSStyleDeclaration & { contentVisibility?: string }
+      return cs.display === 'none' || cs.contentVisibility === 'hidden' || (self && cs.visibility === 'hidden')
+    } catch { return false }
+  }
+  const isDocumentHidden = (): boolean => document.visibilityState === 'hidden'
   try {
     return commitChatReplacement(request)
   } catch {
@@ -27,7 +50,7 @@ export function replaceChatDraftInMainWorld(request: ChatReplacementRequest): Ch
     }
     if (typeof expectedText !== 'string' || typeof text !== 'string') return 'failed'
     if (expectedText.length < 1 || expectedText.length > 6000 || text.length < 1 || text.length > 6000) return 'failed'
-    if (!chatUrl(location.href) || document.visibilityState === 'hidden') return 'failed'
+    if (!chatUrl(location.href) || isDocumentHidden()) return 'failed'
     const matches = findMarkedElements(elementId)
     if (matches.length !== 1) return 'failed'
     const element = matches[0]
@@ -45,9 +68,12 @@ export function replaceChatDraftInMainWorld(request: ChatReplacementRequest): Ch
     } catch {
       return 'failed'
     }
+    if (!chatUrl(location.href) || isDocumentHidden()) return 'failed'
     if (!element.isConnected || element.getAttribute('data-wt-chat-input') !== elementId || !plainEditor(element)) {
       return 'failed'
     }
+    const recheck = findMarkedElements(elementId)
+    if (recheck.length !== 1 || recheck[0] !== element) return 'failed'
     if (draftText(element) !== expectedText) return 'changed'
     const freshView = findHandle(element, expectedText)
     if (freshView === undefined) return 'unsupported'
@@ -66,30 +92,54 @@ export function replaceChatDraftInMainWorld(request: ChatReplacementRequest): Ch
     const roots: Array<Document | ShadowRoot> = [document]
     const matches: Element[] = [...direct]
     let scanned = 0
-    for (let index = 0; index < roots.length && index < 64; index += 1) {
+    let truncated = false
+    for (let index = 0; index < roots.length; index += 1) {
+      if (index >= 1024 || (index > 0 && scanned >= 20000)) {
+        truncated = true
+        break
+      }
       const root = roots[index]!
       const walker = document.createTreeWalker(root as unknown as Node, NodeFilter.SHOW_ELEMENT)
-      for (let node = walker.nextNode(); node !== null && scanned < 2000; node = walker.nextNode()) {
-        scanned += 1
+      for (let node = walker.nextNode(); node !== null; node = walker.nextNode()) {
+        if (index > 0) {
+          if (scanned >= 20000) {
+            truncated = true
+            break
+          }
+          scanned += 1
+        }
         const el = node as Element
-        if (el.shadowRoot !== null && roots.length < 64) {
-          roots.push(el.shadowRoot)
+        if (el.shadowRoot !== null) {
+          if (roots.length < 1024) roots.push(el.shadowRoot)
+          else truncated = true
         }
         if (index > 0 && el.getAttribute('data-wt-chat-input') === elementId) {
           matches.push(el)
         }
       }
     }
+    if (truncated && matches.length <= 1) return []
     return matches
   }
 
-  function closestShadow(element: Element, selector: string): Element | null {
-    let current: Element | null = element
-    for (let depth = 0; current !== null && depth < 64; depth += 1) {
-      const match = current.closest(selector)
-      if (match !== null) return match
-      const root = current.getRootNode()
-      current = root instanceof ShadowRoot ? root.host : null
+  function closestShadow(element: Element, selector: string, failClosed = false): Element | null {
+    const queue: Element[] = [element]
+    const seen = new Set<Element>()
+    for (let i = 0; i < queue.length; i += 1) {
+      if (seen.size >= 128) return failClosed ? element : null
+      const current = queue[i]!
+      if (seen.has(current)) continue
+      seen.add(current)
+      if (elMatch(current, selector)) return current
+      const slot = nativeAssignedSlotGetter ? nativeAssignedSlotGetter.call(current) : current.assignedSlot
+      if (slot instanceof Element) queue.push(slot)
+      const parent = getParent(current)
+      if (parent !== null) {
+        queue.push(parent)
+      } else {
+        const root = current.getRootNode()
+        if (root instanceof ShadowRoot && root.host instanceof Element) queue.push(root.host)
+      }
     }
     return null
   }
@@ -210,9 +260,22 @@ export function replaceChatDraftInMainWorld(request: ChatReplacementRequest): Ch
       const host = url.hostname.toLowerCase()
       const slack = host === 'app.slack.com' || host.endsWith('.slack.com')
       if (!slack && !allowedHost(host)) return false
-      if (host === 'web.telegram.org' && !/^\/(?:a|k)(?:\/|$)/.test(url.pathname)) return false
-      if (slack && !/^\/(?:client|messages)(?:\/|$)/.test(url.pathname)) return false
-      return !/(?:^|\/)(?:settings|api[-_]?keys?|secrets|passwords?|oauth|checkout|payments?|billing|accounts?|auth|sign-?in|sign-?up|log-?in|register)(?:\/|$)/i.test(url.pathname)
+      const rawSegs = url.pathname.split('/')
+      const decSegs: string[] = []
+      for (const seg of rawSegs) {
+        if (/%2f|%5c/i.test(seg)) return false
+        try {
+          const decoded = decodeURIComponent(seg)
+          if (decoded.includes('/') || decoded.includes('\\')) return false
+          decSegs.push(decoded)
+        } catch {
+          return false
+        }
+      }
+      const pathname = decSegs.join('/')
+      if (host === 'web.telegram.org' && !/^\/(?:a|k)(?:\/|$)/.test(pathname)) return false
+      if (slack && !/^\/(?:client|messages)(?:\/|$)/.test(pathname)) return false
+      return !/(?:^|\/)(?:settings|api[-_]?keys?|secrets|passwords?|oauth|checkout|payments?|billing|accounts?|auth|sign-?in|sign-?up|log-?in|register)(?:\/|$)/i.test(pathname)
     } catch {
       return false
     }
@@ -225,22 +288,24 @@ export function replaceChatDraftInMainWorld(request: ChatReplacementRequest): Ch
     )
   }
 
-  function ignoredSubtree(node: Element): boolean {
+  function ignoredSubtree(node: Element, root: Element): boolean {
+    if (node === root) return false
     if (managedBreak(node)) return true
-    return node.classList.contains('ProseMirror-trailingBreak') ||
+    if (
+      node.classList.contains('ProseMirror-trailingBreak') ||
       node.classList.contains('ProseMirror-separator') ||
-      node.classList.contains('ProseMirror-gapcursor') ||
-      node.classList.contains('public-DraftEditorPlaceholder-root') ||
-      node.hasAttribute('data-placeholder') ||
-      node.hasAttribute('data-slate-zero-width') ||
-      node.hasAttribute('data-slate-placeholder') ||
-      node.closest('.public-DraftEditorPlaceholder-root,[data-placeholder],[data-slate-zero-width],[data-slate-placeholder]') !== null
+      node.classList.contains('ProseMirror-gapcursor')
+    ) return true
+    for (let cur: Element | null = node; cur !== null && cur !== root; cur = getParent(cur)) {
+      if (elMatch(cur, IGNORED_ANCESTOR_SEL)) return true
+    }
+    return false
   }
 
   function allowedMarkup(element: HTMLElement): boolean {
     const walker = element.ownerDocument.createTreeWalker(element, NodeFilter.SHOW_ELEMENT)
     for (let current = walker.nextNode(); current !== null; current = walker.nextNode()) {
-      if (!(current instanceof Element) || ignoredSubtree(current)) continue
+      if (!(current instanceof Element) || ignoredSubtree(current, element)) continue
       const tag = current.tagName
       if (tag !== 'DIV' && tag !== 'P' && tag !== 'SPAN' && tag !== 'BR' && tag !== 'STRONG' && tag !== 'EM' &&
         tag !== 'B' && tag !== 'I' && tag !== 'U' && tag !== 'S') return false
@@ -250,7 +315,7 @@ export function replaceChatDraftInMainWorld(request: ChatReplacementRequest): Ch
 
   function blockedContent(element: HTMLElement): boolean {
     for (const node of element.querySelectorAll('img,svg,canvas,button,input,textarea,a,ul,ol,li,table,pre,code,.ProseMirror-widget,[data-node-view-wrapper],[data-decoration-id],[data-mention],[data-lexical-decorator],[data-lexical-mention],[data-slate-void="true"]')) {
-      if (!ignoredSubtree(node)) return true
+      if (!ignoredSubtree(node, element)) return true
     }
     return false
   }
@@ -312,7 +377,7 @@ export function replaceChatDraftInMainWorld(request: ChatReplacementRequest): Ch
   function mainBlocks(element: HTMLElement): HTMLElement[] {
     const blocks: HTMLElement[] = []
     for (const child of element.children) {
-      if (child instanceof HTMLElement && !ignoredSubtree(child) && (child.tagName === 'P' || child.tagName === 'DIV')) {
+      if (child instanceof HTMLElement && !ignoredSubtree(child, element) && (child.tagName === 'P' || child.tagName === 'DIV')) {
         blocks.push(child)
       }
     }
@@ -323,7 +388,7 @@ export function replaceChatDraftInMainWorld(request: ChatReplacementRequest): Ch
     const blocks = mainBlocks(element)
     let nonIgnored = 0
     for (const child of element.children) {
-      if (!ignoredSubtree(child)) nonIgnored += 1
+      if (!ignoredSubtree(child, element)) nonIgnored += 1
     }
     if (blocks.length === 0 || blocks.length !== nonIgnored) return false
     for (const block of blocks) {
@@ -332,10 +397,25 @@ export function replaceChatDraftInMainWorld(request: ChatReplacementRequest): Ch
     return true
   }
 
+  function mainContentInBlocks(element: HTMLElement, blocks: readonly HTMLElement[]): boolean {
+    const allowed = new Set<Element>(blocks)
+    const stack: Node[] = []
+    for (let i = element.childNodes.length - 1; i >= 0; i--) stack.push(element.childNodes[i]!)
+    while (stack.length > 0) {
+      const cur = stack.pop()!
+      if (cur instanceof Element) {
+        if (allowed.has(cur) || ignoredSubtree(cur, element)) continue
+        if (cur instanceof HTMLBRElement) return false
+        for (let i = cur.childNodes.length - 1; i >= 0; i--) stack.push(cur.childNodes[i]!)
+      } else if (cur instanceof Text && cur.data !== '') return false
+    }
+    return true
+  }
+
   function mainDraftBlocks(element: HTMLElement): HTMLElement[] {
     const blocks: HTMLElement[] = []
     for (const node of element.querySelectorAll('[data-block="true"]')) {
-      if (node instanceof HTMLElement && !ignoredSubtree(node)) blocks.push(node)
+      if (node instanceof HTMLElement && !ignoredSubtree(node, element)) blocks.push(node)
     }
     return blocks
   }
@@ -346,13 +426,13 @@ export function replaceChatDraftInMainWorld(request: ChatReplacementRequest): Ch
     for (const block of blocks) {
       if (block.querySelector('[data-block="true"],p') !== null) return false
     }
-    return true
+    return mainContentInBlocks(element, blocks)
   }
 
   function mainSlateBlocks(element: HTMLElement): HTMLElement[] {
     const blocks: HTMLElement[] = []
     for (const child of element.children) {
-      if (child instanceof HTMLElement && !ignoredSubtree(child) && child.getAttribute('data-slate-node') === 'element') {
+      if (child instanceof HTMLElement && !ignoredSubtree(child, element) && elAttr(child, 'data-slate-node') === 'element') {
         blocks.push(child)
       }
     }
@@ -362,29 +442,56 @@ export function replaceChatDraftInMainWorld(request: ChatReplacementRequest): Ch
   function mainSlateValid(element: HTMLElement): boolean {
     if (element.querySelector('[data-slate-node="element"] [data-slate-node="element"]') !== null) return false
     const blocks = mainSlateBlocks(element)
-    return blocks.length > 0 || mainFlat(element)
+    if (blocks.length === 0) return mainFlat(element)
+    return mainContentInBlocks(element, blocks)
   }
 
   function plainEditor(element: HTMLElement): boolean {
     const kind = mainKind(element)
     if (kind === undefined || !element.isConnected) return false
-    if (element.getAttribute('aria-readonly') === 'true' || element.getAttribute('aria-disabled') === 'true') return false
-    if (element.hidden || element.inert || closestShadow(element, '[hidden],[inert],[aria-hidden="true"],[data-sensitive],[data-wt-root]') !== null) {
+    if (elAttr(element, 'aria-readonly') === 'true' || elAttr(element, 'aria-disabled') === 'true') return false
+    if (elHidden(element) || closestShadow(element, '[hidden],[inert],[aria-hidden="true"],[aria-disabled="true"],[data-sensitive],[data-wt-root]', true) !== null) {
       return false
     }
-    const style = element.style
-    if (style.display === 'none' || style.visibility === 'hidden') return false
+    const visQueue: Element[] = [element]
+    const visSeen = new Set<Element>()
+    for (let i = 0; i < visQueue.length; i += 1) {
+      if (visSeen.size >= 256) return false
+      const anc = visQueue[i]!
+      if (visSeen.has(anc)) continue
+      visSeen.add(anc)
+      if (elHidden(anc, anc === element)) return false
+      const slot = nativeAssignedSlotGetter ? nativeAssignedSlotGetter.call(anc) : anc.assignedSlot
+      if (slot instanceof Element) visQueue.push(slot)
+      const p = getParent(anc)
+      if (p !== null) visQueue.push(p)
+      else {
+        const root = anc.getRootNode()
+        if (root instanceof ShadowRoot && root.host instanceof Element) visQueue.push(root.host)
+      }
+    }
+    if (element.querySelector('[data-sensitive],[data-wt-root]') !== null) return false
+    let sawBlock = false
+    let sawText = false
+    for (const child of element.childNodes) {
+      if (child instanceof Text && child.data !== '') sawText = true
+      else if (child instanceof Element && !ignoredSubtree(child, element) && (child.tagName === 'P' || child.tagName === 'DIV')) sawBlock = true
+    }
+    if (sawBlock && sawText) return false
     if (kind === 'draft') {
       if (!mainDraftValid(element)) return false
     } else if (kind === 'slate') {
       if (!mainSlateValid(element)) return false
-    } else if (kind !== 'pm' && !mainFlat(element)) {
+    } else if (kind === 'pm') {
+      const blocks = mainBlocks(element)
+      if (blocks.length > 0 ? !mainFlat(element) : element.querySelector('p,div') !== null) return false
+    } else if (!mainFlat(element)) {
       return false
     }
     if (!allowedMarkup(element)) return false
     if (blockedContent(element)) return false
     for (const locked of element.querySelectorAll('[contenteditable]')) {
-      if (!ignoredSubtree(locked)) return false
+      if (!ignoredSubtree(locked, element)) return false
     }
     return !sensitiveField(element)
   }
@@ -401,7 +508,11 @@ export function replaceChatDraftInMainWorld(request: ChatReplacementRequest): Ch
     push(element.getAttribute('title'))
     const labelledBy = element.getAttribute('aria-labelledby')
     if (labelledBy !== null && labelledBy.trim() !== '') {
-      for (const id of labelledBy.trim().split(/\s+/)) push(element.ownerDocument.getElementById(id)?.textContent)
+      const rootNode = element.getRootNode()
+      for (const id of labelledBy.trim().split(/\s+/)) {
+        const shadowTarget = rootNode instanceof ShadowRoot ? rootNode.getElementById?.(id) ?? null : null
+        push((shadowTarget ?? element.ownerDocument.getElementById(id))?.textContent)
+      }
     }
     const parentLabel = element.closest('label')
     if (parentLabel !== null) push(parentLabel.textContent)
@@ -414,70 +525,64 @@ export function replaceChatDraftInMainWorld(request: ChatReplacementRequest): Ch
       return true
     }
     const metadata = labelText(element)
-    if (metadata !== '' && /(?:pass(?:word|code|phrase)?|pwd|token|secret|api[-_\s]?key|private[-_\s]?key|access[-_\s]?key|auth(?:entication)?[-_\s]?(?:code|key|token)?|otp|totp|2fa|mfa|verif(?:y|ication)[-_\s]?code|security[-_\s]?code|card[-_\s]?(?:number|no|num)|credit[-_\s]?card|debit[-_\s]?card|cvv|cvc|csc|pin(?:\b|[-_\s]?code)|ssn|tax[-_\s]?id|bank[-_\s]?account|routing[-_\s]?number|iban|swift|mnemonic|seed[-_\s]?phrase|密码|口令|密钥|秘钥|私钥|令牌|验证码|动态码|安全码|校验码|银行卡|信用卡|卡号|身份证|社保|支付密码|助记词|パスワード|暗証番号|トークン|シークレット|秘密鍵|APIキー|認証コード|確認コード|ワンタイム|セキュリティコード|カード番号|クレジットカード|口座番号)/i.test(metadata)) {
+    if (metadata !== '' && /(?:pass(?:word|code|phrase)?|pwd|token|secret|api[-_\s]?key|private[-_\s]?key|access[-_\s]?key|auth(?:entication)?[-_\s]?(?:code|key|token)?|otp|totp|2fa|mfa|verif(?:y|ication)[-_\s]?code|security[-_\s]?code|card[-_\s]?(?:number|no|num)|credit[-_\s]?card|debit[-_\s]?card|cvv|cvc|csc|pin(?:\b|[-_\s]?code)|ssn|tax[-_\s]?id|bank[-_\s]?account|routing[-_\s]?number|iban|swift|mnemonic|seed[-_\s]?phrase|密码|口令|密钥|秘钥|私钥|令牌|验证码|动态码|安全码|校验码|银行卡|信用卡|卡号|身份证|社保|支付密码|助记词|密碼|密鑰|私鑰|驗證碼|動態碼|安全碼|校驗碼|銀行卡|卡號|身分證|支付密碼|助記詞|パスワード|暗証番号|トークン|シークレット|秘密鍵|APIキー|認証コード|確認コード|ワンタイム|セキュリティコード|カード番号|クレジットカード|口座番号|비밀번호|암호|토큰|인증번호|보안코드|신용카드|계좌번호|주민등록번호)/i.test(metadata)) {
       return true
     }
-    const form = element.closest('form')
+    const form = closestShadow(element, 'form')
     if (form === null) return false
-    if (form.querySelector('input[type="password" i]') !== null) return true
-    const formMeta = [form.getAttribute('name'), form.getAttribute('id'), form.getAttribute('action'), form.getAttribute('aria-label')]
+    if (Element.prototype.querySelector.call(form, 'input[type="password" i]') !== null) return true
+    const formMeta = [elAttr(form, 'name'), elAttr(form, 'id'), elAttr(form, 'action'), elAttr(form, 'aria-label')]
       .filter((value): value is string => typeof value === 'string' && value !== '')
       .join(' ')
     return formMeta !== '' && /(?:pass(?:word|code|phrase)?|pwd|token|secret|api[-_\s]?key|private[-_\s]?key|密码|口令|密钥|验证码|パスワード|暗証番号)/i.test(formMeta)
   }
 
-  function readNode(node: Node, block: HTMLElement): string {
-    if (node instanceof Element && ignoredSubtree(node)) return ''
-    if (!(node instanceof Element)) return ''
+  function mainMeaningful(node: Node, root: Element): Node[] {
     const meaningful: Node[] = []
     for (const child of node.childNodes) {
-      if (child instanceof Element && ignoredSubtree(child)) continue
-      if (child instanceof Text && child.data === '') continue
-      meaningful.push(child)
-    }
-    if (node === block && meaningful.length === 1 && meaningful[0] instanceof HTMLBRElement &&
-      block.querySelector('.ProseMirror-trailingBreak') === null) return ''
-    let text = ''
-    for (const child of node.childNodes) {
-      if (child instanceof Element && ignoredSubtree(child)) continue
-      if (child instanceof Text) text += child.data
-      else if (child instanceof HTMLBRElement) text += '\n'
-      else if (child instanceof Element) text += readNode(child, block)
-    }
-    return text
-  }
-
-  function mainMeaningful(node: Node): Node[] {
-    const meaningful: Node[] = []
-    for (const child of node.childNodes) {
-      if (child instanceof Element && ignoredSubtree(child)) continue
+      if (child instanceof Element && ignoredSubtree(child, root)) continue
       if (child instanceof Text && child.data === '') continue
       meaningful.push(child)
     }
     return meaningful
   }
 
-  function mainInline(node: Node): string {
+  function mainInline(node: Node, root: Element): string {
+    const stack: Node[] = []
+    for (let i = node.childNodes.length - 1; i >= 0; i--) stack.push(node.childNodes[i]!)
     let text = ''
-    for (const child of node.childNodes) {
-      if (child instanceof Element && ignoredSubtree(child)) continue
-      if (child instanceof Text) text += child.data
-      else if (child instanceof HTMLBRElement) text += '\n'
-      else if (child instanceof Element) text += mainInline(child)
+    while (stack.length > 0) {
+      const cur = stack.pop()!
+      if (cur instanceof Element) {
+        if (ignoredSubtree(cur, root)) continue
+        if (cur instanceof HTMLBRElement) { text += '\n'; continue }
+        for (let i = cur.childNodes.length - 1; i >= 0; i--) stack.push(cur.childNodes[i]!)
+      } else if (cur instanceof Text) {
+        text += cur.data
+      }
     }
     return text
   }
 
-  function mainQuillBlock(block: HTMLElement): string {
-    const meaningful = mainMeaningful(block)
-    if (meaningful.length === 1 && meaningful[0] instanceof HTMLBRElement) return ''
-    return mainInline(block)
+  function readNode(node: Node, block: HTMLElement, root: Element): string {
+    if (node instanceof Element && ignoredSubtree(node, root)) return ''
+    if (!(node instanceof Element)) return ''
+    const meaningful = mainMeaningful(block, root)
+    if (node === block && meaningful.length === 1 && meaningful[0] instanceof HTMLBRElement &&
+      block.querySelector('.ProseMirror-trailingBreak') === null) return ''
+    return mainInline(node, root)
   }
 
-  function mainRoosterBlock(block: HTMLElement): string {
-    const meaningful = mainMeaningful(block)
+  function mainQuillBlock(block: HTMLElement, root: Element): string {
+    const meaningful = mainMeaningful(block, root)
     if (meaningful.length === 1 && meaningful[0] instanceof HTMLBRElement) return ''
-    let text = mainInline(block)
+    return mainInline(block, root)
+  }
+
+  function mainRoosterBlock(block: HTMLElement, root: Element): string {
+    const meaningful = mainMeaningful(block, root)
+    if (meaningful.length === 1 && meaningful[0] instanceof HTMLBRElement) return ''
+    let text = mainInline(block, root)
     const last = meaningful[meaningful.length - 1]
     if (last instanceof HTMLBRElement && text.endsWith('\n')) text = text.slice(0, -1)
     return text
@@ -489,23 +594,23 @@ export function replaceChatDraftInMainWorld(request: ChatReplacementRequest): Ch
       if (!mainFlat(element)) return ''
       const separator = kind === 'lexical' ? '\n\n' : '\n'
       const readBlock = kind === 'quill' ? mainQuillBlock : kind === 'rooster' ? mainRoosterBlock : mainInline
-      return mainBlocks(element).map((block) => readBlock(block)).join(separator)
+      return mainBlocks(element).map((block) => readBlock(block, element)).join(separator)
     }
     if (kind === 'draft') {
       if (!mainDraftValid(element)) return ''
       const blocks = mainDraftBlocks(element)
-      if (blocks.length > 0) return blocks.map((block) => mainQuillBlock(block)).join('\n')
-      return mainBlocks(element).map((block) => mainQuillBlock(block)).join('\n')
+      if (blocks.length > 0) return blocks.map((block) => mainQuillBlock(block, element)).join('\n')
+      return mainBlocks(element).map((block) => mainQuillBlock(block, element)).join('\n')
     }
     if (kind === 'slate') {
       if (!mainSlateValid(element)) return ''
       const blocks = mainSlateBlocks(element)
-      if (blocks.length > 0) return blocks.map((block) => mainInline(block)).join('\n')
-      return mainBlocks(element).map((block) => mainInline(block)).join('\n')
+      if (blocks.length > 0) return blocks.map((block) => mainInline(block, element)).join('\n')
+      return mainBlocks(element).map((block) => mainInline(block, element)).join('\n')
     }
     const blocks = mainBlocks(element)
-    if (blocks.length === 0) return readNode(element, element)
-    return blocks.map((block) => readNode(block, block)).join('\n')
+    if (blocks.length === 0) return readNode(element, element, element)
+    return blocks.map((block) => readNode(block, block, element)).join('\n')
   }
 
   function isDataRecord(value: unknown): value is Record<string, unknown> {
@@ -526,6 +631,25 @@ export function replaceChatDraftInMainWorld(request: ChatReplacementRequest): Ch
       if (name !== 'doc' && name !== 'paragraph' && name !== 'text' && name !== 'hard_break' && name !== 'hardBreak') {
         ok = false
         return false
+      }
+      if (Array.isArray(node.marks) && node.marks.length > 0) {
+        ok = false
+        return false
+      }
+      if (isDataRecord(node.attrs)) {
+        const defaults = (node.type as { defaultAttrs?: Record<string, unknown> } | undefined)?.defaultAttrs
+        for (const key of Object.keys(node.attrs)) {
+          const val = node.attrs[key]
+          if (defaults && Object.hasOwn(defaults, key)) {
+            if (val !== undefined && val !== defaults[key]) {
+              ok = false
+              return false
+            }
+          } else if (val !== undefined && val !== null && val !== false && val !== '') {
+            ok = false
+            return false
+          }
+        }
       }
       return name === 'doc' || name === 'paragraph'
     })
@@ -562,6 +686,9 @@ export function replaceChatDraftInMainWorld(request: ChatReplacementRequest): Ch
       state.nodes += 1
       if (state.nodes > 12000) return undefined
       if (!isDataRecord(child) || child.type !== 'paragraph' || !Array.isArray(child.children)) return undefined
+      if ((child.format !== undefined && child.format !== '' && child.format !== 0) || (child.indent !== undefined && child.indent !== 0)) {
+        return undefined
+      }
       const text = readLexicalInline(child.children, 2, state)
       if (text === undefined) return undefined
       parts.push(text)
@@ -584,6 +711,7 @@ export function replaceChatDraftInMainWorld(request: ChatReplacementRequest): Ch
       }
       if (child.type !== 'text' || typeof child.text !== 'string' || child.text.length > 6000) return undefined
       if (child.mode !== undefined && child.mode !== 'normal') return undefined
+      if ((child.format !== undefined && child.format !== 0) || (child.style !== undefined && child.style !== '')) return undefined
       text += child.text
       state.chars += child.text.length
       if (state.chars > 6000) return undefined
@@ -608,6 +736,9 @@ export function replaceChatDraftInMainWorld(request: ChatReplacementRequest): Ch
       if (!isDataRecord(block) || (block.__type !== 'paragraph' && block.__type !== 'bidi-paragraph')) {
         return undefined
       }
+      if ((block.__format !== undefined && block.__format !== 0 && block.__format !== '') || (block.__indent !== undefined && block.__indent !== 0)) {
+        return undefined
+      }
       let text = ''
       let childKey: unknown = block.__first
       while (childKey !== null) {
@@ -622,6 +753,8 @@ export function replaceChatDraftInMainWorld(request: ChatReplacementRequest): Ch
         } else if (
           child.__type === 'text' &&
           child.__mode === 0 &&
+          (child.__format === undefined || child.__format === 0) &&
+          (child.__style === undefined || child.__style === '') &&
           typeof child.__text === 'string' &&
           child.__text.length <= 6000
         ) {
@@ -677,7 +810,16 @@ export function replaceChatDraftInMainWorld(request: ChatReplacementRequest): Ch
     const format = segment.format
     if (format === undefined) return false
     if (!isDataRecord(format)) return true
-    return Object.keys(format).some((key) => /link|code|decorator|entity|mention|href/i.test(key))
+    for (const key of Object.keys(format)) {
+      const val = format[key]
+      if (/link|code|decorator|entity|mention|href/i.test(key)) return true
+      if (key === 'fontWeight') {
+        if (val !== undefined && val !== '' && val !== 'normal' && val !== '400' && val !== 400) return true
+      } else if (/^(?:italic|underline|underlineColor|strikethrough|superscript|subscript|superOrSubScriptSequence)$/i.test(key)) {
+        if (val !== undefined && val !== false && val !== '' && val !== 'normal' && val !== 'none') return true
+      }
+    }
+    return false
   }
 
   function readRoosterModel(model: unknown): string | undefined {
@@ -691,6 +833,7 @@ export function replaceChatDraftInMainWorld(request: ChatReplacementRequest): Ch
       if (nodes > 12000) return undefined
       if (!isDataRecord(block) || block.blockType !== 'Paragraph' || !Array.isArray(block.segments)) return undefined
       let line = ''
+      let hadBr = false
       for (const segment of block.segments) {
         nodes += 1
         if (nodes > 12000) return undefined
@@ -699,6 +842,7 @@ export function replaceChatDraftInMainWorld(request: ChatReplacementRequest): Ch
         if (segment.segmentType === 'Br') {
           lines.push(line)
           line = ''
+          hadBr = true
           continue
         }
         if (segment.segmentType !== 'Text' || typeof segment.text !== 'string' || segment.text.length > 6000 || roosterTextUnsafe(segment)) {
@@ -708,7 +852,7 @@ export function replaceChatDraftInMainWorld(request: ChatReplacementRequest): Ch
         chars += segment.text.length
         if (chars > 6000) return undefined
       }
-      if (line !== '') lines.push(line)
+      if (line !== '' || !hadBr) lines.push(line)
     }
     const text = lines.join('\n')
     if (text.length > 6000) return undefined
@@ -805,6 +949,15 @@ export function replaceChatDraftInMainWorld(request: ChatReplacementRequest): Ch
     return { text: joined, firstKey, lastKey, lastLength }
   }
 
+  function isPlainSlateLeaf(node: Record<string, unknown>): boolean {
+    for (const key of Object.keys(node)) {
+      if (key === 'text') continue
+      const val = node[key]
+      if (val !== undefined && val !== false && val !== null && val !== '') return false
+    }
+    return true
+  }
+
   function walkSlateNode(
     node: unknown,
     path: number[],
@@ -816,12 +969,19 @@ export function replaceChatDraftInMainWorld(request: ChatReplacementRequest): Ch
     state.nodes += 1
     if (!isDataRecord(node)) return false
     if (typeof node.text === 'string' && !Array.isArray(node.children)) {
+      if (!isPlainSlateLeaf(node)) return false
       if (state.chars + node.text.length > 6000) return false
       state.chars += node.text.length
       leaves.push({ path: path.slice(), text: node.text })
       return true
     }
-    if (!Array.isArray(node.children) || node.children.length > 12000) return false
+    if (depth > 0 || !Array.isArray(node.children) || node.children.length > 12000) return false
+    if (node.type !== undefined && node.type !== 'paragraph') return false
+    for (const key of Object.keys(node)) {
+      if (key === 'type' || key === 'children') continue
+      const val = node[key]
+      if (val !== undefined && val !== false && val !== null && val !== '') return false
+    }
     for (let index = 0; index < node.children.length; index += 1) {
       const childPath = path.slice()
       childPath.push(index)
@@ -898,62 +1058,97 @@ export function replaceChatDraftInMainWorld(request: ChatReplacementRequest): Ch
     }
   }
 
-  function writeModel(view: EditorViewHandle, normalized: string): string | undefined {
+  function writeModel(view: EditorViewHandle, normalized: string): ChatReplacementStatus {
     const schema = view.state.schema
     const lines = normalized.split('\n')
     const paragraphType = schema.nodes?.paragraph
     const hardBreak = schema.nodes?.hard_break ?? schema.nodes?.hardBreak
     if (paragraphType === undefined || typeof paragraphType.create !== 'function' || typeof schema.text !== 'function') {
-      return undefined
+      return 'unsupported'
     }
     const transactionHost = view.state.tr
     if (transactionHost === undefined || typeof transactionHost.replaceWith !== 'function' || typeof view.dispatch !== 'function') {
-      return undefined
+      return 'unsupported'
     }
     const size = view.state.doc.content?.size
-    if (typeof size !== 'number') return undefined
-    let replacement: unknown
-    if (lines.length > 1 && (hardBreak === undefined || typeof hardBreak.create !== 'function')) {
-      replacement = lines.map((line) => paragraphType.create(null, line !== '' ? [schema.text!(line)] : []))
-    } else {
+    if (typeof size !== 'number') return 'unsupported'
+    let blockCount = 0
+    view.state.doc.content?.forEach?.((child) => {
+      if (child.type?.name === 'paragraph') blockCount += 1
+    })
+    const buildSingle = (): unknown | undefined => {
+      if (lines.length <= 1) {
+        const line = lines[0] ?? ''
+        return paragraphType.create(null, line !== '' ? [schema.text!(line)] : [])
+      }
+      if (hardBreak === undefined || typeof hardBreak.create !== 'function') return undefined
       const inline: unknown[] = []
       for (let index = 0; index < lines.length; index += 1) {
-        if (index > 0) {
-          if (hardBreak === undefined || typeof hardBreak.create !== 'function') return undefined
-          inline.push(hardBreak.create())
-        }
+        if (index > 0) inline.push(hardBreak.create())
         const line = lines[index] ?? ''
-        if (line !== '') inline.push(schema.text(line))
+        if (line !== '') inline.push(schema.text!(line))
       }
-      replacement = paragraphType.create(null, inline)
+      return paragraphType.create(null, inline)
     }
-    const transaction = transactionHost.replaceWith(0, size, replacement)
+    const checkDoc = (doc: unknown): doc is PmNode => {
+      const candidate = doc as {
+        readonly content?: { readonly size?: unknown; forEach(callback: (child: PmNode) => void): void }
+        textBetween?(from: number, to: number, blockSep: string, leafSep: string): string
+      } | undefined
+      const candidateSize = candidate?.content?.size
+      return typeof candidateSize === 'number' && typeof candidate?.textBetween === 'function' && isPlainDoc(candidate as PmNode) &&
+        candidate.textBetween(0, candidateSize, '\n', '\n') === normalized
+    }
+    let replacement: unknown
+    const useMulti = lines.length > 1 && (blockCount > 1 || hardBreak === undefined || typeof hardBreak.create !== 'function')
+    if (useMulti) {
+      replacement = lines.map((line) => paragraphType.create(null, line !== '' ? [schema.text!(line)] : []))
+    } else {
+      replacement = buildSingle()
+      if (replacement === undefined) return 'unsupported'
+    }
+    let transaction = transactionHost.replaceWith(0, size, replacement)
+    const txDoc = (transaction as { doc?: unknown } | undefined)?.doc
+    if (txDoc !== undefined && !checkDoc(txDoc)) {
+      const single = useMulti ? buildSingle() : undefined
+      const freshTr = single !== undefined ? view.state.tr : undefined
+      if (freshTr === undefined || typeof freshTr.replaceWith !== 'function') return 'failed'
+      transaction = freshTr.replaceWith(0, size, single)
+      const singleDoc = (transaction as { doc?: unknown } | undefined)?.doc
+      if (singleDoc !== undefined && !checkDoc(singleDoc)) return 'failed'
+    }
     view.dispatch(transaction)
-    const next = view.state.doc
-    const nextSize = next.content?.size
-    if (typeof nextSize !== 'number' || typeof next.textBetween !== 'function' || !isPlainDoc(next)) return undefined
-    const written = next.textBetween(0, nextSize, '\n', '\n')
-    return typeof written === 'string' ? written : undefined
+    return checkDoc(view.state.doc) ? 'ok' : 'failed'
   }
 
-  function writeLexical(editor: LexicalEditorHandle, normalized: string): string | undefined {
-    const children: unknown[] = []
-    normalized.split('\n').forEach((line, index) => {
-      if (index > 0) children.push({ type: 'linebreak', version: 1 })
-      if (line !== '') children.push({ type: 'text', version: 1, text: line, detail: 0, format: 0, mode: 'normal', style: '' })
+  function writeLexical(editor: LexicalEditorHandle, normalized: string): ChatReplacementStatus {
+    const paragraphs = normalized.split('\n\n').map((para) => {
+      const children: unknown[] = []
+      para.split('\n').forEach((line, index) => {
+        if (index > 0) children.push({ type: 'linebreak', version: 1 })
+        if (line !== '') children.push({ type: 'text', version: 1, text: line, detail: 0, format: 0, mode: 'normal', style: '' })
+      })
+      return { type: 'paragraph', version: 1, children, direction: null, format: '', indent: 0, textFormat: 0, textStyle: '' }
     })
-    const paragraph = { type: 'paragraph', version: 1, children, direction: null, format: '', indent: 0, textFormat: 0, textStyle: '' }
-    const serialized = { root: { type: 'root', version: 1, children: [paragraph], direction: null, format: '', indent: 0 } }
-    const next = editor.parseEditorState(JSON.stringify(serialized))
+    const serialized = { root: { type: 'root', version: 1, children: paragraphs, direction: null, format: '', indent: 0 } }
+    let next: unknown
+    try {
+      next = editor.parseEditorState(JSON.stringify(serialized))
+    } catch {
+      return 'unsupported'
+    }
     editor.setEditorState(next, { tag: 'history-push' })
     editor.focus?.(undefined, { defaultSelection: 'rootEnd' })
-    return readLexicalState(editor)
+    return readLexicalState(editor) === normalized ? 'ok' : 'failed'
   }
 
-  function writeQuill(editor: QuillEditorHandle, normalized: string): string | undefined {
+  function writeQuill(editor: QuillEditorHandle, normalized: string): ChatReplacementStatus {
+    const history = editor.history ?? editor.getModule?.('history')
+    history?.cutoff?.()
     editor.setText(normalized + '\n', 'user')
     editor.setSelection?.(normalized.length, 0, 'silent')
-    return readQuillModel(editor)
+    history?.cutoff?.()
+    return readQuillModel(editor) === normalized ? 'ok' : 'failed'
   }
 
   function writeRooster(editor: RoosterEditorHandle, normalized: string, expectedText: string): ChatReplacementStatus {
@@ -985,12 +1180,12 @@ export function replaceChatDraftInMainWorld(request: ChatReplacementRequest): Ch
     return verified === normalized ? 'ok' : 'failed'
   }
 
-  function writeDraft(handle: DraftEditorHandle, normalized: string): string | undefined {
+  function writeDraft(handle: DraftEditorHandle, normalized: string): ChatReplacementStatus {
     const editorState = handle.getEditorState()
     const before = readDraftState(editorState)
-    if (!isDataRecord(editorState) || before === undefined) return undefined
+    if (!isDataRecord(editorState) || before === undefined) return 'unsupported'
     const content = editorState.getCurrentContent()
-    if (!isDataRecord(content)) return undefined
+    if (!isDataRecord(content)) return 'unsupported'
 
     const ContentStateCtor = (content as { constructor?: { createFromText?: (text: string, delimiter?: string) => unknown } }).constructor
     const EditorStateCtor = (editorState as {
@@ -1004,19 +1199,42 @@ export function replaceChatDraftInMainWorld(request: ChatReplacementRequest): Ch
     }).constructor
     if (typeof ContentStateCtor?.createFromText === 'function' && typeof EditorStateCtor?.push === 'function') {
       const nextContent = ContentStateCtor.createFromText(normalized, '\n')
-      let nextState = EditorStateCtor.push(editorState, nextContent, 'insert-characters')
+      let nextState = EditorStateCtor.push(editorState, nextContent, 'insert-fragment')
       if (typeof EditorStateCtor.moveFocusToEnd === 'function') {
         nextState = EditorStateCtor.moveFocusToEnd(nextState)
       } else if (typeof EditorStateCtor.moveSelectionToEnd === 'function') {
         nextState = EditorStateCtor.moveSelectionToEnd(nextState)
       }
-      if (handle.commit(nextState)) {
-        const after = readDraftState(handle.getEditorState())
-        if (after !== undefined) return after.text
-      }
+      if (!handle.commit(nextState)) return 'unsupported'
+      const after = readDraftState(handle.getEditorState())
+      if (after?.text === normalized) return 'ok'
+      if (handle.controlled && (after === undefined || after.text === before.text)) return 'ok'
+      if (!handle.controlled && draftText(handle.root) === normalized) return 'ok'
+      return 'failed'
     }
 
     if (typeof editorState.getSelection === 'function' && before.firstKey !== '' && before.lastKey !== '') {
+      const savedDomRanges: Range[] = []
+      try {
+        const sel = handle.root.ownerDocument.getSelection()
+        if (sel) for (let r = 0; r < sel.rangeCount; r += 1) savedDomRanges.push(sel.getRangeAt(r).cloneRange())
+      } catch {
+        void 0
+      }
+      const restorePreSelection = (): void => {
+        try {
+          const cur = readDraftState(handle.getEditorState())
+          if (cur && cur.text !== before.text) return
+          handle.commit(editorState)
+          const sel = handle.root.ownerDocument.getSelection()
+          if (sel) {
+            sel.removeAllRanges()
+            for (const r of savedDomRanges) sel.addRange(r)
+          }
+        } catch {
+          void 0
+        }
+      }
       const selection = editorState.getSelection()
       if (isDataRecord(selection) && typeof selection.merge === 'function') {
         const fullSelection = selection.merge({
@@ -1040,9 +1258,21 @@ export function replaceChatDraftInMainWorld(request: ChatReplacementRequest): Ch
             )
           }
         }
-        if (selectedState !== undefined) {
-          handle.commit(selectedState)
+        if (selectedState !== undefined && !handle.commit(selectedState)) {
+          restorePreSelection()
+          return 'unsupported'
         }
+      }
+      const liveSel = handle.getEditorState()?.getSelection()
+      const selOk =
+        isDataRecord(liveSel) &&
+        ((typeof liveSel.getAnchorKey === 'function' ? liveSel.getAnchorKey() : liveSel.anchorKey) === before.firstKey) &&
+        ((typeof liveSel.getAnchorOffset === 'function' ? liveSel.getAnchorOffset() : liveSel.anchorOffset) === 0) &&
+        ((typeof liveSel.getFocusKey === 'function' ? liveSel.getFocusKey() : liveSel.focusKey) === before.lastKey) &&
+        ((typeof liveSel.getFocusOffset === 'function' ? liveSel.getFocusOffset() : liveSel.focusOffset) === before.lastLength)
+      if (!selOk) {
+        restorePreSelection()
+        return 'unsupported'
       }
       try {
         const domSelection = handle.root.ownerDocument.getSelection()
@@ -1057,7 +1287,11 @@ export function replaceChatDraftInMainWorld(request: ChatReplacementRequest): Ch
       }
       if (handle.pasteText(normalized)) {
         const afterPaste = readDraftState(handle.getEditorState())
-        if (afterPaste !== undefined) return afterPaste.text
+        if (afterPaste?.text === normalized || (handle.controlled && (afterPaste === undefined || afterPaste.text === before.text)) || (!handle.controlled && draftText(handle.root) === normalized)) {
+          return 'ok'
+        }
+        if (afterPaste?.text === before.text) restorePreSelection()
+        return 'failed'
       }
       try {
         if (typeof DataTransfer === 'function' && typeof ClipboardEvent === 'function') {
@@ -1070,22 +1304,21 @@ export function replaceChatDraftInMainWorld(request: ChatReplacementRequest): Ch
           })
           handle.root.dispatchEvent(pasteEvent)
           const afterDomPaste = readDraftState(handle.getEditorState())
-          if (afterDomPaste?.text === normalized) return afterDomPaste.text
+          if (afterDomPaste?.text === normalized || (!handle.controlled && draftText(handle.root) === normalized)) {
+            return 'ok'
+          }
+          if (afterDomPaste === undefined || afterDomPaste.text !== before.text || pasteEvent.defaultPrevented) {
+            if (afterDomPaste?.text === before.text) restorePreSelection()
+            return 'failed'
+          }
         }
       } catch {
-        void 0
+        restorePreSelection()
+        return 'failed'
       }
-      if (!normalized.includes('\n') && typeof handle.root.ownerDocument.execCommand === 'function') {
-        try {
-          handle.root.ownerDocument.execCommand('insertText', false, normalized)
-          const afterExec = readDraftState(handle.getEditorState())
-          if (afterExec !== undefined) return afterExec.text
-        } catch {
-          void 0
-        }
-      }
+      restorePreSelection()
     }
-    return undefined
+    return 'unsupported'
   }
 
   function writeSlate(editor: SlateEditorHandle, normalized: string, expectedText: string): ChatReplacementStatus {
@@ -1109,15 +1342,10 @@ export function replaceChatDraftInMainWorld(request: ChatReplacementRequest): Ch
     try {
       if (view.kind === 'rooster') return writeRooster(view.value, normalized, expectedText)
       if (view.kind === 'slate') return writeSlate(view.value, normalized, expectedText)
-      const written = view.kind === 'pm'
-        ? writeModel(view.value, normalized)
-        : view.kind === 'lexical'
-          ? writeLexical(view.value, normalized)
-          : view.kind === 'draft'
-            ? writeDraft(view.value, normalized)
-            : writeQuill(view.value, normalized)
-      if (written === undefined) return 'unsupported'
-      return written === normalized ? 'ok' : 'failed'
+      if (view.kind === 'pm') return writeModel(view.value, normalized)
+      if (view.kind === 'lexical') return writeLexical(view.value, normalized)
+      if (view.kind === 'draft') return writeDraft(view.value, normalized)
+      return writeQuill(view.value, normalized)
     } catch {
       return 'failed'
     }
@@ -1197,6 +1425,7 @@ export function replaceChatDraftInMainWorld(request: ChatReplacementRequest): Ch
       unwrapElementRef(value.editorContainer) ??
       (refs !== undefined ? unwrapElementRef(refs.editorContainer) : undefined)
     if (containerEl !== undefined) {
+      if (containerEl !== root && containerEl.querySelectorAll('.public-DraftEditor-content').length > 1) return 'foreign'
       return containerEl === root || containerEl.contains(root) ? 'bound' : 'foreign'
     }
     const entries = Object.values(value).slice(0, 32)
@@ -1204,7 +1433,9 @@ export function replaceChatDraftInMainWorld(request: ChatReplacementRequest): Ch
     for (const entry of entries) {
       const el = unwrapElementRef(entry)
       if (el === undefined) continue
-      if (el === root || el.contains(root)) return 'bound'
+      if (el === root || (el.contains(root) && el.querySelectorAll('.public-DraftEditor-content').length <= 1)) {
+        return 'bound'
+      }
       if (el.matches?.('.public-DraftEditor-content,.DraftEditor-root,.DraftEditor-editorContainer') === true) {
         sawForeignDraftDom = true
       }
@@ -1245,27 +1476,20 @@ export function replaceChatDraftInMainWorld(request: ChatReplacementRequest): Ch
       if (model === undefined || model.text !== expectedText) return undefined
     }
 
-    let committedState: DraftEditorState | undefined
+    const controlled = props !== undefined && isDraftEditorState(props.editorState)
+    let committedState: unknown
     return {
       root,
+      controlled,
       getEditorState() {
         if (isDraftEditorState(value._latestEditorState)) return value._latestEditorState
         const liveProps = isDataRecord(value.props) ? value.props : undefined
-        if (liveProps !== undefined && isDraftEditorState(liveProps.editorState) && committedState === undefined) {
+        if (liveProps !== undefined && isDraftEditorState(liveProps.editorState)) {
           return liveProps.editorState
         }
-        if (committedState !== undefined) {
-          if (liveProps !== undefined && isDraftEditorState(liveProps.editorState)) {
-            const liveModel = readDraftState(liveProps.editorState)
-            const committedModel = readDraftState(committedState)
-            if (liveModel !== undefined && committedModel !== undefined && liveModel.text === committedModel.text) {
-              return liveProps.editorState
-            }
-          }
-          return committedState
-        }
+        if (isDraftEditorState(committedState)) return committedState
         if (isDraftEditorState(value.editorState)) return value.editorState
-        return stateCandidate
+        return undefined
       },
       isReadOnly() {
         const liveProps = isDataRecord(value.props) ? value.props : value
@@ -1278,18 +1502,17 @@ export function replaceChatDraftInMainWorld(request: ChatReplacementRequest): Ch
       },
       commit(nextState: unknown) {
         if (!isDraftEditorState(nextState)) return false
-        committedState = nextState
         if (typeof value.update === 'function') {
           ;(value.update as (s: unknown) => void).call(value, nextState)
           return true
         }
         const liveProps = isDataRecord(value.props) ? value.props : undefined
         if (liveProps !== undefined && typeof liveProps.onChange === 'function') {
-          if ('_latestEditorState' in value) value._latestEditorState = nextState
           ;(liveProps.onChange as (s: unknown) => void).call(liveProps, nextState)
           return true
         }
         if (typeof value.onChange === 'function') {
+          committedState = nextState
           ;(value.onChange as (s: unknown) => void).call(value, nextState)
           return true
         }
@@ -1328,9 +1551,15 @@ export function replaceChatDraftInMainWorld(request: ChatReplacementRequest): Ch
     }
   }
 
-  function acceptSlate(value: unknown, expectedText: string): SlateEditorHandle | undefined {
+  function acceptSlate(value: unknown, root: HTMLElement, allowUnbound: boolean, expectedText: string): SlateEditorHandle | undefined {
     if (!isDataRecord(value)) return undefined
     if (!Array.isArray(value.children) || typeof value.apply !== 'function' || typeof value.insertText !== 'function') {
+      return undefined
+    }
+    const domRef = unwrapElementRef(value.dom) ?? unwrapElementRef(value.root) ?? unwrapElementRef(value.el)
+    if (domRef !== undefined) {
+      if (domRef !== root) return undefined
+    } else if (!allowUnbound) {
       return undefined
     }
     let model: ReturnType<typeof readSlateModel>
@@ -1374,8 +1603,8 @@ export function replaceChatDraftInMainWorld(request: ChatReplacementRequest): Ch
     if (rooster !== undefined) return { kind: 'rooster', value: rooster }
     const draft = acceptDraft(value, root, expectedText, allowUnbound)
     if (draft !== undefined) return { kind: 'draft', value: draft }
-    if (allowUnbound && mainKind(root) === 'slate') {
-      const slate = acceptSlate(value, expectedText)
+    if (mainKind(root) === 'slate') {
+      const slate = acceptSlate(value, root, allowUnbound, expectedText)
       if (slate !== undefined) return { kind: 'slate', value: slate }
     }
     return undefined
@@ -1428,18 +1657,18 @@ export function replaceChatDraftInMainWorld(request: ChatReplacementRequest): Ch
     return undefined
   }
 
-  function editorOnFiber(fiber: unknown, root: HTMLElement, expectedText: string): ChatEditorHandle | undefined {
+  function editorOnFiber(fiber: unknown, root: HTMLElement, expectedText: string, allowUnbound: boolean): ChatEditorHandle | undefined {
     if (!isDataRecord(fiber)) return undefined
     const seen = new Set<unknown>()
     try {
       const stateNode = fiber.stateNode
       if (isDataRecord(stateNode)) {
-        const fromNode = holderOn(stateNode, root, expectedText, seen, true)
+        const fromNode = holderOn(stateNode, root, expectedText, seen, allowUnbound)
         if (fromNode !== undefined) return fromNode
       }
       const props = fiber.memoizedProps
       if (isDataRecord(props)) {
-        const fromProps = holderOn(props, root, expectedText, seen, true)
+        const fromProps = holderOn(props, root, expectedText, seen, allowUnbound)
         if (fromProps !== undefined) return fromProps
       }
       let hook: unknown = fiber.memoizedState
@@ -1447,7 +1676,7 @@ export function replaceChatDraftInMainWorld(request: ChatReplacementRequest): Ch
       for (let count = 0; count < 80 && isDataRecord(hook); count += 1) {
         if (seenHooks.has(hook)) break
         seenHooks.add(hook)
-        const fromHook = considerCandidate(hook.memoizedState, root, expectedText, seen, 0, true)
+        const fromHook = considerCandidate(hook.memoizedState, root, expectedText, seen, 0, allowUnbound)
         if (fromHook !== undefined) return fromHook
         if (
           isDraftEditorState(hook.memoizedState) &&
@@ -1458,7 +1687,7 @@ export function replaceChatDraftInMainWorld(request: ChatReplacementRequest): Ch
             { editorState: hook.memoizedState, onChange: hook.queue.dispatch },
             root,
             expectedText,
-            true,
+            allowUnbound,
           )
           if (fromDraftHook !== undefined) return { kind: 'draft', value: fromDraftHook }
         }
@@ -1472,10 +1701,10 @@ export function replaceChatDraftInMainWorld(request: ChatReplacementRequest): Ch
         if (seenContexts.has(context)) break
         seenContexts.add(context)
         if (isDataRecord(context.memoizedValue)) {
-          const fromContext = holderOn(context.memoizedValue, root, expectedText, seen, true)
+          const fromContext = holderOn(context.memoizedValue, root, expectedText, seen, allowUnbound)
           if (fromContext !== undefined) return fromContext
         }
-        const directContext = considerCandidate(context.memoizedValue, root, expectedText, seen, 0, true)
+        const directContext = considerCandidate(context.memoizedValue, root, expectedText, seen, 0, allowUnbound)
         if (directContext !== undefined) return directContext
         context = context.next
       }
@@ -1514,23 +1743,49 @@ export function replaceChatDraftInMainWorld(request: ChatReplacementRequest): Ch
           }
         } catch { void 0 }
       }
+      const isCommittedFiber = (candidate: unknown): boolean => {
+        let cur = candidate
+        const seenRoots = new Set<unknown>()
+        for (let i = 0; i < 80 && isDataRecord(cur) && !seenRoots.has(cur); i += 1) {
+          seenRoots.add(cur)
+          if (cur.return === null && cur.tag === 3 && isDataRecord(cur.stateNode)) {
+            return cur.stateNode.current === cur
+          }
+          cur = cur.return
+        }
+        return false
+      }
       let host: Element | null = element
       for (let hop = 0; hop <= 8 && host !== null; hop += 1) {
         const key = fiberKey(host)
         if (key !== undefined) {
-          let fiber: unknown = (host as unknown as Record<string, unknown>)[key]
-          const seenFibers = new Set<unknown>()
-          for (let depth = 0; depth < 80 && typeof fiber === 'object' && fiber !== null; depth += 1) {
-            if (seenFibers.has(fiber)) break
-            seenFibers.add(fiber)
-            const view = editorOnFiber(fiber, element, expectedText)
-            if (view !== undefined) return view
-            fiber = isDataRecord(fiber) ? fiber.return : undefined
+          const domFiber = (host as unknown as Record<string, unknown>)[key]
+          const altFiber = isDataRecord(domFiber) ? domFiber.alternate : undefined
+          const domCommitted = isCommittedFiber(domFiber)
+          const orderedBranches =
+            domCommitted
+              ? [domFiber]
+              : altFiber !== undefined && isCommittedFiber(altFiber)
+                ? [altFiber]
+                : altFiber !== undefined
+                  ? [domFiber, altFiber]
+                  : [domFiber]
+          for (const branch of orderedBranches) {
+            let fiber: unknown = branch
+            let crossedHost = false
+            const seenFibers = new Set<unknown>()
+            for (let depth = 0; depth < 80 && typeof fiber === 'object' && fiber !== null; depth += 1) {
+              if (seenFibers.has(fiber)) break
+              seenFibers.add(fiber)
+              if (depth > 0 && isDataRecord(fiber) && fiber.tag === 5) crossedHost = true
+              const view = editorOnFiber(fiber, element, expectedText, hop === 0 && !crossedHost)
+              if (view !== undefined) return view
+              fiber = isDataRecord(fiber) ? fiber.return : undefined
+            }
           }
-          return undefined
         }
         const rootNode = host.getRootNode()
-        host = host.parentElement ?? (rootNode instanceof ShadowRoot ? rootNode.host : null)
+        host = getParent(host) ?? (rootNode instanceof ShadowRoot ? rootNode.host : null)
       }
     } catch {
       return undefined
@@ -1540,7 +1795,9 @@ export function replaceChatDraftInMainWorld(request: ChatReplacementRequest): Ch
 }
 
 interface PmNode {
-  readonly type?: { readonly name?: string }
+  readonly type?: { readonly name?: string; readonly defaultAttrs?: Record<string, unknown> }
+  readonly marks?: readonly unknown[]
+  readonly attrs?: unknown
   readonly content?: { forEach(callback: (child: PmNode) => void): void }
 }
 
@@ -1581,6 +1838,8 @@ interface LexicalEditorHandle {
 
 interface QuillEditorHandle {
   readonly root: HTMLElement
+  readonly history?: { cutoff?(): void }
+  getModule?(name: string): { cutoff?(): void } | undefined
   getContents(): unknown
   getText(): string
   setText(text: string, source: 'user'): void
@@ -1632,6 +1891,7 @@ interface DraftEditorState {
 
 interface DraftEditorHandle {
   readonly root: HTMLElement
+  readonly controlled: boolean
   getEditorState(): DraftEditorState | undefined
   isReadOnly(): boolean
   isComposing(): boolean

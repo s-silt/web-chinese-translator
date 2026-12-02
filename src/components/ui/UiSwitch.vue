@@ -11,7 +11,6 @@
       :disabled="disabled"
       @click="emit('change', !checked)"
     >
-      <UiRipple class="ui-switch-ripple" centered />
       <span class="ui-switch-knob" aria-hidden="true"></span>
     </button>
   </div>
@@ -20,7 +19,6 @@
 <script setup lang="ts">
 import { useAttrs, useId } from 'vue'
 import { splitAttrs, type SplitAttrs } from './attrs'
-import UiRipple from './UiRipple.vue'
 
 defineOptions({ inheritAttrs: false })
 
@@ -67,6 +65,7 @@ function attrs(): SplitAttrs {
 .ui-switch-track {
   position: relative;
   flex: none;
+  --gcn-switch-shift: 16px;
   width: 36px;
   height: 20px;
   padding: 0;
@@ -109,38 +108,27 @@ function attrs(): SplitAttrs {
   box-shadow:
     0 1px 3px rgb(31 35 40 / 0.2),
     0 1px 1px rgb(31 35 40 / 0.12);
-  transition: transform var(--gcn-duration-base) var(--gcn-ease-out);
+  translate: 0 0;
+  transition:
+    translate var(--gcn-duration-base) var(--gcn-ease-out),
+    scale var(--gcn-duration-fast) var(--gcn-ease-out),
+    background-color var(--gcn-duration-fast) var(--gcn-ease);
 }
 
 .ui-switch-track[aria-checked='true'] .ui-switch-knob {
   background: var(--gcn-knob-on);
-  transform: translateX(16px);
+  translate: var(--gcn-switch-shift) 0;
 }
 
-/*
- * 波纹是滑块外一圈的光晕：以滑块中心为圆心、直径 32px，与滑块同步移动；
- * 排在滑块之前，画在滑块下、轨道上。关时灰色，开时主题色
- */
-.ui-switch-track > .ui-switch-ripple {
-  inset: auto;
-  top: -6px;
-  left: -6px;
-  width: 32px;
-  height: 32px;
-  border-radius: 50%;
-  color: var(--gcn-switch-off);
-  transition: transform var(--gcn-duration-base) var(--gcn-ease-out);
-}
-
-.ui-switch-track[aria-checked='true'] > .ui-switch-ripple {
-  color: var(--gcn-switch-on);
-  transform: translateX(16px);
+@media (prefers-reduced-motion: no-preference) {
+  .ui-switch-track:active:not(:disabled) .ui-switch-knob {
+    scale: 0.92;
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {
   .ui-switch-track,
-  .ui-switch-knob,
-  .ui-switch-track > .ui-switch-ripple {
+  .ui-switch-knob {
     transition: none;
   }
 }

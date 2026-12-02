@@ -1,7 +1,7 @@
 import { browser } from 'wxt/browser'
 import { storage } from 'wxt/utils/storage'
 import { createId } from './id'
-import { translateMessage, type MessageKey, type MessageParams } from '../i18n'
+import { translateMessage, type MessageKey, type MessageParams } from '../i18n/surface'
 import { languageEnvironment } from '../shared/language-env'
 import { resolveUiLanguage, type UiLanguage } from '../shared/locale'
 import { getSettings, watchSettings } from '../shared/settings'
@@ -19,11 +19,9 @@ import { createAssistance } from './assistance'
 import { createDomEngine, type AutoBatchOutcome, type DomEngine } from './dom'
 import { createHoverTranslator, type HoverTranslator } from './hover-translate'
 import { closePageSession, sendTranslationMessage } from './client'
+import { localizeBackgroundError } from './error-i18n'
 import {
   isContentTranslationMessage,
-  NO_SELECTION_ERROR,
-  NOTHING_TO_TOGGLE_ERROR,
-  SENSITIVE_FRAME_ERROR,
   type ContentTranslationReply,
   type PageAction,
   type PageModes,
@@ -47,8 +45,8 @@ import {
 } from './selection'
 import { parseGitHubUrl } from '../shared/github'
 import { fixedTranslationWith } from './dictionaries/index'
-import { isExcludedSite, isSensitivePage } from './page-policy'
-import { isSiteScopeAllowed, SITE_SCOPE_BLOCKED_ERROR } from './site-scope'
+import { isExcludedSite, isSensitivePage, pageModelPolicy } from './page-policy'
+import { isSiteScopeAllowed } from './site-scope'
 import { DEFAULT_INPUT_REPLACE_KEY } from './input-hotkey'
 import { createInputTranslation, type InputTranslationOptions, type InputTranslationWatcher } from './input-translation'
 import { createDocumentInputTranslation, type DocumentInputWatcher } from './document-input'
@@ -109,6 +107,7 @@ function createInstance(inputOnly = false): Instance {
   let manualFeedback = false
   let domEpoch = 0
   let reloadEpoch = 0
+  let navEpoch = 0
   let pageId = createId()
   let modesRetries = 0
   let modesRetryTimer: ReturnType<typeof setTimeout> | undefined
@@ -252,7 +251,8 @@ function createInstance(inputOnly = false): Instance {
         fixedOn ||
         autoOn() ||
         currentStatus.capped ||
-        (currentStatus.progress?.translated ?? 0) > 0,
+        (currentStatus.progress?.translated ?? 0) > 0 ||
+        (hoverTranslator?.hasTranslated() ?? false),
       resumable: (!currentStatus.capped || currentStatus.budgetCapped === true) &&
         (restored || currentStatus.paused || currentStatus.budgetCapped === true),
       busy: floatingBusy,
@@ -505,7 +505,7 @@ function createInstance(inputOnly = false): Instance {
         if (config?.selectionToolbarEnabled === true) {
           const selected: ToolbarSelection = { text, anchor, method, stillValid }
           toolbarSelection = selected
-          panel.showToolbar(anchor, modelConfigured(), (action) => {
+          panel.showToolbar(anchor, modelConfigured(), (action, copyToken) => {
             if (toolbarSelection !== selected) return
             if (disposeIfInvalidated() || !selectionOn() || disposed || !stillValid()) {
               panel.close()
@@ -514,7 +514,7 @@ function createInstance(inputOnly = false): Instance {
             if (action === 'copy') {
               void copySelectionText(text).then((copied) => {
                 if (toolbarSelection === selected && selectionOn() && !disposed && stillValid()) {
-                  panel.setToolbarCopyResult(copied)
+                  panel.setToolbarCopyResult(copied, copyToken)
                 }
               })
               return
@@ -659,10 +659,18 @@ function createInstance(inputOnly = false): Instance {
           const requestId = createId()
           const abort = () => { void sendTranslationMessage({ type: 'wt:cancel-assist', requestId }) }
           signal.addEventListener('abort', abort, { once: true })
+          const reqNavEpoch = navEpoch
           const identity = pageIdentity(location.href)
           try {
             const reply = await sendMessage({ type: 'wt:translate', mode: 'hover', requestId, pageId, texts: [text] })
-            return reply.ok && identity === pageIdentity(location.href) ? reply.texts[0] : undefined
+            return !signal.aborted &&
+              !disposed &&
+              !suspended &&
+              reqNavEpoch === navEpoch &&
+              reply.ok &&
+              identity === pageIdentity(location.href)
+              ? reply.texts[0]
+              : undefined
           } finally {
             signal.removeEventListener('abort', abort)
           }
@@ -728,7 +736,18 @@ function createInstance(inputOnly = false): Instance {
           pageId: doc,
         }).then((reply) => {
           autoRequests.delete(id)
-          if (disposed || suspended || epoch !== domEpoch || doc !== pageId || href !== pageIdentity(location.href) || !autoOn()) {
+          if (
+            disposed ||
+            suspended ||
+            epoch !== domEpoch ||
+            doc !== pageId ||
+            href !== pageIdentity(location.href) ||
+            !autoOn() ||
+            config === undefined ||
+            !isSiteScopeAllowed(location.href, config) ||
+            isExcludedSite(location.href, config.excludedHosts) ||
+            pageModelPolicy(location.href) === 'selection-only'
+          ) {
             return
           }
           let outcome: AutoBatchOutcome
@@ -788,15 +807,7 @@ function createInstance(inputOnly = false): Instance {
   function onShowSelection(text: string, error: string | undefined, manualSelectionId?: string): void {
     if (error !== undefined) {
       cancelAssist()
-      if (error === SENSITIVE_FRAME_ERROR) {
-        panel.showNotice(t('wtSensitiveFrameUnsupported'))
-        return
-      }
-      if (error === NO_SELECTION_ERROR || error === NOTHING_TO_TOGGLE_ERROR) {
-        panel.showNotice(t(error === NO_SELECTION_ERROR ? 'wtNoSelection' : 'wtNothingToToggle'))
-        return
-      }
-      panel.showNotice(error === SITE_SCOPE_BLOCKED_ERROR ? t('wtScopeBlocked') : error)
+      panel.showNotice(localizeBackgroundError(error, t))
       return
     }
     literalTranslate(text, manualSelectionId)
@@ -843,6 +854,7 @@ function createInstance(inputOnly = false): Instance {
 
   function onNavigate(): void {
     if (disposed) return
+    navEpoch += 1
     engine?.syncPageIdentity()
     resetFloating()
     pageId = createId()
@@ -850,6 +862,7 @@ function createInstance(inputOnly = false): Instance {
     manualFeedback = false
     pageRestored = false
     lastError = ''
+    modes = { enabled: false, fixed: false, auto: false, selection: false, smart: false }
     panel.hidePauseStatus()
     cancelAll()
     tracker.reset()
@@ -860,7 +873,7 @@ function createInstance(inputOnly = false): Instance {
   function reloadAndStart(): void {
     void reload().then((applied) => {
       if (applied && !disposed && !suspended && (fixedOn() || autoOn())) engine?.start()
-      syncPauseStatus()
+      if (!disposed) syncPauseStatus()
     })
   }
 
@@ -917,11 +930,16 @@ function createInstance(inputOnly = false): Instance {
         more: t('wtMoreActions'),
         details: t('wtErrorDetails'),
       })
-      if (!modesReply.ok && modesReply.code === 'disconnected' && modesRetries < MAX_MODES_RETRIES) {
-        // 后台正在重启：保持当前模式，不还原页面，稍后重读。
-        modesRetries += 1
-        modesRetryTimer = setTimeout(reloadAndStart, MODES_RETRY_MS)
-        return false
+      if (!modesReply.ok && modesReply.code === 'disconnected') {
+        if (modesRetries < MAX_MODES_RETRIES) {
+          // 后台正在重启：保持当前模式，不还原页面，稍后重读。
+          modesRetries += 1
+          modesRetryTimer = setTimeout(reloadAndStart, MODES_RETRY_MS)
+          return false
+        }
+        lastError = t('wtSettingsReadFailed')
+      } else if (!pageRestored && !(engine?.isAutoPaused() ?? false) && !(engine?.isCapped() ?? false)) {
+        lastError = ''
       }
       modesRetries = 0
       const rawModes =
@@ -1018,6 +1036,7 @@ function createInstance(inputOnly = false): Instance {
 
   function stopInstance(): void {
     reloadEpoch += 1
+    clearTimeout(modesRetryTimer)
     resetFloating()
     cancelAll()
     modes = { enabled: false, fixed: false, auto: false, selection: false, smart: false }
@@ -1063,25 +1082,28 @@ function createInstance(inputOnly = false): Instance {
       sendResponse({ ok: true } satisfies ContentTranslationReply<'wt:stop'>)
       return true
     }
+    const msgNavEpoch = navEpoch
+    const msgHref = pageIdentity(location.href)
     void ready.then(() => {
+      const sameNav = !disposed && msgNavEpoch === navEpoch && msgHref === pageIdentity(location.href)
       switch (message.type) {
         case 'wt:show-selection':
-          onShowSelection(message.text, message.error, message.manualSelectionId)
+          if (sameNav) onShowSelection(message.text, message.error, message.manualSelectionId)
           sendResponse({ ok: true } satisfies ContentTranslationReply<'wt:show-selection'>)
           return
         case 'wt:page-action':
-          sendResponse(onPageAction(message.action, message.url) satisfies ContentTranslationReply<'wt:page-action'>)
+          sendResponse((sameNav ? onPageAction(message.action, message.url) : { ok: false, error: '页面已变化' }) satisfies ContentTranslationReply<'wt:page-action'>)
           return
         case 'wt:refresh':
-          void reload().then(() => {
-            sendResponse({ ok: true } satisfies ContentTranslationReply<'wt:refresh'>)
+          void reload().then((ok) => {
+            sendResponse((ok ? { ok: true } : { ok: false, error: t('wtSettingsReadFailed') }) satisfies ContentTranslationReply<'wt:refresh'>)
           })
           return
         case 'wt:status':
           sendResponse({ ok: true, status: status() } satisfies ContentTranslationReply<'wt:status'>)
           return
         case 'wt:read-selection':
-          sendResponse({ ok: true, text: readSelectionText() } satisfies ContentTranslationReply<'wt:read-selection'>)
+          sendResponse({ ok: true, text: sameNav ? readSelectionText() : '' } satisfies ContentTranslationReply<'wt:read-selection'>)
           return
       }
     })
@@ -1114,10 +1136,11 @@ function createInstance(inputOnly = false): Instance {
     reading = undefined
     cancelAssist()
   })
-  panel.setOnCopyResult((text) => {
+  panel.setOnCopyResult((text, copyToken) => {
     const token = ++copyResultEpoch
+    const copyNavEpoch = navEpoch
     void copySelectionText(text).then((copied) => {
-      if (!disposed && token === copyResultEpoch) panel.setCopyResultFeedback(copied)
+      if (!disposed && token === copyResultEpoch && copyNavEpoch === navEpoch) panel.setCopyResultFeedback(copied, copyToken)
     })
   })
 
@@ -1125,6 +1148,8 @@ function createInstance(inputOnly = false): Instance {
     onNavigate,
     onSuspend() {
       reloadEpoch += 1
+      navEpoch += 1
+      clearTimeout(modesRetryTimer)
       suspended = true
       manualFeedback = false
       resetFloating()
@@ -1136,6 +1161,7 @@ function createInstance(inputOnly = false): Instance {
     },
     onResume() {
       if (disposed) return
+      navEpoch += 1
       suspended = false
       pageId = createId()
       tracker.reset()
@@ -1202,6 +1228,7 @@ function createInstance(inputOnly = false): Instance {
     clearTimeout(modesRetryTimer)
     clearInterval(invalidationTimer)
     reloadEpoch += 1
+    navEpoch += 1
     domEpoch += 1
     try {
       unwatchConfig()

@@ -6,11 +6,11 @@ import * as cnAgents from '../../../src/locales/zh-CN/copilot/agents'
 import * as cnChat from '../../../src/locales/zh-CN/copilot/chat'
 import * as cnSkills from '../../../src/locales/zh-CN/copilot/skills'
 import cnDashboard from '../../../src/locales/zh-CN/dashboard'
-import twCopilot from '../../../src/locales/zh-TW/copilot'
-import * as twAgents from '../../../src/locales/zh-TW/copilot/agents'
-import * as twChat from '../../../src/locales/zh-TW/copilot/chat'
-import * as twSkills from '../../../src/locales/zh-TW/copilot/skills'
-import twDashboard from '../../../src/locales/zh-TW/dashboard'
+import { twCopilot } from '../../../src/locales/zh-TW/index'
+import { twAgentsModule as twAgents } from '../../../src/locales/zh-TW/index'
+import { twChatModule as twChat } from '../../../src/locales/zh-TW/index'
+import { twSkillsModule as twSkills } from '../../../src/locales/zh-TW/index'
+import { twDashboard } from '../../../src/locales/zh-TW/index'
 
 /** 任务创建失败横幅的说明文字 */
 const TASK_FAILURE_SAMPLES: readonly string[] = [
@@ -54,9 +54,13 @@ const COMPOSER_SAMPLES: readonly string[] = [
 interface LocaleCase {
   readonly dashboard: PageDictionary
   readonly copilot: PageDictionary
-  readonly agents: typeof cnAgents
-  readonly chat: typeof cnChat
-  readonly skills: typeof cnSkills
+  readonly agents: {
+    readonly default: PageDictionary
+    readonly TASK_FAILURE_RULES: readonly (readonly [RegExp, string])[]
+    readonly COMPOSER_SHARED_RULES: readonly RegExpRule[]
+  }
+  readonly chat: { readonly default: PageDictionary; readonly COMPOSER_SHARED_RULES: readonly RegExpRule[] }
+  readonly skills: { readonly default: PageDictionary; readonly COMPOSER_SHARED_RULES: readonly RegExpRule[] }
 }
 
 const LOCALES: readonly (readonly [string, LocaleCase])[] = [

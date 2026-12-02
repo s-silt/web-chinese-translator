@@ -25,11 +25,11 @@ interface WatchOptions {
 const DEBOUNCE_MS = 350
 const MAX_TEXT = 6000
 
-const CJK = /[㐀-鿿가-힯]/
+const CJK = /[\u3040-\u30ff\u31f0-\u31ff\uff66-\uff9f\u3400-\u9fff\uac00-\ud7af]/
 
 export function isAssistanceCandidateText(text: string, source: SourceLanguage = 'auto'): boolean {
   return source === 'auto'
-    ? /[a-zA-Z]/.test(text) && !/[㐀-鿿가-힯]/.test(text)
+    ? /[a-zA-Z]/.test(text) && !CJK.test(text)
     : /\p{L}/u.test(text)
 }
 
@@ -75,12 +75,30 @@ export function readManualSelection(requireFocus = true): ManualSelectionSnapsho
         : ''
     return { url, focused, text: raw.slice(0, 6001), frameFocused }
   }
+  const rangeIntersectsExtensionRoot = (selection: Selection): boolean => {
+    for (let i = 0; i < selection.rangeCount; i += 1) {
+      const range = selection.getRangeAt(i)
+      const root = range.commonAncestorContainer
+      if (inExtensionRoot(root)) return true
+      if (root instanceof Element && typeof document.createTreeWalker === 'function') {
+        for (const ext of root.querySelectorAll('[data-wt-root]')) {
+          try {
+            if (range.intersectsNode(ext)) return true
+          } catch {
+            return true
+          }
+        }
+      }
+    }
+    return false
+  }
   const selection = window.getSelection()
   if (
     selection === null ||
     selection.rangeCount === 0 ||
     inExtensionRoot(selection.anchorNode) ||
-    inExtensionRoot(selection.focusNode)
+    inExtensionRoot(selection.focusNode) ||
+    rangeIntersectsExtensionRoot(selection)
   ) {
     return { url, focused, text: '', frameFocused }
   }
@@ -119,6 +137,8 @@ interface Snapshot {
   readonly endNode: Node
   readonly startOffset: number
   readonly endOffset: number
+  readonly gen: number
+  readonly href: string
 }
 
 function isEditableContainer(node: Node): boolean {
@@ -133,6 +153,17 @@ export function watchSelection(options: WatchOptions): SelectionWatcher {
   let active: Snapshot | undefined
   let panelInteraction = false
   let disposed = false
+  let epoch = 0
+  let lastHref = typeof location === 'undefined' ? '' : location.href
+
+  function syncEpoch(): number {
+    const href = typeof location === 'undefined' ? '' : location.href
+    if (href !== lastHref) {
+      lastHref = href
+      epoch += 1
+    }
+    return epoch
+  }
 
   function cancelTimer(): void {
     if (timer !== undefined) {
@@ -144,7 +175,8 @@ export function watchSelection(options: WatchOptions): SelectionWatcher {
 
   function stillValid(snapshot: Snapshot): () => boolean {
     return () => {
-      if (disposed) return false
+      if (disposed || snapshot.gen !== syncEpoch()) return false
+      if ((typeof location === 'undefined' ? '' : location.href) !== snapshot.href) return false
       if (!snapshot.startNode.isConnected || !snapshot.endNode.isConnected) return false
       return readSelectionRange(snapshot.range, MAX_TEXT) === snapshot.text
     }
@@ -164,6 +196,7 @@ export function watchSelection(options: WatchOptions): SelectionWatcher {
   }
 
   function capture(method: 'mouse' | 'keyboard'): void {
+    const gen = syncEpoch()
     const selection = window.getSelection()
     if (selection === null || selection.isCollapsed || selection.rangeCount === 0) return
     const live = selection.getRangeAt(0)
@@ -184,6 +217,8 @@ export function watchSelection(options: WatchOptions): SelectionWatcher {
       endNode: live.endContainer,
       startOffset: live.startOffset,
       endOffset: live.endOffset,
+      gen,
+      href: lastHref,
     }
   }
 
@@ -192,6 +227,7 @@ export function watchSelection(options: WatchOptions): SelectionWatcher {
     const snapshot = pending
     pending = undefined
     if (disposed || !options.enabled() || snapshot === undefined) return
+    if (snapshot.gen !== syncEpoch()) return
     if (document.visibilityState !== 'visible' || !document.hasFocus()) return
     const focused = document.activeElement
     if (focused !== null && isEditableContainer(focused)) return
@@ -201,6 +237,7 @@ export function watchSelection(options: WatchOptions): SelectionWatcher {
   }
 
   function schedule(method: 'mouse' | 'keyboard'): void {
+    epoch += 1
     cancelTimer()
     capture(method)
     if (pending === undefined) return
@@ -208,6 +245,7 @@ export function watchSelection(options: WatchOptions): SelectionWatcher {
   }
 
   function invalidate(): void {
+    epoch += 1
     cancelTimer()
     if (active !== undefined) {
       active = undefined
@@ -301,6 +339,9 @@ export function watchSelection(options: WatchOptions): SelectionWatcher {
   window.addEventListener('resize', onBlur)
   window.addEventListener('blur', onBlur)
   window.addEventListener('pagehide', onBlur)
+  window.addEventListener('popstate', invalidate)
+  window.addEventListener('hashchange', invalidate)
+  window.addEventListener('wxt:locationchange', invalidate)
   document.addEventListener('visibilitychange', onBlur)
   document.addEventListener('selectionchange', onSelectionChange)
 
@@ -315,6 +356,9 @@ export function watchSelection(options: WatchOptions): SelectionWatcher {
     () => window.removeEventListener('resize', onBlur),
     () => window.removeEventListener('blur', onBlur),
     () => window.removeEventListener('pagehide', onBlur),
+    () => window.removeEventListener('popstate', invalidate),
+    () => window.removeEventListener('hashchange', invalidate),
+    () => window.removeEventListener('wxt:locationchange', invalidate),
     () => document.removeEventListener('visibilitychange', onBlur),
     () => document.removeEventListener('selectionchange', onSelectionChange),
   ]
@@ -323,12 +367,14 @@ export function watchSelection(options: WatchOptions): SelectionWatcher {
     dispose() {
       if (disposed) return
       disposed = true
+      epoch += 1
       cancelTimer()
       active = undefined
       panelInteraction = false
       for (const remove of removers) remove()
     },
     dismiss() {
+      epoch += 1
       cancelTimer()
       active = undefined
       panelInteraction = false

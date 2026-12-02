@@ -18,14 +18,6 @@ const HOVER_CSS = `
   cursor: progress !important;
 }
 `
-function ensureHoverStyle(): void {
-  if (typeof document === 'undefined' || !document.head) return
-  if (document.head.querySelector(`[${HOVER_STYLE_ATTR}="1"]`)) return
-  const style = document.createElement('style')
-  style.setAttribute(HOVER_STYLE_ATTR, '1')
-  style.textContent = HOVER_CSS
-  document.head.appendChild(style)
-}
 const HOVER_DELAY_MS = 160
 const MIN_HOVER_TEXT_LENGTH = 4
 const MAX_HOVER_TEXT_LENGTH = 2000
@@ -40,18 +32,24 @@ export interface HoverTranslatorOptions {
 
 export interface HoverTranslator {
   restoreAll(): void
+  hasTranslated(): boolean
   setBilingualStyle(style: BilingualStyle): void
   dispose(): void
 }
 
 interface HoverRecord {
   readonly changes?: readonly { node: Text; original: string; applied: string }[]
+  readonly sourceNodes?: readonly { node: Text; data: string }[]
   readonly bilingualEl?: HTMLElement
 }
 
 const inlineOptions = { isExcluded: (element: Element) => !isReadableElement(element) }
 
-function paragraphSource(block: HTMLElement, isPageTranslated: HoverTranslatorOptions['isPageTranslated']) {
+function paragraphSource(
+  block: HTMLElement,
+  isPageTranslated: HoverTranslatorOptions['isPageTranslated'],
+  isOwned: (node: Text) => boolean,
+) {
   if (!isReadableElement(block)) return
   let inspected = 0
   const walker = document.createTreeWalker(block, NodeFilter.SHOW_TEXT | NodeFilter.SHOW_ELEMENT, (node) => {
@@ -61,11 +59,13 @@ function paragraphSource(block: HTMLElement, isPageTranslated: HoverTranslatorOp
   })
   const first = walker.nextNode()
   if (inspected > 200 || !(first instanceof Text)) return
-  if (isPageTranslated?.(first)) return
+  if (isPageTranslated?.(first) || isOwned(first)) return
   const unit = inlineUnitFor(first, inlineOptions)
   if (unit && unit.block !== block) return
   if (unit && isPageTranslated && unit.nodes.some(isPageTranslated)) return
   if (!unit && walker.nextNode()) return
+  const nodes = unit?.nodes ?? [first]
+  if (nodes.some((n) => n.parentElement?.closest(HOVER_BLOCK_SELECTOR) !== block || isOwned(n))) return
   const source = unit?.template ?? first.data
   if (source.trim().length < MIN_HOVER_TEXT_LENGTH || source.length > MAX_HOVER_TEXT_LENGTH) return
   return { first, source, unit }
@@ -76,8 +76,33 @@ function findHoverBlock(target: EventTarget | null): HTMLElement | undefined {
   if (isBilingualElement(target) || isExcludedElement(target)) return undefined
   const block = target.closest(HOVER_BLOCK_SELECTOR)
   if (!(block instanceof HTMLElement)) return undefined
-  if (isExcludedElement(block) || block.isContentEditable) return undefined
+  if (isExcludedElement(block) || block.isContentEditable || block.getRootNode() !== document) return undefined
   return block
+}
+
+function isAbortError(error: unknown): boolean {
+  return error instanceof Error && error.name === 'AbortError'
+}
+
+function setMarker(el: HTMLElement, attr: string, priors: WeakMap<HTMLElement, Map<string, string | null>>): void {
+  let map = priors.get(el)
+  if (!map) {
+    map = new Map()
+    priors.set(el, map)
+  }
+  if (!map.has(attr)) map.set(attr, el.getAttribute(attr))
+  el.setAttribute(attr, '1')
+}
+
+function restoreMarker(el: HTMLElement, attr: string, priors: WeakMap<HTMLElement, Map<string, string | null>>): void {
+  const map = priors.get(el)
+  if (!map || !map.has(attr)) return
+  const prior = map.get(attr)!
+  map.delete(attr)
+  if (map.size === 0) priors.delete(el)
+  if (el.getAttribute(attr) !== '1') return
+  if (prior === null) el.removeAttribute(attr)
+  else el.setAttribute(attr, prior)
 }
 
 /**
@@ -85,79 +110,261 @@ function findHoverBlock(target: EventTarget | null): HTMLElement | undefined {
  */
 export function createHoverTranslator(options: HoverTranslatorOptions): HoverTranslator {
   const translated = new Map<HTMLElement, HoverRecord>()
-  let pending: AbortController | undefined
+  const nodeRecords = new WeakMap<Text, { readonly element: HTMLElement; readonly original: string; readonly applied: string }>()
+  const bilingualNodes = new WeakMap<Text, { readonly element: HTMLElement; readonly data: string }>()
+  const markerPriors = new WeakMap<HTMLElement, Map<string, string | null>>()
+  const activeRequests = new Map<HTMLElement, { readonly controller: AbortController }>()
   let timer: ReturnType<typeof setTimeout> | undefined
   let lastTarget: HTMLElement | undefined
+  let suppressedTarget: HTMLElement | undefined
+  let hoverEpoch = 0
+  let navHref = typeof location === 'undefined' ? '' : location.href
+  let navEpoch = 0
+  let ownedStyle: HTMLStyleElement | undefined
   let disposed = false
+  let internalDomMutation = false
+
+  function syncNavEpoch(): number {
+    const href = typeof location === 'undefined' ? '' : location.href
+    if (href !== navHref) {
+      navHref = href
+      navEpoch += 1
+      cancelAllRequests()
+    }
+    return navEpoch
+  }
+
+  function acquireStyle(): void {
+    if (typeof document === 'undefined' || !document.head) return
+    if (ownedStyle?.isConnected) return
+    if (document.head.querySelector(`[${HOVER_STYLE_ATTR}="1"]`)) return
+    const style = document.createElement('style')
+    style.setAttribute(HOVER_STYLE_ATTR, '1')
+    style.textContent = HOVER_CSS
+    document.head.appendChild(style)
+    ownedStyle = style
+  }
+
+  function releaseStyle(): void {
+    if (ownedStyle !== undefined) {
+      ownedStyle.remove()
+      ownedStyle = undefined
+    }
+  }
+
+  let mutationObserver: MutationObserver | undefined
+  const isBilingualMutation = (rec: MutationRecord): boolean => {
+    const nodes = [...rec.addedNodes, ...rec.removedNodes]
+    return nodes.length > 0 && nodes.every((n) => isBilingualElement(n))
+  }
+  const processMutationRecords = (records: MutationRecord[]): void => {
+    for (const rec of records) {
+      if (rec.type === 'characterData' && rec.target instanceof Text) {
+        const owned = nodeRecords.get(rec.target)
+        if (owned !== undefined) {
+          nodeRecords.delete(rec.target)
+          const elRec = translated.get(owned.element)
+          if (elRec?.changes && !elRec.changes.some((c) => nodeRecords.has(c.node))) {
+            restoreElement(owned.element)
+          }
+        }
+        const bi = bilingualNodes.get(rec.target)
+        if (bi !== undefined && rec.target.data !== bi.data) {
+          restoreElement(bi.element)
+        }
+      }
+    }
+    for (const [el, req] of activeRequests) {
+      if (!el.isConnected || el.getRootNode() !== document) {
+        req.controller.abort()
+        activeRequests.delete(el)
+        restoreMarker(el, 'data-wt-hover-loading', markerPriors)
+      }
+    }
+    const dropElements = new Set<HTMLElement>()
+    for (const [el, rec] of translated) {
+      if (
+        !el.isConnected ||
+        el.getRootNode() !== document ||
+        (rec.bilingualEl !== undefined && (!rec.bilingualEl.isConnected || rec.bilingualEl.parentElement !== el))
+      ) {
+        dropElements.add(el)
+      }
+    }
+    for (const rec of records) {
+      if (rec.type !== 'childList') continue
+      if (internalDomMutation && isBilingualMutation(rec)) continue
+      const onlyInternalBi = isBilingualMutation(rec)
+      for (const [el, r] of translated) {
+        if (onlyInternalBi && r.bilingualEl !== undefined && r.bilingualEl.parentElement === el && r.bilingualEl.isConnected) {
+          continue
+        }
+        if (el === rec.target || el.contains(rec.target)) dropElements.add(el)
+      }
+    }
+    for (const el of dropElements) restoreElement(el)
+    if (translated.size === 0 && activeRequests.size === 0 && lastTarget === undefined) {
+      mutationObserver?.disconnect()
+      mutationObserver = undefined
+    }
+  }
+  const ensureObserver = (): void => {
+    if (disposed || mutationObserver !== undefined || typeof MutationObserver !== 'function' || typeof document === 'undefined') {
+      return
+    }
+    mutationObserver = new MutationObserver(processMutationRecords)
+    mutationObserver.observe(document, { childList: true, subtree: true, characterData: true })
+  }
 
   function restoreElement(el: HTMLElement): void {
     const rec = translated.get(el)
     if (!rec) return
     translated.delete(el)
-    removeBilingualNode(rec.bilingualEl)
-    for (const { node, original, applied } of rec.changes ?? []) {
-      if (el.contains(node) && node.data === applied) node.data = original
+    for (const { node } of rec.sourceNodes ?? []) {
+      if (bilingualNodes.get(node)?.element === el) bilingualNodes.delete(node)
     }
-    el.removeAttribute('data-wt-hover-translated')
+    internalDomMutation = true
+    try {
+      removeBilingualNode(rec.bilingualEl)
+      mutationObserver?.takeRecords()
+    } finally {
+      internalDomMutation = false
+    }
+    for (const { node, original, applied } of rec.changes ?? []) {
+      const owned = nodeRecords.get(node)
+      if (owned?.element === el) {
+        nodeRecords.delete(node)
+        if (owned.applied === applied && node.data === applied) {
+          node.data = original
+        }
+      }
+    }
+    restoreMarker(el, 'data-wt-hover-translated', markerPriors)
   }
 
-  async function translateBlock(el: HTMLElement): Promise<void> {
-    if (disposed || !options.isEnabled() || !el.isConnected || translated.has(el)) return
-    const snapshot = paragraphSource(el, options.isPageTranslated)
+  async function translateBlock(el: HTMLElement, startedNavEpoch: number): Promise<void> {
+    if (disposed || !options.isEnabled() || !el.isConnected || el.getRootNode() !== document || translated.has(el)) return
+    if (syncNavEpoch() !== startedNavEpoch) return
+    const snapshot = paragraphSource(el, options.isPageTranslated, (n) => nodeRecords.has(n))
     if (!snapshot) return
     const { source, first, unit } = snapshot
-    ensureHoverStyle()
-    pending?.abort()
-    const request = new AbortController()
-    pending = request
-    el.removeAttribute('data-wt-hover-preview')
-    el.setAttribute('data-wt-hover-loading', '1')
+    acquireStyle()
+    ensureObserver()
+    const prev = activeRequests.get(el)
+    if (prev !== undefined) prev.controller.abort()
+    const request = { controller: new AbortController() }
+    activeRequests.set(el, request)
+    restoreMarker(el, 'data-wt-hover-preview', markerPriors)
+    setMarker(el, 'data-wt-hover-loading', markerPriors)
     try {
-      const result = await options.translateText(source.trim(), request.signal)
-      if (disposed || request.signal.aborted || !el.isConnected || !options.isEnabled() || !result?.trim() || result.trim() === source.trim()) return
-      const current = paragraphSource(el, options.isPageTranslated)
+      const result = await options.translateText(source.trim(), request.controller.signal)
+      if (
+        disposed ||
+        request.controller.signal.aborted ||
+        activeRequests.get(el) !== request ||
+        syncNavEpoch() !== startedNavEpoch ||
+        !el.isConnected ||
+        !options.isEnabled() ||
+        !result?.trim() ||
+        result.trim() === source.trim()
+      ) {
+        return
+      }
+      const current = paragraphSource(el, options.isPageTranslated, (n) => nodeRecords.has(n))
       if (!current || current.first !== first || current.source !== source || (unit && !isInlineUnitCurrent(unit, inlineOptions))) return
       const segments = unit ? parseInlineResult(result, unit) : [result.trim()]
       if (!segments) return
       if (options.displayMode() === 'bilingual') {
-        const bilingualEl = attachBilingualBlock(el, unit ? inlineTranslationText(result) : result, options.bilingualStyle?.())
+        const sourceNodes = (unit?.nodes ?? [first]).map((node) => ({ node, data: node.data }))
+        if (mutationObserver) processMutationRecords(mutationObserver.takeRecords())
+        if (disposed || activeRequests.get(el) !== request || !el.isConnected || el.getRootNode() !== document) return
+        internalDomMutation = true
+        let bilingualEl: HTMLElement | undefined
+        try {
+          bilingualEl = attachBilingualBlock(
+            el,
+            unit ? inlineTranslationText(result) : result,
+            options.bilingualStyle?.(),
+          )
+          mutationObserver?.takeRecords()
+        } finally {
+          internalDomMutation = false
+        }
         if (!bilingualEl) return
-        translated.set(el, { bilingualEl })
+        for (const { node, data } of sourceNodes) bilingualNodes.set(node, { element: el, data })
+        translated.set(el, { bilingualEl, sourceNodes })
       } else {
         const changes = (unit?.nodes ?? [first]).map((node, i) => {
           const original = node.data
           const applied = unit ? segments[i]! : original.replace(/\S[\s\S]*\S|\S/, () => segments[i]!)
           return { node, original, applied }
         })
-        for (const { node, applied } of changes) node.data = applied
+        if (mutationObserver) processMutationRecords(mutationObserver.takeRecords())
+        if (disposed || activeRequests.get(el) !== request || !el.isConnected || el.getRootNode() !== document) return
+        for (const change of changes) {
+          nodeRecords.set(change.node, { element: el, original: change.original, applied: change.applied })
+          change.node.data = change.applied
+        }
+        mutationObserver?.takeRecords()
         translated.set(el, { changes })
       }
-      el.setAttribute('data-wt-hover-translated', '1')
+      setMarker(el, 'data-wt-hover-translated', markerPriors)
+    } catch (error) {
+      if (!request.controller.signal.aborted && !isAbortError(error)) {
+        // Consume unexpected request error silently without surfacing an unhandled rejection
+      }
     } finally {
-      if (pending === request) pending = undefined
-      el.removeAttribute('data-wt-hover-loading')
+      if (activeRequests.get(el) === request) {
+        activeRequests.delete(el)
+        restoreMarker(el, 'data-wt-hover-loading', markerPriors)
+      }
     }
   }
 
-  function clearPreview(): void {
+  function cancelAllRequests(): void {
+    for (const [el, req] of activeRequests) {
+      restoreMarker(el, 'data-wt-hover-loading', markerPriors)
+      req.controller.abort()
+    }
+    activeRequests.clear()
+  }
+
+  function clearPreview(abortRequests = true): void {
+    hoverEpoch += 1
     clearTimeout(timer)
     timer = undefined
-    lastTarget?.removeAttribute('data-wt-hover-preview')
-    lastTarget = undefined
+    if (lastTarget !== undefined) {
+      restoreMarker(lastTarget, 'data-wt-hover-preview', markerPriors)
+      lastTarget = undefined
+    }
+    if (abortRequests) {
+      suppressedTarget = undefined
+      cancelAllRequests()
+    }
   }
 
   function onMouseMove(event: MouseEvent): void {
     if (!event.isTrusted) return
-    const block = !disposed && event.altKey && options.isEnabled() ? findHoverBlock(event.composedPath()[0] ?? null) : undefined
-    if (block === lastTarget) return
-    clearPreview()
-    if (!block || translated.has(block)) return
+    const nav = syncNavEpoch()
+    if (!event.altKey) {
+      clearPreview(false)
+      suppressedTarget = undefined
+      return
+    }
+    const block = !disposed && options.isEnabled() ? findHoverBlock(event.composedPath()[0] ?? null) : undefined
+    if (block !== suppressedTarget) suppressedTarget = undefined
+    if (block === lastTarget || (block !== undefined && block === suppressedTarget)) return
+    clearPreview(false)
+    if (!block || translated.has(block) || activeRequests.has(block)) return
+    if (!paragraphSource(block, options.isPageTranslated, (n) => nodeRecords.has(n))) return
     lastTarget = block
-    ensureHoverStyle()
-    block.setAttribute('data-wt-hover-preview', '1')
+    acquireStyle()
+    ensureObserver()
+    setMarker(block, 'data-wt-hover-preview', markerPriors)
+    const epoch = hoverEpoch
     timer = setTimeout(() => {
       timer = undefined
-      void translateBlock(block)
+      if (epoch === hoverEpoch) void translateBlock(block, nav)
     }, HOVER_DELAY_MS)
   }
 
@@ -167,15 +374,25 @@ export function createHoverTranslator(options: HoverTranslatorOptions): HoverTra
     if (!block || !translated.has(block)) return
     event.preventDefault()
     event.stopPropagation()
+    if (mutationObserver) processMutationRecords(mutationObserver.takeRecords())
     restoreElement(block)
+    clearPreview(false)
+    suppressedTarget = block
   }
 
   function restoreAll(): void {
-    clearPreview()
-    pending?.abort()
+    clearPreview(true)
+    if (mutationObserver) processMutationRecords(mutationObserver.takeRecords())
     for (const el of [...translated.keys()]) {
       restoreElement(el)
     }
+    mutationObserver?.disconnect()
+    mutationObserver = undefined
+    releaseStyle()
+  }
+
+  function onDeactivate(): void {
+    clearPreview(false)
   }
 
   function dispose(): void {
@@ -184,21 +401,25 @@ export function createHoverTranslator(options: HoverTranslatorOptions): HoverTra
     document.removeEventListener('mousemove', onMouseMove, true)
     document.removeEventListener('click', onClick, true)
     document.removeEventListener('keyup', onKeyUp, true)
-    document.removeEventListener('mouseleave', clearPreview)
-    window.removeEventListener('blur', clearPreview)
+    document.removeEventListener('mouseleave', onDeactivate)
+    window.removeEventListener('blur', onDeactivate)
   }
 
   function onKeyUp(event: KeyboardEvent): void {
-    if (event.key === 'Alt') clearPreview()
+    if (event.key === 'Alt') {
+      suppressedTarget = undefined
+      clearPreview(false)
+    }
   }
   document.addEventListener('mousemove', onMouseMove, true)
   document.addEventListener('click', onClick, true)
   document.addEventListener('keyup', onKeyUp, true)
-  document.addEventListener('mouseleave', clearPreview)
-  window.addEventListener('blur', clearPreview)
+  document.addEventListener('mouseleave', onDeactivate)
+  window.addEventListener('blur', onDeactivate)
 
   return {
     restoreAll,
+    hasTranslated: () => translated.size > 0,
     dispose,
     setBilingualStyle(style) {
       for (const { bilingualEl } of translated.values()) {

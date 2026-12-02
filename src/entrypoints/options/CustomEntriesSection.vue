@@ -158,17 +158,20 @@ interface PreviewRow {
   readonly to: string
 }
 
-/** 先覆盖项后新增项，与导入文件的键顺序一致 */
-const previewRows = computed<PreviewRow[]>(() => {
+/** 先覆盖项后新增项，与导入文件的键顺序一致，只物化预览上限内的行 */
+const shownPreviewRows = computed<PreviewRow[]>(() => {
   const preview = importPreview.value
   if (preview === undefined) return []
-  return [
-    ...preview.changed.map((item) => ({ kind: 'changed' as const, source: item.source, from: item.from, to: item.to })),
-    ...preview.added.map(([source, to]) => ({ kind: 'added' as const, source, to })),
-  ]
+  const changed = preview.changed.slice(0, PREVIEW_ROW_LIMIT).map((item) => ({ kind: 'changed' as const, source: item.source, from: item.from, to: item.to }))
+  const remain = PREVIEW_ROW_LIMIT - changed.length
+  if (remain <= 0) return changed
+  return [...changed, ...preview.added.slice(0, remain).map(([source, to]) => ({ kind: 'added' as const, source, to }))]
 })
-const shownPreviewRows = computed(() => previewRows.value.slice(0, PREVIEW_ROW_LIMIT))
-const previewMore = computed(() => previewRows.value.length - shownPreviewRows.value.length)
+const previewMore = computed(() => {
+  const preview = importPreview.value
+  if (preview === undefined) return 0
+  return preview.changed.length + preview.added.length - shownPreviewRows.value.length
+})
 
 const previewBox = useTemplateRef<HTMLElement>('previewBox')
 
@@ -341,6 +344,11 @@ async function onFileChange(event: Event): Promise<void> {
 .import-more {
   padding: 4px 0;
   font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+
+[data-test='import-summary'] {
+  font-variant-numeric: tabular-nums;
 }
 
 .import-actions {

@@ -1,71 +1,37 @@
 import type { PageDictionary } from '../../../core/types'
 import { formatDate, joinCjk, MONTH_SOURCE } from '../helpers'
 import { ARIA_DATE_SOURCE, COMPACT_DATE_SOURCE, formatMonthYear, translateAriaDate, translateCompactDate } from './time'
-
 /**
  * 评论：评论头部、评论操作菜单、隐藏 / 举报 / 阻止对话框、编辑历史、反应、未登录时的评论提示、评论出错提示。
  * 「Leave a comment」「Block user」「Unblock user」「Report abuse」「contributing guidelines」由其它词典收录。
  * 阻止对话框开头的「Blocking」与议题依赖关系同形，两处都译“阻止”；个人阻止对话框正文按整句（inline）翻译。
  * 表情别名（heart、rocket、eyes、confused、+1、smile 等）出现在表情选择器与自动补全中，保持英文，不收录。
  */
-
 /** 反应名称（经典页面的 aria-label 与反应摘要） */
 const REACTIONS: Readonly<Record<string, string>> = {
-  'thumbs up': '点赞',
-  'thumbs down': '点踩',
-  laugh: '大笑',
-  hooray: '欢呼',
-  confused: '困惑',
-  heart: '爱心',
-  rocket: '火箭',
-  eyes: '眼睛',
+  'thumbs up': '点赞', 'thumbs down': '点踩', laugh: '大笑', hooray: '欢呼', confused: '困惑', heart: '爱心', rocket: '火箭', eyes: '眼睛',
 }
 const REACTION_SOURCE = '(thumbs up|thumbs down|laugh|hooray|confused|heart|rocket|eyes)'
 /** React 反应按钮中的表情字符 */
 const EMOJI_SOURCE = '(👍|👎|😄|🎉|😕|❤️|🚀|👀)'
-
 /** 隐藏评论的原因（菜单项为首字母大写，评论头部为小写连字符） */
 const HIDE_REASONS: Readonly<Record<string, string>> = {
-  Spam: '垃圾信息',
-  Abuse: '滥用',
-  'Off-topic': '偏离主题',
-  'Off Topic': '偏离主题',
-  Outdated: '过时',
-  Duplicate: '重复',
-  Resolved: '已解决',
-  'Low quality': '低质量',
-  spam: '垃圾信息',
-  abuse: '滥用',
-  'off-topic': '偏离主题',
-  outdated: '过时',
-  duplicate: '重复',
-  resolved: '已解决',
-  'low-quality': '低质量',
+  Spam: '垃圾信息', Abuse: '滥用', 'Off-topic': '偏离主题', 'Off Topic': '偏离主题', Outdated: '过时', Duplicate: '重复', Resolved: '已解决', 'Low quality': '低质量', spam: '垃圾信息', abuse: '滥用', 'off-topic': '偏离主题', outdated: '过时',
+  duplicate: '重复', resolved: '已解决', 'low-quality': '低质量',
 }
-
 const CONTENT_TYPES: Readonly<Record<string, string>> = {
-  comment: '评论',
-  reply: '回复',
-  issue: '议题',
-  'pull request': '拉取请求',
-  discussion: '讨论',
-  commit: '提交',
-  content: '内容',
+  comment: '评论', reply: '回复', issue: '议题', 'pull request': '拉取请求', discussion: '讨论', commit: '提交', content: '内容',
 }
-
 const LOGIN = '([\\w.-]+(?:\\[bot\\])?)'
-
 /** 反应按钮的上下文：octocat's comment, 7:05 AM today（没有作者时只有 comment, …） */
 const REACTION_CONTEXT = `(?:${LOGIN}['’]s )?(comment|review), (${ARIA_DATE_SOURCE})`
 const REACTION_SUBJECTS: Readonly<Record<string, string>> = {
   comment: '评论',
   review: '审查',
 }
-
 /** 赞助徽章的月份随浏览器语言本地化：January、一月、1月 */
 const SPONSOR_MONTH_SOURCE = `${MONTH_SOURCE}|(?:十[一二]?|[一二三四五六七八九])月|(?:1[0-2]|[1-9])月`
 const CHINESE_MONTHS = ['一', '二', '三', '四', '五', '六', '七', '八', '九', '十', '十一', '十二']
-
 /** January 2024 / 一月 2024 / 1月 2024 → 2024 年 1 月 */
 function sponsorSince(month: string, year: string): string {
   if (!month.endsWith('月')) return formatMonthYear(month, year)
@@ -73,25 +39,20 @@ function sponsorSince(month: string, year: string): string {
   const index = CHINESE_MONTHS.indexOf(name)
   return formatDate(Number(year), index >= 0 ? index + 1 : Number(name), undefined)
 }
-
 /** 中日韩文字与全角标点 */
 const CJK_RE = /[⺀-鿿가-힯＀-￯]/u
-
 /** 与中文相邻不加空格，与其它文字相邻加空格 */
 function gap(char: string | undefined): string {
   return char && !CJK_RE.test(char) ? ' ' : ''
 }
-
 /** 末尾接中文时按需补空格 */
 function spaced(text: string): string {
   return `${text}${gap(text.at(-1))}`
 }
-
 /** 做出反应的人：You → 你 */
 function person(name: string): string {
   return name === 'You' ? '你' : name
 }
-
 /** 做出反应的人列表：a, b, and 3 more → a、b 以及其他 3 人；a, b and c → a、b 和 c；You and a → 你和 a */
 export function formatPeople(list: string): string {
   const names = (text: string): string => text.split(', ').map(person).join('、')
@@ -105,7 +66,6 @@ export function formatPeople(list: string): string {
   }
   return names(list)
 }
-
 export default {
   static: {
     // 评论头部
@@ -123,7 +83,6 @@ export default {
     // 评论所指对象已变更：You can also <a>view this object as it appeared at the time of the comment</a>
     'You can also': '你也可以',
     'view this object as it appeared at the time of the comment': '查看此对象在评论时的版本',
-
     // 评论操作菜单
     'Comment options': '评论选项',
     'Quote reply': '引用回复',
@@ -150,7 +109,6 @@ export default {
     'Close with comment': '评论并关闭',
     Reopen: '重新打开',
     'Comment must have a URL to be copied': '评论须有 URL 才能复制',
-
     // 隐藏评论
     Spam: '垃圾信息',
     Abuse: '滥用',
@@ -166,7 +124,6 @@ export default {
     'The reason will be displayed to describe this comment to others.': '原因将向其他人显示，用于说明此评论。',
     'Learn more about hiding comments': '了解隐藏评论',
     'Cancel hiding comment': '放弃隐藏评论',
-
     // 举报：This comment violates <a>@owner's</a> Code of Conduct and should be submitted…
     'Report to repository admins': '向存储库管理员报告',
     'Report abuse to GitHub support': '向 GitHub 支持举报滥用行为',
@@ -182,7 +139,6 @@ export default {
     "Contact GitHub Support about this user's spammy or abusive behavior.":
       '就此用户的垃圾信息或滥用行为联系 GitHub 支持。',
     'reporting abuse to GitHub support': '向 GitHub 支持举报滥用行为',
-
     // 阻止用户：Blocking <b>@user</b> prevents them … Learn more about <a>blocking a user</a>.
     // 个人阻止对话框正文整句见下方 inline，不命中时按片段拼读
     Blocking: '阻止',
@@ -218,7 +174,6 @@ export default {
     'Failed to block user': '阻止用户失败',
     'Failed to block user from organization': '在组织中阻止用户失败',
     'Failed to unblock user from organization': '在组织中取消阻止用户失败',
-
     // 编辑历史：Last edited by <login>、Edits 菜单、查看修订对话框
     Edits: '编辑记录',
     'Open edits': '打开编辑记录',
@@ -246,7 +201,6 @@ export default {
     "This edit's content will no longer be visible.": '此编辑的内容将不再可见。',
     "This edit's content will no longer be visible": '此编辑的内容将不再可见',
     "Couldn't display edit history diff": '无法显示编辑历史记录差异',
-
     // 反应
     'thumbs up': '点赞',
     'thumbs down': '点踩',
@@ -263,7 +217,6 @@ export default {
     'Reacted by': '反应来自',
     // 反应摘要（发行版卡片等）：只有自己做出反应时
     'You reacted': '你做出了反应',
-
     // 未登录时的评论区
     'Sign up for free': '免费注册',
     'to join this conversation on GitHub': '以加入 GitHub 上的此对话',
@@ -275,11 +228,9 @@ export default {
     'Remember, contributions to this repository should follow its': '请记住，对此存储库的贡献应遵守其',
     'code of conduct': '行为准则',
     'security policy': '安全策略',
-
     // 底部赞助提示：Show your support for <strong>octocat</strong> by sponsoring them.
     'Show your support for': '赞助',
     'by sponsoring them.': '以示支持。',
-
     // 无法评论的原因与评论出错
     'You do not have permissions to comment.': '你没有评论权限。',
     'This repository has been archived.': '此存储库已存档。',
@@ -300,7 +251,6 @@ export default {
     'Could not add reaction. Please try again.': '无法添加反应。请重试。',
     'Could not subscribe. Please try again.': '无法订阅。请重试。',
     'Could not unsubscribe. Please try again.': '无法取消订阅。请重试。',
-
     // 线程订阅
     Unsubscribe: '取消订阅',
     'You’re not receiving notifications from this thread.': '你不会收到此线程的通知。',
@@ -347,13 +297,11 @@ export default {
       /^Choose a reason for reporting this (comment|issue|pull request|content)$/,
       (_, type: string) => `选择举报此${CONTENT_TYPES[type]!}的原因`,
     ],
-
     // 经典页面的编辑历史对话框：octocat's edit / octocat deleted this content <relative-time>.
     [new RegExp(`^${LOGIN}['’]s edit$`), '$1 的编辑'],
     [new RegExp(`^${LOGIN} deleted this content$`), '$1 删除了此内容'],
     // 编辑历史对话框头部的头像链接
     [/^View profile for @([\w-]+)$/, '查看 @$1 的个人资料'],
-
     // 阻止对话框
     [/^Block @([\w-]+)$/, '阻止 @$1'],
     [/^Unblock @([\w-]+)$/, '取消阻止 @$1'],
@@ -367,7 +315,6 @@ export default {
     [/^Are you sure you want to unblock @([\w-]+)\?$/, '确定要取消阻止 @$1 吗？'],
     // A maintainer of the @org organization has blocked you because of <a>this content</a>. …
     [/^A maintainer of the @([\w.-]+) organization has blocked you because of$/, '@$1 组织的一个维护者阻止你的原因是'],
-
     // 无法评论：You do not have permissions to comment on this issue.
     [
       /^You do not have permissions to comment on this (issue|pull request|discussion|commit)\.$/,
@@ -375,7 +322,6 @@ export default {
     ],
     // 经典页面保存评论出错：There was an error posting your comment: <服务器返回的原因>
     [/^There was an error posting your comment: (.+)$/, '发布评论时出错：$1'],
-
     // 反应（经典页面）：react with heart、octocat and monalisa reacted with laugh emoji
     [new RegExp(`^react with ${REACTION_SOURCE}$`), (_, name: string) => `添加${REACTIONS[name]!}反应`],
     [
@@ -388,7 +334,6 @@ export default {
         `${REACTIONS[name]!} (${count})：${author}，${translateCompactDate(date)}`,
     ],
     [/^(\d[\d,]*) (?:people|person) reacted$/, '$1 人做出了反应'],
-
     // 反应（React）：👍 4 reactions、React with 👀、Reacted by a, b and c、+3 more people
     [new RegExp(`^${EMOJI_SOURCE} (\\d[\\d,]*) reactions?$`), '$1 $2 个反应'],
     [

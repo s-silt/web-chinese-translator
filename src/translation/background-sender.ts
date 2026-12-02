@@ -1,4 +1,5 @@
 import { browser, type Browser } from 'wxt/browser'
+import { isFirefoxBuild } from '../shared/extension'
 import { completionUrl, hostPermissionPattern, normalizeOrigin, type TranslationConfig } from './config'
 import { inputFrameUrl, parseInputFrameDocument, readInputFrameSnapshot } from './input-frame'
 import type { CustomHeadersState, KeyState, TranslationFailure } from './messages'
@@ -42,6 +43,7 @@ export function fromOurContent(sender: MessageSender): boolean {
 }
 
 export function fromOurInputFrame(sender: MessageSender): boolean {
+  const docId = (sender as { documentId?: unknown }).documentId
   if (
     sender.id !== browser.runtime.id ||
     typeof sender.tab?.id !== 'number' ||
@@ -51,9 +53,7 @@ export function fromOurInputFrame(sender: MessageSender): boolean {
     typeof sender.frameId !== 'number' ||
     !Number.isSafeInteger(sender.frameId) ||
     sender.frameId <= 0 ||
-    typeof sender.documentId !== 'string' ||
-    sender.documentId === '' ||
-    sender.documentId.length > 256 ||
+    (!isFirefoxBuild() && (typeof docId !== 'string' || docId === '' || docId.length > 256)) ||
     typeof sender.url !== 'string' ||
     typeof sender.tab.url !== 'string' ||
     typeof sender.origin !== 'string'
@@ -95,7 +95,7 @@ export async function inputFrameAllowed(sender: MessageSender, config: Translati
   if (!fromOurInputFrame(sender) || !config.inputTranslationEnabled) return false
   const tabId = sender.tab!.id!
   const frameId = sender.frameId!
-  const documentId = sender.documentId!
+  const documentId = (sender as { documentId?: string }).documentId
   const sourceUrl = sender.url!
   const tabs = browser.tabs
   const scripting = browser.scripting
@@ -117,16 +117,18 @@ export async function inputFrameAllowed(sender: MessageSender, config: Translati
     if (isSensitivePage(candidateTopUrl) || isSensitivePage(candidateEffectiveUrl)) return false
     const origin = normalizeOrigin(candidateTopUrl)
     if (origin === '' || !(await originAllowed(origin))) return false
+    const useDocId = !isFirefoxBuild() && typeof documentId === 'string' && documentId !== ''
+    if (!isFirefoxBuild() && !useDocId) return false
     const results: unknown = await scripting.executeScript({
-      target: { tabId, documentIds: [documentId] },
+      target: useDocId ? { tabId, documentIds: [documentId] } : { tabId, frameIds: [frameId] },
       func: readInputFrameSnapshot,
     })
     if (!Array.isArray(results) || results.length !== 1) return false
-    const parsed = parseInputFrameDocument(results[0])
+    const parsed = parseInputFrameDocument(results[0], isFirefoxBuild())
     if (parsed === undefined) return false
     if (
       parsed.frameId !== frameId ||
-      parsed.documentId !== documentId ||
+      (useDocId && parsed.documentId !== documentId) ||
       !matchesBrowserUrl(parsed.snapshot.topUrl, browserTopUrl)
     ) {
       return false
@@ -137,6 +139,17 @@ export async function inputFrameAllowed(sender: MessageSender, config: Translati
     if (!isSiteScopeAllowed(topUrl, config) || !isSiteScopeAllowed(effectiveUrl, config)) return false
     if (isExcludedSite(topUrl, config.excludedHosts) || isExcludedSite(effectiveUrl, config.excludedHosts)) return false
     if (isSensitivePage(topUrl) || isSensitivePage(effectiveUrl)) return false
+    if (parsed.snapshot.inheritedUrl !== undefined) {
+      const inherited = inputFrameUrl(topUrl, parsed.snapshot.inheritedUrl)
+      if (
+        inherited === undefined ||
+        !isSiteScopeAllowed(inherited, config) ||
+        isExcludedSite(inherited, config.excludedHosts) ||
+        isSensitivePage(inherited)
+      ) {
+        return false
+      }
+    }
     return true
   } catch {
     return false

@@ -7,7 +7,7 @@ import type { LocaleBundle, PageDictionary, PageKey } from '../../../src/core/ty
 import { zhCN } from '../../../src/locales/zh-CN/index'
 import cnStatus from '../../../src/locales/zh-CN/status'
 import { zhTW } from '../../../src/locales/zh-TW/index'
-import twStatus from '../../../src/locales/zh-TW/status'
+import { twStatus } from '../../../src/locales/zh-TW/index'
 
 /** 期望译文：[简体, 繁体] */
 type Pair = readonly [cn: string, tw: string]

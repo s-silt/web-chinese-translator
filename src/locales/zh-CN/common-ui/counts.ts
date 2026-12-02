@@ -1,12 +1,9 @@
 import type { PageDictionary } from '../../../core/types'
-
 /**
  * 通用计数：N stars、N comments、N members 等。数字可带千分位与 k / m 缩写（1.2k）。
  * 页面词典里同形规则优先；这里只收各处通用、含义固定的计数。
  */
-
 const COUNT = '(\\d[\\d,]*(?:\\.\\d+)?[kKmM]?)'
-
 /** 名词（单复数）→ 量词 + 名词 */
 const NOUNS: readonly (readonly [string, string])[] = [
   ['stars?', '个星标'],
@@ -38,7 +35,6 @@ const NOUNS: readonly (readonly [string, string])[] = [
   ['hidden items?', '个隐藏项'],
   ['lines? changed', '行更改'],
 ]
-
 export default {
   regexp: [
     ...NOUNS.map(([noun, unit]) => [new RegExp(`^${COUNT} ${noun}$`), `$1 ${unit}`] as const),

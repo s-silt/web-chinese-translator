@@ -3,7 +3,7 @@
  * 下次打开时在挂载前同步读出，避免先显示默认语言、默认配色再切换。
  */
 import { computed, readonly, ref, watch, type ComputedRef, type Ref } from 'vue'
-import { MESSAGES, translateMessage, type MessageKey, type MessageParams } from '../i18n'
+import { MESSAGES as LITE_MESSAGES, type MessageKey, type MessageParams, type Messages } from '../i18n/lite'
 import { languageEnvironment } from '../shared/language-env'
 import { isUiLanguagePreference, resolveUiLanguage, type UiLanguage, type UiLanguagePreference } from '../shared/locale'
 import { isThemePreference, isUiStyle, type Settings, type ThemePreference, type UiStyle } from '../shared/settings'
@@ -67,10 +67,25 @@ export function applyUiStyle(style: UiStyle, root: HTMLElement = document.docume
   else root.dataset.style = style
 }
 
+const PARAM_RE = /\{(\w+)\}/g
+let activeMessages: Readonly<Record<UiLanguage, Messages>> = LITE_MESSAGES
+
+/** 选项页注册全量文案；弹出页/文本翻译页默认使用按需裁剪的 LITE_MESSAGES */
+export function registerUiMessages(messages: Readonly<Record<UiLanguage, Messages>>): void {
+  activeMessages = messages
+}
+
+function formatUiMessage(lang: UiLanguage, key: MessageKey, params?: MessageParams): string {
+  const dict = activeMessages[lang] ?? activeMessages.en
+  const text = dict[key] ?? key
+  if (!params) return text
+  return text.replace(PARAM_RE, (match, name: string) => (Object.hasOwn(params, name) ? String(params[name]) : match))
+}
+
 /** 文档语言与标题随界面语言 */
 function applyDocument(lang: UiLanguage): void {
   document.documentElement.lang = lang
-  document.title = MESSAGES[lang].appName
+  document.title = activeMessages[lang].appName
 }
 
 function apply(next: CachedPreferences): void {
@@ -109,7 +124,7 @@ export interface UseI18n {
 export function useI18n(): UseI18n {
   return {
     language,
-    t: (key, params) => translateMessage(language.value, key, params),
+    t: (key, params) => formatUiMessage(language.value, key, params),
   }
 }
 

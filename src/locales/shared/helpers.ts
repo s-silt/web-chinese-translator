@@ -7,7 +7,7 @@
  *   [new RegExp(`^Updated (${TIME_SOURCE})$`), (_, time) => `${translateTime(time)}更新`]
  */
 
-import { mergeTables } from '../../core/table'
+import { mergeTables, type Table } from '../../core/table'
 import { isLocalOffset, spaceDigits, zoneOffset } from '../../core/time-text'
 import type { PageDictionary } from '../../core/types'
 
@@ -47,15 +47,15 @@ function monthNumber(name: string): number | undefined {
   return MONTHS[name.slice(0, 3).toLowerCase()]
 }
 
-const CJK_END_RE = /[一-鿿]$/
-const CJK_START_RE = /^[一-鿿]/
-const LATIN_END_RE = /[A-Za-z0-9]$/
-const LATIN_START_RE = /^[A-Za-z0-9]/
+const isCjkCode = (c: number): boolean => c >= 0x4e00 && c <= 0x9fff
+const isAsciiAlnum = (c: number): boolean => (c >= 0x30 && c <= 0x39) || ((c | 32) - 97) >>> 0 < 26
 
 /** 拼接两段文字：一侧是中文、另一侧是字母或数字时补空格，中文与中文、标点直接相连 */
 export function joinCjk(left: string, right: string): string {
-  const spaced =
-    (CJK_END_RE.test(left) && LATIN_START_RE.test(right)) || (LATIN_END_RE.test(left) && CJK_START_RE.test(right))
+  if (!left || !right) return `${left}${right}`
+  const l = left.charCodeAt(left.length - 1)
+  const r = right.charCodeAt(0)
+  const spaced = (isCjkCode(l) && isAsciiAlnum(r)) || (isAsciiAlnum(l) && isCjkCode(r))
   return spaced ? `${left} ${right}` : `${left}${right}`
 }
 
@@ -149,20 +149,122 @@ const RELATIVE_FUTURE_RE = new RegExp(`^in (\\d+|an?|one) (${UNIT_SOURCE})s?$`, 
 const RELATIVE_NAMED_RE = /^(last|next|this) (week|month|year)$/i
 const NAMED_OFFSET: Readonly<Record<string, number>> = { last: -1, this: 0, next: 1 }
 
+interface UnitTemplates {
+  readonly small: readonly string[]
+  readonly negPre: string
+  readonly negSuf: string
+  readonly posPre: string
+  readonly posSuf: string
+  readonly negPrecomputed: readonly string[]
+}
+
+function buildTemplates(fmt: Intl.RelativeTimeFormat): ReadonlyMap<Unit, UnitTemplates> {
+  const map = new Map<Unit, UnitTemplates>()
+  for (const unit of UNITS) {
+    const small = [-2, -1, 0, 1, 2].map((n) => spaceDigits(fmt.format(n, unit)))
+    const [negPre = '', negSuf = ''] = spaceDigits(fmt.format(-3, unit)).split('3')
+    const [posPre = '', posSuf = ''] = spaceDigits(fmt.format(3, unit)).split('3')
+    const negPrecomputed: string[] = ['']
+    for (let n = 1; n <= 60; n++) {
+      negPrecomputed.push(n <= 2 ? small[2 - n]! : `${negPre}${n}${negSuf}`)
+    }
+    map.set(unit, { small, negPre, negSuf, posPre, posSuf, negPrecomputed })
+  }
+  return map
+}
+
+function formatFromTemplates(
+  fmt: Intl.RelativeTimeFormat,
+  templates: ReadonlyMap<Unit, UnitTemplates>,
+  amount: number,
+  unit: Intl.RelativeTimeFormatUnit,
+): string {
+  const table = templates.get(unit as Unit)
+  if (table && Number.isInteger(amount) && (amount !== 0 || 1 / amount > 0)) {
+    if (amount >= -2 && amount <= 2) return table.small[amount + 2]!
+    if (amount <= -3 && amount >= -999) return `${table.negPre}${-amount}${table.negSuf}`
+    if (amount >= 3 && amount <= 999) return `${table.posPre}${amount}${table.posSuf}`
+  }
+  return spaceDigits(fmt.format(amount, unit))
+}
+
+function matchPastUnitAt(text: string, uStart: number, uLen: number): Unit | undefined {
+  const c0 = text.charCodeAt(uStart)
+  switch (uLen) {
+    case 3:
+      return c0 === 0x64 && text.startsWith('day', uStart) ? 'day' : undefined
+    case 4:
+      if (c0 === 0x64) return text.startsWith('days', uStart) ? 'day' : undefined
+      if (c0 === 0x68) return text.startsWith('hour', uStart) ? 'hour' : undefined
+      if (c0 === 0x77) return text.startsWith('week', uStart) ? 'week' : undefined
+      if (c0 === 0x79) return text.startsWith('year', uStart) ? 'year' : undefined
+      return undefined
+    case 5:
+      if (c0 === 0x68) return text.startsWith('hours', uStart) ? 'hour' : undefined
+      if (c0 === 0x77) return text.startsWith('weeks', uStart) ? 'week' : undefined
+      if (c0 === 0x79) return text.startsWith('years', uStart) ? 'year' : undefined
+      if (c0 === 0x6d) return text.startsWith('month', uStart) ? 'month' : undefined
+      return undefined
+    case 6:
+      if (c0 === 0x73) return text.startsWith('second', uStart) ? 'second' : undefined
+      if (c0 === 0x6d) {
+        if (text.startsWith('months', uStart)) return 'month'
+        if (text.startsWith('minute', uStart)) return 'minute'
+      }
+      return undefined
+    case 7:
+      if (c0 === 0x6d) return text.startsWith('minutes', uStart) ? 'minute' : undefined
+      if (c0 === 0x73) return text.startsWith('seconds', uStart) ? 'second' : undefined
+      return undefined
+    default:
+      return undefined
+  }
+}
+
 /** 按语言生成相对时间的翻译函数 */
 export function createTimeHelpers(words: TimeWords): TimeHelpers {
   const relativeFormat = new Intl.RelativeTimeFormat(words.locale, { numeric: 'auto' })
   /** 带前缀时用纯数字格式，避免「约去年」「约昨天」 */
   const numericFormat = new Intl.RelativeTimeFormat(words.locale, { numeric: 'always' })
+  const autoTemplates = buildTemplates(relativeFormat)
+  const numericTemplates = buildTemplates(numericFormat)
   /** 用 Map 查找，constructor、__proto__ 等原型链键不会命中 */
   const namedDays: ReadonlyMap<string, string> = new Map(Object.entries(words.namedDays))
   const qualifiers: ReadonlyMap<string, string> = new Map(Object.entries(words.qualifiers))
 
   function relativeTime(amount: number, unit: Intl.RelativeTimeFormatUnit): string {
-    return spaceDigits(relativeFormat.format(amount, unit))
+    return formatFromTemplates(relativeFormat, autoTemplates, amount, unit)
   }
 
   function translateRelativeTime(text: string): string | undefined {
+    const len = text.length
+    const c0 = text.charCodeAt(0)
+    if (c0 >= 0x30 && c0 <= 0x39 && len >= 9 && text.endsWith(' ago')) {
+      let amount = c0 - 0x30
+      let sp = 1
+      while (sp < len) {
+        const c = text.charCodeAt(sp)
+        if (c === 0x20) break
+        if (c < 0x30 || c > 0x39) {
+          sp = -1
+          break
+        }
+        if (sp < 15) amount = amount * 10 + (c - 0x30)
+        sp++
+      }
+      if (sp > 0) {
+        const unit = matchPastUnitAt(text, sp + 1, len - 4 - (sp + 1))
+        if (unit !== undefined) {
+          if (sp > 15) {
+            amount = Number(text.slice(0, sp))
+            if (!Number.isSafeInteger(amount)) return undefined
+          }
+          if (amount >= 1 && amount <= 60) return autoTemplates.get(unit)!.negPrecomputed[amount]!
+          return relativeTime(-amount, unit)
+        }
+      }
+    }
+
     const lower = text.trim().toLowerCase()
     const named = namedDays.get(lower)
     if (named !== undefined) return named
@@ -173,7 +275,7 @@ export function createTimeHelpers(words: TimeWords): TimeHelpers {
       if (amount === undefined) return undefined
       const qualifier = past[1] === undefined ? undefined : qualifiers.get(past[1])
       if (qualifier === undefined) return relativeTime(-amount, past[3])
-      return spaceDigits(qualifier + numericFormat.format(-amount, past[3]))
+      return spaceDigits(qualifier + formatFromTemplates(numericFormat, numericTemplates, -amount, past[3]))
     }
     const future = RELATIVE_FUTURE_RE.exec(lower)
     if (future && isUnit(future[2]!)) {
@@ -212,4 +314,19 @@ export function mergeDictionaries(...dicts: readonly PageDictionary[]): PageDict
     labelRegexp: dicts.flatMap((dict) => dict.labelRegexp ?? []),
     listNames: mergeTables(dicts.map((dict) => dict.listNames)),
   }
+}
+
+/** 供单源语言包编译阶段读取与写入词条表（仅此处直接访问 .static / .scoped） */
+export function readDictTables(dict: PageDictionary): readonly [Table | undefined, Table | undefined] {
+  return [dict.static, dict.scoped]
+}
+
+export function attachDictTables(
+  target: Record<string, unknown>,
+  staticTable: Table | undefined,
+  scopedTable: Table | undefined,
+): PageDictionary {
+  if (staticTable !== undefined) target.static = staticTable
+  if (scopedTable !== undefined) target.scoped = scopedTable
+  return target as PageDictionary
 }

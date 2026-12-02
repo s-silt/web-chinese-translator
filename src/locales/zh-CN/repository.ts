@@ -7,7 +7,6 @@ import header from './repository/header'
 import overview from './repository/overview'
 import pages from './repository/pages'
 import sidebar from './repository/sidebar'
-
 /**
  * 存储库（页面类型 repository）：所有存储库页共用的作用域。
  * 存储库首页 /<owner>/<repo> 的作用域是 common → repository → code，其它存储库页是 common → repository → <分区>。

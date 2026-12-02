@@ -13,7 +13,7 @@
 
 <script setup lang="ts">
 const { tone = 'info', live = undefined, title = undefined } = defineProps<{
-  tone?: 'info' | 'success' | 'warning' | 'error' | 'empty'
+  tone?: 'info' | 'success' | 'warning' | 'error'
   title?: string
   live?: 'polite' | 'assertive'
 }>()
@@ -66,9 +66,5 @@ const { tone = 'info', live = undefined, title = undefined } = defineProps<{
 
 .ui-notice-error .ui-notice-title {
   color: var(--gcn-danger-fg);
-}
-
-.ui-notice-empty .ui-notice-title {
-  color: var(--gcn-fg-muted);
 }
 </style>

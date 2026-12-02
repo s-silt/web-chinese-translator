@@ -10,7 +10,6 @@ import status from './common-ui/status'
 import time from './common-ui/time'
 import validation from './common-ui/validation'
 import { mergeDictionaries } from './helpers'
-
 /**
  * 通用组件（全站生效）：按钮与菜单、加载与出错提示、状态徽章、时间日期、计数、评论编辑器、评论与反应、悬停卡片、表单校验错误、
  * 标签令牌所在控件的无障碍名称。

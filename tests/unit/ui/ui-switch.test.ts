@@ -74,19 +74,12 @@ describe.skipIf(!UiSwitch)('UiSwitch', () => {
     expect(root.attributes('aria-label')).toBeUndefined()
   })
 
-  it('水波纹以滑块为中心，不随指针位置；对读屏隐藏', async () => {
-    // 光晕层 32 × 32：中心 (16, 16)，半径 hypot(16, 16)
-    vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockReturnValue(new DOMRect(100, 100, 32, 32))
+  it('移除 DOM 水波纹，开关仅含滑块且对读屏无多余文本', () => {
     const wrapper = mount(required(UiSwitch), { props: { checked: false, label: '启用' } })
     const toggle = wrapper.get('[role="switch"]')
-    toggle.element.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, button: 0, clientX: 0, clientY: 0 }))
-    await wrapper.vm.$nextTick()
-    const wave = toggle.get('.ui-ripple-wave').element as HTMLElement
-    const radius = Math.hypot(16, 16)
-    expect(parseFloat(wave.style.left)).toBeCloseTo(16 - radius)
-    expect(parseFloat(wave.style.top)).toBeCloseTo(16 - radius)
-    expect(parseFloat(wave.style.width)).toBeCloseTo(radius * 2)
-    expect(toggle.get('.ui-ripple').attributes('aria-hidden')).toBe('true')
+    expect(toggle.find('.ui-ripple').exists()).toBe(false)
+    expect(toggle.find('.ui-ripple-wave').exists()).toBe(false)
+    expect(toggle.find('.ui-switch-knob').attributes('aria-hidden')).toBe('true')
     expect(toggle.text()).toBe('')
   })
 })

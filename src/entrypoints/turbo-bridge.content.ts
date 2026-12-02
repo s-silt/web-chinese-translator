@@ -1,5 +1,6 @@
 import { defineContentScript } from 'wxt/utils/define-content-script'
 import { installTurboBridge } from '../core/turbo-bridge'
+import { parseGitHubUrl } from '../shared/github'
 
 // 主世界：读得到页面的 window.Turbo；不用扩展 API。
 // 扩展安装、更新后后台会再注入一次（Firefox 自动注入）：installTurboBridge 先卸载已装的桥接，接手它的状态
@@ -9,6 +10,7 @@ export default defineContentScript({
   runAt: 'document_start',
   world: 'MAIN',
   main() {
+    if (parseGitHubUrl(location.href) === undefined) return
     installTurboBridge(window)
   },
 })

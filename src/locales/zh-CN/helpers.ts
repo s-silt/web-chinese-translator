@@ -5,9 +5,7 @@
  * *_SOURCE 常量是不含捕获组的正则片段，可拼进词典规则：
  *   [new RegExp(`^Updated (${TIME_SOURCE})$`), (_, time) => `${translateTime(time)}更新`]
  */
-
 import { createTimeHelpers } from '../shared/helpers'
-
 export {
   DATE_SOURCE,
   formatDate,
@@ -20,7 +18,6 @@ export {
   TIME_SOURCE,
   translateDate,
 } from '../shared/helpers'
-
 export const { relativeTime, translateRelativeTime, translateTime } = createTimeHelpers({
   locale: 'zh-CN',
   namedDays: { now: '刚刚', 'just now': '刚刚', yesterday: '昨天', today: '今天', tomorrow: '明天' },

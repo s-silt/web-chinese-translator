@@ -1,23 +1,26 @@
-import { generalizeKey, keyMatches, NUM_SLOT, patternKey, patternRegExp } from './inline-key'
-import { createRegExpIndex, type RegExpIndex } from './regexp-index'
+import { generalizeKey, keyMatches, NUM_SLOT, patternKey, patternRegExp, SLOT } from './inline-key'
+import { createRegExpLookup, type RegExpLookup } from './regexp-index'
 import { addEntries, type Table } from './table'
-import { FULL_PUNCT_END_RE, FULL_PUNCT_START_RE, hasLatin, normalizeText } from './text'
+import { hasFullPunctEnd, hasFullPunctStart, hasLatin, isSpaceCode, normalizeText } from './text'
 import type { AttributeRule, InlineRule, LabelPart, LocaleBundle, PageKey, RegExpReplacer, RegExpRule } from './types'
 
 export { hasLatin, normalizeText }
 
-const LEADING_SPACE_RE = /^\s*/
-const TRAILING_SPACE_RE = /\s*$/
 const DEFAULT_MAX_CACHE_SIZE = 5000
+const MAX_CACHE_KEY_LEN = 512
+const MAX_FAST_TRANSLATE_LEN = 4096
 /** 多句文本的句子边界：句末的 . ! ? 后接空白、下一句以大写字母开头 */
 const SENTENCE_BREAK_RE = /(?<=[.!?])\s+(?=[A-Z])/
+const HAS_SENTENCE_BREAK_RE = /[.!?]\s+[A-Z]/
 /**
  * 句末多出的一个句点：服务器把几条错误信息用「. 」拼成一段时，本身以 . ! ? 结尾的那条后面会多一个句点
- * （Domain is not a valid public domain.. Domain is not properly formatted.），查词条时再去掉；省略号（Loading...）照原样先查
+ * （Domain is not a valid public domain.. Domain is is properly formatted.），查词条时再去掉；省略号（Loading...）照原样先查
  */
 const EXTRA_PERIOD_RE = /[.!?]\.$/
 /** 按句翻译的句数上限：更长的多是用户内容或说明文字，整段没有词条就不拆 */
 const MAX_SENTENCES = 6
+const GLOBAL_STATIC_MAP_CACHE = new WeakMap<LocaleBundle, Map<string, string>>()
+const GLOBAL_EXACT_CACHE = new WeakMap<LocaleBundle, ExactTable | null>()
 
 export interface MatcherOptions {
   /**
@@ -44,13 +47,6 @@ export interface Matcher {
   hasInline(pages: readonly PageKey[]): boolean
   /** 指定页面范围的整段合并选择器 */
   mergeSelectors(pages: readonly PageKey[]): readonly string[]
-  /**
-   * 名称区域里的文字（原文）：规范化后整段（区分大小写）命中时返回译文，首尾空白同 translateRaw；否则返回 undefined。
-   * 标签名称区域（part 为 name）只查名称表 labels，标签说明区域只查说明表 labelDescriptions、再试标签正则 labelRegexp，
-   * 星标列表名称区域（list）只查预置名称表 listNames。
-   * 都全局生效；static / scoped / regexp 不参与，自定义词条也不参与（同属性规则：令牌、说明提示与无障碍名称里的
-   * 默认标签都按语言包，译名一致）
-   */
   translateLabel(raw: string, part: LabelPart): string | undefined
   /** 有无名称表、说明表、预置列表名条目或标签正则 */
   hasLabels(): boolean
@@ -58,34 +54,95 @@ export interface Matcher {
 
 /** 行内句的字符串句型 */
 interface InlineEntry {
-  /** 句型键 */
   readonly key: string
-  /** 键中的数字槽位数：越多越具体 */
   readonly numeric: number
   readonly translation: string | RegExpReplacer
 }
 
 interface CompiledPage {
-  /** 各词典的 scoped 词条表（任一运行时形态，见 core/table），按收录顺序（同一原文先收录的生效） */
   readonly scopedSources: Table[]
-  /** scoped 词条合并后的查找表：第一次查本页面类型时建立（页面只用到少数几个页面类型） */
   scoped?: Map<string, string>
   readonly regexp: RegExpRule[]
   readonly ignore: string[]
   readonly attributeRules: AttributeRule[]
-  /**
-   * 行内句：字符串句型按放宽后的键（数字槽位换成普通槽位）分组。组内数字槽位多的在前，同样多时按收录顺序；
-   * 同一句型先收录的生效
-   */
   readonly inlineStrings: Map<string, readonly InlineEntry[]>
-  /** 行内句：正则句型（槽位已换成槽位字符） */
   readonly inlineRules: RegExpRule[]
   readonly mergeText: string[]
-  /** 正则索引：第一次用到时建立（同一页面类型的多个词典此时已合并） */
-  index?: RegExpIndex
 }
 
-/** 页面类型的 scoped 查找表：第一次用到时按收录顺序合并（压缩串此时才解开） */
+interface ExactTable {
+  readonly map: Map<string, string>
+  readonly minLen: number
+  readonly maxLen: number
+  readonly bloom: Uint32Array
+  readonly bloomMask: number
+}
+
+interface CompiledInlinePage {
+  readonly strings: Map<string, readonly InlineEntry[]> | null
+  readonly lookup: RegExpLookup | null
+  readonly rules: readonly RegExpRule[] | null
+  readonly bijection: boolean
+}
+
+interface CompiledScope {
+  readonly scope: readonly PageKey[]
+  exact?: ExactTable | null
+  regexp?: RegExpLookup | null
+  missTailRe?: RegExp | null
+  inlinePages?: readonly CompiledInlinePage[] | null
+  readonly textCache: Map<string, string | null> | null
+  readonly inlineCache: Map<string, string | null> | null
+}
+
+function exactHash(s: string, len: number): number {
+  const mid = len >>> 1
+  let h = Math.imul(len ^ (s.charCodeAt(0) << 6) ^ s.charCodeAt(len - 1), 0x9e3779b1)
+  h = Math.imul(h ^ (s.charCodeAt(1) << 11) ^ (s.charCodeAt(len - 2) << 5) ^ s.charCodeAt(mid), 0x85ebca6b)
+  return h ^ (h >>> 15)
+}
+
+function buildExactTable(map: Map<string, string>): ExactTable | null {
+  if (map.size === 0) return null
+  let minLen = Infinity
+  let maxLen = 0
+  const bloomWords = map.size > 4096 ? 16384 : map.size > 512 ? 2048 : 512
+  const bloomMask = (bloomWords << 5) - 1
+  const bloom = new Uint32Array(bloomWords)
+  map.forEach((_value, key) => {
+    const len = key.length
+    if (len === 0) {
+      minLen = 0
+      return
+    }
+    if (len < minLen) minLen = len
+    if (len > maxLen) maxLen = len
+    if (len >= 2) {
+      const h = exactHash(key, len)
+      const b1 = h & bloomMask
+      const b2 = (h >>> 15) & bloomMask
+      bloom[b1 >>> 5]! |= 1 << (b1 & 31)
+      bloom[b2 >>> 5]! |= 1 << (b2 & 31)
+    }
+  })
+  return { map, minLen, maxLen, bloom, bloomMask }
+}
+
+function lookupExact(table: ExactTable | null, text: string): string | undefined {
+  if (table === null) return undefined
+  const len = text.length
+  if (len < table.minLen || len > table.maxLen) return undefined
+  if (len >= 2) {
+    const h = exactHash(text, len)
+    const mask = table.bloomMask
+    const b1 = h & mask
+    if ((table.bloom[b1 >>> 5]! & (1 << (b1 & 31))) === 0) return undefined
+    const b2 = (h >>> 15) & mask
+    if ((table.bloom[b2 >>> 5]! & (1 << (b2 & 31))) === 0) return undefined
+  }
+  return table.map.get(text)
+}
+
 function scopedOf(page: CompiledPage): Map<string, string> {
   if (page.scoped) return page.scoped
   const scoped = new Map<string, string>()
@@ -103,35 +160,154 @@ function compileCustom(custom: Readonly<Record<string, string>> | undefined): Ma
   return map
 }
 
-/** 加上原文开头的空白；译文以全角标点开头时不加（全角标点两侧不留空白，那一端不保留原文的空白） */
+/** 加上原文开头的空白；译文以全角标点开头时不加 */
 export function withLeading(raw: string, result: string): string {
-  return FULL_PUNCT_START_RE.test(result) ? result : (LEADING_SPACE_RE.exec(raw)?.[0] ?? '') + result
+  if (hasFullPunctStart(result)) return result
+  let i = 0
+  while (i < raw.length && isSpaceCode(raw.charCodeAt(i))) i++
+  return i === 0 ? result : `${raw.slice(0, i)}${result}`
 }
 
 /** 加上原文结尾的空白；译文以全角标点结尾时不加 */
 export function withTrailing(raw: string, result: string): string {
-  return FULL_PUNCT_END_RE.test(result) ? result : result + (TRAILING_SPACE_RE.exec(raw)?.[0] ?? '')
+  if (hasFullPunctEnd(result)) return result
+  let i = raw.length
+  while (i > 0 && isSpaceCode(raw.charCodeAt(i - 1))) i--
+  return i === raw.length ? result : `${result}${raw.slice(i)}`
 }
 
 /** 替换函数查表误中原型链上的键（constructor、toString、__proto__ 等）时，拼进译文的函数源码或对象字样 */
 const PROTOTYPE_LEAK_RE = /\[native code\]|\[object Object\]/
 
-/** 调用替换函数：出错、或译文混入原文没有的原型链取值时算未命中 */
 function callReplacer(source: string, replace: () => string): string | undefined {
   try {
     const result = replace()
-    return PROTOTYPE_LEAK_RE.test(result) && !PROTOTYPE_LEAK_RE.test(source) ? undefined : result
+    return result.includes('[') && PROTOTYPE_LEAK_RE.test(result) && !PROTOTYPE_LEAK_RE.test(source) ? undefined : result
   } catch {
-    // 单条规则出错（如数字过大时 Intl 抛 RangeError）只算未命中，不中断整页翻译
     return undefined
   }
 }
 
-export function applyRule(text: string, [pattern, replacement]: RegExpRule): string | undefined {
-  const match = pattern.exec(text)
-  if (!match) return undefined
-  if (typeof replacement === 'string') return text.replace(pattern, replacement)
-  return callReplacer(text, () => replacement(match[0], ...match.slice(1).map((group) => group ?? '')))
+const INLINE_PROBE_RE = /[\ue100-\ue2ff]|\{#?\}/g
+const TAGGED_INLINE_RE_CACHE = new WeakMap<RegExp, RegExp | null>()
+
+function tagSlotRegExp(re: RegExp): RegExp | undefined {
+  const cached = TAGGED_INLINE_RE_CACHE.get(re)
+  if (cached !== undefined) return cached ?? undefined
+  const src = re.source
+  let out = ''
+  let inClass = false
+  for (let i = 0; i < src.length; ) {
+    const ch = src[i]!
+    if (ch === '\\') {
+      if (inClass && src.startsWith('\\ue000-\\ue001', i)) {
+        out += '\ue100-\ue2ff'
+        i += 13
+        continue
+      }
+      if (src.startsWith('\\ue000', i)) {
+        out += inClass ? '\ue100-\ue1ff' : '[\ue100-\ue1ff]'
+        i += 6
+        continue
+      }
+      if (src.startsWith('\\ue001', i)) {
+        out += inClass ? '\ue200-\ue2ff' : '[\ue200-\ue2ff]'
+        i += 6
+        continue
+      }
+      out += src.slice(i, i + 2)
+      i += 2
+      continue
+    }
+    if (ch === '[' && !inClass) inClass = true
+    else if (ch === ']' && inClass) inClass = false
+    else if (ch === '\ue000') {
+      if (inClass && src.startsWith('\ue000-\ue001', i)) {
+        out += '\ue100-\ue2ff'
+        i += 3
+      } else {
+        out += inClass ? '\ue100-\ue1ff' : '[\ue100-\ue1ff]'
+        i += 1
+      }
+      continue
+    } else if (ch === '\ue001') {
+      out += inClass ? '\ue200-\ue2ff' : '[\ue200-\ue2ff]'
+      i += 1
+      continue
+    }
+    out += ch
+    i += 1
+  }
+  let compiled: RegExp | null
+  try {
+    compiled = new RegExp(out, re.flags)
+  } catch {
+    compiled = null
+  }
+  TAGGED_INLINE_RE_CACHE.set(re, compiled)
+  return compiled ?? undefined
+}
+
+function preservesInlineSlotOrder(key: string, rule: RegExpRule): boolean {
+  let slotCount = 0
+  let taggedKey = ''
+  for (let i = 0; i < key.length; i++) {
+    const ch = key[i]!
+    if (ch === SLOT || ch === NUM_SLOT) {
+      if (slotCount >= 256) return false
+      taggedKey += String.fromCharCode((ch === NUM_SLOT ? 0xe200 : 0xe100) + slotCount++)
+    } else {
+      taggedKey += ch
+    }
+  }
+  if (slotCount === 0) return true
+  const [re, repl] = rule
+  const taggedRe = tagSlotRegExp(re)
+  if (!taggedRe) return false
+  const probe = applyRule(taggedKey, [taggedRe, repl])
+  if (probe === undefined) return false
+  const captured = new Set<number>()
+  for (let i = 0; i < probe.length; i++) {
+    const c = probe.charCodeAt(i)
+    if (c >= 0xe100 && c <= 0xe2ff) {
+      const idx = c & 0xff
+      if (captured.has(idx)) return false
+      captured.add(idx)
+    }
+  }
+  const uncaptured: number[] = []
+  for (let i = 0; i < slotCount; i++) {
+    if (!captured.has(i)) uncaptured.push(i)
+  }
+  let u = 0
+  let expected = 0
+  INLINE_PROBE_RE.lastIndex = 0
+  for (let m: RegExpExecArray | null; (m = INLINE_PROBE_RE.exec(probe)) !== null; ) {
+    const tok = m[0]
+    if (tok[0] === '{') {
+      if (u >= uncaptured.length || uncaptured[u++] !== expected++) return false
+    } else if ((tok.charCodeAt(0) & 0xff) !== expected++) {
+      return false
+    }
+  }
+  return u === uncaptured.length && expected === slotCount
+}
+
+export function applyRule(text: string, rule: RegExpRule): string | undefined {
+  const re = rule[0]
+  const stateful = re.global || re.sticky
+  if (stateful) re.lastIndex = 0
+  try {
+    const match = re.exec(text)
+    if (!match) return undefined
+    if (typeof rule[1] === 'string') {
+      if (stateful) re.lastIndex = 0
+      return text.replace(re, rule[1])
+    }
+    return callReplacer(text, () => (rule[1] as RegExpReplacer)(match[0], ...match.slice(1).map((group) => group ?? '')))
+  } finally {
+    if (stateful) re.lastIndex = 0
+  }
 }
 
 function addInline(page: CompiledPage, [pattern, translation]: InlineRule): void {
@@ -148,7 +324,6 @@ function addInline(page: CompiledPage, [pattern, translation]: InlineRule): void
   page.inlineStrings.set(general, at < 0 ? [...group, entry] : [...group.slice(0, at), entry, ...group.slice(at)])
 }
 
-/** 字符串句型的译文：替换函数以整句键为参数调用，出错算未命中 */
 function exactInline(translation: string | RegExpReplacer, key: string): string | undefined {
   if (typeof translation === 'string') return translation
   return callReplacer(key, () => translation(key))
@@ -166,21 +341,23 @@ function emptyPage(): CompiledPage {
   }
 }
 
+function sameScope(a: readonly PageKey[], b: readonly PageKey[]): boolean {
+  if (a.length !== b.length) return false
+  for (let i = 0; i < a.length; i++) if (a[i] !== b[i]) return false
+  return true
+}
+
 export function createMatcher(bundle: LocaleBundle, options: MatcherOptions = {}): Matcher {
-  /** 全局 static：按语言包顺序收录，同一原文先收录的生效（static / scoped 只经 core/table 读取） */
-  const globalStatic = new Map<string, string>()
-  /** 名称表、说明表：全局，按语言包顺序收录，同一原文先收录的生效（同 static，只经 core/table 读取） */
+  const globalStaticSources: Table[] = []
   const labelNames = new Map<string, string>()
   const labelDescriptions = new Map<string, string>()
-  /** 星标列表的预置名称：全局，同名称表 */
   const listNames = new Map<string, string>()
-  /** 标签正则（说明区域）：全局，按语言包顺序 */
   const labelRegexp: RegExpRule[] = []
   const pages = new Map<PageKey, CompiledPage>()
   for (const [key, dict] of bundle) {
     const page = pages.get(key) ?? emptyPage()
     pages.set(key, page)
-    addEntries(globalStatic, dict.static)
+    if (dict.static) globalStaticSources.push(dict.static)
     addEntries(labelNames, dict.labels)
     addEntries(labelDescriptions, dict.labelDescriptions)
     addEntries(listNames, dict.listNames)
@@ -193,63 +370,174 @@ export function createMatcher(bundle: LocaleBundle, options: MatcherOptions = {}
     page.mergeText.push(...(dict.mergeText ?? []))
   }
   const custom = compileCustom(options.custom)
+  const customNonLatin = new Map<string, string>()
+  let maxCustomLen = 0
+  for (const [key, value] of custom) {
+    if (key.length > maxCustomLen) maxCustomLen = key.length
+    if (!hasLatin(key)) customNonLatin.set(key, value)
+  }
   const maxCacheSize = options.maxCacheSize ?? DEFAULT_MAX_CACHE_SIZE
-  const caches = new Map<string, Map<string, string | null>>()
+  const scopes = new Map<string, CompiledScope>()
+  let mruCompiled: CompiledScope | undefined
+  let globalStaticMap: Map<string, string> | undefined
+  let globalExact: ExactTable | null | undefined
 
-  function lookup(text: string, scope: readonly PageKey[]): string | undefined {
-    const customHit = custom.get(text)
-    if (customHit !== undefined) return customHit
-    for (let i = scope.length - 1; i >= 0; i--) {
-      const page = pages.get(scope[i]!)
-      const hit = page && scopedOf(page).get(text)
-      if (hit !== undefined) return hit
-    }
-    const globalHit = globalStatic.get(text)
-    if (globalHit !== undefined) return globalHit
-    for (let i = scope.length - 1; i >= 0; i--) {
-      const page = pages.get(scope[i]!)
-      if (!page || page.regexp.length === 0) continue
-      page.index ??= createRegExpIndex(page.regexp)
-      for (const { rule, prefix } of page.index.candidates(text)) {
-        if (!text.startsWith(prefix)) continue
-        const result = applyRule(text, rule)
-        if (result !== undefined) return result
+  function resolveScope(scope: readonly PageKey[]): CompiledScope {
+    if (mruCompiled !== undefined && sameScope(scope, mruCompiled.scope)) return mruCompiled
+    const key = scope.join('|')
+    let entry = scopes.get(key)
+    if (!entry) {
+      if (scopes.size >= 32) scopes.clear()
+      entry = {
+        scope: [...scope],
+        textCache: maxCacheSize > 0 ? new Map() : null,
+        inlineCache: maxCacheSize > 0 ? new Map() : null,
       }
+      scopes.set(key, entry)
     }
-    return undefined
+    mruCompiled = entry
+    return entry
   }
 
-  /**
-   * 整段没有词条的多句文本：逐句查词条，每句都有译文时拼成一段（前一句译文以全角标点结尾时直接相接，否则隔一个空格）；
-   * 有一句没有就算未命中，整段保持原文
-   */
-  function lookupSentences(text: string, scope: readonly PageKey[]): string | undefined {
-    const sentences = text.split(SENTENCE_BREAK_RE)
+  function getGlobalStaticMap(): Map<string, string> {
+    if (globalStaticMap !== undefined) return globalStaticMap
+    if (globalStaticSources.length > 3 && GLOBAL_STATIC_MAP_CACHE.has(bundle)) {
+      globalStaticMap = GLOBAL_STATIC_MAP_CACHE.get(bundle)!
+      return globalStaticMap
+    }
+    const map = new Map<string, string>()
+    for (let i = 0; i < globalStaticSources.length; i++) addEntries(map, globalStaticSources[i])
+    globalStaticMap = map
+    if (globalStaticSources.length > 3) GLOBAL_STATIC_MAP_CACHE.set(bundle, map)
+    return map
+  }
+
+  function globalTable(): ExactTable | null {
+    if (globalExact !== undefined) return globalExact
+    if (globalStaticSources.length > 3 && GLOBAL_EXACT_CACHE.has(bundle)) {
+      globalExact = GLOBAL_EXACT_CACHE.get(bundle)!
+      return globalExact
+    }
+    globalExact = buildExactTable(getGlobalStaticMap())
+    if (globalStaticSources.length > 3) GLOBAL_EXACT_CACHE.set(bundle, globalExact)
+    return globalExact
+  }
+
+  function exactOf(compiled: CompiledScope): ExactTable | null {
+    if (compiled.exact !== undefined) return compiled.exact
+    let hasScoped = false
+    for (let i = 0; i < compiled.scope.length; i++) {
+      const page = pages.get(compiled.scope[i]!)
+      if (page && page.scopedSources.length > 0) {
+        hasScoped = true
+        break
+      }
+    }
+    if (custom.size === 0 && !hasScoped) {
+      compiled.exact = globalTable()
+      return compiled.exact
+    }
+    const map = new Map<string, string>(getGlobalStaticMap())
+    for (let i = 0; i < compiled.scope.length; i++) {
+      const page = pages.get(compiled.scope[i]!)
+      if (!page || page.scopedSources.length === 0) continue
+      for (const [k, v] of scopedOf(page)) map.set(k, v)
+    }
+    for (const [k, v] of custom) map.set(k, v)
+    compiled.exact = buildExactTable(map)
+    return compiled.exact
+  }
+
+  function regexpOf(compiled: CompiledScope): RegExpLookup | null {
+    if (compiled.regexp !== undefined) return compiled.regexp
+    const rules: RegExpRule[] = []
+    for (let i = compiled.scope.length - 1; i >= 0; i--) {
+      const page = pages.get(compiled.scope[i]!)
+      if (page && page.regexp.length > 0) rules.push(...page.regexp)
+    }
+    const re = rules.length > 0 ? createRegExpLookup(rules) : null
+    compiled.regexp = re
+    compiled.missTailRe = re?.wildAnchorSource
+      ? new RegExp(`(?:${re.wildAnchorSource}|[.!?]\\s+[A-Z])`)
+      : null
+    return re
+  }
+
+  function lookupInScope(text: string, compiled: CompiledScope): string | undefined {
+    const exact = compiled.exact !== undefined ? compiled.exact : exactOf(compiled)
+    const exactHit = lookupExact(exact, text)
+    if (exactHit !== undefined) return exactHit
+    const re = compiled.regexp !== undefined ? compiled.regexp : regexpOf(compiled)
+    return re !== null ? re.match(text) : undefined
+  }
+
+  function splitAndTranslateSentences(text: string, compiled: CompiledScope): string | undefined {
+    const sentences = text.split(SENTENCE_BREAK_RE, MAX_SENTENCES + 1)
     if (sentences.length < 2 || sentences.length > MAX_SENTENCES) return undefined
     let result = ''
     for (const sentence of sentences) {
       const translated =
-        lookup(sentence, scope) ?? (EXTRA_PERIOD_RE.test(sentence) ? lookup(sentence.slice(0, -1), scope) : undefined)
+        lookupInScope(sentence, compiled) ??
+        (EXTRA_PERIOD_RE.test(sentence) ? lookupInScope(sentence.slice(0, -1), compiled) : undefined)
       if (translated === undefined) return undefined
-      result += result && !FULL_PUNCT_END_RE.test(result) ? ` ${translated}` : translated
+      result += result && !hasFullPunctEnd(result) ? ` ${translated}` : translated
     }
     return result
   }
 
-  function translate(text: string, scope: readonly PageKey[]): string | undefined {
-    if (!text || !hasLatin(text)) return undefined
-    const scopeKey = scope.join('|')
-    let cache = caches.get(scopeKey)
-    if (!cache) {
-      cache = new Map()
-      caches.set(scopeKey, cache)
+  function lookupSentences(text: string, compiled: CompiledScope): string | undefined {
+    if (text.length < 4 || !HAS_SENTENCE_BREAK_RE.test(text)) return undefined
+    return splitAndTranslateSentences(text, compiled)
+  }
+
+  function translateUncached(text: string, compiled: CompiledScope): string | undefined {
+    const exact = compiled.exact !== undefined ? compiled.exact : exactOf(compiled)
+    const exactHit = lookupExact(exact, text)
+    if (exactHit !== undefined) return exactHit
+    const re = compiled.regexp !== undefined ? compiled.regexp : regexpOf(compiled)
+    if (re !== null) {
+      if (re.matchFast !== undefined) {
+        const r = re.matchFast(text)
+        if (typeof r === 'string') return r
+        if (r === undefined) {
+          if (!compiled.missTailRe!.test(text)) return undefined
+          const wildHit = re.matchWild!(text)
+          if (wildHit !== undefined) return wildHit
+          return text.length >= 4 && HAS_SENTENCE_BREAK_RE.test(text)
+            ? splitAndTranslateSentences(text, compiled)
+            : undefined
+        }
+        return lookupSentences(text, compiled)
+      }
+      const hit = re.match(text)
+      if (hit !== undefined) return hit
     }
-    const cached = cache.get(text)
-    if (cached !== undefined) return cached ?? undefined
-    const result = lookup(text, scope) ?? lookupSentences(text, scope)
-    if (cache.size >= maxCacheSize) cache.clear()
-    cache.set(text, result ?? null)
-    return result
+    return lookupSentences(text, compiled)
+  }
+
+  function translate(text: string, scope: readonly PageKey[]): string | undefined {
+    const len = text.length
+    if (len === 0 || (len > MAX_FAST_TRANSLATE_LEN && len > maxCustomLen)) return undefined
+    const c0 = text.charCodeAt(0)
+    if (
+      ((c0 | 32) - 97) >>> 0 >= 26 &&
+      ((text.charCodeAt(len - 1) | 32) - 97) >>> 0 >= 26 &&
+      (len < 2 || ((text.charCodeAt(len - 2) | 32) - 97) >>> 0 >= 26) &&
+      !hasLatin(text)
+    ) {
+      return customNonLatin.size > 0 ? customNonLatin.get(text) : undefined
+    }
+    const compiled = resolveScope(scope)
+    const cache = compiled.textCache
+    if (cache !== null && len <= MAX_CACHE_KEY_LEN) {
+      const cached = cache.get(text)
+      if (cached !== undefined) return cached ?? undefined
+      const result = translateUncached(text, compiled)
+      if (cache.size >= maxCacheSize) cache.clear()
+      cache.set(text, result ?? null)
+      return result
+    }
+    return translateUncached(text, compiled)
   }
 
   function translateRaw(raw: string, scope: readonly PageKey[]): string | undefined {
@@ -265,24 +553,43 @@ export function createMatcher(bundle: LocaleBundle, options: MatcherOptions = {}
     return [...scope].reverse().flatMap((key) => pages.get(key)?.attributeRules ?? [])
   }
 
-  const inlineCaches = new Map<string, Map<string, string | null>>()
-
-  /**
-   * 越具体的页面类型越优先。同一页面类型先查字符串句型：{} 对应任一槽位，{#} 只对应数字槽位，
-   * 对上的 {#} 越多越优先，同样多时先收录的优先；再按顺序试正则句型。替换函数出错算未命中，接着试后面的句型
-   */
   function lookupInline(key: string, scope: readonly PageKey[]): string | undefined {
-    const general = generalizeKey(key)
-    for (let i = scope.length - 1; i >= 0; i--) {
-      const page = pages.get(scope[i]!)
-      if (!page) continue
-      for (const entry of page.inlineStrings.get(general) ?? []) {
-        const hit = keyMatches(entry.key, key) ? exactInline(entry.translation, key) : undefined
-        if (hit !== undefined) return hit
+    const compiled = resolveScope(scope)
+    if (compiled.inlinePages === undefined) {
+      const segments: CompiledInlinePage[] = []
+      for (let i = compiled.scope.length - 1; i >= 0; i--) {
+        const page = pages.get(compiled.scope[i]!)
+        if (!page || (page.inlineStrings.size === 0 && page.inlineRules.length === 0)) continue
+        segments.push({
+          strings: page.inlineStrings.size > 0 ? page.inlineStrings : null,
+          lookup: page.inlineRules.length > 0 ? createRegExpLookup(page.inlineRules) : null,
+          rules: page.inlineRules.length > 0 ? page.inlineRules : null,
+          bijection: page.inlineRules.some(([, r]) => typeof r === 'function' || r.includes('$')),
+        })
       }
-      for (const rule of page.inlineRules) {
-        const result = applyRule(key, rule)
-        if (result !== undefined) return result
+      compiled.inlinePages = segments.length > 0 ? segments : null
+    }
+    const inlinePages = compiled.inlinePages
+    if (!inlinePages) return undefined
+    const general = generalizeKey(key)
+    for (let p = 0; p < inlinePages.length; p++) {
+      const seg = inlinePages[p]!
+      const entries = seg.strings?.get(general)
+      if (entries) {
+        for (let i = 0; i < entries.length; i++) {
+          const entry = entries[i]!
+          const hit = keyMatches(entry.key, key) ? exactInline(entry.translation, key) : undefined
+          if (hit !== undefined) return hit
+        }
+      }
+      const hit = seg.lookup?.match(key)
+      if (hit !== undefined) {
+        if (!seg.bijection || !seg.rules) return hit
+        for (let i = 0; i < seg.rules.length; i++) {
+          const rule = seg.rules[i]!
+          const res = applyRule(key, rule)
+          if (res !== undefined && preservesInlineSlotOrder(key, rule)) return res
+        }
       }
     }
     return undefined
@@ -290,18 +597,17 @@ export function createMatcher(bundle: LocaleBundle, options: MatcherOptions = {}
 
   function translateInline(key: string, scope: readonly PageKey[]): string | undefined {
     if (!key || !hasLatin(key)) return undefined
-    const scopeKey = scope.join('|')
-    let cache = inlineCaches.get(scopeKey)
-    if (!cache) {
-      cache = new Map()
-      inlineCaches.set(scopeKey, cache)
+    const compiled = resolveScope(scope)
+    const cache = compiled.inlineCache
+    if (cache !== null && key.length <= MAX_CACHE_KEY_LEN) {
+      const cached = cache.get(key)
+      if (cached !== undefined) return cached ?? undefined
+      const result = lookupInline(key, scope)
+      if (cache.size >= maxCacheSize) cache.clear()
+      cache.set(key, result ?? null)
+      return result
     }
-    const cached = cache.get(key)
-    if (cached !== undefined) return cached ?? undefined
-    const result = lookupInline(key, scope)
-    if (cache.size >= maxCacheSize) cache.clear()
-    cache.set(key, result ?? null)
-    return result
+    return lookupInline(key, scope)
   }
 
   function hasInline(scope: readonly PageKey[]): boolean {
@@ -315,28 +621,28 @@ export function createMatcher(bundle: LocaleBundle, options: MatcherOptions = {}
     return scope.flatMap((key) => pages.get(key)?.mergeText ?? [])
   }
 
-  /** 标签正则的索引：第一次用到时建立 */
-  let labelRuleIndex: RegExpIndex | undefined
+  let labelRuleLookup: RegExpLookup | undefined
+  let labelDescTable: ExactTable | null | undefined
+  let labelNamesTable: ExactTable | null | undefined
+  let listNamesTable: ExactTable | null | undefined
   const hasLabels = labelNames.size > 0 || labelDescriptions.size > 0 || labelRegexp.length > 0 || listNames.size > 0
 
-  /** 规范化原文在说明表中的译文；表中没有时按顺序试标签正则 */
   function lookupLabelDescription(text: string): string | undefined {
-    const hit = labelDescriptions.get(text)
+    const hit = lookupExact((labelDescTable ??= buildExactTable(labelDescriptions)), text)
     if (hit !== undefined || labelRegexp.length === 0) return hit
-    labelRuleIndex ??= createRegExpIndex(labelRegexp)
-    for (const { rule, prefix } of labelRuleIndex.candidates(text)) {
-      if (!text.startsWith(prefix)) continue
-      const result = applyRule(text, rule)
-      if (result !== undefined) return result
-    }
-    return undefined
+    labelRuleLookup ??= createRegExpLookup(labelRegexp)
+    return labelRuleLookup.match(text)
   }
 
   function translateLabel(raw: string, part: LabelPart): string | undefined {
     if (!hasLabels) return undefined
     const text = normalizeText(raw)
     const label =
-      part === 'name' ? labelNames.get(text) : part === 'list' ? listNames.get(text) : lookupLabelDescription(text)
+      part === 'name'
+        ? lookupExact((labelNamesTable ??= buildExactTable(labelNames)), text)
+        : part === 'list'
+          ? lookupExact((listNamesTable ??= buildExactTable(listNames)), text)
+          : lookupLabelDescription(text)
     return label === undefined ? undefined : withTrailing(raw, withLeading(raw, label))
   }
 

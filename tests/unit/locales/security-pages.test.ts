@@ -7,7 +7,7 @@ import { createTranslator, type Translator } from '../../../src/core/translator'
 import type { PageDictionary, PageKey } from '../../../src/core/types'
 import cnSecurityPages from '../../../src/locales/zh-CN/common/security-pages'
 import { zhCN } from '../../../src/locales/zh-CN/index'
-import twSecurityPages from '../../../src/locales/zh-TW/common/security-pages'
+import { twSecurityPages } from '../../../src/locales/zh-TW/index'
 import { zhTW } from '../../../src/locales/zh-TW/index'
 
 /** 期望译文：[简体, 繁体] */

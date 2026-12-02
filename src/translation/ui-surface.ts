@@ -111,28 +111,66 @@ export function applySurfacePreferences(
   syncSurfaceVisibility(host)
 }
 
+export function createCopyFeedbackTimer(durationMs = 1500) {
+  let timer: ReturnType<typeof setTimeout> | undefined
+  return {
+    isActive: () => timer !== undefined,
+    clear(): void {
+      if (timer === undefined) return
+      clearTimeout(timer)
+      timer = undefined
+    },
+    flash(apply: () => void, reset: () => void): void {
+      this.clear()
+      apply()
+      timer = setTimeout(() => {
+        timer = undefined
+        reset()
+      }, durationMs)
+    },
+  }
+}
+
+export function createShadowHost(
+  css: string,
+  preferences: Partial<SurfacePreferences> = DEFAULT_SURFACE_PREFERENCES,
+): { readonly host: HTMLElement; readonly shadow: ShadowRoot; readonly style: HTMLStyleElement } {
+  const host = document.createElement('div')
+  host.setAttribute('data-wt-root', '')
+  host.style.cssText =
+    'all: initial !important; position: fixed !important; left: 0 !important; top: 0 !important; width: 0 !important; height: 0 !important; z-index: 2147483647 !important; pointer-events: none !important; display: none !important; contain: style !important;'
+  applySurfacePreferences(host, preferences)
+  const shadow = host.attachShadow({ mode: 'closed' })
+  const style = document.createElement('style')
+  style.textContent = css
+  return { host, shadow, style }
+}
+
 export const SURFACE_CSS = tokens + '\n' + progress + '\n' + `:host {
   --wt-surface: var(--gcn-surface);
   --wt-ink: var(--gcn-fg);
   --wt-muted: var(--gcn-fg-muted);
   --wt-border: var(--gcn-surface-border);
-  --wt-soft: var(--gcn-btn-bg);
   --wt-accent: var(--gcn-accent);
 }
+:host([data-style='glass']) {
+  --wt-surface: var(--gcn-overlay-bg);
+}
 button, input, summary { font-family: var(--gcn-font); }
-button:focus-visible, input:focus-visible, summary:focus-visible {
+:is(button, input, select, summary, a, [tabindex]):focus-visible {
   outline: 2px solid var(--gcn-focus); outline-offset: 2px;
 }
 :host([data-wt-page-hidden]) *, :host([data-wt-page-hidden]) *::before, :host([data-wt-page-hidden]) *::after { animation: none !important; transition: none !important; }
 @keyframes wt-surface-enter { from { opacity: 0; } to { opacity: 1; } }
-@keyframes wt-surface-exit { from { opacity: var(--wt-exit-opacity, 1); } to { opacity: 0; } }
+@keyframes wt-surface-exit { from { opacity: var(--wt-exit-opacity, 1); transform: translateY(0) scale(1); } to { opacity: 0; transform: translateY(2px) scale(0.985); } }
 [data-wt-closing] { pointer-events: none !important; }
 @media (prefers-reduced-motion: no-preference) {
   .panel, .hint, .selection-toolbar, .popover, .floating-menu:not([hidden]), .notice-speech {
     animation: wt-surface-enter var(--gcn-duration-base) var(--gcn-ease-out);
   }
   :is(.panel, .hint, .selection-toolbar, .popover, .floating-menu, .notice-speech)[data-wt-closing] { animation: wt-surface-exit var(--gcn-duration-exit) var(--gcn-ease-out) both; }
-  button { transition: background-color var(--gcn-duration-fast) var(--gcn-ease), border-color var(--gcn-duration-fast) var(--gcn-ease); }
+  button { transition: background-color var(--gcn-duration-fast) var(--gcn-ease), border-color var(--gcn-duration-fast) var(--gcn-ease), transform var(--gcn-duration-fast) var(--gcn-ease-out); }
+  button:active:not(:disabled) { transform: scale(0.97); }
 }
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } }
 @media (prefers-reduced-transparency: reduce) {

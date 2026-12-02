@@ -23,43 +23,77 @@ export interface UseSettings {
   update(patch: Partial<Settings>): Promise<boolean>
 }
 
+let writeChain: Promise<unknown> = Promise.resolve()
+
 function createSettings(): UseSettings {
-  const settings = shallowRef<Settings>(DEFAULT_SETTINGS)
+  const baseSettings = shallowRef<Settings>(DEFAULT_SETTINGS)
+  const pending = shallowRef<Array<{ id: number; patch: Partial<Settings>; resolvedWatchSeq?: number }>>([])
+  const settings = computed(() =>
+    pending.value.reduce<Settings>((acc, item) => ({ ...acc, ...item.patch }), baseSettings.value),
+  )
   const loaded = ref(false)
   const loadFailed = ref(false)
   const ready = computed(() => loaded.value || loadFailed.value)
   let changed = false
-  // 写入串行执行，避免并发读改写丢失修改
-  let queue: Promise<unknown> = Promise.resolve()
+  let nextPendingId = 0
+  let watchSeq = 0
 
   const stopWatch = watchSettings((next) => {
     changed = true
-    settings.value = next
+    watchSeq += 1
+    baseSettings.value = next
     loaded.value = true
+    loadFailed.value = false
+    if (pending.value.some((item) => item.resolvedWatchSeq !== undefined && item.resolvedWatchSeq < watchSeq)) {
+      pending.value = pending.value.filter((item) => item.resolvedWatchSeq === undefined || item.resolvedWatchSeq >= watchSeq)
+    }
   })
   onScopeDispose(stopWatch)
 
   getSettings().then(
     (value) => {
-      if (!changed) settings.value = value
+      if (!changed) baseSettings.value = value
       loaded.value = true
+      loadFailed.value = false
     },
     () => {
-      loadFailed.value = true
+      if (!loaded.value) loadFailed.value = true
     },
   )
 
   function update(patch: Partial<Settings>): Promise<boolean> {
-    const task = queue.then(() => updateSettings(patch))
-    queue = task.catch(() => undefined)
-    return task.then(
-      (next) => {
+    const id = ++nextPendingId
+    const run = writeChain.then(async () => {
+      const seqBefore = watchSeq
+      const next = await updateSettings(patch)
+      return { next, watched: watchSeq !== seqBefore }
+    })
+    writeChain = run.then(
+      () => undefined,
+      () => undefined,
+    )
+    pending.value = [...pending.value, { id, patch }]
+    return run.then(
+      ({ next, watched }) => {
         changed = true
-        settings.value = next
+        const baseAlreadyHasNext = (Object.keys(patch) as (keyof Settings)[]).every((k) => baseSettings.value[k] === next[k])
+        if (!watched) {
+          baseSettings.value = next
+          pending.value = pending.value.filter((item) => item.id !== id)
+        } else if (baseAlreadyHasNext) {
+          pending.value = pending.value.filter((item) => item.id !== id)
+        } else {
+          const settledAtSeq = watchSeq
+          pending.value = pending.value.map((item) => (item.id === id ? { ...item, resolvedWatchSeq: settledAtSeq } : item))
+        }
         loaded.value = true
+        loadFailed.value = false
         return true
       },
-      () => false,
+      () => {
+        pending.value = pending.value.filter((item) => item.id !== id)
+        return false
+      },
     )
   }
 

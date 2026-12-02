@@ -5,7 +5,7 @@ import type { PageDictionary } from '../../../src/core/types'
 import common from '../../../src/locales/zh-CN/common'
 import commonUi from '../../../src/locales/zh-CN/common-ui'
 import marketplace from '../../../src/locales/zh-CN/marketplace'
-import marketplaceTW from '../../../src/locales/zh-TW/marketplace'
+import { twMarketplace as marketplaceTW } from '../../../src/locales/zh-TW/index'
 
 /** 以通用类型访问词条，便于用任意字符串取值 */
 const dict: PageDictionary = marketplace

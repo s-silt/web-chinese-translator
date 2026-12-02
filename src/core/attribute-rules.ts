@@ -1,10 +1,12 @@
 /**
  * 属性规则（见 types 的 AttributeRule）：按属性名分组；先试正则、再看选择器，首个命中的规则生效。
  */
-import { BUTTON_INPUT_TYPES } from './ignore'
+import { BUTTON_INPUT_TYPES, RULE_ONLY_ATTRIBUTES, TRANSLATABLE_ATTRIBUTES } from './ignore'
 import { applyRule, normalizeText } from './matcher'
 import { safeMatches } from './selectors'
 import type { AttributeRule, RegExpRule } from './types'
+
+const SAFE_RULE_ATTRIBUTES: ReadonlySet<string> = new Set([...TRANSLATABLE_ATTRIBUTES, ...RULE_ONLY_ATTRIBUTES])
 
 /** 按钮类型的 input（调用方已确认是 input） */
 export function isButtonInput(element: Element): boolean {
@@ -21,10 +23,11 @@ export type AttributeRuleSet = ReadonlyMap<string, readonly (readonly [selector:
 
 export const EMPTY_ATTRIBUTE_RULES: AttributeRuleSet = new Map()
 
-/** 按属性名分组；选择器不合法的规则丢弃 */
+/** 按属性名分组；选择器不合法、非安全可译属性或自矛盾值选择器丢弃 */
 export function compileAttributeRules(rules: readonly AttributeRule[], probe: Element): AttributeRuleSet {
   const set = new Map<string, (readonly [string, RegExpRule])[]>()
   for (const [selector, name, pattern, replacement] of rules) {
+    if (!SAFE_RULE_ATTRIBUTES.has(name) || new RegExp(`\\[\\s*${name}\\s*[~|^$*]?=`, 'i').test(selector)) continue
     try {
       probe.matches(selector)
     } catch {
@@ -51,7 +54,9 @@ export function applyAttributeRules(
   if (!list || (name === 'value' && !isValueRuleTarget(element))) return undefined
   const text = normalizeText(source)
   for (const [selector, rule] of list) {
+    rule[0].lastIndex = 0
     if (!rule[0].test(text) || !safeMatches(element, selector)) continue
+    rule[0].lastIndex = 0
     const result = applyRule(text, rule)
     if (result !== undefined) return result === text ? source : result
   }

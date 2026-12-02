@@ -67,17 +67,12 @@
   text-transform: none;
 }
 
-/* 嵌套面板（details 内分区）不加壳 */
-:root[data-style='cyber'] .section .section {
-  background: none;
-  border: 0;
-  box-shadow: none;
-  padding: 0;
-  backdrop-filter: none;
-}
-
 :root[data-style='cyber'] .options-main > .section::before,
-:root[data-style='cyber'] .options-main > .section::after {
+:root[data-style='cyber'] .options-main > .section::after,
+:root[data-style='cyber'] .options-main > .wt-github-group > .section::before,
+:root[data-style='cyber'] .options-main > .wt-github-group > .section::after,
+:root[data-style='cyber'] .options-main > .wt-tools-group > .section::before,
+:root[data-style='cyber'] .options-main > .wt-tools-group > .section::after {
   content: '';
   position: absolute;
   width: 12px;
@@ -86,18 +81,24 @@
   pointer-events: none;
 }
 
-:root[data-style='cyber'] .options-main > .section::before {
+:root[data-style='cyber'] .options-main > .section::before,
+:root[data-style='cyber'] .options-main > .wt-github-group > .section::before,
+:root[data-style='cyber'] .options-main > .wt-tools-group > .section::before {
   top: -1px;
   left: -1px;
   border-top: 1.5px solid var(--gcn-accent);
   border-left: 1.5px solid var(--gcn-accent);
+  border-top-left-radius: inherit;
 }
 
-:root[data-style='cyber'] .options-main > .section::after {
+:root[data-style='cyber'] .options-main > .section::after,
+:root[data-style='cyber'] .options-main > .wt-github-group > .section::after,
+:root[data-style='cyber'] .options-main > .wt-tools-group > .section::after {
   bottom: -1px;
   right: -1px;
   border-bottom: 1.5px solid var(--gcn-accent);
   border-right: 1.5px solid var(--gcn-accent);
+  border-bottom-right-radius: inherit;
 }
 
 /* 模型面板使用 Figma 导出的 HUD 切角装饰，九宫格保持四角比例且不阻挡交互 */
@@ -190,6 +191,7 @@
   left: -1px;
   border-top: 1.5px solid var(--gcn-accent);
   border-left: 1.5px solid var(--gcn-accent);
+  border-top-left-radius: inherit;
 }
 
 :root[data-style='cyber'] .popup-card::after {
@@ -197,6 +199,7 @@
   right: -1px;
   border-bottom: 1.5px solid var(--gcn-accent);
   border-right: 1.5px solid var(--gcn-accent);
+  border-bottom-right-radius: inherit;
 }
 
 :root[data-style='cyber'] .popup-card .ui-button-primary {

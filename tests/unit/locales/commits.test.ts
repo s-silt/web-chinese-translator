@@ -6,7 +6,7 @@ import type { PageDictionary, PageKey } from '../../../src/core/types'
 import commits from '../../../src/locales/zh-CN/commits'
 import checkSummary from '../../../src/locales/zh-CN/commits/check-summary'
 import { formatDate } from '../../../src/locales/zh-CN/helpers'
-import commitsTW from '../../../src/locales/zh-TW/commits'
+import { twCommits as commitsTW } from '../../../src/locales/zh-TW/index'
 
 /** 以通用类型访问词条，便于用任意字符串取值 */
 const dict: PageDictionary = commits

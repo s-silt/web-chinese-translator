@@ -64,13 +64,15 @@ export function splitLongText(text: string, limit = MAX_MODEL_TEXT): LongTextChu
 }
 
 /** 拼接分段译文：换行照旧保留；中文相邻处不留原文的单词间空格。 */
-const CJK_OR_FULLWIDTH = /[、-〿㐀-鿿가-힯！-￮]/
+const CJK_OR_FULLWIDTH = /[\u3001-\u303f\u3040-\u30ff\u31f0-\u31ff\u3400-\u9fff\uac00-\ud7af\uff01-\uffef\uff66-\uff9f]/
+
+const LINE_BREAK_RE = /[\r\n\u2028\u2029]/u
 
 export function joinTranslatedChunks(parts: readonly string[], separators: readonly string[], language: TargetLanguage): string {
   const tight = joinsWithoutSpaces(language)
   return parts.reduce((joined, part, index) => {
     const separator = separators[index - 1] ?? ''
-    if (separator.includes('\n')) return joined + separator + part
+    if (LINE_BREAK_RE.test(separator)) return joined + separator + part
     const adjacent = CJK_OR_FULLWIDTH.test(joined.slice(-1)) || CJK_OR_FULLWIDTH.test(part.slice(0, 1))
     return joined + (tight && adjacent ? '' : separator) + part
   }, '')
@@ -232,19 +234,44 @@ export function canTranslateDevinReviewAnalysisLabel(element: Element): boolean 
 export function canTranslateFixedFormAttributes(element: Element): boolean {
   if (!element.matches('input:not([type="password" i]):not([type="hidden" i]),textarea')) return false
   if (element instanceof HTMLElement && element.isContentEditable) return false
-  return closestComposed(element, `${PROTECTED_CONTENT_SELECTOR},${FIXED_EXCLUDE_SELECTOR}`) === null
+  return closestComposed(element, `[data-wt-bilingual="1"],${PROTECTED_CONTENT_SELECTOR},${FIXED_EXCLUDE_SELECTOR}`) === null
 }
 
-/** closest() 跨 open ShadowRoot 上溯：host 或更外层祖先命中也算排除（保守：跨层受限时视为命中）。 */
+const parentElGetter =
+  typeof Node !== 'undefined' ? Object.getOwnPropertyDescriptor(Node.prototype, 'parentElement')?.get : undefined
+const assignedSlotGetter =
+  typeof Element !== 'undefined' ? Object.getOwnPropertyDescriptor(Element.prototype, 'assignedSlot')?.get : undefined
+const nativeGetRootNode = typeof Node !== 'undefined' ? Node.prototype.getRootNode : undefined
+const nativeClosest = typeof Element !== 'undefined' ? Element.prototype.closest : undefined
+
+/** closest() 跨 open ShadowRoot 与 slot 上溯：host、assignedSlot 或更外层祖先命中也算排除（保守：跨层受限时视为命中）。 */
 export function closestComposed(element: Element, selector: string): Element | null {
-  let current: Element | null = element
-  for (let depth = 0; current !== null && depth < 64; depth++) {
-    const match = current.closest(selector)
+  const queue: Element[] = [element]
+  const seen = new Set<Element>()
+  for (let i = 0; i < queue.length; i++) {
+    if (seen.size >= 128) return element
+    const current = queue[i]!
+    if (seen.has(current)) continue
+    seen.add(current)
+    let match: Element | null
+    try {
+      match = nativeClosest ? nativeClosest.call(current, selector) : current.closest(selector)
+    } catch {
+      match = null
+    }
     if (match !== null) return match
-    const root = current.getRootNode()
-    current = root instanceof ShadowRoot ? root.host : null
+    for (
+      let cursor: Element | null = current;
+      cursor !== null;
+      cursor = parentElGetter ? parentElGetter.call(cursor) : (cursor.parentNode instanceof Element ? cursor.parentNode : null)
+    ) {
+      const slot = assignedSlotGetter ? assignedSlotGetter.call(cursor) : cursor.assignedSlot
+      if (slot instanceof Element) queue.push(slot)
+    }
+    const root = nativeGetRootNode ? nativeGetRootNode.call(current) : current.getRootNode()
+    if (root instanceof ShadowRoot && root.host instanceof Element) queue.push(root.host)
   }
-  return current
+  return null
 }
 
 export function isExcludedElement(element: Element): boolean {

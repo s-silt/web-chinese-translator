@@ -94,6 +94,10 @@ export function useVirtualList<T>(options: VirtualListOptions<T>): VirtualList<T
     return index === -1 ? undefined : index
   })
 
+  watch(pinned, (index) => {
+    if (focused.value !== undefined && index === undefined) focused.value = undefined
+  })
+
   /** 要渲染的序号（升序）：范围内的行；焦点行在范围外时加上它与相邻的行 */
   const indexes = computed(() => {
     const count = toValue(options.source).length

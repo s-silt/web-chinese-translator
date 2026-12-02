@@ -5,7 +5,7 @@ import type { PageDictionary, PageKey } from '../../../src/core/types'
 import actions from '../../../src/locales/zh-CN/actions'
 import { deploymentStatus, formatDuration } from '../../../src/locales/zh-CN/actions/format'
 import { formatDate, relativeTime } from '../../../src/locales/zh-CN/helpers'
-import actionsTW from '../../../src/locales/zh-TW/actions'
+import { twActions as actionsTW } from '../../../src/locales/zh-TW/index'
 
 /** 以通用类型访问词条，便于用任意字符串取值 */
 const dict: PageDictionary = actions

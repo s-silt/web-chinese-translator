@@ -152,6 +152,22 @@ function isMetaLexicalHost(host: string): boolean {
   )
 }
 
+function decodeChatPathname(pathname: string): string | undefined {
+  const segments = pathname.split('/')
+  const decoded: string[] = []
+  for (const segment of segments) {
+    if (/%2f|%5c/i.test(segment)) return undefined
+    try {
+      const value = decodeURIComponent(segment)
+      if (value.includes('/') || value.includes('\\')) return undefined
+      decoded.push(value)
+    } catch {
+      return undefined
+    }
+  }
+  return decoded.join('/')
+}
+
 export function isSupportedChatUrl(value: string): boolean {
   try {
     const url = new URL(value)
@@ -159,9 +175,11 @@ export function isSupportedChatUrl(value: string): boolean {
     const host = url.hostname.toLowerCase()
     const slack = isSlackChatHost(host)
     if (!slack && !EXACT_CHAT_HOSTS.has(host)) return false
-    if (host === 'web.telegram.org' && !/^\/(?:a|k)(?:\/|$)/.test(url.pathname)) return false
-    if (slack && !SLACK_CHAT_PATH.test(url.pathname)) return false
-    return !BLOCKED_CHAT_PATH.test(url.pathname)
+    const pathname = decodeChatPathname(url.pathname)
+    if (pathname === undefined) return false
+    if (host === 'web.telegram.org' && !/^\/(?:a|k)(?:\/|$)/.test(pathname)) return false
+    if (slack && !SLACK_CHAT_PATH.test(pathname)) return false
+    return !BLOCKED_CHAT_PATH.test(pathname)
   } catch {
     return false
   }
@@ -177,30 +195,115 @@ function pageHost(): string {
   }
 }
 
-function closestAcrossShadow(element: Element, selector: string): Element | null {
-  let current: Element | null = element
-  for (let depth = 0; current !== null && depth < 64; depth += 1) {
-    const match = current.closest(selector)
-    if (match !== null) return match
-    const root = current.getRootNode()
-    current = root instanceof ShadowRoot ? root.host : null
+const parentElGetter =
+  typeof Node !== 'undefined' ? Object.getOwnPropertyDescriptor(Node.prototype, 'parentElement')?.get : undefined
+const shadowRootGetter =
+  typeof Element !== 'undefined' ? Object.getOwnPropertyDescriptor(Element.prototype, 'shadowRoot')?.get : undefined
+const elShadowRoot = (el: Element): ShadowRoot | null => (shadowRootGetter ? shadowRootGetter.call(el) : el.shadowRoot)
+const nativeMatches = typeof Element !== 'undefined' ? Element.prototype.matches : undefined
+const nativeGetAttr = typeof Element !== 'undefined' ? Element.prototype.getAttribute : undefined
+const IGNORED_CHAT_ANCESTOR =
+  '.public-DraftEditorPlaceholder-root,[data-placeholder],[data-slate-zero-width],[data-slate-placeholder]'
+
+const getParentEl = (el: Node): Element | null =>
+  parentElGetter ? parentElGetter.call(el) : (el.parentNode instanceof Element ? el.parentNode : null)
+
+function elMatches(el: Element, selector: string): boolean {
+  try {
+    return nativeMatches ? nativeMatches.call(el, selector) : el.matches(selector)
+  } catch {
+    return false
   }
-  return null
+}
+
+function elAttr(el: Element, name: string): string | null {
+  return nativeGetAttr ? nativeGetAttr.call(el, name) : el.getAttribute(name)
+}
+
+const nativeGetRootNode = typeof Node !== 'undefined' ? Node.prototype.getRootNode : undefined
+
+function isHiddenEl(el: Element, self = true): boolean {
+  if (el instanceof HTMLElement && (el.style.display === 'none' || (self && (el.style.visibility === 'hidden' || el.style.visibility === 'collapse')))) {
+    return true
+  }
+  if (elAttr(el, 'hidden') !== null || elAttr(el, 'inert') !== null || elAttr(el, 'aria-hidden') === 'true') return true
+  const win = el.ownerDocument?.defaultView
+  if (!win || typeof win.getComputedStyle !== 'function') return false
+  try {
+    const cs = win.getComputedStyle(el) as CSSStyleDeclaration & { contentVisibility?: string }
+    return cs.display === 'none' || cs.contentVisibility === 'hidden' || (self && (cs.visibility === 'hidden' || cs.visibility === 'collapse'))
+  } catch {
+    return false
+  }
+}
+
+function closestAcrossShadow(
+  element: Element,
+  selector: string,
+  failClosed = false,
+  checkHidden = false,
+): boolean {
+  const queue: Element[] = [element]
+  const seen = new Set<Element>()
+  const inspectClosed = (globalThis as { chrome?: { dom?: { openOrClosedShadowRoot?: (el: Element) => ShadowRoot | null } } })
+    .chrome?.dom?.openOrClosedShadowRoot
+  for (let i = 0; i < queue.length; i += 1) {
+    if (seen.size >= 128) return failClosed
+    const cur = queue[i]!
+    if (seen.has(cur)) continue
+    seen.add(cur)
+    if (elMatches(cur, selector) || (checkHidden && isHiddenEl(cur, cur === element))) return true
+    if (cur.assignedSlot instanceof Element) {
+      queue.push(cur.assignedSlot)
+    } else if (failClosed) {
+      const parent = getParentEl(cur)
+      if (parent !== null) {
+        let projected = false
+        const hostShadow = elShadowRoot(parent)
+        if (hostShadow !== null) {
+          for (const slot of hostShadow.querySelectorAll('slot')) {
+            if (slot.assignedNodes().includes(cur)) { queue.push(slot); projected = true }
+          }
+          if (checkHidden && !projected) return true
+        } else if (typeof inspectClosed === 'function') {
+          try {
+            const closedRoot = inspectClosed(parent)
+            if (closedRoot !== null && closedRoot !== undefined) {
+              for (const slot of closedRoot.querySelectorAll('slot')) {
+                if (slot.assignedNodes().includes(cur)) { queue.push(slot); projected = true }
+              }
+              if (checkHidden && !projected) return true
+            }
+          } catch {
+            // Ignore unprivileged closed-root access errors
+          }
+        }
+      }
+    }
+    const parent = getParentEl(cur)
+    if (parent !== null) {
+      queue.push(parent)
+    } else {
+      const root = nativeGetRootNode ? nativeGetRootNode.call(cur) : cur.getRootNode()
+      if (root instanceof ShadowRoot && root.host instanceof Element) queue.push(root.host)
+    }
+  }
+  return false
 }
 
 export function chatEditorKind(element: HTMLElement): ChatEditorKind | undefined {
-  if (element.getAttribute('contenteditable') !== 'true') return undefined
-  if (element.matches('.ProseMirror')) return 'pm'
-  if (element.matches('[data-lexical-editor="true"],[data-lexical-editor=""]')) return 'lexical'
-  if (element.matches('.ql-editor')) return 'quill'
+  if (elAttr(element, 'contenteditable') !== 'true') return undefined
+  if (elMatches(element, '.ProseMirror')) return 'pm'
+  if (elMatches(element, '[data-lexical-editor="true"],[data-lexical-editor=""]')) return 'lexical'
+  if (elMatches(element, '.ql-editor')) return 'quill'
   if (
-    element.matches('.public-DraftEditor-content') ||
-    closestAcrossShadow(element, '.DraftEditor-root') !== null ||
+    elMatches(element, '.public-DraftEditor-content') ||
+    closestAcrossShadow(element, '.DraftEditor-root', false) ||
     element.querySelector('[data-contents="true"],[data-block="true"]') !== null
   ) {
     return 'draft'
   }
-  if (element.matches('[data-slate-editor="true"],[data-slate-editor=""]')) return 'slate'
+  if (elMatches(element, '[data-slate-editor="true"],[data-slate-editor=""]')) return 'slate'
   const host = pageHost()
   if (isMetaLexicalHost(host)) return 'lexical'
   if (isSlackChatHost(host) || host === 'gemini.google.com' || host === 'www.linkedin.com' || host === 'linkedin.com') {
@@ -216,9 +319,11 @@ export function isChatEditorCandidate(element: Element): element is HTMLElement 
 }
 
 function isAllowedChatMarkup(element: HTMLElement): boolean {
+  if (elShadowRoot(element) !== null) return false
   const walker = element.ownerDocument.createTreeWalker(element, NodeFilter.SHOW_ELEMENT)
   for (let current = walker.nextNode(); current !== null; current = walker.nextNode()) {
-    if (!(current instanceof Element) || isIgnoredChatSubtree(current)) continue
+    if (!(current instanceof Element) || isIgnoredChatSubtree(current, element)) continue
+    if (elShadowRoot(current) !== null) return false
     if (!ALLOWED_CHAT_TAGS.has(current.tagName)) return false
   }
   return true
@@ -226,50 +331,108 @@ function isAllowedChatMarkup(element: HTMLElement): boolean {
 
 function hasBlockedChatContent(element: HTMLElement): boolean {
   for (const node of element.querySelectorAll(BLOCKED_CHAT_SELECTOR)) {
-    if (!isIgnoredChatSubtree(node)) return true
+    if (!isIgnoredChatSubtree(node, element)) return true
+  }
+  return false
+}
+
+function hasHiddenVisibleMismatch(element: HTMLElement): boolean {
+  const stack: Node[] = [element]
+  while (stack.length > 0) {
+    const cur = stack.pop()!
+    if (cur instanceof Element) {
+      if (isIgnoredChatSubtree(cur, element)) continue
+      if (cur !== element && isHiddenEl(cur)) {
+        const sub: Node[] = [cur]
+        while (sub.length > 0) {
+          const inner = sub.pop()!
+          if (inner instanceof Element) {
+            if (inner !== cur && isIgnoredChatSubtree(inner, element)) continue
+            if (inner instanceof HTMLBRElement) return true
+            for (let i = inner.childNodes.length - 1; i >= 0; i--) sub.push(inner.childNodes[i]!)
+          } else if (inner instanceof Text && inner.data !== '') {
+            return true
+          }
+        }
+        continue
+      }
+      for (let i = cur.childNodes.length - 1; i >= 0; i--) stack.push(cur.childNodes[i]!)
+    }
   }
   return false
 }
 
 function isLexicalManagedBreak(node: Node): boolean {
-  return node instanceof HTMLBRElement && node.getAttribute('data-lexical-managed-linebreak') === 'true'
+  return node instanceof HTMLBRElement && elAttr(node, 'data-lexical-managed-linebreak') === 'true'
 }
 
 function isDraftManagedBreak(node: Node): boolean {
-  return node instanceof HTMLBRElement && node.getAttribute('data-text') === 'true'
+  return node instanceof HTMLBRElement && elAttr(node, 'data-text') === 'true'
 }
 
-function isIgnoredChatSubtree(node: Element): boolean {
+function isIgnoredChatSubtree(node: Element, root: Element): boolean {
+  if (node === root) return false
   if (isLexicalManagedBreak(node) || isDraftManagedBreak(node)) return true
-  return node.classList.contains('ProseMirror-trailingBreak') ||
-    node.classList.contains('ProseMirror-separator') ||
-    node.classList.contains('ProseMirror-gapcursor') ||
-    node.classList.contains('public-DraftEditorPlaceholder-root') ||
-    node.hasAttribute('data-placeholder') ||
-    node.hasAttribute('data-slate-zero-width') ||
-    node.hasAttribute('data-slate-placeholder') ||
-    node.closest('.public-DraftEditorPlaceholder-root,[data-placeholder],[data-slate-zero-width],[data-slate-placeholder]') !== null
+  if (elMatches(node, '.ProseMirror-trailingBreak,.ProseMirror-separator,.ProseMirror-gapcursor')) {
+    return true
+  }
+  for (let cur: Element | null = node; cur !== null && cur !== root; cur = getParentEl(cur)) {
+    if (elMatches(cur, IGNORED_CHAT_ANCESTOR)) return true
+  }
+  return false
 }
 
 function directChatBlocks(element: HTMLElement): HTMLElement[] {
   const blocks: HTMLElement[] = []
-  for (const child of element.children) {
-    if (child instanceof HTMLElement && !isIgnoredChatSubtree(child) && (child.tagName === 'P' || child.tagName === 'DIV')) {
-      blocks.push(child)
+  for (const child of element.childNodes) {
+    if (child instanceof Text) {
+      if (child.data !== '') return []
+      continue
     }
+    if (child instanceof Comment) continue
+    if (!(child instanceof HTMLElement)) return []
+    if (isIgnoredChatSubtree(child, element)) continue
+    if (child.tagName !== 'P' && child.tagName !== 'DIV') return []
+    blocks.push(child)
   }
   return blocks
 }
 
-function flatChatBlocks(element: HTMLElement): boolean {
-  const blocks = directChatBlocks(element)
-  let nonIgnoredChildren = 0
-  for (const child of element.children) {
-    if (!isIgnoredChatSubtree(child)) nonIgnoredChildren += 1
+function hasDirectBlockSiblingText(element: HTMLElement): boolean {
+  let sawBlock = false
+  let sawText = false
+  for (const child of element.childNodes) {
+    if (child instanceof Text && child.data !== '') sawText = true
+    else if (child instanceof Element && !isIgnoredChatSubtree(child, element) && (child.tagName === 'P' || child.tagName === 'DIV')) {
+      sawBlock = true
+    }
   }
-  if (blocks.length === 0 || blocks.length !== nonIgnoredChildren) return false
+  return sawBlock && sawText
+}
+
+function flatChatBlocks(element: HTMLElement): boolean {
+  if (hasDirectBlockSiblingText(element)) return false
+  const blocks = directChatBlocks(element)
+  if (blocks.length === 0) return false
   for (const block of blocks) {
     if (block.querySelector('p,div') !== null) return false
+  }
+  return true
+}
+
+function allContentInsideBlocks(element: HTMLElement, blocks: readonly HTMLElement[]): boolean {
+  const allowed = new Set<Element>(blocks)
+  const stack: Node[] = []
+  for (let i = element.childNodes.length - 1; i >= 0; i--) stack.push(element.childNodes[i]!)
+  while (stack.length > 0) {
+    const cur = stack.pop()!
+    if (cur instanceof Element) {
+      if (allowed.has(cur) || isIgnoredChatSubtree(cur, element)) continue
+      if (cur instanceof HTMLBRElement) return false
+      for (let i = cur.childNodes.length - 1; i >= 0; i--) stack.push(cur.childNodes[i]!)
+    } else if (cur instanceof Text && cur.data !== '') {
+      return false
+    }
   }
   return true
 }
@@ -277,7 +440,7 @@ function flatChatBlocks(element: HTMLElement): boolean {
 function draftChatBlocks(element: HTMLElement): HTMLElement[] {
   const blocks: HTMLElement[] = []
   for (const node of element.querySelectorAll('[data-block="true"]')) {
-    if (node instanceof HTMLElement && !isIgnoredChatSubtree(node)) blocks.push(node)
+    if (node instanceof HTMLElement && !isIgnoredChatSubtree(node, element)) blocks.push(node)
   }
   return blocks
 }
@@ -288,13 +451,13 @@ function validDraftChatBlocks(element: HTMLElement): boolean {
   for (const block of blocks) {
     if (block.querySelector('[data-block="true"],p') !== null) return false
   }
-  return true
+  return allContentInsideBlocks(element, blocks)
 }
 
 function slateChatBlocks(element: HTMLElement): HTMLElement[] {
   const blocks: HTMLElement[] = []
   for (const child of element.children) {
-    if (child instanceof HTMLElement && !isIgnoredChatSubtree(child) && child.getAttribute('data-slate-node') === 'element') {
+    if (child instanceof HTMLElement && !isIgnoredChatSubtree(child, element) && elAttr(child, 'data-slate-node') === 'element') {
       blocks.push(child)
     }
   }
@@ -304,102 +467,97 @@ function slateChatBlocks(element: HTMLElement): HTMLElement[] {
 function validSlateChatBlocks(element: HTMLElement): boolean {
   if (element.querySelector('[data-slate-node="element"] [data-slate-node="element"]') !== null) return false
   const blocks = slateChatBlocks(element)
-  return blocks.length > 0 || flatChatBlocks(element)
+  if (blocks.length === 0) return flatChatBlocks(element)
+  return allContentInsideBlocks(element, blocks)
 }
 
 export function isChatPlainEditor(element: Element): element is HTMLElement {
   if (!isChatEditorCandidate(element) || !element.isConnected) return false
-  if (element.getAttribute('aria-readonly') === 'true' || element.getAttribute('aria-disabled') === 'true') return false
-  if (element.hidden || element.inert || closestAcrossShadow(element, '[hidden],[inert],[aria-hidden="true"],[data-sensitive],[data-wt-root]') !== null) {
+  if (elAttr(element, 'aria-readonly') === 'true' || elAttr(element, 'aria-disabled') === 'true') return false
+  if (closestAcrossShadow(element, '[hidden],[inert],[aria-hidden="true"],[data-sensitive],[data-wt-root]', true, true)) {
     return false
   }
-  const style = element.style
-  if (style.display === 'none' || style.visibility === 'hidden') return false
+  if (element.querySelector('[data-sensitive],[data-wt-root]') !== null) return false
   const kind = chatEditorKind(element)
   if (kind === 'draft') {
-    if (!validDraftChatBlocks(element)) return false
+    if (hasDirectBlockSiblingText(element) || !validDraftChatBlocks(element)) return false
   } else if (kind === 'slate') {
-    if (!validSlateChatBlocks(element)) return false
-  } else if (kind !== 'pm' && !flatChatBlocks(element)) {
+    if (hasDirectBlockSiblingText(element) || !validSlateChatBlocks(element)) return false
+  } else if (kind === 'pm') {
+    if (hasDirectBlockSiblingText(element)) return false
+    const blocks = directChatBlocks(element)
+    if (blocks.length > 0 ? !flatChatBlocks(element) : element.querySelector('p,div') !== null) return false
+  } else if (!flatChatBlocks(element)) {
     return false
   }
   if (!isAllowedChatMarkup(element)) return false
-  if (hasBlockedChatContent(element)) return false
+  if (hasBlockedChatContent(element) || hasHiddenVisibleMismatch(element)) return false
   for (const locked of element.querySelectorAll('[contenteditable]')) {
-    if (!isIgnoredChatSubtree(locked)) return false
+    if (!isIgnoredChatSubtree(locked, element)) return false
   }
   return true
 }
 
-function readChatNode(node: Node, block: HTMLElement): string {
-  if (node instanceof Element && isIgnoredChatSubtree(node)) return ''
-  if (node instanceof Text) return node.data
-  if (!(node instanceof Element)) return ''
+function meaningfulChatChildren(node: Node, root: HTMLElement): Node[] {
   const meaningful: Node[] = []
   for (const child of node.childNodes) {
-    if (child instanceof Element && isIgnoredChatSubtree(child)) continue
-    if (child instanceof Text && child.data === '') continue
-    meaningful.push(child)
-  }
-  if (node === block && meaningful.length === 1 && meaningful[0] instanceof HTMLBRElement &&
-    block.querySelector('.ProseMirror-trailingBreak') === null) return ''
-  let text = ''
-  for (const child of node.childNodes) {
-    if (child instanceof Element && isIgnoredChatSubtree(child)) continue
-    if (child instanceof Text) {
-      text += child.data
-    } else if (child instanceof HTMLBRElement) {
-      text += '\n'
-    } else if (child instanceof Element) {
-      text += readChatNode(child, block)
-    }
-  }
-  return text
-}
-
-function meaningfulChatChildren(node: Node): Node[] {
-  const meaningful: Node[] = []
-  for (const child of node.childNodes) {
-    if (child instanceof Element && isIgnoredChatSubtree(child)) continue
+    if (child instanceof Element && isIgnoredChatSubtree(child, root)) continue
     if (child instanceof Text && child.data === '') continue
     meaningful.push(child)
   }
   return meaningful
 }
 
-function readInlineChat(node: Node): string {
+function readInlineChat(node: Node, root: HTMLElement): string {
+  const stack: Node[] = []
+  for (let i = node.childNodes.length - 1; i >= 0; i--) stack.push(node.childNodes[i]!)
   let text = ''
-  for (const child of node.childNodes) {
-    if (child instanceof Element && isIgnoredChatSubtree(child)) continue
-    if (child instanceof Text) text += child.data
-    else if (child instanceof HTMLBRElement) text += '\n'
-    else if (child instanceof Element) text += readInlineChat(child)
+  while (stack.length > 0) {
+    const cur = stack.pop()!
+    if (cur instanceof Element) {
+      if (isIgnoredChatSubtree(cur, root) || isHiddenEl(cur)) continue
+      if (cur instanceof HTMLBRElement) {
+        text += '\n'
+        continue
+      }
+      for (let i = cur.childNodes.length - 1; i >= 0; i--) stack.push(cur.childNodes[i]!)
+    } else if (cur instanceof Text) {
+      text += cur.data
+    }
   }
   return text
 }
 
-function readLexicalBlock(block: HTMLElement): string {
-  return readInlineChat(block)
+function readChatNode(block: HTMLElement, root: HTMLElement): string {
+  const meaningful = meaningfulChatChildren(block, root)
+  if (meaningful.length === 1 && meaningful[0] instanceof HTMLBRElement && block.querySelector('.ProseMirror-trailingBreak') === null) {
+    return ''
+  }
+  return readInlineChat(block, root)
 }
 
-function readQuillBlock(block: HTMLElement): string {
-  const meaningful = meaningfulChatChildren(block)
-  if (meaningful.length === 1 && meaningful[0] instanceof HTMLBRElement) return ''
-  return readInlineChat(block)
+function readLexicalBlock(block: HTMLElement, root: HTMLElement): string {
+  return readInlineChat(block, root)
 }
 
-function readRoosterBlock(block: HTMLElement): string {
-  const meaningful = meaningfulChatChildren(block)
+function readQuillBlock(block: HTMLElement, root: HTMLElement): string {
+  const meaningful = meaningfulChatChildren(block, root)
   if (meaningful.length === 1 && meaningful[0] instanceof HTMLBRElement) return ''
-  let text = readInlineChat(block)
+  return readInlineChat(block, root)
+}
+
+function readRoosterBlock(block: HTMLElement, root: HTMLElement): string {
+  const meaningful = meaningfulChatChildren(block, root)
+  if (meaningful.length === 1 && meaningful[0] instanceof HTMLBRElement) return ''
+  let text = readInlineChat(block, root)
   const last = meaningful[meaningful.length - 1]
   if (last instanceof HTMLBRElement && text.endsWith('\n')) text = text.slice(0, -1)
   return text
 }
 
-function readJoinedChat(element: HTMLElement, readBlock: (block: HTMLElement) => string, separator: string): string {
+function readJoinedChat(element: HTMLElement, readBlock: (block: HTMLElement, root: HTMLElement) => string, separator: string): string {
   if (!flatChatBlocks(element)) return ''
-  return directChatBlocks(element).map((block) => readBlock(block)).join(separator)
+  return directChatBlocks(element).map((block) => readBlock(block, element)).join(separator)
 }
 
 export function readChatDraft(element: HTMLElement): string {
@@ -410,16 +568,17 @@ export function readChatDraft(element: HTMLElement): string {
   if (kind === 'draft') {
     if (!validDraftChatBlocks(element)) return ''
     const blocks = draftChatBlocks(element)
-    if (blocks.length > 0) return blocks.map((block) => readQuillBlock(block)).join('\n')
+    if (blocks.length > 0) return blocks.map((block) => readQuillBlock(block, element)).join('\n')
     return readJoinedChat(element, readQuillBlock, '\n')
   }
   if (kind === 'slate') {
     if (!validSlateChatBlocks(element)) return ''
     const blocks = slateChatBlocks(element)
-    if (blocks.length > 0) return blocks.map((block) => readInlineChat(block)).join('\n')
+    if (blocks.length > 0) return blocks.map((block) => readInlineChat(block, element)).join('\n')
     return readJoinedChat(element, readInlineChat, '\n')
   }
+  if (hasDirectBlockSiblingText(element)) return ''
   const blocks = directChatBlocks(element)
   if (blocks.length === 0) return readChatNode(element, element)
-  return blocks.map((block) => readChatNode(block, block)).join('\n')
+  return blocks.map((block) => readChatNode(block, element)).join('\n')
 }
