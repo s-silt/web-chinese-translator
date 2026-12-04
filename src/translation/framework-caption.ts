@@ -1,10 +1,9 @@
 import { FRAMEWORK_RENDER_ROOT } from '../core/framework-ownership'
-import { TRANSIENT_UI_SELECTOR } from '../core/transient-ui'
 import type { BilingualStyle } from './preferences-extra'
 import { closestComposed } from './sites'
 
 const frameworkRoots = `${FRAMEWORK_RENDER_ROOT},[data-v-app],[data-reactroot],turbo-frame`
-const ownedUi = `${TRANSIENT_UI_SELECTOR},[data-radix-popper-content-wrapper],[data-headlessui-portal]`
+const ownedUi = '[cmdk-root],[data-sonner-toast],[data-radix-popper-content-wrapper],[data-headlessui-portal]'
 
 /** Portals can be siblings of a declared render root. They share its document. */
 export function needsNonstructuralCaption(element: Element): boolean {

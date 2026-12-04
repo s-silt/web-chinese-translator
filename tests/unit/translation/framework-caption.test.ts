@@ -3,6 +3,16 @@ import { needsNonstructuralCaption } from '../../../src/translation/framework-ca
 
 afterEach(() => document.body.replaceChildren())
 
+it('keeps native popover captions styled until the page declares framework ownership', () => {
+  const panel = document.body.appendChild(document.createElement('div'))
+  panel.setAttribute('popover', 'manual')
+  panel.setAttribute('role', 'dialog')
+  const caption = panel.appendChild(document.createElement('p'))
+  expect(needsNonstructuralCaption(caption)).toBe(false)
+  panel.setAttribute('data-headlessui-portal', '')
+  expect(needsNonstructuralCaption(caption)).toBe(true)
+})
+
 it('keeps styled captions in ordinary open roots and protects projected and custom-component DOM', () => {
   const host = document.body.appendChild(document.createElement('div'))
   const outer = host.attachShadow({ mode: 'open' })
