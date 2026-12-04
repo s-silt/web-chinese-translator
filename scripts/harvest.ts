@@ -7,6 +7,7 @@
 import { mkdir, readFile, writeFile } from 'node:fs/promises'
 import { resolve } from 'node:path'
 import { parseArgs } from 'node:util'
+import { pathToFileURL } from 'node:url'
 import { chromium, type BrowserContext, type Page } from '@playwright/test'
 import { BUTTON_INPUT_TYPES, IGNORE_SELECTORS, IGNORE_TAGS, TRANSLATABLE_ATTRIBUTES } from '../src/core/ignore'
 import { TIME_TAGS } from '../src/core/dom'
@@ -15,6 +16,7 @@ import { detectPages } from '../src/core/page'
 import type { PageKey } from '../src/core/types'
 import { zhCN } from '../src/locales/zh-CN/index'
 import { extractStrings, type HarvestedString } from './harvest-extract'
+import { COLAB_HOST, isEmptyShell, pageCollector, pageFailure } from './colab-opt/audit-sites'
 
 export type { HarvestedString }
 
@@ -39,7 +41,7 @@ export interface HarvestedPage {
   readonly strings: readonly HarvestedString[]
 }
 
-interface Task {
+export interface Task {
   readonly area: string
   readonly url: string
   readonly follow?: FollowSpec
@@ -63,14 +65,27 @@ async function settle(page: Page): Promise<void> {
   await page.waitForLoadState('networkidle', { timeout: 5_000 }).catch(() => undefined)
 }
 
-/** 内容脚本只注入这两个站点 */
-const GITHUB_HOSTS: ReadonlySet<string> = new Set(['github.com', 'gist.github.com'])
-
-/** 跳到登录页，或跳出 GitHub 站点（如 /apps/dependabot → docs.github.com） */
-function isRedirectedAway(requested: string, final: string): boolean {
-  const { hostname, pathname } = new URL(final)
-  if (!GITHUB_HOSTS.has(hostname)) return true
-  return !new URL(requested).pathname.startsWith('/login') && (pathname === '/login' || pathname.startsWith('/session'))
+export async function originalStrings(page: Page, prebuilt?: string): Promise<HarvestedString[]> {
+  const url = new URL(page.url())
+  if (url.hostname === COLAB_HOST) {
+    const collector = await pageCollector(page, prebuilt)
+    try {
+      return await collector.evaluate((api) => {
+        const sample = api.takeSnapshot({ colab: true, selectors: [], controls: '', exclude: '' })
+        return api.harvestFixed(sample)
+      })
+    } finally {
+      await collector.dispose()
+    }
+  }
+  const scopes = detectPages(url)
+  return page.evaluate(extractStrings, {
+    ignoreSelector: [...IGNORE_SELECTORS, ...matcher.ignoreSelectors(scopes)].join(','),
+    ignoreTags: [...IGNORE_TAGS],
+    timeTags: [...TIME_TAGS],
+    attributes: TRANSLATABLE_ATTRIBUTES,
+    buttonTypes: [...BUTTON_INPUT_TYPES],
+  })
 }
 
 async function visit(page: Page, task: Task): Promise<{ page: HarvestedPage; links: string[] }> {
@@ -83,24 +98,21 @@ async function visit(page: Page, task: Task): Promise<{ page: HarvestedPage; lin
     }
     await settle(page)
     const finalUrl = page.url()
-    const scopes = detectPages(new URL(finalUrl))
-    const ignoreSelector = [...IGNORE_SELECTORS, ...matcher.ignoreSelectors(scopes)].join(',')
-    const strings = await page.evaluate(extractStrings, {
-      ignoreSelector,
-      ignoreTags: [...IGNORE_TAGS],
-      timeTags: [...TIME_TAGS],
-      attributes: TRANSLATABLE_ATTRIBUTES,
-      buttonTypes: [...BUTTON_INPUT_TYPES],
-    })
-    const links = task.follow ? await page.evaluate(collectLinks) : []
+    const location = new URL(finalUrl)
+    const scopes = location.hostname === COLAB_HOST ? [] : detectPages(location)
+    const failed = pageFailure(task.url, finalUrl, status)
+    const strings = failed ? [] : await originalStrings(page)
+    const bodyLength = await page.evaluate(() => document.body?.innerText.trim().length ?? 0)
+    const redirected = Boolean(failed) || isEmptyShell(await page.title(), bodyLength, strings.length)
+    const links = task.follow && !redirected ? await page.evaluate(collectLinks) : []
     return {
-      page: { url: task.url, finalUrl, status, redirected: isRedirectedAway(task.url, finalUrl), scopes, strings },
+      page: { url: task.url, finalUrl, status, redirected, scopes, strings },
       links,
     }
   }
 }
 
-function expandFollow(task: Task, links: readonly string[]): Task[] {
+export function expandFollow(task: Task, links: readonly string[]): Task[] {
   const follow = task.follow
   if (!follow) return []
   const pattern = new RegExp(follow.pattern)
@@ -148,7 +160,7 @@ async function runQueue(
   return results
 }
 
-function toTasks(config: Record<string, readonly UrlSpec[]>, areas: ReadonlySet<string> | undefined): Task[] {
+export function toTasks(config: Record<string, readonly UrlSpec[]>, areas?: ReadonlySet<string>): Task[] {
   return Object.entries(config)
     .filter(([area]) => !areas || areas.has(area))
     .flatMap(([area, specs]) =>
@@ -192,4 +204,4 @@ async function main(): Promise<void> {
   }
 }
 
-await main()
+if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1])).href) await main()

@@ -17,6 +17,9 @@ import { TITLE_SEPARATOR } from '../src/core/title'
 import type { PageDictionary, PageKey } from '../src/core/types'
 import { zhCN } from '../src/locales/zh-CN/index'
 import { isLikelyContent } from './content'
+import { COLAB_HOST, pageFailure } from './colab-opt/audit-sites'
+import { fixedTranslationWith } from '../src/translation/dictionaries'
+import { isCollectable } from '../src/core/untranslated'
 import type { HarvestedPage } from './harvest'
 import { expandGroup, groupTexts, HARVEST_MAX_LENGTH, type HarvestedString } from './harvest-extract'
 import {
@@ -75,15 +78,21 @@ async function loadPages(rawDirs: readonly string[]): Promise<LoadedPage[]> {
     .flat()
     .flatMap(({ area, pages }) =>
       pages
-        .filter((page) => !page.redirected && isGitHubPage(page.finalUrl))
+        .filter((page) => !page.redirected && page.strings.length > 0 && !pageFailure(page.url, page.finalUrl, page.status))
         .map((page) => ({ area, page, scopes: detectPages(new URL(page.finalUrl)) })),
     )
 }
 
-/** 旧采集数据未标记跳出站点的页面（如 /apps/dependabot → docs.github.com） */
-function isGitHubPage(url: string): boolean {
-  const { hostname } = new URL(url)
-  return hostname === 'github.com' || hostname === 'gist.github.com'
+export async function fixedColabTable(root = 'public/dictionaries/zh-CN'): Promise<Record<string, string>> {
+  const load = async (name: string) => JSON.parse(await readFile(resolve(root, name + '.json'), 'utf8')) as Record<string, string>
+  let colab: Record<string, string>
+  try {
+    colab = await load('colab')
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === 'ENOENT') return {}
+    throw error
+  }
+  return { ...await load('common'), ...colab }
 }
 
 /** 文本组按引擎的做法展开：整组命中计整组文字，否则计各段 */
@@ -210,9 +219,11 @@ async function main(): Promise<void> {
     },
   })
   const pages = await loadPages(values.raw.map((dir) => resolve(dir)))
+  const githubPages = pages.filter(({ page }) => new URL(page.finalUrl).hostname !== COLAB_HOST)
+  const githubPageCount = new Set(githubPages.map(({ page }) => page.finalUrl)).size
   const totalPages = new Set(pages.map(({ page }) => page.finalUrl)).size
   const matcher = createMatcher(zhCN)
-  const stats = collect(pages, (text, scopes) => matcher.translate(text, scopes))
+  const stats = collect(githubPages, (text, scopes) => matcher.translate(text, scopes))
   const byArea = new Map<string, string[]>()
   const summary: Record<string, { total: number; translated: number; missing: number; coverage: number }> = {}
 
@@ -220,7 +231,7 @@ async function main(): Promise<void> {
     (a, b) => b.pages.size - a.pages.size || b.count - a.count || a.text.localeCompare(b.text),
   )
   for (const stat of sorted) {
-    const area = assignArea(stat, totalPages)
+    const area = assignArea(stat, githubPageCount)
     const results = [...stat.scopes.values()].map((scopes) => matcher.translate(stat.text, scopes))
     const translated = results.every((result) => result !== undefined)
     const entry = (summary[area] ??= { total: 0, translated: 0, missing: 0, coverage: 0 })
@@ -233,6 +244,28 @@ async function main(): Promise<void> {
     byArea.set(area, [...(byArea.get(area) ?? []), line.join('\t')])
   }
 
+  const bySite: Record<string, { pages: number; total: number; translated: number; coverage: number | null }> = {}
+  const colab = await fixedColabTable()
+  for (const hostname of new Set(pages.map(({ page }) => new URL(page.finalUrl).hostname))) {
+    const sameHost = pages.filter(({ page }) => new URL(page.finalUrl).hostname === hostname)
+    const translate = hostname === COLAB_HOST ? (text: string) => fixedTranslationWith(colab, text) :
+      (text: string, scopes: readonly PageKey[]) => matcher.translate(text, scopes)
+    const siteStats = collect(sameHost, translate)
+    let translated = 0
+    for (const item of siteStats.values()) {
+      const hit = [...item.scopes.values()].every(scopes => translate(item.text, scopes) !== undefined)
+      if (hit) translated++
+      if (hostname === COLAB_HOST && (values.all || (!hit && isCollectable(item.text)))) {
+        const lines = byArea.get('colab') ?? []
+        lines.push([item.pages.size, item.count, [...item.kinds].join(','), item.text, hit ? translate(item.text, []) : ''].join('\t'))
+        byArea.set('colab', lines)
+      }
+    }
+    const total = siteStats.size
+    const coverage = total > 0 ? translated / total : null
+    bySite[hostname] = { pages: new Set(sameHost.map(({ page }) => page.finalUrl)).size, total, translated, coverage }
+    if (hostname === COLAB_HOST && total > 0) summary.colab = { total, translated, missing: total - translated, coverage: coverage! }
+  }
   const outDir = resolve(values.out)
   await mkdir(outDir, { recursive: true })
   for (const [area, lines] of byArea) {
@@ -248,13 +281,13 @@ async function main(): Promise<void> {
       `${area.padEnd(14)} ${String(entry.translated).padStart(5)} / ${String(entry.total).padEnd(5)} ${(entry.coverage * 100).toFixed(1)}%\n`,
     )
   }
-  const overall = total === 0 ? 1 : translated / total
-  process.stdout.write(`总计 ${translated} / ${total}  ${(overall * 100).toFixed(1)}%（${totalPages} 页）\n`)
+  const overall = total === 0 ? null : translated / total
+  process.stdout.write(`总计 ${translated} / ${total}  ${overall === null ? 'N/A' : (overall * 100).toFixed(1) + '%'}（${totalPages} 页）\n`)
   await writeFile(
     resolve(outDir, 'coverage.json'),
-    JSON.stringify({ totalPages, overall, areas: Object.fromEntries(Object.entries(summary).sort()) }, null, 2),
+    JSON.stringify({ totalPages, overall, sites: bySite, areas: Object.fromEntries(Object.entries(summary).sort()) }, null, 2),
   )
-  if (values.unused) await reportUnused(collectTexts(pages), outDir)
+  if (values.unused) await reportUnused(collectTexts(githubPages), outDir)
 }
 
-await main()
+if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1])).href) await main()
