@@ -4010,7 +4010,15 @@ window.addEventListener('pageshow',e=>window.fixturePersisted=e.persisted);</scr
       for (const category of ['ai-code', 'ai-model', 'cloud', 'code', 'design', 'community'] as const) {
         await expect(options.locator(`[data-test="wt-dict-group-${category}"]`)).toBeVisible()
       }
-      await expect(options.locator('.wt-builtin-card')).toHaveCount(26)
+      const expectedSites = [
+        'bolt', 'claude', 'colab', 'cursor', 'devin', 'devto', 'dockerhub', 'figma', 'gemini',
+        'hackernews', 'huggingface', 'kaggle', 'leetcode', 'linear', 'lovable', 'medium', 'netlify',
+        'npm', 'openrouter', 'producthunt', 'quora', 'railway', 'render', 'replit', 'stackoverflow',
+        'supabase', 'vercel',
+      ]
+      await expect.poll(() => options.locator('.wt-builtin-card').evaluateAll(cards =>
+        cards.map(card => card.querySelector('[data-test]')?.getAttribute('data-test')?.replace(/^wt-dict-/, '')).sort(),
+      )).toEqual(expectedSites)
       for (const retiredId of ['gitlab', 'reddit', 'chatgpt', 'pypi', 'cloudflare', 'notion', 'jira', 'slack', 'perplexity', 'x', 'linkedin', 'threads', 'discord']) {
         await expect(options.locator(`[data-test="wt-dict-${retiredId}"]`)).toHaveCount(0)
       }
