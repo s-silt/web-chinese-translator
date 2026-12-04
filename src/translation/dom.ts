@@ -523,7 +523,7 @@ export function createDomEngine(options: DomEngineOptions): DomEngine {
     if (!host || changes.some(({ node }) => !node.isConnected || !node.parentElement ||
       isExcludedElement(node.parentElement, node))) return false
     const style = options.bilingualStyle?.()
-    const owned = needsNonstructuralCaption(host)
+    const owned = Boolean(anchor.assignedSlot) || needsNonstructuralCaption(host)
     const caption = owned ? attachFrameworkCaption(host, text, style) : undefined
     const line = owned ? undefined : block ? attachBilingualBlock(block, text, style) : attachBilingualNode(anchor, text, style)
     if (!owned && !line) return false

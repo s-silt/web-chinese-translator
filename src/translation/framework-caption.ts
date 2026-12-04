@@ -1,6 +1,7 @@
 import { FRAMEWORK_RENDER_ROOT } from '../core/framework-ownership'
 import { TRANSIENT_UI_SELECTOR } from '../core/transient-ui'
 import type { BilingualStyle } from './preferences-extra'
+import { closestComposed } from './sites'
 
 const frameworkRoots = `${FRAMEWORK_RENDER_ROOT},[data-v-app],[data-reactroot],turbo-frame`
 const ownedUi = `${TRANSIENT_UI_SELECTOR},[data-radix-popper-content-wrapper],[data-headlessui-portal]`
@@ -8,7 +9,15 @@ const ownedUi = `${TRANSIENT_UI_SELECTOR},[data-radix-popper-content-wrapper],[d
 /** Portals can be siblings of a declared render root. They share its document. */
 export function needsNonstructuralCaption(element: Element): boolean {
   const doc = element.ownerDocument
-  if (element.getRootNode() instanceof ShadowRoot || element.closest(ownedUi)) return true
+  if (closestComposed(element, `slot,${ownedUi},${frameworkRoots}`)) return true
+  let root = element.getRootNode()
+  while (root instanceof ShadowRoot) {
+    const host = root.host
+    const customized = host.getAttribute('is')
+    if (host.localName.includes('-') || (customized && doc.defaultView?.customElements.get(customized)) ||
+      root.querySelector('slot')) return true
+    root = host.getRootNode()
+  }
   return doc.querySelector(frameworkRoots) !== null
 }
 
