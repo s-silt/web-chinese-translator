@@ -111,6 +111,19 @@ function isClippedColabLabel(span: HTMLElement): boolean {
     style.clipPath === 'inset(50%)'
 }
 
+/** Radix duplicates the visible tooltip inside a one-pixel, physically clipped ARIA label. */
+function clippedTooltip(element: HTMLElement): HTMLElement | null {
+  if (element.localName !== 'p' || element.firstElementChild) return null
+  const label = element.parentElement
+  if (!label || label.localName !== 'span' || label.getAttribute('role') !== 'tooltip' ||
+    !label.parentElement?.parentElement?.hasAttribute('data-radix-popper-content-wrapper')) return null
+  const style = getComputedStyle(label)
+  if (style.position !== 'absolute' || style.width !== '1px' || style.height !== '1px' ||
+    (style.overflow !== 'hidden' && (style.overflowX !== 'hidden' || style.overflowY !== 'hidden'))) return null
+  return style.clipPath === 'inset(50%)' || /^rect\(0(?:px)?,?\s+0(?:px)?,?\s+0(?:px)?,?\s+0(?:px)?\)$/.test(style.clip)
+    ? label : null
+}
+
 function canReplace(change: TextReplacement): boolean {
   return change.node.isConnected && change.node.parentElement !== null &&
     change.node.data === change.source && !wasRejected(change.node, change.source)
@@ -129,10 +142,11 @@ function snapshotReplacement(change: TextReplacement): ReplacementSnapshot {
     const root = cursor.getRootNode()
     cursor = root instanceof ShadowRoot && root.host instanceof HTMLElement ? root.host : null
   }
-  const span = change.node.parentElement!
-  const clippedLabel = isClippedColabLabel(span)
+  const parent = change.node.parentElement!
+  const clippedRegion = isClippedColabLabel(parent) ? parent : clippedTooltip(parent)
+  const clippedLabel = clippedRegion !== null
   const beforeText = clippedLabel ? undefined : textRect(change.node)
-  const constraints = ancestors.filter(element => !(clippedLabel && element === span) && isConstrained(element)).map((element) => ({
+  const constraints = ancestors.filter(element => !clippedRegion?.contains(element) && isConstrained(element)).map((element) => ({
     element,
     excessX: Math.max(0, element.scrollWidth - element.clientWidth),
     excessY: Math.max(0, element.scrollHeight - element.clientHeight),
