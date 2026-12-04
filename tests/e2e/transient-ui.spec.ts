@@ -1,6 +1,6 @@
-import { expect, FIXTURE_URL, readFixture, repoTab, test } from './fixtures'
+import { expect, FIXTURE_URL, offlineTest, readFixture, repoTab, test } from './fixtures'
 
-test('protects the server tab until the simulated GitHub component commits its existing DOM', async ({ context }) => {
+offlineTest('protects the server tab until the simulated GitHub component commits its existing DOM', async ({ context }) => {
   const page = await context.newPage()
   const source = await readFixture('github-sim.js')
   await page.route('**/__fixtures__/github-sim.js', route => route.fulfill({
