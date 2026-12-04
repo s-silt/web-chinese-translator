@@ -234,6 +234,10 @@ export default {
     'Select a filter': '选择筛选器', 'Make a selection': '请选择', 'Enter search text': '输入搜索文本',
     // 建议列表：筛选器说明（其余说明见 FILTER_DESCRIPTION，作为 scoped 收录）
     'Issues with no labels': '无标签的议题', 'Issues with no type': '无类型的议题',
+    // GitHub 提供的议题类型说明。类型名称可由组织自定义。
+    'An unexpected problem or behavior': '意外的问题或行为',
+    'A request, idea, or new functionality': '需求、想法或新功能',
+    'A specific piece of work': '一项具体的工作',
     // 排序取值
     'Least reactions': '反应最少', 'Most recent committer date': '提交者日期最新', 'Least recent committer date': '提交者日期最早', 'Most recent author date': '作者日期最新', 'Least recent author date': '作者日期最早', 'Unread first': '未读优先',
     'Read first': '已读优先', 'Most thumbs up (👍) reactions': '👍 反应最多', 'Least thumbs up (👍) reactions': '👍 反应最少', 'Most thumbs down (👎) reactions': '👎 反应最多', 'Least thumbs down (👎) reactions': '👎 反应最少',
