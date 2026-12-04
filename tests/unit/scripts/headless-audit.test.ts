@@ -1,4 +1,5 @@
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import * as siteRules from '../../../src/translation/sites'
 import { harvestFixed, readObserved, takeSnapshot } from '../../../scripts/colab-opt/audit-observe'
 import { isEmptyShell, pageFailure } from '../../../scripts/colab-opt/audit-sites'
 import { auditQueue } from '../../../scripts/colab-opt/audit-queue'
@@ -37,6 +38,22 @@ describe('public page audit', () => {
     expect(pageFailure('https://github.com/', 'https://github.com/login', 200)).toBeDefined()
     expect(isEmptyShell('Notebook', 0, 0)).toBe(true)
     expect(isEmptyShell('Just a moment…', 35, 2)).toBe(true)
+  })
+
+  it('asks the runtime about each Text node even under a candidate control', () => {
+    document.body.innerHTML = '<button>Training output</button><button>Reconnect</button>'
+    const projected = document.querySelector('button')!.firstChild!
+    const original = siteRules.isFixedExcludedElement
+    const protectedText = vi.spyOn(siteRules, 'isFixedExcludedElement').mockImplementation(
+      (parent, text?: Text) => text === projected || original(parent),
+    )
+    try {
+      const sample = takeSnapshot({ colab: true, controls: '', exclude: '', selectors: [] })
+      expect(protectedText).toHaveBeenCalledWith(projected.parentElement, projected)
+      expect(harvestFixed(sample)).toEqual([{ kind: 'text', text: 'Reconnect', count: 1 }])
+    } finally {
+      protectedText.mockRestore()
+    }
   })
 
   it('keeps node identity and duplicate occurrences through resume, across open shadow roots', () => {

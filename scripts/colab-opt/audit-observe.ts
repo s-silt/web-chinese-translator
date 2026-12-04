@@ -38,6 +38,8 @@ export function takeSnapshot(args: {
   selectors: string[]
 }): AuditSnapshot {
   const observations: Observation[] = []
+  // Newer builds inspect Text.assignedSlot as well as the light-DOM parent.
+  const textExcluded: (element: Element, text: Text) => boolean = isFixedExcludedElement
   const hits = new Set<string>()
   const invalid = new Set<string>()
   const visitedRoots: (Document | ShadowRoot)[] = [document]
@@ -88,7 +90,7 @@ export function takeSnapshot(args: {
         node instanceof Text &&
         node.parentElement &&
         (args.colab
-          ? fixedTextContext(node.parentElement, node.data) && !isFixedExcludedElement(node.parentElement)
+          ? !textExcluded(node.parentElement, node) && fixedTextContext(node.parentElement, node.data)
           : isControl(node.parentElement))
       ) {
         add(node, node.data, null)
