@@ -63,6 +63,30 @@ test('Colab 的菜单、自定义控件与还原走扩展入口，笔记本内�
   await expect(page.locator('#variable-header')).toHaveText('资源')
   await expect(page.locator('#variable-data')).toHaveText('Runtime')
   await expect(page.frameLocator('iframe').locator('button')).toHaveText('Run all')
+  const outputRefs = await page.evaluateHandle(() => {
+    const output = document.querySelector('#output')!.shadowRoot!
+    const detached: WeakRef<Node>[] = []
+    for (let i = 0; i < 256; i++) {
+      const line = document.createElement('span')
+      const text = document.createTextNode('Run')
+      output.appendChild(line).appendChild(text)
+      text.data = `epoch ${i}`
+      detached.push(new WeakRef(line), new WeakRef(text))
+      line.remove()
+    }
+    return { detached, live: new WeakRef(document.querySelector('#clear')!) }
+  })
+  try {
+    await expect.poll(async () => {
+      await page.requestGC()
+      return outputRefs.evaluate(({ detached, live }) => ({
+        total: detached.length, retained: detached.filter(ref => ref.deref()).length,
+        liveControl: live.deref()?.textContent,
+      }))
+    }).toEqual({ total: 512, retained: 0, liveControl: '清除所有输出' })
+  } finally {
+    await outputRefs.dispose()
+  }
   const disabled = await options.evaluate(async () => {
     const { chrome } = globalThis as unknown as { chrome: typeof import('wxt/browser').browser }
     return chrome.runtime.sendMessage({ type: 'wt:save-config', patch: { disabledDictionaries: ['colab'] } })
