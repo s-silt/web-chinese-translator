@@ -1,3 +1,4 @@
+import { changedFrameworkRoots, isFrameworkHost, PENDING_FRAMEWORK_ROOT } from './framework-ownership'
 import {
   closestOf,
   HARD_SKIP_SELECTOR,
@@ -33,6 +34,8 @@ export const OBSERVE_OPTIONS: MutationObserverInit = {
       'value',
       'disabled',
       'class',
+      'data-ssr',
+      'data-target',
       ...TIME_ATTRIBUTES,
       ...MIRROR_ATTRIBUTES,
       ...EXIT_ATTRIBUTES,
@@ -113,6 +116,7 @@ export function createMutationBatch(
       if (roots.size > 0 && isCovered(element, roots)) continue
       if (applier.insideSkipped(element)) {
         for (const text of run) if (s.records.ownText(text)) s.records.restoreText(text)
+        if (element.closest(PENDING_FRAMEWORK_ROOT)) continue
         scanner.translateRegionPlaceholder(placeholderRegionOf(element))
         scanner.translateLabelsAt(element)
         continue
@@ -264,6 +268,12 @@ export function createMutationBatch(
       } else if (mutation.attributeName) {
         const element = mutation.target as Element
         const name = mutation.attributeName
+        if (name === 'translate' && mutation.oldValue === 'no' && element.getAttribute(name) !== 'no') {
+          roots.add(element)
+        }
+        if (name === 'data-target' || ((name === 'class' || name === 'data-ssr') && isFrameworkHost(element))) {
+          for (const root of changedFrameworkRoots(element, name, mutation.oldValue)) roots.add(root)
+        }
         if (name === 'class' && !element.classList.contains('notranslate')) {
           if (mutation.oldValue !== null && /(?:^|[ \t\n\f\r])notranslate(?:$|[ \t\n\f\r])/.test(mutation.oldValue)) {
             roots.add(element)

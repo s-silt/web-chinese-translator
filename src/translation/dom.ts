@@ -1,3 +1,4 @@
+import { isFrameworkHost, isPendingFrameworkRoot, PENDING_FRAMEWORK_ROOT } from '../core/framework-ownership'
 import { createDomScanner, type DomScanner } from './dom-walker'
 import { isColabAddTextButton, isColabContent, isColabDocument } from '../core/selectors'
 import { collectTransientUi, isTransientUi, TRANSIENT_UI_SELECTOR } from '../core/transient-ui'
@@ -203,6 +204,7 @@ const ownership = textOwnership()
 
 export function createDomEngine(options: DomEngineOptions): DomEngine {
   const onColab = isColabDocument(document)
+  let frameworkHostSeen = false
   function mutationElement(target: Node): Element | null {
     if (target instanceof Element) return target
     if (target instanceof Text && target.assignedSlot) return target.assignedSlot
@@ -1596,6 +1598,7 @@ export function createDomEngine(options: DomEngineOptions): DomEngine {
     visitElement(node) {
       if (disposed || suspended) return 0
       if (!node.isConnected) return 0
+      if (isFrameworkHost(node)) frameworkHostSeen = true
       observeNewShadow(node)
       return applyFixedAttributes(node)
     },
@@ -1607,6 +1610,7 @@ export function createDomEngine(options: DomEngineOptions): DomEngine {
   }
 
   function* cleanupRecords(): Generator<void> {
+    const pendingFramework = frameworkHostSeen && document.querySelector(PENDING_FRAMEWORK_ROOT) !== null
     if (pruneFailed()) options.onFailedChanged?.()
     for (const map of [layoutSkips, redrawSkips]) {
       for (const node of map.keys()) if (!node.isConnected) map.delete(node)
@@ -1614,7 +1618,8 @@ export function createDomEngine(options: DomEngineOptions): DomEngine {
     for (const node of modifiedTexts) {
       const record = records.get(node)
       const parent = onColab ? mutationElement(node) : null
-      if (!node.isConnected || (record?.colabTextCell && !isColabAddTextButton(node.parentElement)) ||
+      if (!node.isConnected || (pendingFramework && node.parentElement?.closest(PENDING_FRAMEWORK_ROOT)) ||
+        (record?.colabTextCell && !isColabAddTextButton(node.parentElement)) ||
         (parent !== null && isColabContent(parent, closestComposed))) {
         if (record !== undefined && textValue(node) === record.applied) node.nodeValue = record.original
         forgetNode(node)
@@ -1627,7 +1632,8 @@ export function createDomEngine(options: DomEngineOptions): DomEngine {
     }
     for (const element of modifiedElements) {
       releaseStaleAttributes(element)
-      if (!element.isConnected || (onColab && isColabContent(element, closestComposed))) {
+      if (!element.isConnected || (pendingFramework && element.closest(PENDING_FRAMEWORK_ROOT)) ||
+        (onColab && isColabContent(element, closestComposed))) {
         for (const [name, record] of attrRecords.get(element) ?? []) {
           if (element.getAttribute(name) === record.applied) element.setAttribute(name, record.original)
         }
@@ -1740,6 +1746,21 @@ export function createDomEngine(options: DomEngineOptions): DomEngine {
         }
       }
       if (mutation.attributeName === null) return true
+      if (mutation.target instanceof Element) {
+        const name = mutation.attributeName
+        const host = name === 'data-target' ? mutation.target.parentElement : mutation.target
+        if ((name === 'class' || name === 'data-target' || name === 'data-ssr') && host && isFrameworkHost(host)) {
+          frameworkHostSeen = true
+          const candidates = name === 'data-target' ? [mutation.target] : host.children
+          for (const candidate of candidates) {
+            if (!isPendingFrameworkRoot(candidate)) continue
+            for (const text of modifiedTexts) if (candidate.contains(text)) restoreNode(text)
+            for (const element of modifiedElements) if (candidate.contains(element)) restoreElementAttributes(element)
+          }
+          scheduleCleanup()
+          return true
+        }
+      }
       if (mutation.attributeNamespace === null && TRANSLATION_ATTRIBUTES.has(mutation.attributeName)) return true
       if (OVERLAY_STATE_ATTRIBUTES.has(mutation.attributeName) && mutation.target instanceof Element && isTransientUi(mutation.target)) return true
       if (mutation.target instanceof Element) {
@@ -2018,6 +2039,14 @@ export function createDomEngine(options: DomEngineOptions): DomEngine {
     forgetNode(node)
   }
 
+  function restoreElementAttributes(element: Element): void {
+    for (const [name, record] of attrRecords.get(element) ?? []) {
+      if (element.getAttribute(name) === record.applied) element.setAttribute(name, record.original)
+    }
+    attrRecords.delete(element)
+    modifiedElements.delete(element)
+  }
+
   function restore(): void {
     suspended = true
     observer.disconnect()
@@ -2038,15 +2067,7 @@ export function createDomEngine(options: DomEngineOptions): DomEngine {
     }
     appendedTails.clear()
     for (const element of modifiedElements) {
-      const map = attrRecords.get(element)
-      if (map !== undefined) {
-        for (const [name, record] of map) {
-          if (element.getAttribute(name) === record.applied) {
-            element.setAttribute(name, record.original)
-          }
-        }
-      }
-      attrRecords.delete(element)
+      restoreElementAttributes(element)
     }
     modifiedTexts.clear()
     modelTexts.clear()

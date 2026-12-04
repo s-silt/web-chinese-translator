@@ -1,3 +1,4 @@
+import { isPendingFrameworkRoot, PENDING_FRAMEWORK_ROOT } from './framework-ownership'
 import {
   closestOf,
   EXIT_SELECTOR,
@@ -272,6 +273,10 @@ export function createScanner(s: EngineState, applier: Applier) {
     for (let i = 0; i < attributes.length; i++) {
       const attribute = attributes[i]!
       const name = attribute.name
+      if (name === 'data-target' && isPendingFrameworkRoot(element, attribute.value)) {
+        applier.restoreSubtree(element)
+        return FILTER_REJECT
+      }
       if (!ignored && name === 'class' && hasCodeContainerClass(attribute.value)) {
         ignored = true
         codeSkip = true
@@ -405,7 +410,9 @@ export function createScanner(s: EngineState, applier: Applier) {
     }
     if (scope.classList.contains(REENTRY_CONTAINER_CLASS)) collect(scope)
     for (const container of scope.getElementsByClassName(REENTRY_CONTAINER_CLASS)) collect(container)
-    for (const target of targets) walkTree(target, mode)
+    for (const target of targets) {
+      if (!target.closest(PENDING_FRAMEWORK_ROOT)) walkTree(target, mode)
+    }
   }
 
   function collecting(mode: WalkMode, task: () => void): void {

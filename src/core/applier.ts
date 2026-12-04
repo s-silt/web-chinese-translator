@@ -1,3 +1,4 @@
+import { isPendingFrameworkRoot, PENDING_FRAMEWORK_ROOT } from './framework-ownership'
 import { textOwnership } from '../shared/text-ownership'
 import {
   applyAttributeRules,
@@ -94,7 +95,7 @@ export const SKIP_TAGS: ReadonlySet<string> = new Set([...[...IGNORE_TAGS].map((
 const SKIP_TAG_SELECTOR = [...SKIP_TAGS, ...TIME_TAGS].join(', ')
 export const REENTRY_SELECTOR = REENTRY_SELECTORS.join(', ')
 const RELEASE_SELECTOR = SKIP_TAG_RELEASE_SELECTORS.join(', ')
-export const HARD_SKIP_SELECTOR = [SKIP_TAG_SELECTOR, ...EXIT_SELECTORS, ...CODE_CONTAINER_SELECTORS].join(', ')
+export const HARD_SKIP_SELECTOR = [SKIP_TAG_SELECTOR, ...EXIT_SELECTORS, ...CODE_CONTAINER_SELECTORS, PENDING_FRAMEWORK_ROOT].join(', ')
 export const EXIT_SELECTOR = EXIT_SELECTORS.join(', ')
 export const LABEL_SELECTOR = LABEL_SELECTORS.join(', ')
 export const TRANSLATABLE: ReadonlySet<string> = new Set(TRANSLATABLE_ATTRIBUTES)
@@ -321,12 +322,15 @@ export function createApplier(s: EngineState) {
     const skipped = closestSkipped(element)
     if (!skipped) return false
     const reentry = closestOf(element, REENTRY_SELECTOR)
-    return !(reentry && reentry !== skipped && skipped.contains(reentry) && isReentry(reentry))
+    return !(reentry && reentry !== skipped && skipped.contains(reentry) && isReentry(reentry)) ||
+      reentry.closest(PENDING_FRAMEWORK_ROOT) !== null
   }
 
   function elementState(element: Element): 'inside' | 'root' | 'open' {
+    if (isPendingFrameworkRoot(element)) return 'inside'
     const parent = element.parentElement
-    if (parent !== null && insideSkipped(parent) && !isReentry(element)) return 'inside'
+    if (parent !== null && insideSkipped(parent) &&
+        (!isReentry(element) || element.closest(PENDING_FRAMEWORK_ROOT))) return 'inside'
     return elementMatches(s.ignore, element) ? 'root' : 'open'
   }
 
@@ -349,7 +353,7 @@ export function createApplier(s: EngineState) {
     if (!compiled) {
       const probe = s.doc.createElement('div')
       const ignore = compileIgnoreIndex([...IGNORE_SELECTORS, ...s.matcher.ignoreSelectors(s.pages)], probe)
-      const skipSelector = ignore.selector ? `${SKIP_TAG_SELECTOR}, ${ignore.selector}` : SKIP_TAG_SELECTOR
+      const skipSelector = [SKIP_TAG_SELECTOR, PENDING_FRAMEWORK_ROOT, ignore.selector].filter(Boolean).join(', ')
       const structuralSelector = splitSelectorList(ignore.selector)
         .filter((sel) => STRUCTURAL_RE.test(sel))
         .join(', ')
@@ -564,12 +568,13 @@ export function createApplier(s: EngineState) {
     s.mergeIndex.selector ? closestOf(element, s.mergeIndex.selector) : null
 
   function mergeTexts(region: Element): Text[] | undefined {
-    if (elementMatches(s.ignore, region)) return undefined
+    if (elementMatches(s.ignore, region) || region.closest(PENDING_FRAMEWORK_ROOT)) return undefined
     const texts: Text[] = []
     const walker = s.doc.createTreeWalker(region, SHOW_ELEMENT | SHOW_TEXT)
     for (let node = walker.nextNode(); node; node = walker.nextNode()) {
       if (node.nodeType === TEXT_NODE) texts.push(node as Text)
-      else if (UNMERGEABLE_TAGS.has((node as Element).localName) || elementMatches(s.ignore, node as Element))
+      else if (UNMERGEABLE_TAGS.has((node as Element).localName) || elementMatches(s.ignore, node as Element) ||
+        isPendingFrameworkRoot(node as Element))
         return undefined
     }
     return texts

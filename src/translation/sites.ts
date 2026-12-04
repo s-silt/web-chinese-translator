@@ -1,3 +1,4 @@
+import { PENDING_FRAMEWORK_ROOT } from '../core/framework-ownership'
 import { isColabContent, isColabDocument } from '../core/selectors'
 import { joinsWithoutSpaces, looksLikeTargetLanguage, type SourceLanguage, type TargetLanguage } from './target-language'
 
@@ -11,7 +12,7 @@ export const FIXED_EXCLUDE_SELECTOR =
   '.prose,.markdown,.markdown-body,[data-message-id],[data-message-author-role]'
 
 const PROTECTED_CONTENT_SELECTOR = 'script,style,noscript,code,pre,select,option,svg,math,canvas,[contenteditable=""],[contenteditable="true"],[contenteditable="plaintext-only"],.monaco-editor,.cm-editor,.CodeMirror,[translate="no"],.notranslate,[data-sensitive],[data-wt-root],.ytp-caption-window-container,.player-timedtext,.player-timedtext-text-container'
-export const GENERAL_EXCLUDE_SELECTOR = `input,textarea,${PROTECTED_CONTENT_SELECTOR}`
+export const GENERAL_EXCLUDE_SELECTOR = `input,textarea,${PROTECTED_CONTENT_SELECTOR},${PENDING_FRAMEWORK_ROOT}`
 export const FIXED_ATTRIBUTES: readonly string[] = ['title', 'aria-label', 'placeholder']
 
 
