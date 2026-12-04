@@ -2884,7 +2884,9 @@ export function createRegExpLookup(
 
   const headIndexedCache: (readonly number[] | undefined)[] = new Array(ASCII_LIMIT)
   const headFullCache: (readonly number[] | undefined)[] = new Array(ASCII_LIMIT)
-  const QUAD_BITS = 13
+  // Direct slots only memoize specialization. An exact four-character key check
+  // and the bounded overflow map preserve rule order on every collision.
+  const QUAD_BITS = 9
   const QUAD_SIZE = 1 << QUAD_BITS
   const QUAD_MASK = QUAD_SIZE - 1
   const quadKeys = new Int32Array(QUAD_SIZE).fill(-1)

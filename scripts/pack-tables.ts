@@ -222,7 +222,8 @@ function packLiteI18n(srcDir: string, watch?: (file: string) => void): string {
   return `export const MESSAGES = ${JSON.stringify(subset)}\n`
 }
 
-function packTwBundle(twIndexFile: string, watch?: (file: string) => void): string {
+/** Build the same locale module for production and the offline packing-size sweep. */
+export function packTwBundle(twIndexFile: string, watch?: (file: string) => void, minSharedChars = 64): string {
   const built = esbuild.buildSync({
     entryPoints: [twIndexFile],
     bundle: true,
@@ -308,14 +309,13 @@ function packTwBundle(twIndexFile: string, watch?: (file: string) => void): stri
     }
     const coalesced: Seg[] = []
     for (const seg of segs) {
-      const packedLen = seg.shared ? packTable(seg.items)!.length : 0
-      const asShared = seg.shared && packedLen >= 40
+      const packed = seg.shared ? packTable(seg.items)! : undefined
+      const asShared = packed !== undefined && packed.length >= minSharedChars
       const last = coalesced.at(-1)
       if (!asShared && last && !last.shared) {
         last.items.push(...seg.items)
       } else if (asShared) {
         coalesced.push(seg)
-        const packed = packTable(seg.items)!
         chunkCount.set(packed, (chunkCount.get(packed) ?? 0) + 1)
       } else {
         coalesced.push({ shared: false, items: [...seg.items] })
