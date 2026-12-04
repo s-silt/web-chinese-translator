@@ -20,7 +20,9 @@ it.each(['clipped-inset', 'clipped-rect', 'outer-overflow', 'visible', 'ordinary
     paragraph.style.whiteSpace = 'nowrap'
     Object.defineProperty(paragraph, 'clientWidth', { get: () => 1 })
     Object.defineProperty(paragraph, 'scrollWidth', { get: () => text.data === source ? 78 : 96 })
-    wrapper.style.overflow = 'hidden'
+    // happy-dom does not expand the shorthand into Chromium's computed horizontal overflow.
+    wrapper.style.overflowX = 'hidden'
+    expect(getComputedStyle(wrapper).overflowX).toBe('hidden')
     Object.defineProperty(wrapper, 'clientWidth', { get: () => 80 })
     Object.defineProperty(wrapper, 'scrollWidth', { get: () => mode === 'outer-overflow' && text.data === japanese ? 96 : 80 })
     const applied = mode === 'clipped-inset' || mode === 'clipped-rect'
