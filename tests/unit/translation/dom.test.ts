@@ -7,6 +7,7 @@ import type { FailureInfo } from '../../../src/translation/failure'
 import { splitLongText } from '../../../src/translation/sites'
 import { fixedTranslationWith } from '../../../src/translation/dictionaries/index'
 import commonTable from '../../../public/dictionaries/zh-CN/common.json'
+import colabTable from '../../../public/dictionaries/zh-CN/colab.json'
 import devinTable from '../../../public/dictionaries/zh-CN/devin.json'
 
 const DEVIN_ENTRIES = { ...commonTable, ...devinTable }
@@ -97,6 +98,30 @@ afterEach(() => {
 })
 
 describe('固定词库翻译', () => {
+  it('Colab 工具栏中的 Text 使用当前词库的单元格译名，控件复用后还原', async () => {
+    vi.spyOn(document, 'location', 'get').mockReturnValue(new URL('https://colab.research.google.com/notebooks/test') as unknown as Location)
+    document.body.innerHTML = '<colab-notebook-toolbar><colab-toolbar-button id="toolbar-add-text" command="add-text"> Text </colab-toolbar-button>' +
+      '<button>Text</button></colab-notebook-toolbar><pre>Text</pre>'
+    const host = document.querySelector('colab-toolbar-button')!
+    const original = host.firstChild!
+    engine = createDomEngine({
+      fixedEnabled: () => true, autoEnabled: () => false, targetLanguage: () => 'zh-CN',
+      translateFixed: (value) => fixedTranslationWith(colabTable, value), onAutoBatch() {}, debounceMs: 10,
+    })
+    engine.start()
+    await settle()
+    expect(original.nodeValue).toBe(' 文本单元格 ')
+    expect(document.querySelector('button')?.textContent).toBe('Text')
+    expect(document.querySelector('pre')?.textContent).toBe('Text')
+    host.setAttribute('command', 'other')
+    await settle()
+    expect(original.nodeValue).toBe(' Text ')
+    host.setAttribute('command', 'add-text')
+    await settle()
+    expect(original.nodeValue).toBe(' 文本单元格 ')
+    engine.dispose()
+    expect(original.nodeValue).toBe(' Text ')
+  })
   it('Colab 日志大量改写和增删时只处理同批界面，移入输出区的旧译文释放额度', async () => {
     vi.spyOn(document, 'location', 'get').mockReturnValue(new URL('https://colab.research.google.com/notebooks/test') as unknown as Location)
     document.body.innerHTML = '<nav><button id="moved" title="Settings">Settings</button><button id="stale">Settings</button></nav>' +

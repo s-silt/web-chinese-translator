@@ -1,5 +1,5 @@
 import { createDomScanner, type DomScanner } from './dom-walker'
-import { isColabContent, isColabDocument } from '../core/selectors'
+import { isColabAddTextButton, isColabContent, isColabDocument } from '../core/selectors'
 import { textOwnership } from '../shared/text-ownership'
 import { pageIdentity } from './page-lifecycle'
 import { backoffDelayMs, isTransientFailure, MAX_ATTEMPTS, MAX_RETRY_AFTER_MS, type FailureInfo } from './failure'
@@ -88,6 +88,7 @@ export interface DomEngineOptions {
 }
 
 interface NodeRecord {
+  colabTextCell?: boolean
   original: string
   applied: string
   generation: number
@@ -607,7 +608,7 @@ export function createDomEngine(options: DomEngineOptions): DomEngine {
     return 1
   }
 
-  const fixedWrites = new Map<Text, TextReplacement & { parent: Element }>()
+  const fixedWrites = new Map<Text, TextReplacement & { parent: Element; colabTextCell: boolean }>()
   const fixedRescanBlocks = new Set<Element>()
   let recordCapDeferred = false
 
@@ -619,13 +620,17 @@ export function createDomEngine(options: DomEngineOptions): DomEngine {
     fixedRescanBlocks.clear()
     recordCapDeferred = false
     if (disposed || suspended || !options.fixedEnabled()) return
-    const changes = queued.filter(({ node, source, parent }) =>
+    const changes = queued.filter(({ node, source, parent, colabTextCell }) =>
       node.isConnected && node.parentElement === parent && textValue(node) === source &&
+      (!colabTextCell || isColabAddTextButton(parent)) &&
       !isFixedExcludedElement(parent, node) && fixedTextContext(parent, source),
     )
     const applied = tryReplaceTexts(changes)
     changes.forEach((change, index) => {
-      if (applied[index]) rememberWrite(change)
+      if (applied[index]) {
+        rememberWrite(change)
+        if (change.colabTextCell) records.get(change.node)!.colabTextCell = true
+      }
     })
     // 暂存只控制准入；提交后的真实占用才触发上限及清理副作用。
     if (recheck && retainedRecordCount() >= recordBudget) markCapped('records')
@@ -651,14 +656,17 @@ export function createDomEngine(options: DomEngineOptions): DomEngine {
     if (ownership.ownerOf(node) === 'github') return 0
     const record = records.get(node)
     if (record !== undefined && record.applied === source) return 0
-    const translated = translate(source)
+    let translated = translate(source)
+    // The visible caption "Text" abbreviates the "Text cell" menu item for this command.
+    const colabTextCell = translated === undefined && onColab && source.trim() === 'Text' && isColabAddTextButton(parent)
+    if (colabTextCell) translated = translate(source.replace('Text', 'Text cell'))
     if (translated === undefined || translated === source) return 0
     if (wasRejected(node, source)) return 0
     if (!modifiedTexts.has(node) && !fixedWrites.has(node) && trackedCount() >= recordBudget) {
       markCapped('records')
       return 0
     }
-    fixedWrites.set(node, { node, source, translated, parent })
+    fixedWrites.set(node, { node, source, translated, parent, colabTextCell })
     const anchored = unitMembers.get(node)
     if (anchored?.unit !== undefined) {
       const block = anchored.unit.block
@@ -1604,7 +1612,8 @@ export function createDomEngine(options: DomEngineOptions): DomEngine {
     for (const node of modifiedTexts) {
       const record = records.get(node)
       const parent = onColab ? mutationElement(node) : null
-      if (!node.isConnected || (parent !== null && isColabContent(parent, closestComposed))) {
+      if (!node.isConnected || (record?.colabTextCell && !isColabAddTextButton(node.parentElement)) ||
+        (parent !== null && isColabContent(parent, closestComposed))) {
         if (record !== undefined && textValue(node) === record.applied) node.nodeValue = record.original
         forgetNode(node)
       } else if (record === undefined || textValue(node) !== record.applied ||
@@ -1703,6 +1712,10 @@ export function createDomEngine(options: DomEngineOptions): DomEngine {
       if (notebookContents) {
         const parent = mutationElement(mutation.target)
         if (parent !== null) {
+          if (parent.localName === 'colab-toolbar-button' && (mutation.attributeName === 'id' || mutation.attributeName === 'command')) {
+            roots.add(parent)
+            scheduleCleanup()
+          }
           if (mutation.attributeName === 'slot' || (mutation.attributeName === 'name' && parent.localName === 'slot')) {
             // A slot can reassign existing light children without a childList mutation.
             const root = parent.getRootNode()

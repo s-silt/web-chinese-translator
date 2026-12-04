@@ -12,6 +12,11 @@ export function isColabDocument(doc: Document): boolean {
   return doc.location?.hostname === 'colab.research.google.com'
 }
 
+export function isColabAddTextButton(element: Element | null): boolean {
+  return element?.localName === 'colab-toolbar-button' && isColabDocument(element.ownerDocument) &&
+    element.matches('#toolbar-add-text[command="add-text"]') && element.closest('colab-notebook-toolbar') !== null
+}
+
 type ComposedClosest = (element: Element, selector: string) => Element | null
 
 function insideNotebookData(element: Element, closest: ComposedClosest): boolean {

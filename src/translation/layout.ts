@@ -1,4 +1,4 @@
-import { isColabDocument } from '../core/selectors'
+import { isColabAddTextButton } from '../core/selectors'
 
 const TOLERANCE = 1
 const MAX_ANCESTORS = 6
@@ -102,11 +102,10 @@ interface ReplacementSnapshot {
 
 /** Colab puts this accessible name in an intentionally clipped span inside the toolbar button's shadow. */
 function isClippedColabLabel(span: HTMLElement): boolean {
-  if (!span.classList.contains('screenreader-only') || !isColabDocument(span.ownerDocument) ||
+  if (span.localName !== 'span' || !span.classList.contains('screenreader-only') ||
     !span.matches('md-text-button#button > span.screenreader-only')) return false
   const root = span.getRootNode()
-  if (!(root instanceof ShadowRoot) || !root.host.matches('colab-toolbar-button#toolbar-add-text[command="add-text"]') ||
-    !root.host.closest('colab-notebook-toolbar')) return false
+  if (!(root instanceof ShadowRoot) || !isColabAddTextButton(root.host)) return false
   const style = getComputedStyle(span)
   return style.position === 'absolute' && style.width === '1px' && style.height === '1px' &&
     style.clipPath === 'inset(50%)'
