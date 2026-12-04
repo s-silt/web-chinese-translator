@@ -354,9 +354,10 @@ function printBench(report: BenchReport): void {
   )
 }
 
-if (process.argv.includes('--colab-stream')) {
+if (process.argv.includes('--colab-stream') || process.argv.includes('--modal')) {
   // Playwright uses native Node pipes for Chromium, including on Windows ARM.
-  const script = fileURLToPath(new URL('./colab-opt/stream-bench.ts', import.meta.url))
+  const entry = process.argv.includes('--modal') ? './framework-ui/modal-bench.ts' : './colab-opt/stream-bench.ts'
+  const script = fileURLToPath(new URL(entry, import.meta.url))
   const child = spawnSync('node', ['--import', 'tsx', script, ...process.argv.slice(2)], { stdio: 'inherit' })
   if (child.error) throw child.error
   process.exitCode = child.status ?? 1
