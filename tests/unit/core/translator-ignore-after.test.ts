@@ -179,6 +179,10 @@ describe('退出标记属性', () => {
   it.each([
     ['contenteditable', 'true'],
     ['contenteditable', ''],
+    ['contenteditable', 'plaintext-only'],
+    ['role', 'textbox'],
+    ['class', 'ProseMirror'],
+    ['data-slate-editor', ''],
     ['translate', 'no'],
     ['data-gcn-ignore', ''],
   ])('元素加上 %s="%s" 后还原其中的译文与属性；去掉后不补译，之后的变动照常翻译', async (name, value) => {

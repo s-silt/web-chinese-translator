@@ -1762,11 +1762,29 @@ export function createDomEngine(options: DomEngineOptions): DomEngine {
       const name = mutation.attributeName
       if (parent !== null) {
         const slotChange = name === 'slot' || (name === 'name' && parent.localName === 'slot')
-        const boundaryChange = name !== null && editorMarkerChanged(name, mutation.oldValue, parent.getAttribute(name))
-        if (slotChange || boundaryChange) {
+        if (slotChange) {
           roots.add(lightDomOwner(parent))
           scheduleCleanup()
-        } else if (name === 'type' && isNativeField(parent)) scheduleCleanup()
+        } else if (name !== null) {
+          const value = parent.getAttribute(name)
+          const clearedEditor = value === null &&
+            (name === 'contenteditable' || name === 'data-lexical-editor' || name === 'data-slate-editor')
+          if (clearedEditor || editorMarkerChanged(name, mutation.oldValue, value)) {
+            scheduleCleanup()
+            // A retired editor still owns its existing draft. Only projected nodes physically
+            // owned outside the former editor can become visible controls on this change alone.
+            if (parent.getRootNode() instanceof ShadowRoot && !inEditor(parent, editorMemo)) {
+              const slots = parent instanceof HTMLSlotElement ? [parent] : parent.querySelectorAll('slot')
+              for (const candidate of slots) {
+                for (const assigned of candidate.assignedNodes({ flatten: true })) {
+                  if (!parent.contains(assigned)) roots.add(assigned)
+                }
+              }
+            }
+            return false
+          }
+          if (name === 'type' && isNativeField(parent)) scheduleCleanup()
+        }
         if (inEditor(parent, editorMemo) || (slot && inEditor(slot, editorMemo))) {
           return false
         }

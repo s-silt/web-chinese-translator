@@ -276,7 +276,9 @@ export function createMutationBatch(
             editorBoundaries.add(element)
             continue
           }
-          roots.add(element)
+          // Removing an editor marker does not turn its existing draft into new page content.
+          // A moved projection, by contrast, must be evaluated in its new composed location.
+          if (name === 'slot') roots.add(element)
         }
         if (name === 'class' && !element.classList.contains('notranslate')) {
           if (mutation.oldValue !== null && /(?:^|[ \t\n\f\r])notranslate(?:$|[ \t\n\f\r])/.test(mutation.oldValue)) {

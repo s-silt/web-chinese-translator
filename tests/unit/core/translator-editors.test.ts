@@ -14,7 +14,7 @@ function start(): Translator {
 }
 
 describe('passive editing boundaries', () => {
-  it('restores ownership when each marker appears and resumes translation when it disappears', async () => {
+  it('restores each editor and translates new page content only after the marker disappears', async () => {
     const regions = editorMarkers.map(() => {
       const section = document.createElement('section')
       section.innerHTML = '<button title="Copy">Settings</button>'
@@ -39,7 +39,23 @@ describe('passive editing boundaries', () => {
     expect(sibling.textContent).toBe('搜索')
     editorMarkers.forEach(([name], i) => regions[i]!.removeAttribute(name))
     await settle()
-    expect(regions.map(region => region.textContent)).toEqual(regions.map(() => '设置'))
+    for (const region of regions) {
+      expect(region.textContent).toBe('Settings')
+      expect(region.firstElementChild?.getAttribute('title')).toBe('Copy')
+      region.appendChild(document.createElement('button')).textContent = 'Search'
+    }
+    await settle()
+    for (const region of regions) {
+      expect(region.firstElementChild?.textContent).toBe('Settings')
+      expect(region.lastElementChild?.textContent).toBe('搜索')
+      region.firstElementChild!.firstChild!.nodeValue = 'Search'
+      region.firstElementChild!.setAttribute('title', 'Edit')
+    }
+    await settle()
+    for (const region of regions) {
+      expect(region.firstElementChild?.textContent).toBe('搜索')
+      expect(region.firstElementChild?.getAttribute('title')).toBe('编辑')
+    }
     running.stop()
     expect(sibling.textContent).toBe('Search')
   })

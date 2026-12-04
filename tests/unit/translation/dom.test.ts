@@ -3580,8 +3580,15 @@ describe('editor ownership in fixed and model page translation', () => {
     editorMarkers.forEach(([name], i) => regions[i]!.removeAttribute(name))
     shadow.firstElementChild!.removeAttribute('role')
     await settle(300)
-    expect(regions.map(el => el.textContent)).toEqual(regions.map(() => '设置'))
+    for (const el of regions) {
+      expect(el.textContent).toBe('Settings')
+      expect(el.firstElementChild?.getAttribute('title')).toBe('Settings')
+    }
+    expect(shadow.querySelector('button')?.textContent).toBe('Settings')
     expect(text.data).toBe('常规')
+    for (const el of regions) el.firstElementChild!.firstChild!.nodeValue = 'General'
+    await settle(300)
+    expect(regions.map(el => el.textContent)).toEqual(regions.map(() => '常规'))
     engine.restore()
     engine.dispose()
     expect(text.data).toBe('General')
@@ -3604,5 +3611,15 @@ describe('editor ownership in fixed and model page translation', () => {
     await settle()
     expect(target.textContent).toBe(publicCopy)
     expect(document.querySelector('p')?.textContent).toBe(privateCopy)
+
+    const formerEditor = document.querySelector('[data-lexical-editor]')!
+    formerEditor.removeAttribute('data-lexical-editor')
+    await settle()
+    expect(batches.flatMap(batch => batch.texts)).toEqual([publicCopy])
+    const newCopy = 'A new public paragraph was added after editing finished.'
+    formerEditor.appendChild(document.createElement('p')).textContent = newCopy
+    await settle()
+    expect(batches.flatMap(batch => batch.texts)).toEqual([publicCopy, newCopy])
+    expect(formerEditor.firstElementChild?.textContent).toBe(privateCopy)
   })
 })
