@@ -6,6 +6,11 @@ import {
   isFixedUiElement,
 } from '../../src/translation/sites'
 import type { HarvestedString } from '../harvest-extract'
+import * as siteRules from '../../src/translation/sites'
+
+// Older extension builds predate the standalone Colab pane label.
+const standaloneAriaLabel = (siteRules as { canTranslateFixedAriaLabel?: (el: Element) => boolean })
+  .canTranslateFixedAriaLabel
 
 /**
  * Measure the same controls across the extension's restore/resume cycle. The
@@ -76,6 +81,8 @@ export function takeSnapshot(args: {
             if (args.colab && name === 'placeholder' && !canTranslateFixedFormAttributes(node)) continue
             add(node, node.getAttribute(name), name)
           }
+        } else if (args.colab && standaloneAriaLabel?.(node)) {
+          add(node, node.getAttribute('aria-label'), 'aria-label')
         }
       } else if (
         node instanceof Text &&

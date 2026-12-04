@@ -231,7 +231,11 @@ export function fixedTextContext(element: Element, source: string): boolean {
   ) && isDevinReviewContext(element)
 }
 
-export function canTranslateDevinReviewAnalysisLabel(element: Element): boolean {
+export function canTranslateFixedAriaLabel(element: Element): boolean {
+  if (element.localName === 'colab-left-pane') {
+    return element.ownerDocument.location?.origin === 'https://colab.research.google.com' &&
+      element.getAttribute('role') === 'complementary' && element.getAttribute('aria-label') === 'left pane'
+  }
   return element.matches('section,form') && element.getAttribute('aria-label') === 'Automatic analysis' &&
     isDevinReviewContext(element)
 }

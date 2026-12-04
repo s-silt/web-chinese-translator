@@ -6,7 +6,7 @@ import { backoffDelayMs, isTransientFailure, MAX_ATTEMPTS, MAX_RETRY_AFTER_MS, t
 import { invalidateLayout, tryReplaceText, tryReplaceTexts, tryReplaceTextUnit, wasRejected, type TextReplacement } from './layout'
 import { isReadableElement as isVisible } from './reading-context'
 import {
-  canTranslateDevinReviewAnalysisLabel,
+  canTranslateFixedAriaLabel,
   canTranslateFixedFormAttributes,
   closestComposed,
   FIXED_ATTRIBUTES,
@@ -690,7 +690,7 @@ export function createDomEngine(options: DomEngineOptions): DomEngine {
     const formAttributes = canTranslateFixedFormAttributes(element)
     if (!formAttributes && isFixedExcludedElement(element)) return 0
     const standardAttributes = formAttributes || isFixedUiElement(element)
-    if (!standardAttributes && !canTranslateDevinReviewAnalysisLabel(element)) return 0
+    if (!standardAttributes && !canTranslateFixedAriaLabel(element)) return 0
     let writes = 0
     for (const name of FIXED_ATTRIBUTES) {
       if (!standardAttributes && name !== 'aria-label') continue

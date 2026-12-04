@@ -44,6 +44,8 @@ export default {
     'Enterprise-grade application security': '企业级应用安全', 'Enterprise-grade code security': '企业级代码安全', 'Copilot for Business': 'Copilot 商业版', 'Enterprise-grade AI features': '企业级 AI 功能', 'Premium Support': '高级支持',
     'Enterprise-grade 24/7 support': '企业级 24/7 支持', Pricing: '定价',
     // 新版导航（信息架构改版）。分组标题 Build 与 Actions 作业名等用户内容同形，不收录
+    'Developer articles': '开发者文章', 'Copilot for business': 'Copilot 商业版',
+    'AI coding agent for tasks, projects, and automated work': '面向任务、项目和自动化工作的 AI 编码代理',
     Products: '产品', 'AI coding agent for tasks, projects and automated work': '面向任务、项目和自动化工作的 AI 编码代理', 'Cloud development environments': '云端开发环境', 'Repository hosting, code review, and collaboration': '存储库托管、代码审查与协作',
     'Build & Ship': '构建与交付', 'CI/CD and automation': 'CI/CD 与自动化', 'Quality analysis, fixes, and enforcement': '质量分析、修复与管控', Secure: '安全防护', 'Vulnerability detection and remediation': '漏洞检测与修复',
     'Secret scanning and leak prevention': '机密扫描与泄露防护', 'All Features': '全部功能', Developers: '开发人员', Learn: '学习', Training: '培训', Certifications: '认证', 'Build with Copilot': '使用 Copilot 构建',
