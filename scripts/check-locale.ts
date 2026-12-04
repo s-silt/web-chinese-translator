@@ -975,9 +975,9 @@ function extraSources(): string[] {
 async function main(): Promise<void> {
   const { redundant } = COMMAND
   const whole = COMMAND.files.length === 0
-  const compiledTW =
-    TRADITIONAL && existsSync(resolve(ROOT, 'overrides.ts')) && existsSync(resolve(ROOT, 'replacers.ts'))
-  const originals: LocaleBundle | undefined = compiledTW
+  const overrides = resolve(ROOT, 'overrides.ts')
+  const compiledTW = TRADITIONAL && existsSync(overrides) && existsSync(resolve(ROOT, 'replacers.ts'))
+  const originals: LocaleBundle | undefined = compiledTW && (whole || COMMAND.files.includes(overrides))
     ? (await import(pathToFileURL(resolve('src/locales/zh-CN/index.ts')).href)).zhCN : undefined
   const redos: RedosTask[] = []
   let units: Unit[] = []

@@ -631,6 +631,20 @@ describe('check-locale 行内句与整段合并', { timeout: CHECK_TIMEOUT_MS * 
 describe('check-locale 繁体检查', { timeout: CHECK_TIMEOUT_MS * 2 }, () => {
   const TW = ['--locale=zh-TW']
 
+  it('单独核查繁体片段时直接诊断片段中的简体字', () => {
+    const tw = join(dir, 'src/locales/zh-TW')
+    mkdirSync(tw, { recursive: true })
+    writeFileSync(join(tw, 'overrides.ts'), 'export const OVERRIDES = []')
+    writeFileSync(join(tw, 'replacers.ts'), 'export {}')
+    const sample = join(tw, 'sample.ts')
+    writeFileSync(sample, staticSource({ Save: '保存设置' }))
+    const result = spawnSync(process.execPath, [TSX_CLI, SCRIPT, sample], {
+      cwd: dir, encoding: 'utf8', timeout: CHECK_TIMEOUT_MS,
+    })
+    expect(result.status, result.stdout + result.stderr).toBe(1)
+    expect(result.stdout + result.stderr).toContain('含简体字')
+  })
+
   it('static 译文含简体字：报错', () => {
     const result = checkSource(staticSource({ Settings: '设定' }), TW)
     expect(result.status).toBe(1)
