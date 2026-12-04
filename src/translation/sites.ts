@@ -263,7 +263,7 @@ export function canTranslateFixedFormAttributes(element: Element): boolean {
   if (!element.matches('input:not([type="password" i]):not([type="hidden" i]),textarea')) return false
   if (element instanceof HTMLElement && element.isContentEditable) return false
   if (isColabContent(element, closestComposed)) return false
-  return closestComposed(element, `[data-wt-bilingual="1"],${PROTECTED_CONTENT_SELECTOR},${FIXED_EXCLUDE_SELECTOR}`) === null
+  return closestComposed(element, `[data-wt-bilingual="1"],${PROTECTED_CONTENT_SELECTOR},${PENDING_FRAMEWORK_ROOT},${FIXED_EXCLUDE_SELECTOR}`) === null
 }
 
 const parentElGetter =

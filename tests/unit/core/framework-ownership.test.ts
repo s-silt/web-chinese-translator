@@ -3,14 +3,16 @@ import fc from 'fast-check'
 import { expect, it } from 'vitest'
 import { createTranslator } from '../../../src/core/translator'
 import { createDomEngine } from '../../../src/translation/dom'
+import { canTranslateFixedFormAttributes } from '../../../src/translation/sites'
 import { testMatcher } from './helpers'
 
 const simplified = testMatcher()
 const traditional = testMatcher({}, [['common', { static: { Settings: '設定', Issues: '議題', Close: '關閉' } }]])
 
 it('observes the same GitHub hydration contract in the general fixed dictionary engine', async () => {
-  document.body.innerHTML = '<react-partial data-ssr="true"><div data-target="react-partial.reactRoot"><button>Settings</button></div><button>Close</button></react-partial>'
+  document.body.innerHTML = '<react-partial data-ssr="true"><div data-target="react-partial.reactRoot"><button>Settings</button><input placeholder="Settings" value="mine"></div><button>Close</button></react-partial>'
   const host = document.body.firstElementChild!
+  const field = host.querySelector('input')!
   const [inner, neighbor] = [...host.querySelectorAll('button')]
   const node = inner!.firstChild
   const entries: Record<string, string> = { Settings: '设置', Close: '关闭' }
@@ -23,11 +25,16 @@ it('observes the same GitHub hydration contract in the general fixed dictionary 
     engine.start()
     await expect.poll(() => neighbor!.textContent).toBe('关闭')
     expect(inner!.textContent).toBe('Settings')
+    expect(canTranslateFixedFormAttributes(field)).toBe(false)
+    expect(field.placeholder).toBe('Settings')
     host.classList.add('loaded')
     await expect.poll(() => inner!.textContent).toBe('设置')
+    await expect.poll(() => field.placeholder).toBe('设置')
     expect(inner!.firstChild).toBe(node)
     host.classList.remove('loaded')
     await expect.poll(() => inner!.textContent).toBe('Settings')
+    await expect.poll(() => field.placeholder).toBe('Settings')
+    expect(field.value).toBe('mine')
     expect(inner!.firstChild).toBe(node)
   } finally {
     engine.dispose()
