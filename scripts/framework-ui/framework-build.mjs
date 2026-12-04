@@ -133,4 +133,14 @@ await build({
   bundle: true,
   minify: true,
 })
+await build({
+  stdin: {
+    contents: "import { installTurboBridge } from '../../src/core/turbo-bridge'; installTurboBridge(window)",
+    resolveDir: local,
+  },
+  outfile: join(output, 'bridge.js'),
+  platform: 'browser',
+  bundle: true,
+  minify: true,
+})
 await writeFile(join(output, 'versions.json'), JSON.stringify(manifest))

@@ -1,7 +1,10 @@
 // @vitest-environment-options { "url": "https://github.com/vuejs/core/issues" }
 import fc from 'fast-check'
 import { expect, it } from 'vitest'
+import { createSSRApp, h } from 'vue'
+import { VUE_MOUNTED_EVENT } from '../../../src/core/framework-ownership'
 import { createTranslator } from '../../../src/core/translator'
+import { installTurboBridge } from '../../../src/core/turbo-bridge'
 import { createDomEngine } from '../../../src/translation/dom'
 import { canTranslateFixedFormAttributes } from '../../../src/translation/sites'
 import { testMatcher } from './helpers'
@@ -112,7 +115,13 @@ it.each(['react-app', 'react-partial'])('keeps %s SSR Text identity through moun
   }), { seed: 170121, numRuns: 20 })
 })
 
-it('resumes the already mounted Vue SSR subtree when its author removes translate=no', () => {
+it.each([
+  { setting: null, expected: 'Settings' },
+  { setting: 'inherit', expected: 'Settings' },
+  { setting: 'yes', expected: '设置' },
+  { setting: 'YES', expected: '设置' },
+  { setting: '', expected: '设置' },
+])('preserves ordinary content and respects explicit translate settings ($setting)', ({ setting, expected }) => {
   document.body.innerHTML = '<div translate="no"><button title="Settings">Settings</button></div><button>Close</button>'
   const root = document.body.firstElementChild!
   const target = root.firstElementChild!
@@ -122,16 +131,105 @@ it('resumes the already mounted Vue SSR subtree when its author removes translat
     translator.start()
     expect(target.textContent).toBe('Settings')
     expect(document.body.lastElementChild?.textContent).toBe('关闭')
-    root.removeAttribute('translate')
+    if (setting === null) root.removeAttribute('translate')
+    else root.setAttribute('translate', setting)
     translator.flush()
-    expect(target.textContent).toBe('设置')
-    expect(target.getAttribute('title')).toBe('设置')
+    expect(target.textContent).toBe(expected)
+    expect(target.getAttribute('title')).toBe(expected)
     expect(target.firstChild).toBe(original)
+    const added = document.createElement('button')
+    added.textContent = 'Close'
+    root.appendChild(added)
+    translator.flush()
+    expect(added.textContent).toBe('关闭')
+    expect(target.textContent).toBe(expected)
     translator.stop()
     expect(target.textContent).toBe('Settings')
+    expect(target.getAttribute('title')).toBe('Settings')
+    expect(added.textContent).toBe('Close')
   } finally {
     translator.stop()
     document.body.replaceChildren()
+  }
+})
+
+it('resumes the hydrated Vue root on removing translate=no and leaves ordinary siblings intact', () => {
+  document.body.innerHTML = '<main translate="no"><button title="Settings">Settings</button></main>' +
+    '<aside translate="no" data-v-app><button>Close</button></aside>'
+  const root = document.querySelector('main')!
+  const other = document.querySelector('aside')!
+  const text = root.firstElementChild!.firstChild!
+  const query = (host: Element): boolean => !host.dispatchEvent(new Event(VUE_MOUNTED_EVENT, { cancelable: true }))
+  const app = createSSRApp({ render: () => h('button', { title: 'Settings' }, 'Settings') })
+  const firstBridge = installTurboBridge(window)
+  const translator = createTranslator({ host: window, matcher: simplified })
+  let currentBridge = firstBridge
+  let mounted = false
+  try {
+    translator.start()
+    expect(query(root)).toBe(false)
+    expect(text.textContent).toBe('Settings')
+    app.mount(root)
+    mounted = true
+    expect(query(root)).toBe(true)
+    expect(query(other)).toBe(false)
+    currentBridge = installTurboBridge(window)
+    firstBridge()
+    expect(query(root)).toBe(true)
+    root.removeAttribute('translate')
+    other.removeAttribute('translate')
+    translator.flush()
+    expect(root.firstElementChild!.firstChild).toBe(text)
+    expect(text.textContent).toBe('设置')
+    expect(root.firstElementChild!.getAttribute('title')).toBe('设置')
+    expect(other.textContent).toBe('Close')
+    translator.stop()
+    expect(text.textContent).toBe('Settings')
+    currentBridge()
+    expect(query(root)).toBe(false)
+    currentBridge = installTurboBridge(window)
+    app.unmount()
+    mounted = false
+    expect(query(root)).toBe(false)
+  } finally {
+    translator.stop()
+    currentBridge()
+    if (mounted) app.unmount()
+    document.body.replaceChildren()
+  }
+})
+
+it('ignores stale, inherited or accessor-backed mount metadata without calling app methods or getters', () => {
+  const root = document.createElement('div')
+  root.setAttribute('data-v-app', '')
+  document.body.appendChild(root)
+  const query = () => !root.dispatchEvent(new Event(VUE_MOUNTED_EVENT, { cancelable: true }))
+  const bridge = installTurboBridge(window)
+  let calls = 0
+  const unexpected = () => { calls++ }
+  const mounted = { _container: root, version: '3.5.22', mount: unexpected, unmount: unexpected }
+  try {
+    Object.defineProperty(root, '__vue_app__', { get: unexpected, configurable: true })
+    expect(query()).toBe(false)
+    const accessors = Object.create(null, {
+      _container: { value: root }, version: { get: unexpected }, mount: { value: unexpected }, unmount: { value: unexpected },
+    })
+    const revoked = Proxy.revocable({}, {})
+    revoked.revoke()
+    Object.defineProperty(root, '__vue_app__', { value: mounted, configurable: true })
+    expect(query()).toBe(false)
+    for (const candidate of [Object.create(mounted), accessors, revoked.proxy, { ...mounted, version: '2.7.0' },
+      { ...mounted, _container: document.createElement('div') }, { ...mounted, unmount: null }]) {
+      Object.defineProperty(root, '_vnode', {
+        value: { __v_isVNode: true, appContext: { app: candidate } }, configurable: true,
+      })
+      Object.defineProperty(root, '__vue_app__', { value: candidate, configurable: true })
+      expect(query()).toBe(false)
+    }
+    expect(calls).toBe(0)
+  } finally {
+    bridge()
+    root.remove()
   }
 })
 

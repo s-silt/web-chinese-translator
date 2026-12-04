@@ -1,6 +1,5 @@
 import { createMatcher } from '../../src/core/matcher'
 import { createTranslator } from '../../src/core/translator'
-import { installTurboBridge } from '../../src/core/turbo-bridge'
 import { zhCN } from '../../src/locales/zh-CN'
 import { zhTW } from '../../src/locales/zh-TW'
 import { createDomEngine } from '../../src/translation/dom'
@@ -59,8 +58,6 @@ export function install(web: boolean) {
     count: () => core?.translatedCount() ?? null,
   }
 }
-export { installTurboBridge }
-
 export function bilingualProbe() {
   const source = 'This framework owns the paragraph and its original text node.'
   const translated = '框架拥有这个段落及其原始文本节点。'

@@ -1,4 +1,4 @@
-import { changedFrameworkRoots, isFrameworkHost, PENDING_FRAMEWORK_ROOT } from './framework-ownership'
+import { changedFrameworkRoots, isFrameworkHost, PENDING_FRAMEWORK_ROOT, releasesTranslationFence } from './framework-ownership'
 import {
   closestOf,
   HARD_SKIP_SELECTOR,
@@ -264,7 +264,7 @@ export function createMutationBatch(
       } else if (mutation.attributeName) {
         const element = mutation.target as Element
         const name = mutation.attributeName
-        if (name === 'translate' && mutation.oldValue === 'no' && element.getAttribute(name) !== 'no') {
+        if (name === 'translate' && !applier.insideSkipped(element) && releasesTranslationFence(element, mutation.oldValue)) {
           roots.add(element)
         }
         if (name === 'data-target' || ((name === 'class' || name === 'data-ssr') && isFrameworkHost(element))) {

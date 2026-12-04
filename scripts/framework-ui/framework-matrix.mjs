@@ -115,6 +115,8 @@ async function exercise({ family, scenario }, index) {
         })
       return route.fulfill({ status: 204, body: '' })
     })
+    // The shipping GitHub entrypoint installs this bridge at document_start, including non-Turbo pages.
+    if (!web) await context.addInitScript({ path: join(assets, 'bridge.js') })
     await page.goto(url)
     const cdp = await context.newCDPSession(page)
     const { frameTree } = await cdp.send('Page.getFrameTree')
@@ -134,8 +136,6 @@ async function exercise({ family, scenario }, index) {
     }
     await isolated(engine + '\n;globalThis.engine = FrameworkVerification.install(' + web + ')')
     if (turbo) {
-      await page.addScriptTag({ content: engine })
-      await page.evaluate(() => window.FrameworkVerification.installTurboBridge(window))
       await page.evaluate(() => {
         window.turboEvents = { load: 0, frame: 0 }
         document.addEventListener('turbo:load', () => window.turboEvents.load++)

@@ -1,3 +1,5 @@
+import { isMountedVueContainer, VUE_MOUNTED_EVENT } from './framework-ownership'
+
 /**
  * Turbo 缓存桥接，运行在页面主世界（读得到 window.Turbo）。
  * Turbo 前进后退渲染的是离开页面时克隆的 body，克隆出的节点不在翻译记录里：停用、换词条后无法还原或重译。
@@ -155,6 +157,10 @@ export function installTurboBridge(win: BridgeWindow): () => void {
 
   /** 页面上有内容脚本在翻译：派发询问事件，翻译中的实例取消它 */
   const translating = (): boolean => !win.dispatchEvent(new Event(TURBO_TRANSLATING_EVENT, { cancelable: true }))
+
+  const onVueMountQuery = (event: Event): void => {
+    if (event.cancelable && isMountedVueContainer(event.target)) event.preventDefault()
+  }
 
   /** 当前页面上有 GitHub 从带译文的帧缓存写回的标题或元素 */
   function hasRestored(): boolean {
@@ -398,6 +404,7 @@ export function installTurboBridge(win: BridgeWindow): () => void {
   doc.addEventListener('turbo:before-frame-render', onBeforeFrameRender)
   doc.addEventListener(RESTORED_EVENT, onRestored)
   doc.addEventListener(SOFT_NAV_SUCCESS_EVENT, onSoftNavSuccess)
+  doc.addEventListener(VUE_MOUNTED_EVENT, onVueMountQuery, true)
   win.addEventListener(TURBO_RESET_EVENT, onReset)
   win.addEventListener(TURBO_REVISIT_EVENT, onForcedRevisit)
   // GitHub 在文档就绪时缓存首个页面。安装时文档已就绪、没有旧桥接的记录：不知道当时是否在翻译，按现在算
@@ -415,6 +422,7 @@ export function installTurboBridge(win: BridgeWindow): () => void {
     doc.removeEventListener('turbo:before-frame-render', onBeforeFrameRender)
     doc.removeEventListener(RESTORED_EVENT, onRestored)
     doc.removeEventListener(SOFT_NAV_SUCCESS_EVENT, onSoftNavSuccess)
+    doc.removeEventListener(VUE_MOUNTED_EVENT, onVueMountQuery, true)
     doc.removeEventListener('DOMContentLoaded', noteCached)
     win.removeEventListener(TURBO_RESET_EVENT, onReset)
     win.removeEventListener(TURBO_REVISIT_EVENT, onForcedRevisit)
