@@ -52,8 +52,9 @@ describe('DictionarySection', () => {
     expect(groups.map((g) => g.attributes('data-test'))).toEqual(
       DICTIONARY_CATEGORIES.map((category) => `wt-dict-group-${category}`),
     )
-    expect(BUILTIN_DICTIONARY_META).toHaveLength(26)
-    expect(wrapper.findAll('.wt-builtin-card')).toHaveLength(26)
+    expect(BUILTIN_DICTIONARY_META).toHaveLength(27)
+    expect(wrapper.findAll('.wt-builtin-card')).toHaveLength(27)
+    expect(wrapper.get('[data-test="wt-dict-group-ai-code"] [data-test="wt-dict-colab"]').text()).toContain('Google Colab')
     for (const meta of BUILTIN_DICTIONARY_META) {
       const switches = wrapper.findAll(`[data-test="wt-dict-${meta.id}"] [role="switch"]`)
       expect(switches).toHaveLength(1)

@@ -6,7 +6,26 @@
  *   :is() / :where() 展开为多个特征；属性选择器的 *= ^= $= ~= |= 先用字符串预判。
  */
 
-import { MIRROR_ATTRIBUTES, RULE_ONLY_ATTRIBUTES, TRANSLATABLE_ATTRIBUTES } from './ignore'
+import { COLAB_CONTENT_SELECTOR, MIRROR_ATTRIBUTES, RULE_ONLY_ATTRIBUTES, TRANSLATABLE_ATTRIBUTES } from './ignore'
+
+export function isColabDocument(doc: Document): boolean {
+  return doc.location?.hostname === 'colab.research.google.com'
+}
+
+type ComposedClosest = (element: Element, selector: string) => Element | null
+
+function insideNotebookData(element: Element, closest: ComposedClosest): boolean {
+  if (closest(element, COLAB_CONTENT_SELECTOR) !== null) return true
+  // colab-variables renders data cells in its shadow tree; headers and its selectors are shell UI.
+  const cell = closest(element, '.cell.name,.cell.type,.cell.value,.cell.shape')
+  return cell !== null && closest(cell, 'colab-variables') !== null
+}
+
+/** Text can be assigned to a protected slot while its light-DOM parent remains an ordinary control. */
+export function isColabContent(element: Element, closest: ComposedClosest, text?: Text): boolean {
+  if (!isColabDocument(element.ownerDocument)) return false
+  return insideNotebookData(element, closest) || Boolean(text?.assignedSlot && insideNotebookData(text.assignedSlot, closest))
+}
 
 /** 属性条件：运算符与小写值；运算符为空表示只要求属性存在 */
 interface AttributeCondition {

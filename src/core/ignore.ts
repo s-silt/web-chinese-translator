@@ -8,6 +8,17 @@
  * - 只在某类页面出现的规则，优先放进对应词典的 ignore。
  */
 
+/** Only the notebook's data surfaces are protected; shell controls sit immediately alongside several of them. */
+export const COLAB_CONTENT_SELECTOR = [
+  // Colab notebooks place the output toolbar next to the renderer and the Run button next to the editor.
+  'colab-static-output-renderer', 'colab-output-renderer', '.output-iframe-container', '.outputview',
+  '.tqdm', '.tqdm-container', '.jp-OutputArea-output', 'colab-terminal', '.xterm', 'pre', 'code',
+  '.monaco-editor', '.cm-editor', '.CodeMirror', '.notebook-cell .editor', '.cell.text .markdown', 'colab-read-only-cell-placeholder',
+  'colab-variable-value', '.variable-name', '.variable-value', 'colab-variable-inspector tbody',
+  'colab-secrets-panel input', '.secret-name', '.secret-value', '.goog-menuitem-accel', '.goog-menuitem-shortcut', 'kbd', 'samp', 'var', 'iframe',
+  'md-icon', '.material-icons', '.material-symbols-outlined',
+].join(',')
+
 /** 跳过子树的标签（大写）；元素自身的可翻译属性仍处理 */
 export const IGNORE_TAGS: ReadonlySet<string> = new Set([
   'SCRIPT',

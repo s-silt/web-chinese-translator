@@ -242,6 +242,10 @@ export function createMutationBatch(
       } else if (mutation.type === 'characterData') {
         const target = mutation.target
         if (!isTextNode(target)) continue
+        // Ownership was reconciled against every oldValue before this loop. Consecutive writes to
+        // one Text have the same final DOM and seed order; the last external write does the work.
+        const next = mutations[i + 1]
+        if (next?.target === target && next.type === 'characterData' && !own.own.has(next)) continue
         const isOwn = own.own.has(mutation) && s.records.ownText(target)
         if (isOwn) continue
         if (i > (own.lastOwnTextIndex.get(target) ?? -1)) s.records.dropOverwrittenText(target)

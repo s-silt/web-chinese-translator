@@ -86,6 +86,7 @@ describe('dictionariesForHostname / hostMatchPattern', () => {
 
     const activeHosts: ReadonlyArray<readonly [string, string]> = [
       ['aistudio.google.com', 'gemini'],
+      ['colab.research.google.com', 'colab'],
       ['openrouter.ai', 'openrouter'],
       ['bolt.new', 'bolt'],
       ['lovable.dev', 'lovable'],
@@ -110,6 +111,8 @@ describe('dictionariesForHostname / hostMatchPattern', () => {
       'up.railway.app',
       'bolt.host',
       'lovable.app',
+      'colab.research.google.com.example.org',
+      'colab.googleusercontent.com',
     ]
     for (const host of userAppHosts) {
       expect(dictionariesForHostname(BUILTIN_DICTIONARY_META, host), host).toEqual([])

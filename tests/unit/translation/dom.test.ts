@@ -97,6 +97,55 @@ afterEach(() => {
 })
 
 describe('固定词库翻译', () => {
+  it('Colab 日志大量改写和增删时只处理同批界面，移入输出区的旧译文释放额度', async () => {
+    vi.spyOn(document, 'location', 'get').mockReturnValue(new URL('https://colab.research.google.com/notebooks/test') as unknown as Location)
+    document.body.innerHTML = '<nav><button id="moved" title="Settings">Settings</button><button id="stale">Settings</button></nav>' +
+      '<colab-static-output-renderer><span id="progress">initial</span></colab-static-output-renderer>' +
+      '<div class="notebook-cell"><div class="editor"><button id="code">Settings</button></div></div>'
+    engine = makeEngine({ fixed: true, recordBudget: 4 })
+    engine.start()
+    await settle(150)
+    const moved = document.querySelector('#moved')!
+    const stale = document.querySelector('#stale')!
+    expect(moved.textContent).toBe('设置')
+    expect(moved.getAttribute('title')).toBe('设置')
+    expect(stale.textContent).toBe('设置')
+    expect(document.querySelector('#code')!.textContent).toBe('Settings')
+    const nav = document.querySelector('nav')!
+    const output = document.querySelector('colab-static-output-renderer')!
+    output.append(moved, stale)
+    const appOwned = 'external edit'
+    stale.firstChild!.nodeValue = appOwned
+    const progress = document.querySelector('#progress')!.firstChild as Text
+    const spy = vi.spyOn(document, 'createTreeWalker')
+    for (let i = 0; i < 1200; i++) {
+      progress.data = i % 2 ? 'Settings' : 'Save'
+      const row = document.createElement('button')
+      row.textContent = 'Save'
+      output.append(row)
+      row.remove()
+    }
+    nav.insertAdjacentHTML('beforeend', '<button id="fresh">Save</button>')
+    await settle(250)
+    expect(spy.mock.calls.some(([root]) => root === document.body)).toBe(false)
+    expect(progress.data).toBe('Settings')
+    expect(moved.textContent).toBe('Settings')
+    expect(moved.getAttribute('title')).toBe('Settings')
+    expect(stale.textContent).toBe(appOwned)
+    expect(document.querySelector('#fresh')!.textContent).toBe('保存')
+    nav.insertAdjacentHTML('beforeend', '<button class="extra">Settings</button>'.repeat(3))
+    await settle(125)
+    expect([...nav.querySelectorAll('.extra')].map(el => el.textContent)).toEqual(['设置', '设置', '设置'])
+    engine.dispose()
+    const walked = spy.mock.calls.length
+    nav.insertAdjacentHTML('beforeend', '<button>Settings</button>')
+    progress.data = 'Save'
+    await settle(200)
+    expect(spy.mock.calls).toHaveLength(walked)
+    expect(progress.data).toBe('Save')
+    expect(nav.lastElementChild!.textContent).toBe('Settings')
+    expect(document.querySelector('#fresh')!.textContent).toBe('Save')
+  })
   it('连接中的属性被删除或外部改写后释放额度，恢复不覆盖页面的新值', async () => {
     document.body.innerHTML = '<nav><button id="a" title="Settings"></button><button id="b" aria-label="Settings"></button></nav>'
     engine = makeEngine({ fixed: true, recordBudget: 2 })

@@ -13,6 +13,7 @@
   {"id":"devto","label":"DEV Community","hosts":["dev.to"],"category":"community"},
   {"id":"medium","label":"Medium","hosts":["medium.com"],"category":"community"},
   {"id":"kaggle","label":"Kaggle","hosts":["kaggle.com"],"category":"ai-model"},
+  {"id":"colab","label":"Google Colab","hosts":["colab.research.google.com"],"category":"ai-code"},
   {"id":"leetcode","label":"LeetCode","hosts":["leetcode.com"],"category":"community"},
   {"id":"replit","label":"Replit","hosts":["replit.com"],"category":"ai-code"},
   {"id":"claude","label":"Claude","hosts":["claude.ai","console.anthropic.com"],"category":"ai-model"},

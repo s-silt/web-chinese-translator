@@ -48,6 +48,31 @@ function stop(t: Translator): void {
 const text = (selector: string): string => $(selector).textContent ?? ''
 const attribute = (selector: string, name: string): string | null => $(selector).getAttribute(name)
 
+it('连续改写只按节点最终文本翻译，受保护代码、同批新控件和还原仍各自正确', async () => {
+  const t = start('<button id="ui">Copy</button><pre id="code">Copy</pre><nav></nav>')
+  const ui = $('#ui').firstChild as Text
+  const code = $('#code').firstChild as Text
+  const nav = $('nav')
+  expect(ui.data).toBe('复制')
+  for (let burst = 0; burst < 3; burst++) {
+    for (let i = 0; i < 1000; i++) ui.data = i % 2 ? 'Documentation' : 'Copy'
+    for (let i = 0; i < 1000; i++) code.data = i % 2 ? 'Copy' : 'Documentation'
+    nav.replaceChildren(element('button', 'Copy'))
+    await settle()
+    expect(ui.data).toBe('文档')
+    expect(code.data).toBe('Copy')
+    expect(nav.textContent).toBe('复制')
+  }
+  stop(t)
+  expect(ui.data).toBe('Documentation')
+  expect(code.data).toBe('Copy')
+  expect(nav.textContent).toBe('Copy')
+  expect(t.translatedCount()).toBe(0)
+  ui.data = 'Copy'
+  await settle()
+  expect(ui.data).toBe('Copy')
+})
+
 function element(tag: string, content: string): HTMLElement {
   return Object.assign(document.createElement(tag), { textContent: content })
 }

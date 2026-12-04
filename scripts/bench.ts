@@ -1,4 +1,6 @@
 import { Window } from 'happy-dom'
+import { spawnSync } from 'node:child_process'
+import { fileURLToPath } from 'node:url'
 import { createMatcher } from '../src/core/matcher'
 import { createTranslator, type TranslatorHost } from '../src/core/translator'
 import { spaceDigits, stripLocalZone } from '../src/core/time-text'
@@ -334,10 +336,11 @@ function runBench(): BenchReport {
   }
 }
 
-const report = runBench()
-if (process.argv.includes('--json')) {
-  process.stdout.write(`${JSON.stringify(report, null, 2)}\n`)
-} else {
+function printBench(report: BenchReport): void {
+  if (process.argv.includes('--json')) {
+    process.stdout.write(`${JSON.stringify(report, null, 2)}\n`)
+    return
+  }
   process.stdout.write(`=== Benchmark (${report.runtime}, ${report.timestamp}) ===\n`)
   process.stdout.write(
     `Init: zh-CN ${report.init.zhCnInitMs}ms | zh-TW ${report.init.zhTwInitMs}ms | Total ${report.init.totalInitMs}ms | Heap Δ ${report.init.heapUsedDeltaMb} MB | RSS Δ ${report.init.rssDeltaMb} MB\n\n`,
@@ -350,3 +353,11 @@ if (process.argv.includes('--json')) {
     `\n5,000-Node DOM (${report.dom5000.totalNodes} nodes, ${report.dom5000.textNodes} text nodes, ${report.dom5000.translatedCount} translated): Translate ${report.dom5000.translateMedianMs}ms (min ${report.dom5000.translateMinMs}ms) + Restore ${report.dom5000.restoreMedianMs}ms (min ${report.dom5000.restoreMinMs}ms) = ${report.dom5000.totalCycleMedianMs}ms\n`,
   )
 }
+
+if (process.argv.includes('--colab-stream')) {
+  // Playwright uses native Node pipes for Chromium, including on Windows ARM.
+  const script = fileURLToPath(new URL('./colab-opt/stream-bench.ts', import.meta.url))
+  const child = spawnSync('node', ['--import', 'tsx', script, ...process.argv.slice(2)], { stdio: 'inherit' })
+  if (child.error) throw child.error
+  process.exitCode = child.status ?? 1
+} else printBench(runBench())

@@ -23,7 +23,7 @@ function isPrunedElement(element: Element): boolean {
 
 function filterNode(node: Node): number {
   if (node instanceof Element && isPrunedElement(node)) return NodeFilter.FILTER_REJECT
-  if (node instanceof Text && (node.parentElement === null || isExcludedElement(node.parentElement))) {
+  if (node instanceof Text && (node.parentElement === null || isExcludedElement(node.parentElement, node))) {
     return NodeFilter.FILTER_REJECT
   }
   return NodeFilter.FILTER_ACCEPT
@@ -83,7 +83,7 @@ export function createDomScanner(options: {
         !current.root.isConnected ||
         (current.root instanceof Element && isPrunedElement(current.root)) ||
         (current.root instanceof Text &&
-          (current.root.parentElement === null || isExcludedElement(current.root.parentElement)))
+          (current.root.parentElement === null || isExcludedElement(current.root.parentElement, current.root)))
       ) {
         current = undefined
         continue
@@ -117,7 +117,7 @@ export function createDomScanner(options: {
 
   function queueRoot(root: Node): void {
       if (!root.isConnected || (root instanceof Element && isPrunedElement(root))) return
-      if (root instanceof Text && (root.parentElement === null || isExcludedElement(root.parentElement))) return
+      if (root instanceof Text && (root.parentElement === null || isExcludedElement(root.parentElement, root))) return
       if (roots.some((job) => job.root.contains(root))) return
       for (let i = roots.length - 1; i >= 0; i--) {
         const job = roots[i]

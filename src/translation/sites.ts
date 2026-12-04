@@ -1,3 +1,4 @@
+import { isColabContent, isColabDocument } from '../core/selectors'
 import { joinsWithoutSpaces, looksLikeTargetLanguage, type SourceLanguage, type TargetLanguage } from './target-language'
 
 
@@ -122,13 +123,17 @@ function isCompactPointerControl(element: Element): boolean {
   return characters > 0 || element.hasAttribute('aria-label') || element.hasAttribute('title')
 }
 export function isFixedUiElement(element: Element): boolean {
-  return element.matches(FIXED_UI_SELECTOR) || isCompactPointerControl(element)
+  return element.matches(FIXED_UI_SELECTOR) || isColabControl(element) || isCompactPointerControl(element)
+}
+
+function isColabControl(element: Element): boolean {
+  return isColabDocument(element.ownerDocument) && element.matches('colab-toolbar-button,colab-run-button,colab-menu-button,md-icon-button,md-text-button,md-menu-item')
 }
 export function fixedUiContext(element: Element): boolean {
   let current: Element | null = element
   let paragraph = false
   for (let depth = 0; current !== null && depth < MAX_FIXED_UI_DEPTH; depth += 1) {
-    if (current.matches(FIXED_CONTROL_SELECTOR) || isCompactPointerControl(current)) return true
+    if (current.matches(FIXED_CONTROL_SELECTOR) || isColabControl(current) || isCompactPointerControl(current)) return true
     if (current.matches(FIXED_NAVIGATION_SELECTOR)) return true
     if (current.matches(FIXED_OTHER_REGION_SELECTOR)) return !paragraph
     if (current.tagName === 'P') paragraph = true
@@ -234,6 +239,7 @@ export function canTranslateDevinReviewAnalysisLabel(element: Element): boolean 
 export function canTranslateFixedFormAttributes(element: Element): boolean {
   if (!element.matches('input:not([type="password" i]):not([type="hidden" i]),textarea')) return false
   if (element instanceof HTMLElement && element.isContentEditable) return false
+  if (isColabContent(element, closestComposed)) return false
   return closestComposed(element, `[data-wt-bilingual="1"],${PROTECTED_CONTENT_SELECTOR},${FIXED_EXCLUDE_SELECTOR}`) === null
 }
 
@@ -274,13 +280,14 @@ export function closestComposed(element: Element, selector: string): Element | n
   return null
 }
 
-export function isExcludedElement(element: Element): boolean {
+export function isExcludedElement(element: Element, text?: Text): boolean {
+  if (isColabContent(element, closestComposed, text)) return true
   if (closestComposed(element, '[data-wt-bilingual="1"]') !== null) return true
   if (closestComposed(element, GENERAL_EXCLUDE_SELECTOR) !== null) return true
   if (element instanceof HTMLElement && element.isContentEditable) return true
   return false
 }
 
-export function isFixedExcludedElement(element: Element): boolean {
-  return isExcludedElement(element) || closestComposed(element, FIXED_EXCLUDE_SELECTOR) !== null
+export function isFixedExcludedElement(element: Element, text?: Text): boolean {
+  return isExcludedElement(element, text) || closestComposed(element, FIXED_EXCLUDE_SELECTOR) !== null
 }

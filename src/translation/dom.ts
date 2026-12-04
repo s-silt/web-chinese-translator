@@ -1,4 +1,5 @@
 import { createDomScanner, type DomScanner } from './dom-walker'
+import { isColabContent, isColabDocument } from '../core/selectors'
 import { textOwnership } from '../shared/text-ownership'
 import { pageIdentity } from './page-lifecycle'
 import { backoffDelayMs, isTransientFailure, MAX_ATTEMPTS, MAX_RETRY_AFTER_MS, type FailureInfo } from './failure'
@@ -7,6 +8,7 @@ import { isReadableElement as isVisible } from './reading-context'
 import {
   canTranslateDevinReviewAnalysisLabel,
   canTranslateFixedFormAttributes,
+  closestComposed,
   FIXED_ATTRIBUTES,
   fixedTextContext,
   isDevinReviewRowName,
@@ -197,6 +199,15 @@ type ReplayResult = 'replayed' | 'throttled' | 'blocked' | 'rejected' | 'miss'
 const ownership = textOwnership()
 
 export function createDomEngine(options: DomEngineOptions): DomEngine {
+  const onColab = isColabDocument(document)
+  function mutationElement(target: Node): Element | null {
+    if (target instanceof Element) return target
+    if (target instanceof Text && target.assignedSlot) return target.assignedSlot
+    const parent = target.parentNode
+    if (parent instanceof Element) return parent
+    if (target instanceof ShadowRoot) return target.host
+    return parent instanceof ShadowRoot ? parent.host : null
+  }
   const debounceMs = options.debounceMs ?? STABILIZE_MS
   const budgetOption = options.autoBudget ?? DEFAULT_BUDGET
   function baseBudgetNow(): number {
@@ -445,7 +456,7 @@ export function createDomEngine(options: DomEngineOptions): DomEngine {
       const source = unit.sources[i]!
       return member.isConnected && parent !== null && !records.has(member) && ownership.ownerOf(member) !== 'github' &&
         !appendedTails.has(member) && !unitFallback.has(member) && !wasRejected(member, source) &&
-        failedItems.get(member) !== source && !isExcludedElement(parent)
+        failedItems.get(member) !== source && !isExcludedElement(parent, member)
     })
     if (!usable) return 'miss'
     if (unit.nodes.length > recordBudget - trackedCount()) {
@@ -610,7 +621,7 @@ export function createDomEngine(options: DomEngineOptions): DomEngine {
     if (disposed || suspended || !options.fixedEnabled()) return
     const changes = queued.filter(({ node, source, parent }) =>
       node.isConnected && node.parentElement === parent && textValue(node) === source &&
-      !isFixedExcludedElement(parent) && fixedTextContext(parent, source),
+      !isFixedExcludedElement(parent, node) && fixedTextContext(parent, source),
     )
     const applied = tryReplaceTexts(changes)
     changes.forEach((change, index) => {
@@ -636,7 +647,7 @@ export function createDomEngine(options: DomEngineOptions): DomEngine {
     if (translate === undefined || !options.fixedEnabled()) return 0
     const parent = node.parentElement
     const source = textValue(node)
-    if (parent === null || isFixedExcludedElement(parent) || !fixedTextContext(parent, source)) return 0
+    if (parent === null || isFixedExcludedElement(parent, node) || !fixedTextContext(parent, source)) return 0
     if (ownership.ownerOf(node) === 'github') return 0
     const record = records.get(node)
     if (record !== undefined && record.applied === source) return 0
@@ -711,7 +722,7 @@ export function createDomEngine(options: DomEngineOptions): DomEngine {
     if (!node.isConnected || records.has(node)) return false
     if (ownership.ownerOf(node) === 'github') return false
     const parent = node.parentElement
-    if (parent === null || isExcludedElement(parent)) return false
+    if (parent === null || isExcludedElement(parent, node)) return false
     const source = textValue(node)
     const tail = appendedTail(node, source)
     const judged = tail === undefined ? source : source.slice(tail.applied.length)
@@ -735,6 +746,7 @@ export function createDomEngine(options: DomEngineOptions): DomEngine {
   const inlineOptions = {
     isExcluded: (el: Element) => isExcludedElement(el) || !isVisible(el),
     isFrozen: (text: Text) =>
+      (onColab && Boolean(text.assignedSlot && isColabContent(text.assignedSlot, closestComposed))) ||
       records.has(text) ||
       fixedWrites.has(text) ||
       appendedTails.has(text) ||
@@ -928,7 +940,7 @@ export function createDomEngine(options: DomEngineOptions): DomEngine {
     if (!entry.node.isConnected || textValue(entry.node) !== entry.source) return 'dead'
     const parent = entry.node.parentElement
     if (parent === null || parent !== entry.parent) return 'dead'
-    if (isExcludedElement(parent) || wasRejected(entry.node, entry.source)) return 'dead'
+    if (isExcludedElement(parent, entry.node) || wasRejected(entry.node, entry.source)) return 'dead'
     if (records.has(entry.node) || failedItems.get(entry.node) === entry.source) return 'dead'
     if (entry.chunk !== undefined && longTexts.get(entry.node) !== entry.chunk.long) return 'dead'
     if (!options.autoEnabled() || autoPaused || capped) return 'dead'
@@ -1493,7 +1505,7 @@ export function createDomEngine(options: DomEngineOptions): DomEngine {
           }
           if (!entry.node.isConnected || textValue(entry.node) !== entry.source) continue
           const parent = entry.node.parentElement
-          if (parent === null || isExcludedElement(parent)) continue
+          if (parent === null || isExcludedElement(parent, entry.node)) continue
           if (!isVisible(parent)) {
             defer(entry.node, parent)
             continue
@@ -1591,7 +1603,8 @@ export function createDomEngine(options: DomEngineOptions): DomEngine {
     }
     for (const node of modifiedTexts) {
       const record = records.get(node)
-      if (!node.isConnected) {
+      const parent = onColab ? mutationElement(node) : null
+      if (!node.isConnected || (parent !== null && isColabContent(parent, closestComposed))) {
         if (record !== undefined && textValue(node) === record.applied) node.nodeValue = record.original
         forgetNode(node)
       } else if (record === undefined || textValue(node) !== record.applied ||
@@ -1603,7 +1616,7 @@ export function createDomEngine(options: DomEngineOptions): DomEngine {
     }
     for (const element of modifiedElements) {
       releaseStaleAttributes(element)
-      if (!element.isConnected) {
+      if (!element.isConnected || (onColab && isColabContent(element, closestComposed))) {
         for (const [name, record] of attrRecords.get(element) ?? []) {
           if (element.getAttribute(name) === record.applied) element.setAttribute(name, record.original)
         }
@@ -1684,8 +1697,30 @@ export function createDomEngine(options: DomEngineOptions): DomEngine {
   const observer = new MutationObserver((mutations) => {
     if (suspended || disposed) return
     const roots = new Set<Node>()
+    const notebookContents = onColab ? new WeakMap<Element, boolean>() : undefined
     // attachShadow 本身不通知宿主。自定义属性仅用来发现新根，不计入正文重扫的条数和时间预算。
     const translationMutations = mutations.filter((mutation) => {
+      if (notebookContents) {
+        const parent = mutationElement(mutation.target)
+        if (parent !== null) {
+          if (mutation.attributeName === 'slot' || (mutation.attributeName === 'name' && parent.localName === 'slot')) {
+            // A slot can reassign existing light children without a childList mutation.
+            const root = parent.getRootNode()
+            roots.add(parent.localName === 'slot' && root instanceof ShadowRoot ? root.host : parent)
+            scheduleCleanup()
+          }
+          let excluded = notebookContents.get(parent)
+          if (excluded === undefined) {
+            excluded = isColabContent(parent, closestComposed)
+            notebookContents.set(parent, excluded)
+          }
+          if (excluded) {
+            // A class/slot change can move previously written content across the boundary without removing a node.
+            if (mutation.attributeName === 'class') scheduleCleanup()
+            return false
+          }
+        }
+      }
       if (mutation.attributeName === null) return true
       if (mutation.attributeNamespace === null && TRANSLATION_ATTRIBUTES.has(mutation.attributeName)) return true
       if (mutation.target instanceof Element) {
