@@ -219,6 +219,7 @@ export function createMutationBatch(
     const addedTo = new Set<Node>()
     const reshaped = new Set<Element>()
     const rewritten = new Set<Element>()
+    const editorBoundaries = new Set<Element>()
     const hosts = new Set<Element>()
     const addSeed = (node: Node | null): void => {
       if (isRunNode(node) || isKbd(node)) seeds.add(node)
@@ -271,8 +272,11 @@ export function createMutationBatch(
         }
         if (name === 'slot' || (name === 'contenteditable' && !element.hasAttribute(name)) ||
           editorMarkerChanged(name, mutation.oldValue, element.getAttribute(name))) {
-          if (applier.editorElement(element)) applier.restoreSubtree(element)
-          else roots.add(element)
+          if (applier.editorElement(element)) {
+            editorBoundaries.add(element)
+            continue
+          }
+          roots.add(element)
         }
         if (name === 'class' && !element.classList.contains('notranslate')) {
           if (mutation.oldValue !== null && /(?:^|[ \t\n\f\r])notranslate(?:$|[ \t\n\f\r])/.test(mutation.oldValue)) {
@@ -290,7 +294,7 @@ export function createMutationBatch(
         else changed.set(element, new Set([name]))
       }
     }
-    if (reshaped.size > 0 || changed.size > 0) s.timePositions.invalidate()
+    if (reshaped.size > 0 || changed.size > 0 || editorBoundaries.size > 0) s.timePositions.invalidate()
     for (const element of reshaped) {
       addHost(s.inline.sentenceHost(element))
       addHost(s.inline.slotHost(element))
@@ -298,6 +302,11 @@ export function createMutationBatch(
     for (const element of rewritten) addHost(s.inline.slotHost(element))
     applier.beginRound()
     try {
+      // Restoring owned text changes the context of punctuation outside the editor.
+      // Keep its invalidations in the same round that recomputes those neighbours.
+      for (const region of editorBoundaries) {
+        if (region.isConnected && region.getRootNode() === s.doc) applier.restoreIfWritten(region)
+      }
       for (const parent of removedFrom) {
         s.inline.noteChildren(parent)
         s.fitting.touch(parent)

@@ -830,7 +830,7 @@ export function createApplier(s: EngineState) {
   }
 
   function hasRecordsWithin(region: Element): boolean {
-    const closed = closestOf(region, HARD_SKIP_SELECTOR) !== null
+    const closed = editorElement(region) || closestOf(region, HARD_SKIP_SELECTOR) !== null
     if (closed ? s.records.translatedNames(region).length > 0 : hasStrayAttributes(region)) return true
     const walker = s.doc.createTreeWalker(region, SHOW_ELEMENT | SHOW_TEXT, {
       acceptNode: (n) => (!closed && n.nodeType !== TEXT_NODE && isReentry(n as Element) ? 2 : 1),

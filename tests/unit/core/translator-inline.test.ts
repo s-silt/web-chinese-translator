@@ -778,6 +778,9 @@ describe('整句各段都包在元素里：包着标点的 span 没有直接文�
   it.each([
     ['translate', 'no'],
     ['contenteditable', 'true'],
+    ['role', 'textbox'],
+    ['class', 'ProseMirror'],
+    ['data-lexical-editor', ''],
     ['data-gcn-ignore', ''],
   ])('语境所在元素加上 %s="%s"、其中的译文还原：标点写回原文，与全新处理相同', async (name, value) => {
     const shown = (): string[] => ['#one', '#first', '#links'].map(text)

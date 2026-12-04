@@ -318,7 +318,7 @@ export function createScanner(s: EngineState, applier: Applier) {
     const localName = element.localName
     observeEditorSlots(element)
     if (applier.editorElement(element)) {
-      if (mode === 'retranslate') applier.restoreSubtree(element)
+      if (mode === 'retranslate') applier.restoreIfWritten(element)
       return FILTER_REJECT
     }
     const attributes = element.attributes
@@ -413,7 +413,13 @@ export function createScanner(s: EngineState, applier: Applier) {
     const filter = (node: Node): number => {
       if (node.nodeType === TEXT_NODE) {
         if (!applier.editorText(node as Text)) return FILTER_ACCEPT
-        if (s.records.ownText(node as Text)) s.records.restoreText(node as Text)
+        if (s.records.ownText(node as Text)) {
+          s.records.restoreText(node as Text)
+          if (node.parentElement) {
+            s.inline.noteRewritten(node.parentElement)
+            s.fitting.touch(node.parentElement)
+          }
+        }
         flush(null)
         return FILTER_REJECT
       }
@@ -452,7 +458,7 @@ export function createScanner(s: EngineState, applier: Applier) {
 
   function walkTree(root: Element, mode: WalkMode): void {
     if (applier.editorElement(root)) {
-      if (mode === 'retranslate') applier.restoreSubtree(root)
+      if (mode === 'retranslate') applier.restoreIfWritten(root)
       return
     }
     const region = applier.handleMerge(root, mode)

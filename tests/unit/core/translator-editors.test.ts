@@ -80,18 +80,25 @@ describe('passive editing boundaries', () => {
     const shadow = host.attachShadow({ mode: 'open' })
     shadow.innerHTML = '<div><slot></slot></div>'
     exposeTextSlot(label, shadow.querySelector('slot')!)
-    document.body.append(host)
+    const phrase = document.createElement('span')
+    const punctuation = document.createElement('span')
+    punctuation.textContent = '.'
+    phrase.append(host, punctuation)
+    document.body.append(phrase)
     const running = start()
     expect(label.data).toBe('设置')
+    expect(punctuation.textContent).toBe('。')
     shadow.firstElementChild!.className = 'cm-editor'
     await settle()
     expect(label.data).toBe('Settings')
+    expect(punctuation.textContent).toBe('.')
     label.data = 'Search'
     await settle()
     expect(label.data).toBe('Search')
     shadow.firstElementChild!.removeAttribute('class')
     await settle()
     expect(label.data).toBe('搜索')
+    expect(punctuation.textContent).toBe('。')
     running.stop()
     shadow.firstElementChild!.className = 'cm-editor'
     await settle()
