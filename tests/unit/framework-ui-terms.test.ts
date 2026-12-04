@@ -26,5 +26,6 @@ describe('observed public overlays through the shipped dictionary lookups', () =
     expect(createMatcher(zhTW).translate('Search syntax tips', scopes)).toBe('搜尋語法提示')
     expect(createMatcher(zhCN).translate('A specific piece of work', scopes)).toBe('一项具体的工作')
     expect(createMatcher(zhTW).translate('A specific piece of work', scopes)).toBe('一項具體的工作')
+    expect(createMatcher(zhTW).translate('An unexpected problem or behavior', scopes)).toBe('意外的問題或行為')
   })
 })
