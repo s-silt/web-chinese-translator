@@ -1,5 +1,6 @@
 import { createDomScanner, type DomScanner } from './dom-walker'
 import { isColabAddTextButton, isColabContent, isColabDocument } from '../core/selectors'
+import { collectTransientUi, isTransientUi, TRANSIENT_UI_SELECTOR } from '../core/transient-ui'
 import { textOwnership } from '../shared/text-ownership'
 import { pageIdentity } from './page-lifecycle'
 import { backoffDelayMs, isTransientFailure, MAX_ATTEMPTS, MAX_RETRY_AFTER_MS, type FailureInfo } from './failure'
@@ -181,6 +182,7 @@ const TRANSLATION_ATTRIBUTES = new Set([
   'style', 'class', 'hidden', 'aria-hidden', 'contenteditable', 'translate', 'open', 'role', 'onclick',
   ...FIXED_ATTRIBUTES,
 ])
+const OVERLAY_STATE_ATTRIBUTES = new Set(['open', 'popover', 'role', 'cmdk-root', 'data-state', 'hidden', 'aria-hidden', 'style', 'class'])
 const RESIZE_SCAN_MS = 400
 const VIEWPORT_SCAN_MS = 200
 const VISIBILITY_RETRY_MS = 120
@@ -1695,10 +1697,13 @@ export function createDomEngine(options: DomEngineOptions): DomEngine {
     attributes: true,
   }
   let observedShadows = new WeakSet<ShadowRoot>()
+  let shadowEvents = new AbortController()
   function observeNewShadow(host: Element): ShadowRoot | undefined {
     const shadow = host.shadowRoot
     if (shadow === null || observedShadows.has(shadow) || !host.isConnected || isExcludedElement(host)) return
     observer.observe(shadow, OBSERVER_INIT)
+    // Native popover toggle events do not cross the shadow boundary.
+    shadow.addEventListener('beforetoggle', expediteToggle, { capture: true, signal: shadowEvents.signal })
     observedShadows.add(shadow)
     return shadow
   }
@@ -1736,6 +1741,7 @@ export function createDomEngine(options: DomEngineOptions): DomEngine {
       }
       if (mutation.attributeName === null) return true
       if (mutation.attributeNamespace === null && TRANSLATION_ATTRIBUTES.has(mutation.attributeName)) return true
+      if (OVERLAY_STATE_ATTRIBUTES.has(mutation.attributeName) && mutation.target instanceof Element && isTransientUi(mutation.target)) return true
       if (mutation.target instanceof Element) {
         const shadow = observeNewShadow(mutation.target)
         if (shadow !== undefined) roots.add(shadow)
@@ -1744,6 +1750,30 @@ export function createDomEngine(options: DomEngineOptions): DomEngine {
     })
     if (translationMutations.length === 0 && roots.size === 0) return
     const navigated = syncPageIdentity()
+    if (options.fixedEnabled()) {
+      const overlays = new Set<Element>()
+      const populated = new Set<Element>()
+      for (const mutation of translationMutations) {
+        if (mutation.type === 'childList') {
+          if (mutation.addedNodes.length && mutation.target instanceof Element) populated.add(mutation.target)
+          for (const node of mutation.addedNodes) {
+            if (node instanceof Element) collectTransientUi(node, overlays)
+          }
+        } else if (mutation.type === 'characterData' && mutation.target instanceof Text &&
+          mutation.target.parentElement && !isOwnTextWrite(mutation.target)) {
+          populated.add(mutation.target.parentElement)
+        } else if (mutation.attributeName && OVERLAY_STATE_ATTRIBUTES.has(mutation.attributeName) &&
+          mutation.target instanceof Element && isTransientUi(mutation.target)) {
+          overlays.add(mutation.target)
+        }
+      }
+      for (const target of populated) {
+        if (!overlays.has(target) && closestComposed(target, TRANSIENT_UI_SELECTOR)) overlays.add(target)
+      }
+      for (const overlay of overlays) {
+        if (!overlay.closest('[data-wt-root]')) scanner.expedite(overlay)
+      }
+    }
     const fixedAttrTargets = new Set<Element>()
     let removed = false
     let inspected = 0
@@ -1903,7 +1933,15 @@ export function createDomEngine(options: DomEngineOptions): DomEngine {
   const onReveal = (event: Event): void => {
     revealTarget(event.target)
   }
+  function expediteToggle(event: Event): void {
+    if (!suspended && !disposed && options.fixedEnabled() && event.target instanceof Element &&
+      isTransientUi(event.target) && !event.target.closest('[data-wt-root]') &&
+      (!('newState' in event) || event.newState !== 'closed')) {
+      scanner.expedite(event.target)
+    }
+  }
   const onToggle = (event: Event): void => {
+    expediteToggle(event)
     revealTarget(event.target, true)
   }
   const onHint = (event: Event): void => {
@@ -1983,6 +2021,8 @@ export function createDomEngine(options: DomEngineOptions): DomEngine {
   function restore(): void {
     suspended = true
     observer.disconnect()
+    shadowEvents.abort()
+    shadowEvents = new AbortController()
     observedShadows = new WeakSet()
     stopPending()
     for (const node of modifiedTexts) {
@@ -2025,6 +2065,7 @@ export function createDomEngine(options: DomEngineOptions): DomEngine {
 
   window.addEventListener('resize', onResize)
   window.addEventListener('scroll', onScroll, { capture: true, passive: true })
+  document.addEventListener('beforetoggle', expediteToggle, true)
   document.addEventListener('toggle', onToggle, true)
   document.addEventListener('transitionend', onReveal, true)
   document.addEventListener('animationend', onReveal, true)
@@ -2060,6 +2101,7 @@ export function createDomEngine(options: DomEngineOptions): DomEngine {
       disposed = true
       window.removeEventListener('resize', onResize)
       window.removeEventListener('scroll', onScroll, true)
+      document.removeEventListener('beforetoggle', expediteToggle, true)
       document.removeEventListener('toggle', onToggle, true)
       document.removeEventListener('transitionend', onReveal, true)
       document.removeEventListener('animationend', onReveal, true)

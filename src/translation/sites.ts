@@ -225,10 +225,27 @@ export function fixedTextContext(element: Element, source: string): boolean {
   if (isDevinReviewRowName(element, source)) return false
   if (fixedUiContext(element)) return true
   const text = source.trim()
+  if (isOverlayCaption(element, text)) return true
   return (
     (DEVIN_REVIEW_FIXED_COPY.has(text) && element.matches('div,p,span')) ||
     (DEVIN_REVIEW_RULE_LIST_COPY.has(text) && element.matches('li span'))
   ) && isDevinReviewContext(element)
+}
+
+/** Radix renders a visible caption and a sibling accessible copy. Match a whole caption,
+ * never an isolated word inside prose or a fragment of a toast description. */
+function isOverlayCaption(element: Element, text: string): boolean {
+  const parent = element.parentElement
+  if (!parent || element.firstElementChild || !text) return false
+  const tip = element.getAttribute('role') === 'tooltip' ? element :
+    parent.getAttribute('role') === 'tooltip' ? parent : null
+  if (tip) return tip.textContent?.trim() === text
+  if (element.hasAttribute('data-title') && parent.hasAttribute('data-content') &&
+    parent.parentElement?.hasAttribute('data-sonner-toast')) return element.textContent?.trim() === text
+  if ((element.localName === 'p' || element.localName === 'span') &&
+    parent.parentElement?.hasAttribute('data-radix-popper-content-wrapper') &&
+    parent.querySelector(':scope > [role="tooltip"]')) return element.textContent?.trim() === text
+  return false
 }
 
 export function canTranslateFixedAriaLabel(element: Element): boolean {

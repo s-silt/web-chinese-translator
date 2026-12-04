@@ -63,6 +63,15 @@ export function createMutationBatch(
   }
 
   function processRoots(roots: ReadonlySet<Element>): void {
+    if (roots.size === 0) return
+    // Observer delivery precedes rendering. A portal appended behind a large list must receive
+    // the same boundary-aware walk before the list consumes that frame's budget.
+    const overlays = scanner.mountedOverlays(roots)
+    if (overlays.size > 0) walkRoots(overlays)
+    walkRoots(roots, overlays)
+  }
+
+  function walkRoots(roots: ReadonlySet<Element>, walked?: ReadonlySet<Element>): void {
     const states = new Map<Element, ParentState>()
     const stateOf = (parent: Element): ParentState => {
       let state = states.get(parent)
@@ -71,6 +80,7 @@ export function createMutationBatch(
     }
     const labelParents = new Set<Element>()
     for (const root of roots) {
+      if (walked?.has(root)) continue
       if (!root.isConnected || root.getRootNode() !== s.doc) continue
       const parent = root.parentElement
       const state = parent ? stateOf(parent) : 'open'

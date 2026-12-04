@@ -28,6 +28,7 @@ import { normalizeText } from './matcher'
 import { CONTESTED } from './records'
 import { attributeMatches, elementMatches, safeMatches, tagMatches } from './selectors'
 import { hasNonSpace } from './text'
+import { collectTransientUi, TRANSIENT_UI_SELECTOR } from './transient-ui'
 
 const MAX_LABEL_DEPTH = 6
 const CODE_CONTAINER_CLASSES: ReadonlySet<string> = new Set(CODE_CONTAINER_SELECTORS.map((sel) => sel.slice(1)))
@@ -444,10 +445,21 @@ export function createScanner(s: EngineState, applier: Applier) {
     }
   }
 
+  function mountedOverlays(roots: ReadonlySet<Element>): Set<Element> {
+    const overlays = new Set<Element>()
+    for (const root of roots) {
+      if (!root.isConnected || root.getRootNode() !== s.doc) continue
+      if (root.parentElement?.closest(TRANSIENT_UI_SELECTOR)) overlays.add(root)
+      else collectTransientUi(root, overlays)
+    }
+    return overlays
+  }
+
   s.scanHooks = { walk, walkSubtree, translateLabelsAt, collecting }
 
   return {
     walk,
+    mountedOverlays,
     walkSubtree,
     walkDocument,
     processRun,

@@ -8,6 +8,7 @@ export interface WalkerJob {
 
 export interface DomScanner {
   queue(root: Node): void
+  expedite(root: Element): void
   cancel(): void
   readonly busy: boolean
 }
@@ -41,8 +42,12 @@ export function createDomScanner(options: {
   writesPerTask?: number
 }): DomScanner {
   const roots: WalkerJob[] = []
+  const overlays: WalkerJob[] = []
+  const queuedOverlays = new Set<Element>()
   let current: WalkerJob | undefined
   let timer: ReturnType<typeof setTimeout> | undefined
+  let pendingMicrotask: object | undefined
+  let ordinaryTurn = false
 
   const stepMs = options.stepMs ?? TASK_MS
   const nodesPerTask = options.nodesPerTask ?? NODES_PER_TASK
@@ -67,52 +72,58 @@ export function createDomScanner(options: {
     }
   }
 
-  function step(): void {
-    timer = undefined
+  function drain(early: boolean): void {
     const started = performance.now()
     let visited = 0
     let writes = 0
+    const preferOverlay = early || !ordinaryTurn
+    if (!early) ordinaryTurn = !ordinaryTurn
     while (visited < nodesPerTask && writes < writesPerTask && performance.now() - started < stepMs) {
-      if (current === undefined) {
-        current = roots.shift()
-        if (current === undefined) {
-          break
+      const priority = overlays.length > 0 && (preferOverlay || (!current && roots.length === 0))
+      const job = priority ? overlays[0] : early ? undefined : (current ??= roots.shift())
+      if (!job) break
+      let node: Node | null = null
+      if (job.root.isConnected && !(job.root instanceof Element && isPrunedElement(job.root)) &&
+        !(job.root instanceof Text && (!job.root.parentElement || isExcludedElement(job.root.parentElement, job.root)))) {
+        if (!job.root.contains(job.walker.currentNode)) {
+          job.walker.currentNode = job.root
+          job.rootPending = true
         }
-      }
-      if (
-        !current.root.isConnected ||
-        (current.root instanceof Element && isPrunedElement(current.root)) ||
-        (current.root instanceof Text &&
-          (current.root.parentElement === null || isExcludedElement(current.root.parentElement, current.root)))
-      ) {
-        current = undefined
-        continue
-      }
-      if (current.rootPending) {
-        current.rootPending = false
-        visited += 1
-        writes += processNode(current.root)
-        continue
-      }
-      if (!current.root.contains(current.walker.currentNode)) {
-        current.walker.currentNode = current.root
-        current.rootPending = true
-        continue
-      }
-      const node = current.walker.nextNode()
-      if (node === null) {
-        current = undefined
-        continue
+        node = job.rootPending ? job.root : job.walker.nextNode()
+        job.rootPending = false
       }
       visited += 1
-      writes += processNode(node)
+      if (node) writes += processNode(node)
+      else if (priority) {
+        overlays.shift()
+        queuedOverlays.delete(job.root as Element)
+      }
+      else current = undefined
     }
     options.flushWrites?.()
-    if (current === undefined && roots.length === 0) {
+    if (!current && !roots.length && !overlays.length) {
       options.onIdle?.()
       return
     }
     if (timer === undefined) timer = setTimeout(step, 0)
+  }
+
+  function step(): void {
+    timer = undefined
+    drain(false)
+  }
+
+  function expedite(root: Element): void {
+    if (!root.isConnected || queuedOverlays.has(root) || isPrunedElement(root)) return
+    queuedOverlays.add(root)
+    overlays.push(makeJob(root))
+    if (pendingMicrotask) return
+    const ticket = pendingMicrotask = {}
+    queueMicrotask(() => {
+      if (pendingMicrotask !== ticket) return
+      pendingMicrotask = undefined
+      drain(true)
+    })
   }
 
   function queueRoot(root: Node): void {
@@ -125,14 +136,14 @@ export function createDomScanner(options: {
       }
       if (current?.root === root && current.rootPending) return
       if (roots.some((job) => job.root === root)) return
-      const docRoot = document.body ?? document.documentElement
       if (roots.length >= ROOT_CAP) {
-        const isShadow = root.getRootNode() !== document
-        if (isShadow) return
-        if (roots.some((job) => job.root === docRoot) || current?.root === docRoot) return
-        roots.length = 0
-        current = undefined
-        roots.push(makeJob(docRoot))
+        const tree = root.getRootNode()
+        const wholeTree = tree === document ? document.body ?? document.documentElement : tree
+        // A document walker cannot traverse shadow trees. Coalesce only jobs in the same tree.
+        for (let i = roots.length - 1; i >= 0; i--) {
+          if (roots[i]!.root.getRootNode() === tree) roots.splice(i, 1)
+        }
+        roots.push(makeJob(wholeTree))
       } else {
         roots.push(makeJob(root))
       }
@@ -140,6 +151,7 @@ export function createDomScanner(options: {
   }
 
   return {
+    expedite,
     queue(root: Node): void {
       queueRoot(root)
     },
@@ -149,10 +161,13 @@ export function createDomScanner(options: {
         timer = undefined
       }
       roots.length = 0
+      overlays.length = 0
+      queuedOverlays.clear()
+      pendingMicrotask = undefined
       current = undefined
     },
     get busy() {
-      return timer !== undefined || current !== undefined || roots.length > 0
+      return timer !== undefined || current !== undefined || roots.length > 0 || overlays.length > 0
     },
   }
 }
