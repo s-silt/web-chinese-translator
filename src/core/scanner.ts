@@ -524,10 +524,26 @@ export function createScanner(s: EngineState, applier: Applier) {
 
   function mountedOverlays(roots: ReadonlySet<Element>): Set<Element> {
     const overlays = new Set<Element>()
+    const parents = new Map<Element, 'closed' | 'overlay' | 'open'>()
+    const excluded = (element: Element): boolean => elementMatches(s.hardSkipIndex, element) ||
+      elementMatches(s.ignore, element) || isPendingFrameworkRoot(element) || applier.editorElement(element)
     for (const root of roots) {
       if (!root.isConnected || root.getRootNode() !== s.doc) continue
-      if (root.parentElement?.closest(TRANSIENT_UI_SELECTOR)) overlays.add(root)
-      else collectTransientUi(root, overlays)
+      const parent = root.parentElement
+      if (parent) {
+        let state = parents.get(parent)
+        if (state === undefined) {
+          state = isCovered(parent, roots) || applier.insideSkipped(parent) ? 'closed' :
+            parent.closest(TRANSIENT_UI_SELECTOR) ? 'overlay' : 'open'
+          parents.set(parent, state)
+        }
+        if (state === 'closed') continue
+        if (state === 'overlay') {
+          if (!excluded(root)) overlays.add(root)
+          continue
+        }
+      }
+      collectTransientUi(root, overlays, excluded)
     }
     return overlays
   }

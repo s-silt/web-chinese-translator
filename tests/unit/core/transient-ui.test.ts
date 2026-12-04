@@ -2,9 +2,24 @@
 import { afterEach, expect, it } from 'vitest'
 import { createTranslator } from '../../../src/core/translator'
 import { createMatcher } from '../../../src/core/matcher'
+import { collectTransientUi } from '../../../src/core/transient-ui'
 import { testMatcher } from './helpers'
 
 afterEach(() => { document.body.replaceChildren() })
+
+it('never inspects the descendants of an excluded editor to discover nested menus', () => {
+  document.body.innerHTML = '<div class="cm-editor"><section id="protected"><dialog></dialog></section></div>' +
+    '<section id="public"><div><dialog id="menu"><div role="tooltip"></div></dialog></div></section>'
+  const visited = new Set<Element>()
+  const menus = new Set<Element>()
+  collectTransientUi(document.body, menus, el => {
+    visited.add(el)
+    return el.classList.contains('cm-editor')
+  })
+  expect(visited.has(document.getElementById('protected')!)).toBe(false)
+  expect(visited.has(document.getElementById('public')!)).toBe(true)
+  expect([...menus]).toEqual([document.getElementById('menu')])
+})
 
 it('prioritizes every transient UI shape across portal wrappers and keeps all ordinary roots and Text identities', () => {
   const names = ['dialog', 'popover', 'cmdk-root', 'alertdialog', 'menu', 'listbox', 'tooltip', 'alert', 'sonner']

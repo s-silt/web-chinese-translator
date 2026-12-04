@@ -13,6 +13,7 @@ import {
   canTranslateFixedFormAttributes,
   closestComposed,
   FIXED_ATTRIBUTES,
+  GENERAL_EXCLUDE_SELECTOR,
   fixedTextContext,
   isDevinReviewRowName,
   isExcludedElement,
@@ -1817,11 +1818,25 @@ export function createDomEngine(options: DomEngineOptions): DomEngine {
     if (options.fixedEnabled()) {
       const overlays = new Set<Element>()
       const populated = new Set<Element>()
+      const excludedParents = new WeakMap<Element, boolean>()
+      const excludeOverlay = (child: Element): boolean => child.matches(GENERAL_EXCLUDE_SELECTOR) ||
+        Boolean(child.assignedSlot && inEditor(child.assignedSlot, editorMemo)) ||
+        (onColab && isColabContent(child, closestComposed))
       for (const mutation of translationMutations) {
         if (mutation.type === 'childList') {
-          if (mutation.addedNodes.length && mutation.target instanceof Element) populated.add(mutation.target)
+          if (!mutation.addedNodes.length) continue
+          const parent = mutationElement(mutation.target)
+          if (parent) {
+            let excluded = excludedParents.get(parent)
+            if (excluded === undefined) {
+              excluded = isExcludedElement(parent)
+              excludedParents.set(parent, excluded)
+            }
+            if (excluded) continue
+            populated.add(parent)
+          }
           for (const node of mutation.addedNodes) {
-            if (node instanceof Element) collectTransientUi(node, overlays)
+            if (node instanceof Element) collectTransientUi(node, overlays, excludeOverlay)
           }
         } else if (mutation.type === 'characterData' && mutation.target instanceof Text &&
           mutation.target.parentElement && !isOwnTextWrite(mutation.target)) {
@@ -1832,7 +1847,7 @@ export function createDomEngine(options: DomEngineOptions): DomEngine {
         }
       }
       for (const target of populated) {
-        if (!overlays.has(target) && closestComposed(target, TRANSIENT_UI_SELECTOR)) overlays.add(target)
+        if (!overlays.has(target) && closestComposed(target, TRANSIENT_UI_SELECTOR) && !isExcludedElement(target)) overlays.add(target)
       }
       for (const overlay of overlays) {
         if (!overlay.closest('[data-wt-root]')) scanner.expedite(overlay)
