@@ -1,3 +1,5 @@
+import { isColabDocument } from '../core/selectors'
+
 const TOLERANCE = 1
 const MAX_ANCESTORS = 6
 
@@ -95,6 +97,19 @@ interface ReplacementSnapshot {
   readonly change: TextReplacement
   readonly constraints: ConstraintSnapshot[]
   readonly collisions: CollisionSnapshot[]
+  readonly clippedLabel: boolean
+}
+
+/** Colab puts this accessible name in an intentionally clipped span inside the toolbar button's shadow. */
+function isClippedColabLabel(span: HTMLElement): boolean {
+  if (!span.classList.contains('screenreader-only') || !isColabDocument(span.ownerDocument) ||
+    !span.matches('md-text-button#button > span.screenreader-only')) return false
+  const root = span.getRootNode()
+  if (!(root instanceof ShadowRoot) || !root.host.matches('colab-toolbar-button#toolbar-add-text[command="add-text"]') ||
+    !root.host.closest('colab-notebook-toolbar')) return false
+  const style = getComputedStyle(span)
+  return style.position === 'absolute' && style.width === '1px' && style.height === '1px' &&
+    style.clipPath === 'inset(50%)'
 }
 
 function canReplace(change: TextReplacement): boolean {
@@ -115,25 +130,27 @@ function snapshotReplacement(change: TextReplacement): ReplacementSnapshot {
     const root = cursor.getRootNode()
     cursor = root instanceof ShadowRoot && root.host instanceof HTMLElement ? root.host : null
   }
-  const beforeText = textRect(change.node)
-  const constraints = ancestors.filter(isConstrained).map((element) => ({
+  const span = change.node.parentElement!
+  const clippedLabel = isClippedColabLabel(span)
+  const beforeText = clippedLabel ? undefined : textRect(change.node)
+  const constraints = ancestors.filter(element => !(clippedLabel && element === span) && isConstrained(element)).map((element) => ({
     element,
     excessX: Math.max(0, element.scrollWidth - element.clientWidth),
     excessY: Math.max(0, element.scrollHeight - element.clientHeight),
     clipped: clippedOutside(beforeText, element),
   }))
   const collisions: CollisionSnapshot[] = []
-  for (const element of siblingElements(change.node)) {
+  for (const element of clippedLabel ? [] : siblingElements(change.node)) {
     const bounds = element.getBoundingClientRect()
     if (bounds.width > 0) collisions.push({
       element, overlapped: beforeText !== undefined && overlaps(beforeText, bounds),
     })
   }
-  return { change, constraints, collisions }
+  return { change, constraints, collisions, clippedLabel }
 }
 
 function replacementFits(snapshot: ReplacementSnapshot): boolean {
-  const afterText = textRect(snapshot.change.node)
+  const afterText = snapshot.clippedLabel ? undefined : textRect(snapshot.change.node)
   for (const before of snapshot.constraints) {
     const afterX = Math.max(0, before.element.scrollWidth - before.element.clientWidth)
     const afterY = Math.max(0, before.element.scrollHeight - before.element.clientHeight)
