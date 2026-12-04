@@ -1,3 +1,4 @@
+import { closePersistentContext } from './persistent-context'
 import { writeFile } from 'node:fs/promises'
 import { chromium, type BrowserContext, type Frame, type Page } from '@playwright/test'
 import {
@@ -31,7 +32,7 @@ const headedTest = test.extend({
     })
     await installClosedShadowInspection(context)
     await use(context)
-    await context.close()
+    await closePersistentContext(context)
   },
 })
 

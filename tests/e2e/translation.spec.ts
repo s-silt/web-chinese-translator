@@ -1,3 +1,4 @@
+import { closePersistentContext } from './persistent-context'
 import { readFile, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { resolve } from 'node:path'
@@ -256,7 +257,7 @@ test.describe('网页翻译真实流程', () => {
       await expect.poll(() => other.calls.length).toBe(1)
       expect(other.calls[0]?.auth).toBe('Bearer sk-e2e-second-fake')
     } finally {
-      await context.close()
+      await closePersistentContext(context)
       await other.close()
     }
   })
@@ -314,7 +315,7 @@ test.describe('网页翻译真实流程', () => {
       await expect(page.locator('.panel-close')).toHaveAttribute('aria-label', '닫기')
       expect(api.calls.length).toBe(calls)
     } finally {
-      await context.close()
+      await closePersistentContext(context)
     }
   })
 
@@ -355,7 +356,7 @@ test.describe('网页翻译真实流程', () => {
       expect(api.calls.filter((call) => call.kind === 'assist')).toHaveLength(beforeCopy)
       await expect(page.getByRole('dialog', { name: '翻译结果' })).not.toBeVisible()
     } finally {
-      await context.close()
+      await closePersistentContext(context)
     }
   })
 
@@ -391,7 +392,7 @@ test.describe('网页翻译真实流程', () => {
       await page.waitForTimeout(100)
       await expect(page.getByRole('dialog', { name: '翻译结果' })).not.toBeVisible()
     } finally {
-      await context.close()
+      await closePersistentContext(context)
     }
   })
 
@@ -522,7 +523,7 @@ test.describe('网页翻译真实流程', () => {
         }
       }
     } finally {
-      await context.close()
+      await closePersistentContext(context)
     }
   })
 
@@ -593,7 +594,7 @@ test.describe('网页翻译真实流程', () => {
       await expect(page.locator('.panel-target')).toHaveText(LONG_RESULT)
       await expect(page.locator('[data-wt-root]')).toHaveCount(1)
     } finally {
-      await context.close()
+      await closePersistentContext(context)
     }
   })
 
@@ -715,7 +716,7 @@ window.addEventListener('pageshow',e=>window.fixturePersisted=e.persisted);</scr
       testInfo.annotations.push({ type: 'BFCache', description: String(persisted) })
       expect(persisted).toBe(true)
     } finally {
-      await context.close()
+      await closePersistentContext(context)
     }
   })
 
@@ -824,7 +825,7 @@ window.addEventListener('pageshow',e=>window.fixturePersisted=e.persisted);</scr
       expect(api.calls.filter((call) => call.kind === 'assist')).toHaveLength(regrantedCount + 1)
       await expect(auth.locator('[data-wt-root]')).toHaveCount(1)
     } finally {
-      await context.close()
+      await closePersistentContext(context)
     }
   })
 
@@ -862,7 +863,7 @@ window.addEventListener('pageshow',e=>window.fixturePersisted=e.persisted);</scr
       expect(privacy.contexts).not.toContain(title)
       expect(privacy.incognito).toBe('not_allowed')
     } finally {
-      await context.close()
+      await closePersistentContext(context)
     }
   })
 
@@ -973,7 +974,7 @@ window.addEventListener('pageshow',e=>window.fixturePersisted=e.persisted);</scr
       await expect(page.locator('#outside-review-term')).toHaveText('Analyze')
       expect(api.calls).toHaveLength(before)
     } finally {
-      await context.close()
+      await closePersistentContext(context)
     }
   })
 
@@ -1046,7 +1047,7 @@ window.addEventListener('pageshow',e=>window.fixturePersisted=e.persisted);</scr
       await translate.click()
       await expect(page.locator('#p1')).toHaveText('中文译文')
     } finally {
-      await context?.close()
+      if (context) await closePersistentContext(context)
       if (attachBefore === undefined) delete process.env.PW_CHROMIUM_ATTACH_TO_OTHER
       else process.env.PW_CHROMIUM_ATTACH_TO_OTHER = attachBefore
     }
@@ -1106,7 +1107,7 @@ window.addEventListener('pageshow',e=>window.fixturePersisted=e.persisted);</scr
       expect(api.calls).toHaveLength(before + 1)
       expect(api.calls.at(-1)!.payload).not.toHaveProperty('signals')
     } finally {
-      await context.close()
+      await closePersistentContext(context)
     }
   })
 
@@ -1176,7 +1177,7 @@ window.addEventListener('pageshow',e=>window.fixturePersisted=e.persisted);</scr
       })).toMatchObject({ ok: true })
       await expect.poll(raw).toBeUndefined()
     } finally {
-      await context.close()
+      await closePersistentContext(context)
     }
   })
 
@@ -1261,7 +1262,7 @@ window.addEventListener('pageshow',e=>window.fixturePersisted=e.persisted);</scr
       expect(originals.length).toBeLessThanOrEqual(1)
       expect(callsWhileHeld).toBeGreaterThan(textsBefore)
     } finally {
-      await context.close()
+      await closePersistentContext(context)
     }
   })
 
@@ -1296,7 +1297,7 @@ window.addEventListener('pageshow',e=>window.fixturePersisted=e.persisted);</scr
       await expect(page.locator('.panel-target')).toHaveText('量子退相干')
       expect(api.calls.at(-1)?.payload.text).toBe(PHYSICS)
     } finally {
-      await context.close()
+      await closePersistentContext(context)
     }
   })
 
@@ -1332,7 +1333,7 @@ window.addEventListener('pageshow',e=>window.fixturePersisted=e.persisted);</scr
       await expect(tail).toBeInViewport({ ratio: 1 })
       expect(api.calls.filter((call) => JSON.stringify(call.payload.texts ?? []).includes(tailPhrase)).length).toBeGreaterThan(0)
     } finally {
-      await context.close()
+      await closePersistentContext(context)
     }
   })
 
@@ -1379,7 +1380,7 @@ window.addEventListener('pageshow',e=>window.fixturePersisted=e.persisted);</scr
         await expect(reply).toHaveText('中文译文', { timeout: 5_000 })
         expect(callsForReply()).toHaveLength(1)
       } finally {
-        await context.close()
+        await closePersistentContext(context)
       }
     })
   }
@@ -1427,7 +1428,7 @@ window.addEventListener('pageshow',e=>window.fixturePersisted=e.persisted);</scr
       await expect(page.locator('#mp')).toHaveText('中文译文', { timeout: 20000 })
       expect(menuCalls()).toBe(1)
     } finally {
-      await context.close()
+      await closePersistentContext(context)
     }
   })
 
@@ -1515,7 +1516,7 @@ window.addEventListener('pageshow',e=>window.fixturePersisted=e.persisted);</scr
         await expect(popover).toHaveText('中文译文', { timeout: 5_000 })
         expect(textCalls().map(({ payload }) => payload.texts)).toEqual([[PHYSICS]])
       } finally {
-        await context.close()
+        await closePersistentContext(context)
       }
     })
 
@@ -1570,7 +1571,7 @@ window.addEventListener('pageshow',e=>window.fixturePersisted=e.persisted);</scr
         await expect(page.locator('#protected-inline-redraw')).toHaveText('Click here to continue.')
         expect(textCalls().map(({ payload }) => payload.texts)).toEqual([[template]])
       } finally {
-        await context.close()
+        await closePersistentContext(context)
       }
     })
 
@@ -1605,7 +1606,7 @@ window.addEventListener('pageshow',e=>window.fixturePersisted=e.persisted);</scr
         await expect(page.locator('.pause-status')).toBeHidden()
         expect(textCalls()).toHaveLength(4)
       } finally {
-        await context.close()
+        await closePersistentContext(context)
       }
     })
 
@@ -1636,7 +1637,7 @@ window.addEventListener('pageshow',e=>window.fixturePersisted=e.persisted);</scr
         await expect(page.locator('.pause-status')).toBeHidden()
         await expect(second.locator('.pause-status')).toBeHidden()
       } finally {
-        await context.close()
+        await closePersistentContext(context)
       }
     })
 
@@ -1665,7 +1666,7 @@ window.addEventListener('pageshow',e=>window.fixturePersisted=e.persisted);</scr
         await expect(page.locator('.pause-status')).toBeHidden()
         expect(textCalls()).toHaveLength(7)
       } finally {
-        await context.close()
+        await closePersistentContext(context)
       }
     })
 
@@ -1732,7 +1733,7 @@ window.addEventListener('pageshow',e=>window.fixturePersisted=e.persisted);</scr
         await expect.poll(() => pageStatus(context, tabId).then((status) => status?.failed)).toBe(2)
         await expect(chip).toBeHidden()
       } finally {
-        await context.close()
+        await closePersistentContext(context)
       }
     })
 
@@ -1772,7 +1773,7 @@ window.addEventListener('pageshow',e=>window.fixturePersisted=e.persisted);</scr
         await expect(page.locator('.pause-status')).toBeHidden()
         expect(textCalls().flatMap((call) => call.payload.texts as string[]).every((text) => text.length <= 1500)).toBe(true)
       } finally {
-        await context.close()
+        await closePersistentContext(context)
       }
     })
 
@@ -1818,7 +1819,7 @@ window.addEventListener('pageshow',e=>window.fixturePersisted=e.persisted);</scr
         await expect(first.locator('.pause-status')).toBeHidden()
         await expect(second.locator('.pause-status')).toBeHidden()
       } finally {
-        await context.close()
+        await closePersistentContext(context)
       }
     })
 
@@ -1852,7 +1853,7 @@ window.addEventListener('pageshow',e=>window.fixturePersisted=e.persisted);</scr
         expect(inFlight.respondedAt).toBeDefined()
         await expect(page.locator('.pause-status')).toBeHidden()
       } finally {
-        await context.close()
+        await closePersistentContext(context)
       }
     })
 
@@ -1881,7 +1882,7 @@ window.addEventListener('pageshow',e=>window.fixturePersisted=e.persisted);</scr
           return chrome.runtime.sendMessage({ type: 'wt:get-config' })
         })).toMatchObject({ ok: true })
       } finally {
-        await context.close()
+        await closePersistentContext(context)
       }
     })
   })
@@ -2021,10 +2022,10 @@ window.addEventListener('pageshow',e=>window.fixturePersisted=e.persisted);</scr
       await expect(options.locator('#wt-model-status')).toHaveCount(0)
       await expect(model).toHaveValue(chosen)
     } catch (error) {
-      await context.close().catch(() => undefined)
+      await closePersistentContext(context).catch(() => undefined)
       throw error
     }
-    await context.close()
+    await closePersistentContext(context)
   })
 
   async function invokePageTranslation(page: Page, target: Locator): Promise<void> {
@@ -2076,7 +2077,7 @@ window.addEventListener('pageshow',e=>window.fixturePersisted=e.persisted);</scr
       expect(api.calls).toHaveLength(before)
       expect(JSON.stringify(api.calls.map((call) => call.payload))).not.toContain(privateText)
     } finally {
-      await context.close()
+      await closePersistentContext(context)
     }
   })
 
@@ -2115,7 +2116,7 @@ window.addEventListener('pageshow',e=>window.fixturePersisted=e.persisted);</scr
       await expect(page.locator('#p1')).toHaveText('中文译文')
       expect((await entryConfig(options)).autoOrigins).toEqual([])
     } finally {
-      await context.close()
+      await closePersistentContext(context)
     }
   })
 
@@ -2172,7 +2173,7 @@ window.addEventListener('pageshow',e=>window.fixturePersisted=e.persisted);</scr
       await expect(page.locator('#p1')).toHaveText(PHYSICS)
       expect((await entryConfig(options)).autoOrigins).toEqual([])
     } finally {
-      await context.close()
+      await closePersistentContext(context)
     }
   })
 
@@ -2278,7 +2279,7 @@ window.addEventListener('pageshow',e=>window.fixturePersisted=e.persisted);</scr
       }
       expect((await entryConfig(options)).autoOrigins).toEqual([])
     } finally {
-      await context?.close()
+      if (context) await closePersistentContext(context)
       if (attachBefore === undefined) delete process.env.PW_CHROMIUM_ATTACH_TO_OTHER
       else process.env.PW_CHROMIUM_ATTACH_TO_OTHER = attachBefore
     }
@@ -2463,7 +2464,7 @@ window.addEventListener('pageshow',e=>window.fixturePersisted=e.persisted);</scr
         return Math.max(Math.abs(after.x - (w - 20)), Math.abs(after.y - saved.y))
       }, { timeout: 10_000 }).toBeLessThan(2)
     } finally {
-      await context.close()
+      await closePersistentContext(context)
     }
   })
 
@@ -2562,7 +2563,7 @@ window.addEventListener('pageshow',e=>window.fixturePersisted=e.persisted);</scr
       await openMenu()
       await expect(page.locator('.floating-page')).toHaveText('恢复本页原文')
     } finally {
-      await context.close()
+      await closePersistentContext(context)
     }
   })
 
@@ -2593,7 +2594,7 @@ window.addEventListener('pageshow',e=>window.fixturePersisted=e.persisted);</scr
       expect(api.calls.length).toBe(callsBefore)
       expect(await readClipboardByPaste(page)).toBe(PHYSICS)
     } finally {
-      await context.close()
+      await closePersistentContext(context)
     }
   })
 
@@ -2637,7 +2638,7 @@ window.addEventListener('pageshow',e=>window.fixturePersisted=e.persisted);</scr
       await expect(page.getByRole('dialog', { name: '翻译结果' })).toBeVisible()
       expect(await readClipboardByPaste(page)).toBe('量子退相干')
     } finally {
-      await context.close()
+      await closePersistentContext(context)
     }
   })
 
@@ -2680,7 +2681,7 @@ window.addEventListener('pageshow',e=>window.fixturePersisted=e.persisted);</scr
       await expect(options.locator('.wt-github-preferences')).toBeVisible()
       await expect(options.locator('label[for="page-language"]')).toBeVisible()
     } finally {
-      await context.close()
+      await closePersistentContext(context)
     }
   })
 
@@ -2760,7 +2761,7 @@ window.addEventListener('pageshow',e=>window.fixturePersisted=e.persisted);</scr
       await expect(githubSwitches.nth(0)).toHaveAttribute('aria-checked', 'false')
       await expect(githubSwitches.nth(1)).toHaveAttribute('aria-checked', 'true')
     } finally {
-      await context.close()
+      await closePersistentContext(context)
     }
   })
 
@@ -2900,7 +2901,7 @@ window.addEventListener('pageshow',e=>window.fixturePersisted=e.persisted);</scr
       await expect.poll(readModel, { timeout: 10_000 }).toBe('EN:新的中文')
       expect(await readSent()).toEqual([])
     } finally {
-      await context.close()
+      await closePersistentContext(context)
     }
   })
 
@@ -2993,7 +2994,7 @@ window.addEventListener('pageshow',e=>window.fixturePersisted=e.persisted);</scr
         contentType: 'application/json',
       })
     } finally {
-      await context.close()
+      await closePersistentContext(context)
     }
   })
 
@@ -3173,7 +3174,7 @@ window.addEventListener('pageshow',e=>window.fixturePersisted=e.persisted);</scr
       await expect(page.locator('.panel-actions button')).toHaveCount(0)
       await expect(page.locator('.panel-target')).toHaveCount(0)
     } finally {
-      await context.close()
+      await closePersistentContext(context)
     }
   })
 
@@ -3220,7 +3221,7 @@ window.addEventListener('pageshow',e=>window.fixturePersisted=e.persisted);</scr
       await expect(popup.getByText('GitHub 词典语言', { exact: true })).toHaveCount(0)
       await popup.screenshot({ path: `${SCREENS}/popup-language-hint-zh.png` })
     } finally {
-      await context.close()
+      await closePersistentContext(context)
     }
   })
 
@@ -3302,7 +3303,7 @@ window.addEventListener('pageshow',e=>window.fixturePersisted=e.persisted);</scr
       await expect.poll(() => context.pages().filter((p) => p.url().includes('options.html')).length, { timeout: 10_000 }).toBe(1)
       await expect(page.locator('.floating-error')).toBeHidden()
     } finally {
-      await context.close()
+      await closePersistentContext(context)
     }
   })
 
@@ -3420,7 +3421,7 @@ window.addEventListener('pageshow',e=>window.fixturePersisted=e.persisted);</scr
       await expect(gitlab.locator('#site-settings')).toHaveText('Settings')
       expect(api.calls.filter((call) => call.kind === 'texts')).toHaveLength(0)
     } finally {
-      await context.close()
+      await closePersistentContext(context)
     }
   })
 
@@ -3474,7 +3475,7 @@ window.addEventListener('pageshow',e=>window.fixturePersisted=e.persisted);</scr
       await expect(page.locator('code')).toHaveText('Settings')
       expect(api.calls).toHaveLength(0)
     } finally {
-      await context.close()
+      await closePersistentContext(context)
     }
   })
 
@@ -3528,7 +3529,7 @@ window.addEventListener('pageshow',e=>window.fixturePersisted=e.persisted);</scr
         if (!originalReleased && callsFor(template).length > 0) api.release(template)
         if (callsFor(nextTemplate).length > 0) api.release(nextTemplate)
       } finally {
-        await context.close()
+        await closePersistentContext(context)
       }
     }
   })
@@ -3575,7 +3576,7 @@ window.addEventListener('pageshow',e=>window.fixturePersisted=e.persisted);</scr
         document.getElementById('shadow-host')?.shadowRoot?.querySelector('#shadow-p2')?.textContent),
         { timeout: 15_000 }).toBe('中文译文')
     } finally {
-      await context.close()
+      await closePersistentContext(context)
     }
   })
 
@@ -3596,7 +3597,7 @@ window.addEventListener('pageshow',e=>window.fixturePersisted=e.persisted);</scr
       await expect.poll(shadowText, { timeout: 15_000 }).toBe('中文译文')
       expect(api.calls.flatMap((call) => call.payload.texts ?? [])).toContain('Shadow DOM paragraph to translate.')
     } finally {
-      await context.close()
+      await closePersistentContext(context)
     }
   })
 
@@ -3762,7 +3763,7 @@ window.addEventListener('pageshow',e=>window.fixturePersisted=e.persisted);</scr
         })
         expect(clearedConfig?.customHeadersRevision).toBe('')
       } finally {
-        await context.close()
+        await closePersistentContext(context)
       }
     })
   }
@@ -3897,7 +3898,7 @@ window.addEventListener('pageshow',e=>window.fixturePersisted=e.persisted);</scr
         await setZoom(1)
       }
     } finally {
-      await context.close()
+      await closePersistentContext(context)
     }
   })
 
@@ -3995,7 +3996,7 @@ window.addEventListener('pageshow',e=>window.fixturePersisted=e.persisted);</scr
         await cdp.detach()
       }
     } finally {
-      await context.close()
+      await closePersistentContext(context)
     }
   })
 
@@ -4056,7 +4057,7 @@ window.addEventListener('pageshow',e=>window.fixturePersisted=e.persisted);</scr
       expect(await getDisabled()).not.toContain('openrouter')
       expect(api.calls).toHaveLength(0)
     } finally {
-      await context.close()
+      await closePersistentContext(context)
     }
   })
 
@@ -4278,7 +4279,7 @@ window.addEventListener('pageshow',e=>window.fixturePersisted=e.persisted);</scr
       await inspectClosedShadowPage(page)
       await expect(status).toHaveCount(0)
     } finally {
-      await context.close()
+      await closePersistentContext(context)
     }
   })
 
@@ -4469,7 +4470,7 @@ window.addEventListener('pageshow',e=>window.fixturePersisted=e.persisted);</scr
       }
       await client.detach()
     } finally {
-      await context.close()
+      await closePersistentContext(context)
     }
   })
 
@@ -4629,7 +4630,7 @@ window.addEventListener('pageshow',e=>window.fixturePersisted=e.persisted);</scr
         await expect.poll(readModel).toBe('第一行\n\n第三行')
         await expect.poll(readDraft).toBe('第一行\n\n第三行')
       } finally {
-        await context.close()
+        await closePersistentContext(context)
       }
     })
   }
@@ -4777,7 +4778,7 @@ window.addEventListener('pageshow',e=>window.fixturePersisted=e.persisted);</scr
         await page.locator('#fixture-send').click()
         expect(await readSent()).toEqual(['<b>不是标签</b>'])
       } finally {
-        await context.close()
+        await closePersistentContext(context)
       }
     })
   }
@@ -4945,7 +4946,7 @@ window.addEventListener('pageshow',e=>window.fixturePersisted=e.persisted);</scr
           await page.locator('#fixture-send').click()
           expect(await readSent()).toEqual(['<b>タグではありません</b>'])
         } finally {
-          await context.close()
+          await closePersistentContext(context)
         }
       })
     }
@@ -5199,7 +5200,7 @@ window.addEventListener('pageshow',e=>window.fixturePersisted=e.persisted);</scr
         await inspectClosedShadowPage(page)
         await expect(chatFrame.locator('[data-wt-root]')).toBeHidden()
       } finally {
-        await context.close()
+        await closePersistentContext(context)
       }
     })
 
@@ -5275,7 +5276,7 @@ window.addEventListener('pageshow',e=>window.fixturePersisted=e.persisted);</scr
         await inspectClosedShadowPage(page)
         await expect(chatFrame.locator('[data-wt-root]')).toHaveCount(0)
       } finally {
-        await context.close()
+        await closePersistentContext(context)
       }
     })
   })
@@ -5311,7 +5312,7 @@ window.addEventListener('pageshow',e=>window.fixturePersisted=e.persisted);</scr
       await expect(page.locator('.ytp-caption-segment')).toHaveText('SUBTITLE_SENTINEL')
       await inspectClosedShadowPage(page)
       await expect(page.locator('[data-wt-root] .bubble')).toHaveCount(0)
-    } finally { await context.close() }
+    } finally { await closePersistentContext(context) }
   })
 
   test('实时功能扩展链路：站点范围与撤权停止发送，标签页输入请求相互隔离', async () => {
@@ -5537,7 +5538,7 @@ window.addEventListener('pageshow',e=>window.fixturePersisted=e.persisted);</scr
       await inspectClosedShadowPage(pageA)
       await expect(statusA).toHaveCount(0)
     } finally {
-      await context.close()
+      await closePersistentContext(context)
     }
   })
 
@@ -5682,7 +5683,7 @@ window.addEventListener('pageshow',e=>window.fixturePersisted=e.persisted);</scr
           expect(JSON.stringify(manual)).not.toMatch(/PRIVATE_TITLE_MARKER|PRIVATE_HEADING_MARKER|PRIVATE_AUTO_SECRET_SENTENCE/)
         }
       } finally {
-        await context.close()
+        await closePersistentContext(context)
       }
     })
 
@@ -5751,7 +5752,7 @@ window.addEventListener('pageshow',e=>window.fixturePersisted=e.persisted);</scr
         expect(api.calls).toHaveLength(beforeSensitive)
         await expect(page.locator('.panel-target')).toHaveCount(0)
       } finally {
-        await context.close()
+        await closePersistentContext(context)
       }
     })
 
@@ -5951,7 +5952,7 @@ window.addEventListener('pageshow',e=>window.fixturePersisted=e.persisted);</scr
       } finally {
         if (attachBefore === undefined) delete process.env.PW_CHROMIUM_ATTACH_TO_OTHER
         else process.env.PW_CHROMIUM_ATTACH_TO_OTHER = attachBefore
-        await context?.close()
+        if (context) await closePersistentContext(context)
       }
     }
 
@@ -6168,7 +6169,7 @@ window.addEventListener('pageshow',e=>window.fixturePersisted=e.persisted);</scr
           JSON.stringify({ initialBatches, positiveControlReads, attrLeafReads, callsAfterAttr, extraCallsOnRedraw, spaExecCalls }, null, 2),
         )
       } finally {
-        await context.close()
+        await closePersistentContext(context)
       }
     })
   })

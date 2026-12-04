@@ -1,4 +1,4 @@
-import { chromium } from '@playwright/test'
+import { chromium, type BrowserContext } from '@playwright/test'
 import { createServer } from 'node:http'
 import { cp, mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
@@ -19,6 +19,7 @@ import {
   waitForSiteScriptRegistration,
 } from './fixtures'
 import { PHYSICS } from './mock-server'
+import { closePersistentContext } from './persistent-context'
 
 type ExtensionChrome = typeof import('wxt/browser').browser
 
@@ -410,12 +411,20 @@ test.describe('Wave 7 11 Mandatory MV3 Lifecycle Integration Tests', () => {
     const manifestV0410 = { ...origManifest, version: '0.4.10' }
     await writeFile(resolve(extDir, 'manifest.json'), JSON.stringify(manifestV0410, null, 2), 'utf8')
 
+    let activeContext: BrowserContext | undefined
+    const closeProfile = async () => {
+      if (!activeContext) return
+      const context = activeContext
+      activeContext = undefined
+      await closePersistentContext(context)
+    }
     const launchAt = async () => {
       const ctx = await chromium.launchPersistentContext(userDataDir, {
         channel: 'chromium',
         headless,
         args: [...NATIVE_ACCESSIBILITY_ARGS, `--disable-extensions-except=${extDir}`, `--load-extension=${extDir}`],
       })
+      activeContext = ctx
       await installClosedShadowInspection(ctx)
       const worker = ctx.serviceWorkers()[0] ?? (await ctx.waitForEvent('serviceworker'))
       const extId = new URL(worker.url()).host
@@ -466,7 +475,15 @@ test.describe('Wave 7 11 Mandatory MV3 Lifecycle Integration Tests', () => {
         await dp.reload(id, { failQuietly: false })
       }, extId1)
       const upgradedPage = await first.ctx.newPage()
-      await upgradedPage.goto(`chrome-extension://${extId1}/popup.html`)
+      // Chromium can resolve reload() before the replacement extension origin accepts navigation.
+      await expect(async () => {
+        await upgradedPage.goto(`chrome-extension://${extId1}/popup.html`)
+        const version = await upgradedPage.evaluate(() => {
+          const { chrome } = globalThis as unknown as { chrome: ExtensionChrome }
+          return chrome.runtime.getManifest().version
+        })
+        expect(version).toBe(origManifest.version)
+      }).toPass({ timeout: 15_000 })
       await expect
         .poll(() =>
           upgradedPage.evaluate(async () => {
@@ -475,7 +492,7 @@ test.describe('Wave 7 11 Mandatory MV3 Lifecycle Integration Tests', () => {
           }),
         )
         .toMatchObject({ collectUntranslated: false })
-      await first.ctx.close()
+      await closeProfile()
 
       // Cold restart at the built version with the same profile and extension directory.
       const second = await launchAt()
@@ -504,10 +521,11 @@ test.describe('Wave 7 11 Mandatory MV3 Lifecycle Integration Tests', () => {
         })
         expect(Object.keys(finalLocal).some((k) => k.startsWith('untranslated'))).toBe(false)
       } finally {
-        await second.ctx.close()
+        await closeProfile()
       }
     } finally {
-      await rm(tempRoot, { recursive: true, force: true })
+      await closeProfile()
+      await rm(tempRoot, { recursive: true, force: true, maxRetries: 4, retryDelay: 150 })
     }
   })
 })

@@ -1,3 +1,4 @@
+import { closePersistentContext } from './persistent-context'
 import { join } from 'node:path'
 import { tmpdir } from 'node:os'
 import { chromium, type BrowserContext, type Page } from '@playwright/test'
@@ -166,7 +167,7 @@ test.describe('划词卡片风格', () => {
         }
         await page.screenshot({ path: join(SHOTS, `${style}-card.png`) })
       } finally {
-        await context.close()
+        await closePersistentContext(context)
       }
     })
   }

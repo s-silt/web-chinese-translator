@@ -1,3 +1,4 @@
+import { closePersistentContext } from './persistent-context'
 import { execFileSync } from 'node:child_process'
 import { readFile } from 'node:fs/promises'
 import { resolve } from 'node:path'
@@ -267,7 +268,7 @@ export const test = base.extend<ExtensionFixtures>({
     })
     await installClosedShadowInspection(context)
     await use(context)
-    await context.close()
+    await closePersistentContext(context)
   },
   extensionId: async ({ context }, use) => {
     const worker = context.serviceWorkers()[0] ?? (await context.waitForEvent('serviceworker'))

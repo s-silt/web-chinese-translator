@@ -1,3 +1,4 @@
+import { closePersistentContext } from './persistent-context'
 import { createHash } from 'node:crypto'
 import { mkdir, readFile, readdir, writeFile } from 'node:fs/promises'
 import { join, resolve } from 'node:path'
@@ -362,7 +363,7 @@ test('深色导航与玻璃悬浮菜单在明暗网页上保持文字对比度',
       await expect.poll(() => contrast(page, '.floating-close')).toBeGreaterThanOrEqual(4.5)
     }
   } finally {
-    await context.close()
+    await closePersistentContext(context)
     await api.close()
   }
 })
@@ -540,7 +541,7 @@ test.describe('UI redesign baseline capture', () => {
       await shot(win, 'fresh-text-window.png', true)
       await win.close()
     } finally {
-      await context.close()
+      await closePersistentContext(context)
     }
   })
 
@@ -620,7 +621,7 @@ test.describe('UI redesign baseline capture', () => {
         await shot(options, `options-model-${uiStyle}-${theme}.png`, true)
       }
     } finally {
-      await context.close()
+      await closePersistentContext(context)
     }
   })
 
@@ -683,7 +684,7 @@ test.describe('UI redesign baseline capture', () => {
         readyDefinition: POPUP_READY_DEFINITION,
       })
     } finally {
-      await context.close()
+      await closePersistentContext(context)
     }
   })
 
@@ -758,7 +759,7 @@ test.describe('UI redesign baseline capture', () => {
       await shot(win, 'text-window-result.png', true)
       await writeEvidence('page-surfaces.json', { panelTarget: panelState?.trim() ?? '', textWindowResult: textResult })
     } finally {
-      await context.close()
+      await closePersistentContext(context)
     }
   })
 
@@ -897,7 +898,7 @@ test.describe('UI redesign baseline capture', () => {
       })
       await cdp.detach()
     } finally {
-      await context.close()
+      await closePersistentContext(context)
     }
   })
 })

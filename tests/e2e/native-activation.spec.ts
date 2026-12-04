@@ -1,3 +1,4 @@
+import { closePersistentContext } from './persistent-context'
 import { execFileSync } from 'node:child_process'
 import { chromium, expect, test } from '@playwright/test'
 import { OWNED_CAPTION_ACTIVATION_SCRIPT } from './native-activation'
@@ -58,6 +59,6 @@ $positive=Invoke-OwnedCaptionActivation -TargetPid ${targetPid} -TargetHwnd $tar
     expect(result.positive).toMatchObject({ visibleOwnedCaption: true, mouseEventsSent: 3, foregroundAfter: result.target })
     await expect(page.locator('input')).toHaveValue('Synthetic draft')
   } finally {
-    await context.close()
+    await closePersistentContext(context)
   }
 })
