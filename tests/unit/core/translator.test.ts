@@ -62,12 +62,12 @@ describe('属性', () => {
     expect($('optgroup').getAttribute('label')).toBe('最新')
   })
 
-  it('只翻译按钮类 input 的 value', () => {
+  it('所有类型的 input 都保留 value', () => {
     start(`<input id="s" type="submit" value="Submit"><input id="b" type="BUTTON" value="Cancel">
       <input id="r" type="reset" value="Close"><input id="t" type="text" value="Search"><input id="n" value="Search">`)
-    expect($('#s').getAttribute('value')).toBe('提交')
-    expect($('#b').getAttribute('value')).toBe('取消')
-    expect($('#r').getAttribute('value')).toBe('关闭')
+    expect($('#s').getAttribute('value')).toBe('Submit')
+    expect($('#b').getAttribute('value')).toBe('Cancel')
+    expect($('#r').getAttribute('value')).toBe('Close')
     expect($('#t').getAttribute('value')).toBe('Search')
     expect($('#n').getAttribute('value')).toBe('Search')
   })
@@ -288,11 +288,11 @@ describe('动态变化', () => {
     expect(button.getAttribute('title')).toBe('关闭')
   })
 
-  it('按钮 value 被改写后重译', async () => {
+  it('保留网站改写后的按钮 value', async () => {
     start('<input type="submit" value="Submit">')
     $('input').setAttribute('value', 'Cancel')
     await settle()
-    expect($('input').getAttribute('value')).toBe('取消')
+    expect($('input').getAttribute('value')).toBe('Cancel')
   })
 
   it('自身写入不重复处理，回调次数有界', async () => {

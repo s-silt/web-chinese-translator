@@ -1,3 +1,5 @@
+import { EDITOR_MARKERS, EDITOR_SELECTORS } from '../shared/editor-surface'
+
 /**
  * 忽略规则：这些区域内的文本属于用户内容或代码，不翻译。
  * - 只忽略整块都是用户内容的元素；含界面文字的容器改为命中其中的内容元素。
@@ -26,6 +28,7 @@ export const IGNORE_TAGS: ReadonlySet<string> = new Set([
   'NOSCRIPT',
   'TEMPLATE',
   'TEXTAREA',
+  'INPUT',
   'CODE',
   'PRE',
   'KBD',
@@ -53,9 +56,7 @@ export const SKIP_TAG_RELEASE_SELECTORS: readonly string[] = [
 export const EXIT_SELECTORS: readonly string[] = [
   '[translate="no"]',
   '.notranslate',
-  '[contenteditable=""]',
-  '[contenteditable="true" i]',
-  '[contenteditable="plaintext-only" i]',
+  ...EDITOR_SELECTORS,
   '[data-gcn-ignore]',
 ]
 
@@ -63,7 +64,7 @@ export const EXIT_SELECTORS: readonly string[] = [
  * 退出标记用到的属性（class 除外）：引擎观察其变化，元素因此进入忽略区域时还原其中的译文。
  * class 变化太频繁，仅对携带 .notranslate 类的变化做轻量级入口检查
  */
-export const EXIT_ATTRIBUTES: readonly string[] = ['translate', 'contenteditable', 'data-gcn-ignore']
+export const EXIT_ATTRIBUTES: readonly string[] = ['translate', 'data-gcn-ignore', ...EDITOR_MARKERS]
 
 /** 纯代码容器：只有代码行，不会有评审线程；重新进入区域不越过，也不在其中查找 */
 export const CODE_CONTAINER_SELECTORS: readonly string[] = [
@@ -388,11 +389,8 @@ export const MIRROR_SELECTOR = [
   '[class*="SegmentedControl-Text"][data-text]',
 ].join(', ')
 
-/** value 属性仅在这些 input 类型上翻译 */
+/** Input captions retained by the offline coverage harvester. */
 export const BUTTON_INPUT_TYPES: ReadonlySet<string> = new Set(['button', 'submit', 'reset'])
 
-/**
- * 属性规则另可改写的属性：value，只作用于 input。按钮类型照常（也查词典）；其余类型只改带 disabled 属性的
- * （GitHub 把默认值显示在禁用的输入框里，不会被编辑或随表单提交），只按规则改写，不查词典、不记未翻译，不再禁用时还原原文
- */
+/** Published dictionary format. Historical value rules are still validated at build time. */
 export const RULE_ONLY_ATTRIBUTES: readonly string[] = ['value']

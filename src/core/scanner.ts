@@ -15,7 +15,7 @@ import {
   type LabelPart,
   type WalkMode,
 } from './applier'
-import { isButtonInput } from './attribute-rules'
+import { EDITOR_MARKERS, editorMarkerChanged, lightDomOwner } from '../shared/editor-surface'
 import { ELEMENT_NODE, FILTER_ACCEPT, FILTER_REJECT, SHOW_ELEMENT, SHOW_TEXT, TEXT_NODE, TIME_TAGS, isTextNode } from './dom'
 import {
   CLASSIC_PREVIEW_SELECTOR,
@@ -93,6 +93,60 @@ function hasReentryWithin(element: Element, scope: Element): boolean {
 }
 
 export function createScanner(s: EngineState, applier: Applier) {
+  let shadowObserver: MutationObserver | undefined
+  let shadows = new WeakSet<ShadowRoot>()
+
+  const containsSlot = (node: Node): boolean => node.nodeType === ELEMENT_NODE &&
+    ((node as Element).localName === 'slot' || (node as Element).querySelector('slot') !== null)
+
+  // GitHub translates light DOM. Only changes to slot assignment or an editor around a slot
+  // can affect its text; editor completions and decorations entirely inside a shadow root cannot.
+  function observeEditorSlots(element: Element): void {
+    const root = element.shadowRoot
+    if (!root || shadows.has(root)) return
+    shadowObserver ??= new s.host.MutationObserver((mutations) => {
+      if (!s.active) return
+      const hosts = new Set<Element>()
+      for (const mutation of mutations) {
+        const target = mutation.target
+        if (mutation.type === 'childList') {
+          if (![...mutation.addedNodes, ...mutation.removedNodes].some(containsSlot)) continue
+        } else {
+          const name = mutation.attributeName
+          if (!name || !containsSlot(target)) continue
+          if (name !== 'name' && name !== 'slot' && !editorMarkerChanged(name, mutation.oldValue, (target as Element).getAttribute(name))) continue
+        }
+        const host = (target.getRootNode() as Partial<ShadowRoot>).host
+        if (host?.isConnected) hosts.add(lightDomOwner(host))
+      }
+      for (const host of hosts) {
+        applier.beginRound()
+        try {
+          walk(host, 'retranslate')
+        } finally {
+          applier.endRound()
+        }
+      }
+    })
+    shadowObserver.observe(root, {
+      childList: true, subtree: true, attributes: true, attributeOldValue: true,
+      attributeFilter: ['class', 'slot', 'name', ...EDITOR_MARKERS],
+    })
+    shadows.add(root)
+    // A projected slot can itself lie in the light children of another custom element.
+    for (const slot of root.querySelectorAll('slot')) {
+      for (let parent = slot.parentElement; parent; parent = parent.parentElement) {
+        if (parent.shadowRoot) observeEditorSlots(parent)
+      }
+    }
+  }
+
+  function stop(): void {
+    shadowObserver?.disconnect()
+    shadowObserver = undefined
+    shadows = new WeakSet()
+  }
+
   function placeholderNode(region: Element): Text | null {
     const first = region.firstChild
     const single = first !== null && first === region.lastChild && isTextNode(first)
@@ -177,7 +231,7 @@ export function createScanner(s: EngineState, applier: Applier) {
   }
 
   function translateLabelText(node: Text): void {
-    if (applier.isWebOwned(node)) return
+    if (applier.unavailableText(node)) return
     if (!s.records.hasText(node) && !isLabelText(node.data)) return
     const part = labelPartOf(node)
     let source = applier.sourceOf(node)
@@ -191,7 +245,7 @@ export function createScanner(s: EngineState, applier: Applier) {
   }
 
   function translateLabelRoot(root: Element): void {
-    if (safeMatches(root, EXIT_SELECTOR) || applier.hasWebOwnedText(root)) return
+    if (applier.editorElement(root) || safeMatches(root, EXIT_SELECTOR) || applier.hasWebOwnedText(root)) return
     const sole = labelTextOf(root)
     if (sole !== null) {
       translateLabelText(sole)
@@ -236,7 +290,7 @@ export function createScanner(s: EngineState, applier: Applier) {
 
   function processSingle(node: Text, beside: boolean): void {
     const parent = node.parentElement ?? null
-    if (applier.isWebOwned(node) || (beside ? applier.kbdHasWebOwned(parent) : applier.sentenceHasWebOwned(parent))) return
+    if (applier.unavailableText(node) || (beside ? applier.kbdHasWebOwned(parent) : applier.sentenceHasWebOwned(parent))) return
     singleScratch[0] = node
     const claimed = s.inline.claimRun(singleScratch, beside)
     singleScratch[0] = null as unknown as Text
@@ -247,7 +301,7 @@ export function createScanner(s: EngineState, applier: Applier) {
   function processRun(run: readonly Text[], beside = besideKbd(run)): void {
     const parent = run[0]?.parentElement ?? null
     if (
-      run.some(applier.isWebOwned) ||
+      run.some(applier.unavailableText) ||
       (beside ? applier.kbdHasWebOwned(parent) : applier.sentenceHasWebOwned(parent))
     )
       return
@@ -262,6 +316,11 @@ export function createScanner(s: EngineState, applier: Applier) {
 
   function inspect(element: Element, mode: WalkMode): number {
     const localName = element.localName
+    observeEditorSlots(element)
+    if (applier.editorElement(element)) {
+      if (mode === 'retranslate') applier.restoreSubtree(element)
+      return FILTER_REJECT
+    }
     const attributes = element.attributes
     let ignored = tagMatches(s.ignore, element, localName)
     let codeSkip = false
@@ -316,10 +375,6 @@ export function createScanner(s: EngineState, applier: Applier) {
     } else if (aName0 !== undefined) {
       applier.translateAttribute(element, aName0, aVal0!)
     }
-    if (localName === 'input') {
-      if (isButtonInput(element)) applier.translateAttribute(element, 'value', element.getAttribute('value'))
-      else if (applier.tracksInputValue(element)) applier.syncInputValue(element)
-    }
     if (mirrored && s.mirrorPending && isMirrorElement(element)) s.mirrorPending.push(element)
     return SKIP_TAGS.has(localName) && !isReleasedTag(element) ? FILTER_REJECT : FILTER_ACCEPT
   }
@@ -356,7 +411,12 @@ export function createScanner(s: EngineState, applier: Applier) {
       }
     }
     const filter = (node: Node): number => {
-      if (node.nodeType === TEXT_NODE) return FILTER_ACCEPT
+      if (node.nodeType === TEXT_NODE) {
+        if (!applier.editorText(node as Text)) return FILTER_ACCEPT
+        if (s.records.ownText(node as Text)) s.records.restoreText(node as Text)
+        flush(null)
+        return FILTER_REJECT
+      }
       const element = node as Element
       flush(element)
       lastElement = element
@@ -391,6 +451,10 @@ export function createScanner(s: EngineState, applier: Applier) {
   }
 
   function walkTree(root: Element, mode: WalkMode): void {
+    if (applier.editorElement(root)) {
+      if (mode === 'retranslate') applier.restoreSubtree(root)
+      return
+    }
     const region = applier.handleMerge(root, mode)
     if (region === null || !s.releasedRegions.has(region)) {
       walkSubtree(root, mode, region)
@@ -400,7 +464,7 @@ export function createScanner(s: EngineState, applier: Applier) {
   }
 
   function walkReentries(scope: Element, mode: WalkMode): void {
-    if (!scope.firstElementChild || elementMatches(s.hardSkipIndex, scope)) return
+    if (applier.editorElement(scope) || !scope.firstElementChild || elementMatches(s.hardSkipIndex, scope)) return
     const targets: Element[] = []
     const collect = (container: Element): void => {
       if (hasReentryWithin(container, scope)) return
@@ -465,6 +529,7 @@ export function createScanner(s: EngineState, applier: Applier) {
   s.scanHooks = { walk, walkSubtree, translateLabelsAt, collecting }
 
   return {
+    stop,
     walk,
     mountedOverlays,
     walkSubtree,

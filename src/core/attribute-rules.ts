@@ -1,22 +1,13 @@
 /**
  * 属性规则（见 types 的 AttributeRule）：按属性名分组；先试正则、再看选择器，首个命中的规则生效。
  */
-import { BUTTON_INPUT_TYPES, RULE_ONLY_ATTRIBUTES, TRANSLATABLE_ATTRIBUTES } from './ignore'
+import { isFormUiAttribute, isNativeField } from '../shared/editor-surface'
+import { TRANSLATABLE_ATTRIBUTES } from './ignore'
 import { applyRule, normalizeText } from './matcher'
 import { safeMatches } from './selectors'
 import type { AttributeRule, RegExpRule } from './types'
 
-const SAFE_RULE_ATTRIBUTES: ReadonlySet<string> = new Set([...TRANSLATABLE_ATTRIBUTES, ...RULE_ONLY_ATTRIBUTES])
-
-/** 按钮类型的 input（调用方已确认是 input） */
-export function isButtonInput(element: Element): boolean {
-  return BUTTON_INPUT_TYPES.has((element.getAttribute('type') ?? '').toLowerCase())
-}
-
-/** value 规则可改写的元素：按钮 input、带 disabled 属性的其他 input（其余 input 的值是用户输入，其他元素的 value 不显示） */
-function isValueRuleTarget(element: Element): boolean {
-  return element.localName === 'input' && (isButtonInput(element) || element.hasAttribute('disabled'))
-}
+const SAFE_RULE_ATTRIBUTES: ReadonlySet<string> = new Set(TRANSLATABLE_ATTRIBUTES)
 
 /** 属性名 → [选择器, 规则]，按优先级 */
 export type AttributeRuleSet = ReadonlyMap<string, readonly (readonly [selector: string, rule: RegExpRule])[]>
@@ -51,7 +42,7 @@ export function applyAttributeRules(
   source: string,
 ): string | undefined {
   const list = set.get(name)
-  if (!list || (name === 'value' && !isValueRuleTarget(element))) return undefined
+  if (!list || !SAFE_RULE_ATTRIBUTES.has(name) || (isNativeField(element) && !isFormUiAttribute(name))) return undefined
   const text = normalizeText(source)
   for (const [selector, rule] of list) {
     rule[0].lastIndex = 0

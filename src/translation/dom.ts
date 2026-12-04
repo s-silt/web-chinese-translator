@@ -1,4 +1,5 @@
 import { isFrameworkHost, isPendingFrameworkRoot, PENDING_FRAMEWORK_ROOT } from '../core/framework-ownership'
+import { EDITOR_MARKERS, editorMarkerChanged, inEditor, isNativeField, lightDomOwner, restoreTextData } from '../shared/editor-surface'
 import { createDomScanner, type DomScanner } from './dom-walker'
 import { isColabAddTextButton, isColabContent, isColabDocument } from '../core/selectors'
 import { collectTransientUi, isTransientUi, TRANSIENT_UI_SELECTOR } from '../core/transient-ui'
@@ -180,8 +181,8 @@ const MAX_FAILED_STREAK = 8
 const DEFAULT_BUDGET = 20000
 const MAX_TRACKED_NODES = 2048
 const TRANSLATION_ATTRIBUTES = new Set([
-  'style', 'class', 'hidden', 'aria-hidden', 'contenteditable', 'translate', 'open', 'role', 'onclick',
-  ...FIXED_ATTRIBUTES,
+  'style', 'class', 'hidden', 'aria-hidden', 'contenteditable', 'translate', 'open', 'role', 'onclick', 'type', 'slot', 'name',
+  ...EDITOR_MARKERS, ...FIXED_ATTRIBUTES,
 ])
 const OVERLAY_STATE_ATTRIBUTES = new Set(['open', 'popover', 'role', 'cmdk-root', 'data-state', 'hidden', 'aria-hidden', 'style', 'class'])
 const RESIZE_SCAN_MS = 400
@@ -207,7 +208,6 @@ export function createDomEngine(options: DomEngineOptions): DomEngine {
   let frameworkHostSeen = false
   function mutationElement(target: Node): Element | null {
     if (target instanceof Element) return target
-    if (target instanceof Text && target.assignedSlot) return target.assignedSlot
     const parent = target.parentNode
     if (parent instanceof Element) return parent
     if (target instanceof ShadowRoot) return target.host
@@ -309,7 +309,7 @@ export function createDomEngine(options: DomEngineOptions): DomEngine {
     for (const [node, source] of map) {
       const parent = node.parentElement
       const stale = !node.isConnected || textValue(node) !== source || (records.has(node) && !layoutHidden.has(node)) || parent === null ||
-        (layout && !wasRejected(node, source)) || isExcludedElement(parent)
+        (layout && !wasRejected(node, source)) || isExcludedElement(parent, node)
       if (stale) map.delete(node)
       else if (isVisible(parent)) visible += 1
     }
@@ -541,7 +541,7 @@ export function createDomEngine(options: DomEngineOptions): DomEngine {
     if (!hidden && (mode === 'bilingual') === (bilingual !== undefined)) return
     const current = changes.filter(({ node }) => node.isConnected && modelTexts.get(node) === rendering &&
       records.get(node)?.applied === node.data && (!block || (block.contains(node) && !isExcludedElement(block))) &&
-      node.parentElement !== null && !isExcludedElement(node.parentElement) &&
+      node.parentElement !== null && !isExcludedElement(node.parentElement, node) &&
       (!hidden || layoutHidden.get(node) === node.parentElement))
     if (current.length !== changes.length) {
       for (const { node } of changes) {
@@ -758,7 +758,7 @@ export function createDomEngine(options: DomEngineOptions): DomEngine {
   const inlineOptions = {
     isExcluded: (el: Element) => isExcludedElement(el) || !isVisible(el),
     isFrozen: (text: Text) =>
-      (onColab && Boolean(text.assignedSlot && isColabContent(text.assignedSlot, closestComposed))) ||
+      (text.assignedSlot !== null && text.assignedSlot !== undefined && isExcludedElement(text.assignedSlot)) ||
       records.has(text) ||
       fixedWrites.has(text) ||
       appendedTails.has(text) ||
@@ -1617,11 +1617,12 @@ export function createDomEngine(options: DomEngineOptions): DomEngine {
     }
     for (const node of modifiedTexts) {
       const record = records.get(node)
-      const parent = onColab ? mutationElement(node) : null
-      if (!node.isConnected || (pendingFramework && node.parentElement?.closest(PENDING_FRAMEWORK_ROOT)) ||
-        (record?.colabTextCell && !isColabAddTextButton(node.parentElement)) ||
-        (parent !== null && isColabContent(parent, closestComposed))) {
-        if (record !== undefined && textValue(node) === record.applied) node.nodeValue = record.original
+      const parent = node.parentElement
+      if (!node.isConnected || (pendingFramework && parent?.closest(PENDING_FRAMEWORK_ROOT)) ||
+        (record?.colabTextCell && !isColabAddTextButton(parent)) ||
+        (parent !== null && (inEditor(parent) || isNativeField(parent) || (node.assignedSlot && inEditor(node.assignedSlot)) ||
+          (onColab && isColabContent(parent, closestComposed, node))))) {
+        if (record !== undefined && textValue(node) === record.applied) restoreTextData(node, record.original)
         forgetNode(node)
       } else if (record === undefined || textValue(node) !== record.applied ||
         (layoutHidden.has(node) && layoutHidden.get(node) !== node.parentElement)) {
@@ -1632,7 +1633,8 @@ export function createDomEngine(options: DomEngineOptions): DomEngine {
     }
     for (const element of modifiedElements) {
       releaseStaleAttributes(element)
-      if (!element.isConnected || (pendingFramework && element.closest(PENDING_FRAMEWORK_ROOT)) ||
+      if (!element.isConnected || inEditor(element) || (isNativeField(element) && !canTranslateFixedFormAttributes(element)) ||
+        (pendingFramework && element.closest(PENDING_FRAMEWORK_ROOT)) ||
         (onColab && isColabContent(element, closestComposed))) {
         for (const [name, record] of attrRecords.get(element) ?? []) {
           if (element.getAttribute(name) === record.applied) element.setAttribute(name, record.original)
@@ -1701,6 +1703,7 @@ export function createDomEngine(options: DomEngineOptions): DomEngine {
     subtree: true,
     characterData: true,
     attributes: true,
+    attributeOldValue: true,
   }
   let observedShadows = new WeakSet<ShadowRoot>()
   let shadowEvents = new AbortController()
@@ -1718,19 +1721,28 @@ export function createDomEngine(options: DomEngineOptions): DomEngine {
     if (suspended || disposed) return
     const roots = new Set<Node>()
     const notebookContents = onColab ? new WeakMap<Element, boolean>() : undefined
+    const editorMemo = new WeakMap<Element, boolean>()
     // attachShadow 本身不通知宿主。自定义属性仅用来发现新根，不计入正文重扫的条数和时间预算。
     const translationMutations = mutations.filter((mutation) => {
+      const target = mutation.target
+      const parent = mutationElement(target)
+      const slot = target instanceof Text ? target.assignedSlot : null
+      const name = mutation.attributeName
+      if (parent !== null) {
+        const slotChange = name === 'slot' || (name === 'name' && parent.localName === 'slot')
+        const boundaryChange = name !== null && editorMarkerChanged(name, mutation.oldValue, parent.getAttribute(name))
+        if (slotChange || boundaryChange) {
+          roots.add(lightDomOwner(parent))
+          scheduleCleanup()
+        } else if (name === 'type' && isNativeField(parent)) scheduleCleanup()
+        if (inEditor(parent, editorMemo) || (slot && inEditor(slot, editorMemo))) {
+          return false
+        }
+      }
       if (notebookContents) {
-        const parent = mutationElement(mutation.target)
         if (parent !== null) {
           if (parent.localName === 'colab-toolbar-button' && (mutation.attributeName === 'id' || mutation.attributeName === 'command')) {
             roots.add(parent)
-            scheduleCleanup()
-          }
-          if (mutation.attributeName === 'slot' || (mutation.attributeName === 'name' && parent.localName === 'slot')) {
-            // A slot can reassign existing light children without a childList mutation.
-            const root = parent.getRootNode()
-            roots.add(parent.localName === 'slot' && root instanceof ShadowRoot ? root.host : parent)
             scheduleCleanup()
           }
           let excluded = notebookContents.get(parent)
@@ -1738,7 +1750,7 @@ export function createDomEngine(options: DomEngineOptions): DomEngine {
             excluded = isColabContent(parent, closestComposed)
             notebookContents.set(parent, excluded)
           }
-          if (excluded) {
+          if (excluded || (slot && isColabContent(slot, closestComposed))) {
             // A class/slot change can move previously written content across the boundary without removing a node.
             if (mutation.attributeName === 'class') scheduleCleanup()
             return false
@@ -2034,7 +2046,7 @@ export function createDomEngine(options: DomEngineOptions): DomEngine {
   function restoreNode(node: Text): void {
     const record = records.get(node)
     if (record !== undefined && textValue(node) === record.applied) {
-      node.nodeValue = record.original
+      restoreTextData(node, record.original)
     }
     forgetNode(node)
   }

@@ -126,10 +126,10 @@ describe('value 属性规则', () => {
 
   const value = (selector: string): string | null => $(selector).getAttribute('value')
 
-  it('改写带 disabled 属性的 input 与按钮 input；未命中时不查词典、不记未翻译', () => {
+  it('禁用和按钮 input 的值保持原文且不进入漏翻列表', () => {
     const t = start(FILTERS)
-    expect(value('#d')).toBe('示例 text')
-    expect(value('#b')).toBe('示例 text')
+    expect(value('#d')).toBe('Sample text')
+    expect(value('#b')).toBe('Sample text')
     expect(value('#e')).toBe('Sample text')
     expect(value('#c')).toBe('Copy')
     expect(value('#btn')).toBe('Sample text')
@@ -144,30 +144,34 @@ describe('value 属性规则', () => {
     expect(value('#d')).toBe('Sample text')
   })
 
-  it('去掉 disabled 后还原原文、重新禁用后再改写；页面改写 value 后按规则重写；停止后还原', async () => {
+  it('切换 disabled、网页改写默认值与停止翻译均保留最新表单状态', async () => {
     const t = start(FILTERS)
+    const field = $('#d') as HTMLInputElement
+    field.value = 'typed by user'
     $('#d').removeAttribute('disabled')
     await settle()
     expect(value('#d')).toBe('Sample text')
     $('#d').setAttribute('disabled', '')
     await settle()
-    expect(value('#d')).toBe('示例 text')
+    expect(value('#d')).toBe('Sample text')
     $('#d').setAttribute('value', 'Sample title')
     await settle()
-    expect(value('#d')).toBe('示例 title')
+    expect(value('#d')).toBe('Sample title')
     t.stop()
     translator = undefined
     expect(value('#d')).toBe('Sample title')
+    expect(field.defaultValue).toBe('Sample title')
+    expect(field.value).toBe('typed by user')
   })
 
-  it('插入的禁用输入框按规则改写', async () => {
+  it('插入的禁用输入框保留值', async () => {
     start('<div class="sample-filters"></div>')
     $('.sample-filters').insertAdjacentHTML('beforeend', '<input id="n" type="text" value="Sample text" disabled>')
     await settle()
-    expect(value('#n')).toBe('示例 text')
+    expect(value('#n')).toBe('Sample text')
   })
 
-  it('切换到没有 value 规则的页面类型：还原原文；切回后再改写', () => {
+  it('往返带有旧 value 规则的页面保持原文', () => {
     const t = start(FILTERS, ISSUES, {
       resolvePages: (location) => (location.pathname.endsWith('/pulls') ? PULLS : ISSUES),
     })
@@ -176,7 +180,7 @@ describe('value 属性规则', () => {
     expect(value('#d')).toBe('Sample text')
     history.pushState(null, '', '/vuejs/core/issues')
     t.checkLocation()
-    expect(value('#d')).toBe('示例 text')
+    expect(value('#d')).toBe('Sample text')
   })
 })
 

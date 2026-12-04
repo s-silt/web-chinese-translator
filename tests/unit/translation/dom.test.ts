@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createTranslator } from '../../../src/core/translator'
 import { textOwnership } from '../../../src/shared/text-ownership'
+import { editorMarkers, exposeTextSlot } from '../shared/editor-markers'
 import { testMatcher } from '../core/helpers'
 import { createDomEngine, type AutoBatchApply, type AutoBatchOutcome, type DomEngine } from '../../../src/translation/dom'
 import type { FailureInfo } from '../../../src/translation/failure'
@@ -3496,5 +3497,71 @@ describe('动态网页行内句固定词库协同与局部重绘扫描优化', (
     } finally {
       spy.mockRestore()
     }
+  })
+})
+
+describe('editor ownership in fixed and model page translation', () => {
+  it('restores existing UI writes for every editor marker, including a slotted text and shadow descendant', async () => {
+    const makeRegion = () => {
+      const region = document.createElement('section')
+      region.innerHTML = '<button title="Settings">Settings</button>'
+      document.body.append(region)
+      return region
+    }
+    const regions = editorMarkers.map(makeRegion)
+    const control = makeRegion()
+    const host = document.createElement('x-editor-shell')
+    host.setAttribute('role', 'button')
+    const text = document.createTextNode('Settings')
+    host.append(text)
+    const shadow = host.attachShadow({ mode: 'open' })
+    shadow.innerHTML = '<div><slot></slot><button title="Settings">Settings</button></div>'
+    exposeTextSlot(text, shadow.querySelector('slot')!)
+    document.body.append(host)
+    engine = makeEngine({ fixed: true })
+    engine.start()
+    await settle(300)
+    expect(regions.map(el => el.textContent)).toEqual(regions.map(() => '设置'))
+    expect(text.data).toBe('设置')
+    editorMarkers.forEach(([name, value], i) => regions[i]!.setAttribute(name, value))
+    shadow.firstElementChild!.setAttribute('role', 'textbox')
+    await settle(300)
+    for (const el of regions) {
+      expect(el.textContent).toBe('Settings')
+      expect(el.firstElementChild?.getAttribute('title')).toBe('Settings')
+    }
+    expect(text.data).toBe('Settings')
+    expect(shadow.querySelector('button')?.title).toBe('Settings')
+    for (let i = 0; i < 800; i++) text.data = i % 2 ? 'General' : 'Settings'
+    await settle()
+    expect(text.data).toBe('General')
+    expect(control.textContent).toBe('设置')
+    editorMarkers.forEach(([name], i) => regions[i]!.removeAttribute(name))
+    shadow.firstElementChild!.removeAttribute('role')
+    await settle(300)
+    expect(regions.map(el => el.textContent)).toEqual(regions.map(() => '设置'))
+    expect(text.data).toBe('常规')
+    engine.restore()
+    engine.dispose()
+    expect(text.data).toBe('General')
+    expect(control.textContent).toBe('Settings')
+  })
+
+  it('never submits editor text and rejects a model response after the destination becomes editable', async () => {
+    const privateCopy = 'Draft this long paragraph in my editor without sending its contents.'
+    const publicCopy = 'This paragraph is ordinary documentation for a public user interface.'
+    document.body.innerHTML = '<div data-lexical-editor><p></p></div><p id="public"></p>'
+    document.querySelector('p')!.textContent = privateCopy
+    const target = document.getElementById('public')!
+    target.textContent = publicCopy
+    engine = makeEngine({ auto: true })
+    engine.start()
+    await settle()
+    expect(batches.flatMap(batch => batch.texts)).toEqual([publicCopy])
+    target.setAttribute('contenteditable', 'plaintext-only')
+    batches[0]!.apply(['迟到的翻译'])
+    await settle()
+    expect(target.textContent).toBe(publicCopy)
+    expect(document.querySelector('p')?.textContent).toBe(privateCopy)
   })
 })

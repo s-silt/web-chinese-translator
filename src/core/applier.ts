@@ -1,10 +1,10 @@
 import { isPendingFrameworkRoot, PENDING_FRAMEWORK_ROOT } from './framework-ownership'
+import { inEditor, isFormUiAttribute, isNativeField } from '../shared/editor-surface'
 import { textOwnership } from '../shared/text-ownership'
 import {
   applyAttributeRules,
   compileAttributeRules,
   EMPTY_ATTRIBUTE_RULES,
-  isButtonInput,
   type AttributeRuleSet,
 } from './attribute-rules'
 import {
@@ -211,10 +211,6 @@ export function isReentry(element: Element): boolean {
   return safeMatches(element, REENTRY_SELECTOR) && !(element.parentElement && closestOf(element.parentElement, HARD_SKIP_SELECTOR))
 }
 
-export function isInputValueChange(element: Element, name: string): boolean {
-  return (name === 'value' || name === 'disabled') && element.localName === 'input' && !isButtonInput(element)
-}
-
 export function isMirrorElement(element: Element): boolean {
   return MIRROR_ATTRIBUTES.some((name) => element.hasAttribute(name)) && safeMatches(element, MIRROR_SELECTOR)
 }
@@ -299,6 +295,13 @@ export function createEngineState(options: TranslatorOptions): EngineState {
 
 export function createApplier(s: EngineState) {
   const docKey = docCacheKey(s.doc)
+  let editorMemo: WeakMap<Element, boolean> | undefined
+  const editorElement = (element: Element): boolean => inEditor(element, editorMemo)
+  const editorText = (node: Text): boolean => {
+    const parent = node.parentElement
+    return Boolean(node.assignedSlot && editorElement(node.assignedSlot)) ||
+      (parent !== null && (isNativeField(parent) || editorElement(parent)))
+  }
 
   function isReleasedSkipTag(element: Element): boolean {
     return SKIP_TAGS.has(element.localName) && isReleasedTag(element) && !elementMatches(s.ignore, element)
@@ -319,6 +322,7 @@ export function createApplier(s: EngineState) {
   }
 
   function insideSkipped(element: Element): boolean {
+    if (editorElement(element)) return true
     const skipped = closestSkipped(element)
     if (!skipped) return false
     const reentry = closestOf(element, REENTRY_SELECTOR)
@@ -327,7 +331,7 @@ export function createApplier(s: EngineState) {
   }
 
   function elementState(element: Element): 'inside' | 'root' | 'open' {
-    if (isPendingFrameworkRoot(element)) return 'inside'
+    if (isPendingFrameworkRoot(element) || editorElement(element)) return 'inside'
     const parent = element.parentElement
     if (parent !== null && insideSkipped(parent) &&
         (!isReentry(element) || element.closest(PENDING_FRAMEWORK_ROOT))) return 'inside'
@@ -460,7 +464,7 @@ export function createApplier(s: EngineState) {
   }
 
   function applyText(node: Text, source: string | Contested, collect: boolean): void {
-    if (source === CONTESTED) return
+    if (source === CONTESTED || editorText(node)) return
     const translated = translate(source)
     if (translated !== undefined) {
       s.records.writeText(node, source, s.fitting.fit(node, translated))
@@ -481,7 +485,7 @@ export function createApplier(s: EngineState) {
   }
 
   function applyRun(run: readonly Text[], sources: readonly (string | Contested)[], collect: boolean): void {
-    if (run.some(isWebOwned)) return
+    if (run.some(unavailableText)) return
     if (run.length <= 1) {
       if (run[0]) applyText(run[0], sources[0]!, collect)
       return
@@ -521,6 +525,7 @@ export function createApplier(s: EngineState) {
   })
 
   function beginRound(): void {
+    editorMemo = new WeakMap()
     s.mergedRegions = new Map()
     s.releasedRegions = new Set()
     s.roundSources = new Map()
@@ -530,6 +535,7 @@ export function createApplier(s: EngineState) {
   }
 
   function endRound(): void {
+    editorMemo = undefined
     s.inline.endRound()
     s.fitting.endRound()
     endSelectorRound()
@@ -538,13 +544,13 @@ export function createApplier(s: EngineState) {
     s.roundSources = null
   }
 
-  const isWebOwned = (node: Text): boolean => s.ownership.ownerOf(node) === 'web'
+  const unavailableText = (node: Text): boolean => s.ownership.ownerOf(node) === 'web' || editorText(node)
 
   function hasWebOwnedText(root: Node): boolean {
-    if (isTextNode(root)) return isWebOwned(root)
+    if (isTextNode(root)) return unavailableText(root)
     const walker = s.doc.createTreeWalker(root, SHOW_TEXT)
     for (let node = walker.nextNode(); node; node = walker.nextNode()) {
-      if (isWebOwned(node as Text)) return true
+      if (unavailableText(node as Text)) return true
     }
     return false
   }
@@ -552,7 +558,7 @@ export function createApplier(s: EngineState) {
   const kbdHasWebOwned = (parent: Element | null): boolean =>
     parent !== null &&
     kbdSpans(parent).some(
-      (span) => span.groups.some((group) => group.some(isWebOwned)) || span.kbds.some(hasWebOwnedText),
+      (span) => span.groups.some((group) => group.some(unavailableText)) || span.kbds.some(hasWebOwnedText),
     )
 
   function sentenceHasWebOwned(parent: Element | null): boolean {
@@ -560,7 +566,7 @@ export function createApplier(s: EngineState) {
     const sentence = sentenceOf(parent)
     return (
       sentence !== undefined &&
-      (sentence.groups.some((group) => group.some(isWebOwned)) || sentence.slots.some(hasWebOwnedText))
+      (sentence.groups.some((group) => group.some(unavailableText)) || sentence.slots.some(hasWebOwnedText))
     )
   }
 
@@ -584,7 +590,7 @@ export function createApplier(s: EngineState) {
     let merged = s.mergedRegions.get(region)
     if (merged !== undefined) return merged
     const texts = mergeTexts(region)
-    if (texts?.some(isWebOwned)) {
+    if (texts?.some(unavailableText)) {
       s.mergedRegions.set(region, true)
       return true
     }
@@ -654,7 +660,7 @@ export function createApplier(s: EngineState) {
   }
 
   function translateAttribute(element: Element, name: string, current: string | null): void {
-    if (current === null) return
+    if (current === null || (isNativeField(element) && !isFormUiAttribute(name))) return
     const source = s.records.attributeSource(element, name, current)
     if (source === CONTESTED || source === null) return
     const translated = applyAttributeRules(s.attributeRules, element, name, source) ?? translate(source)
@@ -664,19 +670,8 @@ export function createApplier(s: EngineState) {
     if (translated === undefined) noteAttributeMiss(element, name, source)
   }
 
-  function syncInputValue(element: Element): void {
-    const current = element.getAttribute('value')
-    const source = s.records.attributeSource(element, 'value', current)
-    if (source === CONTESTED || source === null) return
-    const desired = applyAttributeRules(s.attributeRules, element, 'value', source) ?? source
-    if (desired !== current || desired !== source) s.records.writeAttribute(element, 'value', current, source, desired)
-  }
-
-  function tracksInputValue(element: Element): boolean {
-    return s.attributeRules.has('value') || s.records.translatedNames(element).includes('value')
-  }
-
   function syncMirror(element: Element): void {
+    if (isNativeField(element) || editorElement(element)) return
     const texts = childTexts(element)
     const sources: string[] = []
     for (const node of texts) {
@@ -775,7 +770,7 @@ export function createApplier(s: EngineState) {
   function syncTitle(): void {
     const title = titleElement(s.doc)
     if (!title) return
-    if (isTitleIgnored(title)) {
+    if (editorElement(title) || isTitleIgnored(title)) {
       for (const node of childTexts(title)) s.records.restoreText(node)
       return
     }
@@ -800,7 +795,9 @@ export function createApplier(s: EngineState) {
   }
 
   function applyRootRules(element: Element): void {
+    if (editorElement(element)) return
     for (const name of s.attributeRules.keys()) {
+      if (isNativeField(element) && !isFormUiAttribute(name)) continue
       const current = element.getAttribute(name)
       if (current === null) continue
       const source = s.records.attributeSource(element, name, current)
@@ -941,7 +938,7 @@ export function createApplier(s: EngineState) {
     applyRun,
     beginRound,
     endRound,
-    isWebOwned,
+    unavailableText,
     hasWebOwnedText,
     kbdHasWebOwned,
     sentenceHasWebOwned,
@@ -949,8 +946,8 @@ export function createApplier(s: EngineState) {
     enterMerge,
     handleMerge,
     translateAttribute,
-    syncInputValue,
-    tracksInputValue,
+    editorElement,
+    editorText,
     syncMirror,
     processTime,
     restoreSubtree,

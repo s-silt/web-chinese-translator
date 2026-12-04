@@ -2,7 +2,6 @@ import { changedFrameworkRoots, isFrameworkHost, PENDING_FRAMEWORK_ROOT } from '
 import {
   closestOf,
   HARD_SKIP_SELECTOR,
-  isInputValueChange,
   isMirrorElement,
   isReentry,
   MIRROR,
@@ -11,7 +10,7 @@ import {
   type Applier,
   type EngineState,
 } from './applier'
-import { isButtonInput } from './attribute-rules'
+import { editorMarkerChanged } from '../shared/editor-surface'
 import { ELEMENT_NODE, TIME_TAGS, isRunNode, isTextNode, textRun } from './dom'
 import { SPACE_ONLY_RE } from './fit'
 import { EXIT_ATTRIBUTES, MIRROR_ATTRIBUTES, TRANSLATABLE_ATTRIBUTES } from './ignore'
@@ -31,8 +30,7 @@ export const OBSERVE_OPTIONS: MutationObserverInit = {
   attributeFilter: [
     ...new Set([
       ...TRANSLATABLE_ATTRIBUTES,
-      'value',
-      'disabled',
+      'slot',
       'class',
       'data-ssr',
       'data-target',
@@ -165,8 +163,6 @@ export function createMutationBatch(
     return [...names].filter(
       (name) =>
         TRANSLATABLE.has(name) ||
-        (name === 'value' && localName === 'input' && isButtonInput(element)) ||
-        (isInputValueChange(element, name) && applier.tracksInputValue(element)) ||
         (MIRROR.has(name) && isMirrorElement(element)),
     )
   }
@@ -205,8 +201,7 @@ export function createMutationBatch(
         continue
       }
       for (const name of relevant) {
-        if (isInputValueChange(element, name)) applier.syncInputValue(element)
-        else if (!MIRROR.has(name)) applier.translateAttribute(element, name, element.getAttribute(name))
+        if (!MIRROR.has(name)) applier.translateAttribute(element, name, element.getAttribute(name))
       }
       if (relevant.some((name) => MIRROR.has(name))) applier.syncMirror(element)
     }
@@ -274,13 +269,17 @@ export function createMutationBatch(
         if (name === 'data-target' || ((name === 'class' || name === 'data-ssr') && isFrameworkHost(element))) {
           for (const root of changedFrameworkRoots(element, name, mutation.oldValue)) roots.add(root)
         }
+        if (name === 'slot' || (name === 'contenteditable' && !element.hasAttribute(name)) ||
+          editorMarkerChanged(name, mutation.oldValue, element.getAttribute(name))) {
+          if (applier.editorElement(element)) applier.restoreSubtree(element)
+          else roots.add(element)
+        }
         if (name === 'class' && !element.classList.contains('notranslate')) {
           if (mutation.oldValue !== null && /(?:^|[ \t\n\f\r])notranslate(?:$|[ \t\n\f\r])/.test(mutation.oldValue)) {
             roots.add(element)
           }
           if (applier.elementState(element) !== 'root') continue
         }
-        if (name === 'disabled' && !(isInputValueChange(element, name) && applier.tracksInputValue(element))) continue
         const isOwn = own.own.has(mutation) && s.records.ownAttribute(element, name, element.getAttribute(name))
         if (isOwn) continue
         if (i > (own.lastOwnAttrIndex.get(element)?.get(name) ?? -1)) {

@@ -44,11 +44,12 @@ describe('value 规则', () => {
   const apply = (html: string): string | undefined =>
     applyAttributeRules(set, element(`<div class="sample">${html}</div>`).firstElementChild!, 'value', 'Sample text')
 
-  it('只作用于按钮 input 与带 disabled 属性的其他 input', () => {
-    expect(apply('<input type="submit">')).toBe('示例 text')
-    expect(apply('<input type="BUTTON">')).toBe('示例 text')
-    expect(apply('<input type="text" disabled>')).toBe('示例 text')
-    expect(apply('<input disabled>')).toBe('示例 text')
+  it('不编译对按钮或禁用 input 的 value 改写', () => {
+    expect(set.has('value')).toBe(false)
+    expect(apply('<input type="submit">')).toBeUndefined()
+    expect(apply('<input type="BUTTON">')).toBeUndefined()
+    expect(apply('<input type="text" disabled>')).toBeUndefined()
+    expect(apply('<input disabled>')).toBeUndefined()
   })
 
   it('未禁用的非按钮 input、其他元素：返回 undefined', () => {

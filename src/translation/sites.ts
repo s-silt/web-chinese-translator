@@ -1,4 +1,5 @@
 import { PENDING_FRAMEWORK_ROOT } from '../core/framework-ownership'
+import { EDITOR_SELECTORS, FORM_UI_ATTRIBUTES } from '../shared/editor-surface'
 import { isColabContent, isColabDocument } from '../core/selectors'
 import { joinsWithoutSpaces, looksLikeTargetLanguage, type SourceLanguage, type TargetLanguage } from './target-language'
 
@@ -11,9 +12,9 @@ export const FIXED_UI_SELECTOR = `${FIXED_CONTROL_SELECTOR},${FIXED_NAVIGATION_S
 export const FIXED_EXCLUDE_SELECTOR =
   '.prose,.markdown,.markdown-body,[data-message-id],[data-message-author-role]'
 
-const PROTECTED_CONTENT_SELECTOR = 'script,style,noscript,code,pre,select,option,svg,math,canvas,[contenteditable=""],[contenteditable="true"],[contenteditable="plaintext-only"],.monaco-editor,.cm-editor,.CodeMirror,[translate="no"],.notranslate,[data-sensitive],[data-wt-root],.ytp-caption-window-container,.player-timedtext,.player-timedtext-text-container'
+const PROTECTED_CONTENT_SELECTOR = `script,style,noscript,code,pre,select,option,svg,math,canvas,iframe,${EDITOR_SELECTORS.join(',')},[translate="no"],.notranslate,[data-sensitive],[data-wt-root],.ytp-caption-window-container,.player-timedtext,.player-timedtext-text-container`
 export const GENERAL_EXCLUDE_SELECTOR = `input,textarea,${PROTECTED_CONTENT_SELECTOR},${PENDING_FRAMEWORK_ROOT}`
-export const FIXED_ATTRIBUTES: readonly string[] = ['title', 'aria-label', 'placeholder']
+export const FIXED_ATTRIBUTES: readonly string[] = FORM_UI_ATTRIBUTES
 
 
 /** 单条发给模型的文本上限；更长的文本节点按 splitLongText 分段。 */
@@ -303,6 +304,7 @@ export function closestComposed(element: Element, selector: string): Element | n
 }
 
 export function isExcludedElement(element: Element, text?: Text): boolean {
+  if (text?.assignedSlot && closestComposed(text.assignedSlot, GENERAL_EXCLUDE_SELECTOR) !== null) return true
   if (isColabContent(element, closestComposed, text)) return true
   if (closestComposed(element, '[data-wt-bilingual="1"]') !== null) return true
   if (closestComposed(element, GENERAL_EXCLUDE_SELECTOR) !== null) return true

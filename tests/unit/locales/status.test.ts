@@ -1025,10 +1025,10 @@ describe.each(LOCALES)('$name status 页面 DOM', ({ index, bundle, full }) => {
     )
     expect(attribute('#updates-dropdown-close-btn', 'aria-label')).toBe(t(['关闭订阅表单', '關閉訂閱表單']))
     expect(text('#updates-dropdown-close-btn')).toBe('x')
-    expect(attribute('#subscribe-btn-email', 'value')).toBe(t(['通过电子邮件订阅', '透過電子郵件訂閱']))
-    expect(attribute('#subscribe-btn-sms', 'value')).toBe(t(['通过短信订阅', '透過簡訊訂閱']))
+    expect(attribute('#subscribe-btn-email', 'value')).toBe('Subscribe via Email')
+    expect(attribute('#subscribe-btn-sms', 'value')).toBe('Subscribe via Text Message')
     // value=Subscribe To Notifications 没加引号：value 只有 Subscribe
-    expect(attribute('#subscribe-btn-webhook', 'value')).toBe(t(['订阅', '訂閱']))
+    expect(attribute('#subscribe-btn-webhook', 'value')).toBe('Subscribe')
     expect(text('#subscribe-btn-slack')).toBe(t(['通过 Slack 订阅', '透過 Slack 訂閱']))
   })
 

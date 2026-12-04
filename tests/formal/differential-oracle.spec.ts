@@ -7,7 +7,7 @@ import { detectPages } from '../../src/core/page'
 import { createTranslator, type TranslatorHost } from '../../src/core/translator'
 import { addEntries, tableEntries } from '../../src/core/table'
 import { hasFullPunctEnd } from '../../src/core/text'
-import { BUTTON_INPUT_TYPES, EXIT_SELECTORS, MIRROR_ATTRIBUTES, MIRROR_SELECTOR, TRANSLATABLE_ATTRIBUTES } from '../../src/core/ignore'
+import { EXIT_SELECTORS, MIRROR_ATTRIBUTES, MIRROR_SELECTOR, TRANSLATABLE_ATTRIBUTES } from '../../src/core/ignore'
 import type { AttributeRule, InlineRule, LocaleBundle, PageKey, RegExpReplacer, RegExpRule } from '../../src/core/types'
 import { snapshotNode } from './algebraic-dom'
 
@@ -18,7 +18,7 @@ const HAS_SENTENCE_BREAK_RE = /[.!?]\s+[A-Z]/
 const EXTRA_PERIOD_RE = /[.!?]\.$/
 const MAX_SENTENCES = 6
 const PROTOTYPE_LEAK_RE = /\[native code\]|\[object Object\]/
-const SKIP_TAG_SET = new Set(['script', 'style', 'noscript', 'template', 'textarea', 'code', 'pre', 'kbd', 'samp', 'var', 'svg', 'math', 'canvas', 'iframe', 'object', 'head'])
+const SKIP_TAG_SET = new Set(['script', 'style', 'noscript', 'template', 'input', 'textarea', 'code', 'pre', 'kbd', 'samp', 'var', 'svg', 'math', 'canvas', 'iframe', 'object', 'head'])
 
 function callOracleReplacer(source: string, fn: () => string): string | undefined {
   try {
@@ -222,10 +222,7 @@ function naiveDomTranslate(
   }
 
   const applyAttrRule = (el: Element, name: string, source: string): string | undefined => {
-    if (name === 'value') {
-      const btn = el.localName === 'input' && (BUTTON_INPUT_TYPES.has((el.getAttribute('type') ?? '').toLowerCase()) || el.hasAttribute('disabled'))
-      if (!btn) return undefined
-    }
+    if (name === 'value') return undefined
     const text = normalizeText(source)
     for (const [sel, attrName, pattern, rep] of attrRules) {
       if (attrName !== name) continue
@@ -243,18 +240,14 @@ function naiveDomTranslate(
   const translateAttrs = (el: Element, onlyRules: boolean): void => {
     for (const attr of [...el.attributes]) {
       const name = attr.name
+      if ((el.localName === 'input' || el.localName === 'textarea') && !['title', 'aria-label', 'placeholder'].includes(name)) continue
       if (onlyRules) {
         const hit = applyAttrRule(el, name, attr.value)
         if (hit !== undefined && hit !== attr.value) el.setAttribute(name, hit)
         continue
       }
-      if (TRANSLATABLE_SET.has(name) || (name === 'value' && el.localName === 'input' && BUTTON_INPUT_TYPES.has((el.getAttribute('type') ?? '').toLowerCase()))) {
-        const hit =
-          applyAttrRule(el, name, attr.value) ??
-          (name === 'value' || TRANSLATABLE_SET.has(name) ? oracle.translateRaw(attr.value, pages) : undefined)
-        if (hit !== undefined && hit !== attr.value) el.setAttribute(name, hit)
-      } else if (name === 'value' && el.localName === 'input' && el.hasAttribute('disabled')) {
-        const hit = applyAttrRule(el, name, attr.value)
+      if (TRANSLATABLE_SET.has(name)) {
+        const hit = applyAttrRule(el, name, attr.value) ?? oracle.translateRaw(attr.value, pages)
         if (hit !== undefined && hit !== attr.value) el.setAttribute(name, hit)
       }
     }
@@ -277,6 +270,7 @@ function naiveDomTranslate(
   }
 
   const walk = (el: Element, insideMerged = false): void => {
+    if (el.matches('[role="textbox" i],[contenteditable=""],[contenteditable="true" i],[contenteditable="plaintext-only" i],.monaco-editor,.CodeMirror,.cm-editor,.ProseMirror,.tiptap,.ql-editor,.ace_editor,.xterm,[data-lexical-editor],[data-slate-editor]')) return
     if (isIgnored(el)) {
       // Ignored roots still apply explicit selector-scoped attributeRules (src/core/scanner.ts:293),
       // while skipping generic attributes and all descendant text/elements.

@@ -452,7 +452,7 @@ describe('notifications 自定义筛选器对话框', () => {
     ['👀 Review requested', 'reason:review-requested', '👀 请求审查'],
   ] as const
 
-  it('内容载入后：默认筛选器名称译出，查询与可编辑的输入框保持原文', async () => {
+  it('内容载入后：筛选器名称与查询值原样保留，输入提示照常翻译', async () => {
     document.body.innerHTML = '<details-dialog><div class="js-custom-inbox-dialog-content"></div></details-dialog>'
     translator = createTranslator({
       matcher: fullMatcher,
@@ -467,7 +467,7 @@ describe('notifications 自定义筛选器对话框', () => {
     await new Promise((resolve) => setTimeout(resolve, 0))
 
     const values = [...document.querySelectorAll('input[disabled]')].map((input) => input.getAttribute('value'))
-    const expected = DEFAULTS.flatMap(([, query, translated]) => [translated, query])
+    const expected = DEFAULTS.flatMap(([name, query]) => [name, query])
     expect(values).toEqual([...expected, ...expected])
     expect(document.getElementById('custom')!.getAttribute('value')).toBe('🎯 Assigned')
     const input = document.querySelector('input[disabled]')!

@@ -113,6 +113,7 @@ export function createTranslator(options: TranslatorOptions): Translator {
     stop() {
       if (!s.active) return
       s.active = false
+      scanner.stop()
       s.observer?.disconnect()
       s.observer = null
       s.doc.removeEventListener('DOMContentLoaded', batch.restoreParsed)

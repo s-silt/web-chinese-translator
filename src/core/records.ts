@@ -7,6 +7,7 @@
  * - 文档解析期间，解析器把分块到达的文字追加到已写入的文本节点：原文为记录的原文加追加部分（见 appendedPart）。
  */
 
+import { restoreTextData } from '../shared/editor-surface'
 import { SHOW_ELEMENT, SHOW_TEXT, TEXT_NODE } from './dom'
 import { textOwnership, type TextOwnershipScope } from '../shared/text-ownership'
 
@@ -278,7 +279,7 @@ export function createRecordStore(clock: () => number, isObserving: () => boolea
       if (appended !== undefined) next = record.original + appended
     }
     if (next !== undefined && next !== data) {
-      node.data = next
+      restoreTextData(node, next)
       pushTextTransition(node, data, next)
     }
     texts.delete(node)
