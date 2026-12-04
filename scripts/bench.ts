@@ -14,6 +14,7 @@ interface SuiteResult {
   readonly medianMs: number
   readonly minMs: number
   readonly p95Ms: number
+  readonly p99Ms: number
   readonly opsPerSec: number
 }
 
@@ -45,7 +46,7 @@ const bunRuntime = (globalThis as { Bun?: { version?: string; gc?: (force?: bool
 const SCOPE: readonly PageKey[] = ['common', 'repository', 'issues']
 const BATCH_SIZE = 10_000
 const WARMUP_ITERS = 3
-const MEASURE_ITERS = 9
+const MEASURE_ITERS = process.argv.includes('--tails') ? 101 : 9
 
 function percentile(sorted: readonly number[], p: number): number {
   const idx = Math.min(sorted.length - 1, Math.max(0, Math.floor((sorted.length - 1) * p)))
@@ -72,6 +73,7 @@ function measureBatch(name: string, opsPerBatch: number, fn: () => void, iterati
     medianMs: Number(medianMs.toFixed(3)),
     minMs: Number(minMs.toFixed(3)),
     p95Ms: Number(p95Ms.toFixed(3)),
+    p99Ms: Number(percentile(sorted, 0.99).toFixed(3)),
     opsPerSec,
   }
 }
@@ -340,9 +342,9 @@ if (process.argv.includes('--json')) {
   process.stdout.write(
     `Init: zh-CN ${report.init.zhCnInitMs}ms | zh-TW ${report.init.zhTwInitMs}ms | Total ${report.init.totalInitMs}ms | Heap Δ ${report.init.heapUsedDeltaMb} MB | RSS Δ ${report.init.rssDeltaMb} MB\n\n`,
   )
-  process.stdout.write('| Suite | Median (ms / 10k) | Min (ms) | p95 (ms) | Throughput (ops/sec) |\n|---|---:|---:|---:|---:|\n')
+  process.stdout.write('| Suite | Median (ms / 10k) | Min (ms) | p95 (ms) | p99 (ms) | Throughput (ops/sec) |\n|---|---:|---:|---:|---:|---:|\n')
   for (const s of report.throughput) {
-    process.stdout.write(`| ${s.name} | ${s.medianMs} | ${s.minMs} | ${s.p95Ms} | ${s.opsPerSec.toLocaleString('en-US')} |\n`)
+    process.stdout.write(`| ${s.name} | ${s.medianMs} | ${s.minMs} | ${s.p95Ms} | ${s.p99Ms} | ${s.opsPerSec.toLocaleString('en-US')} |\n`)
   }
   process.stdout.write(
     `\n5,000-Node DOM (${report.dom5000.totalNodes} nodes, ${report.dom5000.textNodes} text nodes, ${report.dom5000.translatedCount} translated): Translate ${report.dom5000.translateMedianMs}ms (min ${report.dom5000.translateMinMs}ms) + Restore ${report.dom5000.restoreMedianMs}ms (min ${report.dom5000.restoreMinMs}ms) = ${report.dom5000.totalCycleMedianMs}ms\n`,
