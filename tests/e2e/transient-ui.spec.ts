@@ -1,4 +1,27 @@
-import { expect, test } from './fixtures'
+import { expect, FIXTURE_URL, readFixture, repoTab, test } from './fixtures'
+
+test('protects the server tab until the simulated GitHub component commits its existing DOM', async ({ context }) => {
+  const page = await context.newPage()
+  const source = await readFixture('github-sim.js')
+  await page.route('**/__fixtures__/github-sim.js', route => route.fulfill({
+    contentType: 'application/javascript', body: 'window.commitFixture = function() {\n' + source + '\n}',
+  }))
+  await page.goto(FIXTURE_URL.repo)
+  const tab = repoTab(page, 'pull-requests')
+  const original = await tab.evaluateHandle(el => el.firstChild)
+  await page.evaluate(() => {
+    const active = document.createElement('button')
+    active.id = 'outside-hydration'
+    active.textContent = 'Cancel'
+    document.body.append(active)
+  })
+  await expect(page.locator('#outside-hydration')).toHaveText('取消')
+  await expect(tab).toHaveText('Pull requests')
+  await page.evaluate(() => (window as Window & { commitFixture(): void }).commitFixture())
+  await expect(tab).toHaveText('拉取请求')
+  expect(await tab.evaluate((el, node) => el.firstChild === node, original)).toBe(true)
+  await original.dispose()
+})
 
 for (const url of ['https://github.com/octo-org/modal-fixture/issues', 'https://huggingface.co/settings/modal-fixture']) {
   test('first frame of a mounted dialog and keyboard palette on ' + new URL(url).hostname, async ({ context }) => {
