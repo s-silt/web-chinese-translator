@@ -129,6 +129,11 @@ test.describe('离线 Chromium 组件级真实 DOM 与事件验证（非真实�
       })
     })
 
+    // Measure both debounce boundaries on the page clock. A slow CDP round trip after fill()
+    // can otherwise consume the entire 800 ms before the halfway assertion even starts.
+    const start = new Date('2026-01-01T00:00:00Z')
+    await page.clock.install({ time: start })
+    await page.clock.pauseAt(new Date(start.getTime() + 60_000))
     await mountLiveTranslationModule(page)
 
     const textarea = page.locator('#draft-area')
@@ -137,10 +142,10 @@ test.describe('离线 Chromium 组件级真实 DOM 与事件验证（非真实�
       ;(window as unknown as LiveFixturePageWindow).__wtDelayMs = 800
     })
     await textarea.fill('半途输入')
-    await page.waitForTimeout(450)
+    await page.clock.runFor(450)
     expect(await page.evaluate(() => (window as unknown as LiveFixturePageWindow).__wtCalls.length)).toBe(0)
     await textarea.fill('第一行\n第二行')
-    await page.waitForTimeout(450)
+    await page.clock.runFor(450)
     expect(await page.evaluate(() => (window as unknown as LiveFixturePageWindow).__wtCalls.length)).toBe(0)
     await expect(textarea).toHaveValue('第一行\n第二行')
 
@@ -151,6 +156,10 @@ test.describe('离线 Chromium 组件级真实 DOM 与事件验证（非真实�
       window.addEventListener('keyup', () => w.__observedKeyOrSubmit.push('keyup'), true)
     })
 
+    await page.clock.runFor(349)
+    expect(await page.evaluate(() => (window as unknown as LiveFixturePageWindow).__wtCalls.length)).toBe(0)
+    await page.clock.runFor(1)
+    await page.clock.resume()
     await expect(textarea).toHaveValue('Line one\nLine two', { timeout: 5_000 })
     await expect(page.locator('[data-wt-root]')).toBeAttached()
     await inspectClosedShadowPage(page)
