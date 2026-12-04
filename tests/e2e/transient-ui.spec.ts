@@ -17,7 +17,11 @@ offlineTest('protects the server tab until the simulated GitHub component commit
   })
   await expect(page.locator('#outside-hydration')).toHaveText('取消')
   await expect(tab).toHaveText('Pull requests')
-  await page.evaluate(() => (window as Window & { commitFixture(): void }).commitFixture())
+  await page.evaluate(() => {
+    const commit: unknown = Reflect.get(window, 'commitFixture')
+    if (typeof commit !== 'function') throw new Error('GitHub fixture bootstrap is missing')
+    commit()
+  })
   await expect(tab).toHaveText('拉取请求')
   expect(await tab.evaluate((el, node) => el.firstChild === node, original)).toBe(true)
   await original.dispose()
