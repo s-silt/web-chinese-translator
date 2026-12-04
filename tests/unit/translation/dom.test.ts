@@ -2611,6 +2611,47 @@ it('review5 失败记录和已译记录共享上限，移除节点释放容量',
 })
 
 describe('行内单元翻译', () => {
+  it.each(['render-root', 'portal'] as const)('keeps bilingual %s children, links and live framework writes intact', async (place) => {
+    const source = '<p data-wt-caption-style="page">Read <a href="/guide">the guide</a> today.</p>'
+    const root = '<react-app class="loaded"><div data-target="react-app.reactRoot">'
+    document.body.innerHTML = place === 'render-root'
+      ? root + source + '</div></react-app>'
+      : root + '</div></react-app><aside>' + source + '</aside>'
+    const paragraph = document.querySelector('p')!
+    const link = paragraph.querySelector('a')!
+    const children = [...paragraph.childNodes]
+    const label = link.firstChild as Text
+    const clicked = vi.fn((event: Event) => event.preventDefault())
+    link.addEventListener('click', clicked)
+    const settings = { auto: true, displayMode: 'bilingual' as 'bilingual' | 'replace' }
+    engine = makeEngine(settings)
+    engine.start()
+    await settle()
+    expect(batches[0]?.texts).toEqual(['Read <1>the guide</1> today.'])
+    batches[0]!.apply(['阅读<1>指南</1>。'])
+    await settle()
+    expect([...paragraph.childNodes]).toEqual(children)
+    expect(link.firstChild).toBe(label)
+    expect(label.data).toContain('the guide')
+    expect(label.data).toContain('指南')
+    link.click()
+    expect(clicked).toHaveBeenCalledOnce()
+    settings.displayMode = 'replace'
+    engine.setDisplayMode(settings.displayMode)
+    expect(label.data).toBe('指南')
+    settings.displayMode = 'bilingual'
+    engine.setDisplayMode(settings.displayMode)
+    expect(label.data).toContain('the guide')
+    expect(batches).toHaveLength(1)
+    label.data = 'A new link from the framework'
+    engine.restore()
+    expect(label.data).toBe('A new link from the framework')
+    expect(paragraph.firstChild?.textContent).toBe('Read ')
+    expect(paragraph.lastChild?.textContent).toBe(' today.')
+    expect(paragraph.getAttribute('data-wt-caption-style')).toBe('page')
+    expect([...paragraph.childNodes]).toEqual(children)
+  })
+
   it.each([
     { html: '<a href="#">Read the guide today.</a>', input: 'Read the guide today.', output: '阅读指南。', members: 1 },
     { html: '<p>Read <a href="#">the guide</a> today.</p>', input: 'Read <1>the guide</1> today.', output: '阅读<1>指南</1>。', members: 3 },

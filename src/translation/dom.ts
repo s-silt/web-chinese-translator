@@ -26,6 +26,7 @@ import {
 import { inlineUnitFor, inlineUnitKey, isInlineUnitCurrent, parseInlineResult, type InlineUnit } from './inline-units'
 import type { PageTranslationProgress } from './messages'
 import { attachBilingualBlock, attachBilingualNode, inlineTranslationText, removeBilingualNode, updateBilingualVariant } from './bilingual'
+import { attachFrameworkCaption, needsNonstructuralCaption, type FrameworkCaption } from './framework-caption'
 import type { BilingualStyle, TranslationDisplayMode } from './preferences-extra'
 import type { SourceLanguage, TargetLanguage } from './target-language'
 
@@ -501,7 +502,12 @@ export function createDomEngine(options: DomEngineOptions): DomEngine {
     modifiedTexts.add(change.node)
   }
 
-  const bilingualNodes = new Map<Text, { line: HTMLElement; members: readonly Text[] }>()
+  const bilingualNodes = new Map<Text, {
+    line?: HTMLElement
+    caption?: FrameworkCaption
+    inline: boolean
+    members: readonly Text[]
+  }>()
   const bilingualBlocks = new WeakMap<Element, Text>()
   /** 原位替换被布局拒绝的模型译文仍在原有记录预算内，能回到双语但不计作已展示。 */
   const layoutHidden = new Map<Text, Element | null>()
@@ -513,20 +519,30 @@ export function createDomEngine(options: DomEngineOptions): DomEngine {
   function showBilingual(rendering: ModelRendering): boolean {
     const { block, changes, text } = rendering
     const anchor = changes[0]!.node
+    const host = block ?? anchor.parentElement
+    if (!host || changes.some(({ node }) => !node.isConnected || !node.parentElement ||
+      isExcludedElement(node.parentElement, node))) return false
     const style = options.bilingualStyle?.()
-    const line = block ? attachBilingualBlock(block, text, style) : attachBilingualNode(anchor, text, style)
-    if (!line) return false
+    const owned = needsNonstructuralCaption(host)
+    const caption = owned ? attachFrameworkCaption(host, text, style) : undefined
+    const line = owned ? undefined : block ? attachBilingualBlock(block, text, style) : attachBilingualNode(anchor, text, style)
+    if (!owned && !line) return false
+    // When both pseudo-elements belong to the page, keep each translation on its own Text.
+    const inline = owned && !caption
     if (block) bilingualBlocks.set(block, anchor)
-    const group = { line, members: changes.map(change => change.node) }
-    for (const { node, source } of changes) {
+    const group = { line, caption, inline, members: changes.map(change => change.node) }
+    for (const { node, source, translated } of changes) {
       const original = records.get(node)?.original ?? source
-      if (node.data !== original) node.data = original
+      const applied = inline && translated.trim() && translated.trim() !== original.trim()
+        ? original + '\n' + translated : original
+      if (node.data !== applied) node.data = applied
       layoutHidden.delete(node)
       bilingualNodes.set(node, group)
       layoutSkips.delete(node)
       redrawSkips.delete(node)
-      records.set(node, { original, applied: original, generation, location: lastLocation })
-      ownership.release(node, 'web')
+      records.set(node, { original, applied, generation, location: lastLocation })
+      if (applied === original) ownership.release(node, 'web')
+      else ownership.claim(node, 'web', applied)
       modifiedTexts.add(node)
       modelTexts.set(node, rendering)
     }
@@ -555,6 +571,10 @@ export function createDomEngine(options: DomEngineOptions): DomEngine {
     } else if (bilingual && current.length === changes.length) {
       const replacements = changes.map(change => ({ ...change, source: records.get(change.node)!.original }))
       removeBilingualNode(bilingual.line)
+      bilingual.caption?.remove()
+      if (bilingual.inline) {
+        for (const { node } of replacements) restoreInlineCaption(node)
+      }
       const measurable = current.every(({ node }) => node.parentElement !== null && isVisible(node.parentElement, node))
       if (!measurable || !tryReplaceTextUnit(replacements)) {
         noteLayoutSkips(replacements)
@@ -574,6 +594,15 @@ export function createDomEngine(options: DomEngineOptions): DomEngine {
     for (const rendering of new Set(modelTexts.values())) displayRendering(mode, rendering)
   }
 
+  function restoreInlineCaption(node: Text): void {
+    const record = records.get(node)
+    if (record && node.data === record.applied && record.applied !== record.original) {
+      restoreTextData(node, record.original)
+      record.applied = record.original
+      ownership.release(node, 'web')
+    }
+  }
+
   function forgetNode(node: Text): void {
     const group = bilingualNodes.get(node)
     const block = modelTexts.get(node)?.block
@@ -581,7 +610,9 @@ export function createDomEngine(options: DomEngineOptions): DomEngine {
       bilingualBlocks.delete(block)
     }
     removeBilingualNode(group?.line)
+    group?.caption?.remove()
     for (const member of group?.members ?? [node]) {
+      if (group?.inline) restoreInlineCaption(member)
       bilingualNodes.delete(member)
       layoutHidden.delete(member)
       records.delete(member)
@@ -2109,7 +2140,10 @@ export function createDomEngine(options: DomEngineOptions): DomEngine {
     syncPageIdentity,
     setDisplayMode,
     setBilingualStyle(style) {
-      for (const group of new Set(bilingualNodes.values())) updateBilingualVariant(group.line, style)
+      for (const group of new Set(bilingualNodes.values())) {
+        if (group.line) updateBilingualVariant(group.line, style)
+        group.caption?.setStyle(style)
+      }
     },
     isModelTranslated(node) { return modelTexts.has(node) && !layoutHidden.has(node) && records.get(node)?.applied === node.data },
     start() {
