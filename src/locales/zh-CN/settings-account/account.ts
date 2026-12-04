@@ -144,5 +144,8 @@ export default {
   inline: [
     ['Remember to {} to point to the new location.', '记得{}，使其指向新位置。'],
     ['View {} settings', '查看 {} 的设置'],
+    // 删除帐户帮助的文章名是链接，两侧的引号与句号须按同一种语言一起翻译。
+    ['For more help, read our article "{}".', '如需更多帮助，请阅读我们的文章“{}”。'],
+    ['For more help, read our article “{}”.', '如需更多帮助，请阅读我们的文章“{}”。'],
   ],
 } satisfies PageDictionary

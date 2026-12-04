@@ -1,4 +1,5 @@
 import type { PageDictionary } from '../../../core/types'
+import { scopedWithSourceNames } from '../../shared/dictionary-source'
 /**
  * 趋势时间范围：趋势短语里的 today 译“今日”（今日 675 个星标、今日热门），
  * 日期范围选项 Today 仍由全局词条译“今天”；this week / this month 与日期范围选项同译
@@ -32,17 +33,17 @@ export default {
     // 编程语言、时间范围、可赞助筛选（赞助语境，沿用“开发者”；产品名按用户要求译成中文：GitHub Sponsors → GitHub 赞助）
     'Type or choose a language': '输入或选择语言', 'Adjust time span': '调整时间范围', 'GitHub Sponsors participation': 'GitHub 赞助参与情况', 'Sponsorable developers': '可赞助的开发者',
   },
-  scoped: {
+  scoped: scopedWithSourceNames({
     'profile settings': '个人资料设置', 'Language:': '语言：', 'Select a language': '选择语言', 'Filter languages': '筛选语言', 'Clear language': '清除语言', 'Unknown languages': '未知语言',
     // 已选语言显示在按钮上，主题页的语言筛选菜单也不在全局忽略范围内：与其它词条同形的编程语言名原样保留
-    Logos: 'Logos', Move: 'Move', Reason: 'Reason', 'Date range:': '日期范围：', 'Sponsorable:': '可赞助：',
+    Logos: null, Move: null, Reason: null, 'Date range:': '日期范围：', 'Sponsorable:': '可赞助：',
     // 与“Sponsorable developers”同属可赞助筛选
     'All developers': '所有开发者', Any: '任意',
     // 存储库条目：星标 / 复刻数链接的图标 aria-label（单数形式由 common-ui 翻译）、构建者头像
     stars: '星标', forks: '复刻', 'Built by': '构建者',
     // 开发人员条目
     'Popular repo': '热门存储库',
-  },
+  }),
   regexp: [
     // 存储库条目：675 stars today / 2,987 stars this week
     [/^([\d,]+) stars? (today|this week|this month)$/, (_, count, since) => `${SINCE[since] ?? since} ${count} 个星标`],

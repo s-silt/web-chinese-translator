@@ -31,7 +31,7 @@ export default {
     // 预定提醒
     'here.': '此处。', 'Add workspace': '添加工作区', Days: '星期', Times: '时间', Monday: '星期一', Tuesday: '星期二', Wednesday: '星期三', Thursday: '星期四', Friday: '星期五', Saturday: '星期六', Sunday: '星期日',
     // 审核日志
-    'Organization membership': '组织成员身份', 'Team management': '团队管理', 'Hook activity': 'Web 钩子活动', 'Select events from:': '事件起始日期：', 'To:': '截止日期：', 'Download Results': '下载结果', Exporting: '导出中', Export: '导出',
+    'Organization membership': '组织成员身份', 'Team management': '团队管理', 'Hook activity': 'Web 钩子活动', 'Select events from:': '事件起始日期：', 'To:': '截止日期：', 'Download Results': '下载结果', Exporting: '导出中',
     'Clear current search query': '清除当前搜索查询', 'Show more details': '显示更多详细信息', 'Period:': '时间段：', 'Filter by': '筛选条件', 'Source IP disclosure': '源 IP 显示', 'filter by action': '按操作筛选', 'filter by actor': '按参与者筛选',
     'filter by country': '按国家/地区筛选', 'filter by created date': '按创建日期筛选', 'filter by operation': '按操作类型筛选', 'filter by team': '按团队筛选', 'filter by user': '按用户筛选',
     // 赞助日志

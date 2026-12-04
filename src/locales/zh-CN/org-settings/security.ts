@@ -113,7 +113,7 @@ export default {
     'Short description of IP address or range': 'IP 地址或范围的简短描述', 'Check IP address': '检查 IP 地址', 'Yes, delete this IP allow list entry': '是，删除此 IP 允许列表条目',
     // Advanced Security：配置（与存储库设置共用）
     'Security configurations': '安全配置', 'GitHub recommended': 'GitHub 推荐', 'Save configuration': '保存配置', Enforce: '强制实施', "Don't enforce": '不强制实施', 'Don’t enforce': '不强制实施', 'Private and internal': '专用和内部',
-    'Not set': '未设置', 'Security updates': '安全更新', 'Dependabot on Actions runners': '操作运行器上的 Dependabot', 'Dependabot on self-hosted runners': '自托管运行器上的 Dependabot', Exempt: '豁免', 'Default setup': '默认设置',
+    'Not set': '未设置', 'Security updates': '安全更新', 'Dependabot on Actions runners': '操作运行器上的 Dependabot', 'Dependabot on self-hosted runners': '自托管运行器上的 Dependabot', 'Default setup': '默认设置',
     'Validity checks': '有效性检查', 'Non-provider patterns': '非提供程序模式', 'Scan for generic passwords': '扫描通用密码', 'Bypass privileges': '绕过权限',
     // 推送保护绕过参与者（安全配置、规则集共用的绕过列表组件）；原文无逗号，译文不加
     'Push Protection will run and the selected actor(s) will be prompted to bypass': '推送保护会运行并向所选参与者显示绕过提示', 'Push Protection will not run and no bypass prompt will be shown': '推送保护不会运行也不显示绕过提示',
@@ -151,7 +151,7 @@ export default {
     'Not eligible': '不符合条件', 'Disable push protection?': '禁用推送保护？', 'You can still enable push protection at the repository level.': '你仍可在存储库级别启用推送保护。', 'Disable push protection': '禁用推送保护',
     'Enable push protection': '启用推送保护', 'This will disable push protection on all repositories where it is enabled.': '这将在所有已启用推送保护的存储库中禁用它。', 'Learn more about these security privileges': '了解这些安全权限',
     'Search for teams': '搜索团队', 'Edit runner type for Dependabot': '编辑 Dependabot 的运行器类型', 'Runner label': '运行器标签', 'Runner group name': '运行器组名称', 'Pattern configurations': '模式配置', 'Organization setting': '组织设置',
-    'Enterprise setting': '企业设置', 'New pattern': '新建模式', 'Save and dry run': '保存并试运行', 'Additional settings': '其他设置',
+    'Enterprise setting': '企业设置', 'New pattern': '新建模式', 'Save and dry run': '保存并试运行',
     // Dependabot 存储库访问（组织专用）：显示「Repository access」选择器时，「Select」/「Choose」与后段之间插入的片段，
     // 拼作「选择 其他 存储库」「选择 其他 存储库可供 Dependabot 访问。」
     additional: '其他',

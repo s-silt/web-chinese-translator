@@ -10,6 +10,7 @@
 import { mergeTables, type Table } from '../../core/table'
 import { isLocalOffset, spaceDigits, zoneOffset } from '../../core/time-text'
 import type { PageDictionary } from '../../core/types'
+import { recordDictionaryMerge } from './dictionary-source'
 
 /** 时区写法的换算与引擎去掉时间元素里的本地时区名共用一份（见 core/time-text） */
 export { spaceDigits, zoneOffset }
@@ -301,7 +302,7 @@ export function createTimeHelpers(words: TimeWords): TimeHelpers {
  * regexp / ignore / attributeRules / inline / mergeText / labelRegexp 依次拼接
  */
 export function mergeDictionaries(...dicts: readonly PageDictionary[]): PageDictionary {
-  return {
+  return recordDictionaryMerge({
     static: mergeTables(dicts.map((dict) => dict.static)),
     scoped: mergeTables(dicts.map((dict) => dict.scoped)),
     regexp: dicts.flatMap((dict) => dict.regexp ?? []),
@@ -313,7 +314,7 @@ export function mergeDictionaries(...dicts: readonly PageDictionary[]): PageDict
     labelDescriptions: mergeTables(dicts.map((dict) => dict.labelDescriptions)),
     labelRegexp: dicts.flatMap((dict) => dict.labelRegexp ?? []),
     listNames: mergeTables(dicts.map((dict) => dict.listNames)),
-  }
+  }, dicts)
 }
 
 /** 供单源语言包编译阶段读取与写入词条表（仅此处直接访问 .static / .scoped） */

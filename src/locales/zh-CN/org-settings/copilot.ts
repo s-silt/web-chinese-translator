@@ -68,7 +68,7 @@ export default {
     'If enabled, users can test new Copilot features that are not yet generally available. Be aware that previews of features may have flaws, and the features may be changed or discontinued at any time.': '启用后，用户可以试用尚未正式发布的 Copilot 新功能。请注意，预览功能可能存在缺陷，并可能随时更改或停用。',
     'Agent apps': '代理应用',
     // 状态用“已+动词”，与规则集见解一致
-    Allowed: '已允许', Blocked: '已阻止', Unconfigured: '未配置', 'No policy': '无策略', 'Select an option': '选择选项', 'Failed to update setting': '无法更新设置', 'Failed to update setting, please try again later.': '无法更新设置，请稍后重试。',
+    Allowed: '已允许', Unconfigured: '未配置', 'No policy': '无策略', 'Select an option': '选择选项', 'Failed to update setting': '无法更新设置', 'Failed to update setting, please try again later.': '无法更新设置，请稍后重试。',
     Unavailable: '不可用', 'Requires preview features': '需要预览功能', 'Preview features are disabled by your enterprise.': '你的企业已禁用预览功能。', 'Preview features are not enabled for this organization.': '此组织未启用预览功能。',
     'Manage preview features': '管理预览功能',
     // 代码审查（与存储库设置共用）

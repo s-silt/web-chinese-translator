@@ -7,6 +7,8 @@ import permissions from '../settings-developer/permissions'
  * IP 允许列表、机密和变量、角色等），以及组织设置页保留现有译法的（Required 为“必填”、Added 为“已添加”、all 语境不定）
  */
 const NOT_REUSED: ReadonlySet<string> = new Set([
+  // 组织设置也合并规则集规则，其中已定义这个同译的权限名。
+  'Metadata',
   // 全站 static
   'Discussion',
   // nav

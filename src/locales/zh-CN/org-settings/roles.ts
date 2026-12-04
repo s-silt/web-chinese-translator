@@ -90,7 +90,7 @@ export default {
   scoped: {
     ...REPOSITORY_PERMISSIONS,
     ...ORGANIZATION_PERMISSIONS,
-    Members: '成员', Read: '读取', Triage: '分类', Write: '写入', Maintain: '维护', 'Read:': '读取：', 'Triage:': '分类：', 'Write:': '写入：', 'Maintain:': '维护：', 'Admin:': '管理员：', Roles: '角色', 'Issue and pull requests': '议题和拉取请求',
+    Members: '成员', Read: '读取', Triage: '分类', Write: '写入', Maintain: '维护', 'Read:': '读取：', 'Triage:': '分类：', 'Write:': '写入：', 'Maintain:': '维护：', 'Admin:': '管理员：', 'Issue and pull requests': '议题和拉取请求',
     // 「You can」+「set the base role」+「for this organization from one of these roles.」
     'You can': '你可以',
     // 组织角色：说明、自定义角色表单

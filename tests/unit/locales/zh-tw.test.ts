@@ -3,6 +3,7 @@ import { simplifiedChars } from '../../../scripts/data/simplified-only'
 import { patternKey } from '../../../src/core/inline-key'
 import { createMatcher } from '../../../src/core/matcher'
 import { translateTitleText } from '../../../src/core/title'
+import { createTranslator } from '../../../src/core/translator'
 import type { PageDictionary, PageKey } from '../../../src/core/types'
 import { zhTW } from '../../../src/locales/zh-TW/index'
 
@@ -19,6 +20,30 @@ const GIST: readonly PageKey[] = ['common', 'gist']
 const PULLS: readonly PageKey[] = ['common', 'repository', 'pulls']
 const SECURITY: readonly PageKey[] = ['common', 'repository', 'security']
 const ISSUES: readonly PageKey[] = ['common', 'repository', 'issues']
+
+it('帳戶說明文章的連結兩側成對使用角引號', () => {
+  for (const [open, close] of [['"', '"'], ['“', '”']]) {
+    const p = document.createElement('p')
+    const link = document.createElement('a')
+    link.href = '/article'
+    link.textContent = 'Deleting your user account'
+    p.append(`For more help, read our article ${open}`, link, `${close}.`)
+    document.body.append(p)
+    const source = p.textContent
+    const translator = createTranslator({ matcher, host: window, resolvePages: () => SETTINGS })
+    try {
+      translator.start()
+      const title = matcher.translate('Deleting your user account', SETTINGS)
+      expect(title).toBeTruthy()
+      expect(p.textContent).toBe(`如需更多協助，請參閱我們的文章「${title}」。`)
+      expect(p.querySelector('a')).toBe(link)
+    } finally {
+      translator.stop()
+      p.remove()
+    }
+    expect(p.textContent).toBe(source)
+  }
+})
 
 /** 繁体词典里所有写死的译文：static、scoped、字符串替换、属性规则与行内句的译文 */
 function literalTranslations(dict: PageDictionary): string[] {

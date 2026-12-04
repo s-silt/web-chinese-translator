@@ -66,16 +66,16 @@ export default {
   scoped: {
     // 「Applies to」+ <public> +「repositories only」：整句由 inline 收录（仅适用于公共存储库），这两条是片段后备；
     // 「Applies to」与合并进来的规则集词典共用，译法一致
-    'Applies to': '适用于', 'repositories only': '存储库',
+    'repositories only': '存储库',
     // 与存储库 Actions 设置共用（「Allow actions by Marketplace」+「verified creators」，译法与存储库设置一致）
     'Actions permissions': '操作权限', 'verified creators': '已验证创建者的操作', 'Selected repositories': '所选存储库', 'selected repository': '个所选存储库', 'selected repositories': '个所选存储库', 'Filter repositories': '筛选存储库',
     'No repositories found.': '未找到存储库。', 'No repositories selected': '未选择存储库', '1 selected repository': '1 个所选存储库', days: '天', 'You can set a maximum limit of': '你可以设置的上限为', 'days.': '天。', write: '写入',
     'Workflow permissions': '工作流权限', 'Learn more about managing permissions.': '了解如何管理权限。',
-    'This controls whether GitHub Actions can create pull requests or submit approving pull request reviews.': '控制 GitHub 操作能否创建拉取请求或提交批准性审查。', 'Add workflow': '添加工作流',
+    'This controls whether GitHub Actions can create pull requests or submit approving pull request reviews.': '控制 GitHub 操作能否创建拉取请求或提交批准性审查。',
     // 运行器（运行器列表的通用文字由 actions 词典的 static 收录）
     'Search runners': '搜索运行器',
     // 运行器状态与规则集强制实施状态同译；Active jobs 按官方界面名作“活动作业”
-    Active: '活动', Labels: '标签', 'Active jobs': '活动作业', 'Runner group': '运行器组', 'Runner image': '运行器映像', Architecture: '架构', Image: '映像', 'Image version': '映像版本', Size: '规格', Latest: '最新', Custom: '自定义',
+    Labels: '标签', 'Active jobs': '活动作业', 'Runner group': '运行器组', 'Runner image': '运行器映像', Architecture: '架构', Image: '映像', 'Image version': '映像版本', Size: '规格', Latest: '最新', Custom: '自定义',
     'GitHub-owned': 'GitHub 拥有', Partner: '合作伙伴', 'GPU-powered': 'GPU 加速', Capacity: '容量', Networking: '网络', Group: '组', 'Sort:': '排序：', Online: '在线', 'Public IP': '公共 IP', 'Larger runners': '更大的运行器',
     'Create new runner': '创建新运行器', 'Remove runner': '删除运行器',
     // 常规：策略与复刻拉取请求（整句在同一文本节点时）

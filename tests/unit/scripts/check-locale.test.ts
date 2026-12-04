@@ -76,6 +76,26 @@ function checkSource(source: string, args: readonly string[] = []): CheckResult 
   return { status: result.status, output: `${result.stdout}${result.stderr}${result.error?.message ?? ''}` }
 }
 
+it('繁体覆写只以有效来源键定位，继续报告译文的简体和引号，以及失效来源键', { timeout: CHECK_TIMEOUT_MS * 2 }, () => {
+  const cn = join(dir, 'src/locales/zh-CN')
+  const tw = join(dir, 'src/locales/zh-TW')
+  mkdirSync(cn, { recursive: true })
+  mkdirSync(tw, { recursive: true })
+  writeFileSync(join(dir, 'package.json'), '{"type":"module"}')
+  writeFileSync(join(cn, 'index.ts'), 'export const zhCN = [["common", {static: {"What’s new": "新增", "Other": "其他"}, labels: {"Open": "打开"}}]]')
+  writeFileSync(join(tw, 'index.ts'), 'export const zhTW = [["common", {static: {"What’s new": "新增", "Other": "其他"}}]]')
+  writeFileSync(join(tw, 'replacers.ts'), 'export {}')
+  const overrides = [{ s: 'What’s new\u001f「新功能」\u001eOther\u001f“简体”', l: 'Stale\u001f開啟' }]
+  writeFileSync(join(tw, 'overrides.ts'), `export const OVERRIDES = ${JSON.stringify(overrides)}`)
+  const result = spawnSync(process.execPath, [TSX_CLI, SCRIPT, '--locale=zh-TW'], { cwd: dir, encoding: 'utf8', timeout: CHECK_TIMEOUT_MS })
+  const output = result.stdout + result.stderr
+  expect(result.status, output).toBe(1)
+  expect(output).toContain('OVERRIDES[0].s：含简体字')
+  expect(output).toContain('OVERRIDES[0].s：引号用「」 → “简体”')
+  expect(output).not.toMatch(/引号用「」[^\n]*新功能/)
+  expect(output).toContain('OVERRIDES[0].l：覆寫找不到來源鍵 Stale')
+})
+
 describe('check-locale 正则写法', { timeout: CHECK_TIMEOUT_MS * 2 }, () => {
   it('带 m / u / v 标志：报错，退出码 1', () => {
     const rules: Rule[] = [

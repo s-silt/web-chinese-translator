@@ -84,7 +84,7 @@ export default {
     // 「Connect」按钮译“连接”，断开同用“连接”
     'Disconnect the subscription': '断开订阅连接',
     // 按流量计费的使用情况：页面标题、时间范围、报告类型、表格列（与个人计费一致）
-    'Metered usage': '按流量计费的使用情况', 'AI usage': 'AI 使用情况', Budgets: '预算', 'Custom range': '自定义范围', Summarized: '汇总', Detailed: '详细', Legacy: '旧版', Model: '模型', Units: '单位', Amount: '金额', Discount: '折扣', Alerts: '警报',
+    'Metered usage': '按流量计费的使用情况', 'AI usage': 'AI 使用情况', Budgets: '预算', 'Custom range': '自定义范围', Summarized: '汇总', Detailed: '详细', Legacy: '旧版', Model: '模型', Units: '单位', Amount: '金额', Discount: '折扣',
     'Cost center': '成本中心',
     // 时间范围按钮只显示标签时
     Timeframe: '时间范围', 'Time frame': '时间范围',

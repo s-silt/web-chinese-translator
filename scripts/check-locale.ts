@@ -43,6 +43,8 @@ import {
   slotCount,
 } from '../src/core/inline-key'
 import { hasTopLevelAlternative } from '../src/core/regexp-index'
+import { traceDictionarySources } from '../src/locales/shared/dictionary-source'
+import { decodeOverrideTranslations, definitionRelation, isPreservedSource, regexEndsInPunctuation, sourceTable, type TableField } from './locale-source-check'
 import type { LocaleBundle, PageDictionary, PageKey, RegExpRule } from '../src/core/types'
 import {
   classifyModule,
@@ -106,6 +108,7 @@ function parseCommand(args: readonly string[]): Command {
 }
 
 const COMMAND = parseCommand(process.argv.slice(2))
+const trace = traceDictionarySources()
 const LOCALE = COMMAND.locale
 const ROOT = resolve('src/locales', LOCALE)
 const INDEX_FILE = resolve(ROOT, 'index.ts')
@@ -159,8 +162,6 @@ const SOURCE_PUNCT_RE = /[.,;:!?…"'“”‘’()—]/
 const TARGET_PUNCT_RE = /[，。、；：？！“”‘’（）《》【】「」…—,.;:?!()"]/
 const SOURCE_END_RE = /[.;:!?…]$/
 const TARGET_END_RE = /[。；：？！….;:!?]$/
-/** 正则以标点结尾（\.$、[.!?]$、:$、…$ 等）；只用于警告，宽松判断 */
-const PATTERN_END_PUNCT_RE = /(?:\\[.?!]|[.;:!?…\]])\)?[?*+]?\$$/
 /** 行内句的句型、译文中的槽位写法 */
 const SLOT_MARK_RE = /\\?\{#?\\?\}/g
 /** 字符串替换中的 $ 写法（同 String.prototype.replace）：$$、$&、$`、$'、$n / $nn、$<名称> */
@@ -214,6 +215,8 @@ interface Unit {
   dict?: PageDictionary
   /** 本文件自己的词条：去掉从别的文件合并来的部分，跨文件检查只看这部分 */
   own?: PageDictionary
+  /** 注册到这一槽位的原始源词典，供核对繁体展开后的跨槽位条目。 */
+  source?: PageDictionary
   /** 生效的页面类型：已注册的主文件，以及被它合并的文件 */
   keys: readonly PageKey[]
   /** 子目录里的共用工具模块，不是词典 */
@@ -254,7 +257,7 @@ function errorMessage(error: unknown): string {
   return error instanceof Error ? error.message : String(error)
 }
 
-function checkEntries(label: string, entries: unknown, report: Report): void {
+function checkEntries(label: string, entries: unknown, report: Report, source: PageDictionary, fallback: ReadonlyMap<string, string>): void {
   if (entries === undefined) return
   if (typeof entries !== 'object' || entries === null || Array.isArray(entries)) {
     report.errors.push(`${label} 必须是对象`)
@@ -264,7 +267,9 @@ function checkEntries(label: string, entries: unknown, report: Report): void {
     const where = `${label} ${JSON.stringify(key)}`
     if (typeof value !== 'string' || !value.trim()) report.errors.push(`${where}：译文为空或不是字符串`)
     else if (value !== value.trim()) report.errors.push(`${where}：译文首尾有空白`)
-    else if (value === key) report.warnings.push(`${where}：译文与原文相同`)
+    else if (value === key && !(label === 'scoped' && isPreservedSource(source, key, fallback, trace))) {
+      report.warnings.push(`${where}：译文与原文相同`)
+    }
     if (normalizeText(key) !== key) report.errors.push(`${where}：键未规范化（首尾空白 / 连续空白 / NBSP）`)
     if (!hasLatin(key)) report.errors.push(`${where}：键不含英文字母，不会被匹配`)
     if (typeof value === 'string' && CJK_LATIN_RE.test(value))
@@ -296,11 +301,47 @@ function isErrorMessage(node: ts.Node): boolean {
   )
 }
 
-/**
- * 繁体：检查源码中含中文的字符串与模板字面量（注释、抛出的错误信息除外）。
- * 替换函数的输出、模块内常量与共用工具里的译文都在字面量里，按值检查看不到
- */
-function scanLiterals(file: string, report: Report): void {
+/** 繁体覆写把英文键与译文放在同一字面量。逐项核对来源后，仅对译文检查字型。 */
+function scanOverrides(source: ts.SourceFile, bundle: LocaleBundle, report: Report): Set<ts.Node> {
+  const checked = new Set<ts.Node>()
+  const declaration = source.statements.flatMap(stmt => ts.isVariableStatement(stmt) &&
+    stmt.modifiers?.some(mod => mod.kind === ts.SyntaxKind.ExportKeyword) ? [...stmt.declarationList.declarations] : [])
+    .find(decl => ts.isIdentifier(decl.name) && decl.name.text === 'OVERRIDES')
+  const slots = declaration?.initializer
+  if (!slots || !ts.isArrayLiteralExpression(slots) || slots.elements.length !== bundle.length) {
+    report.errors.push('OVERRIDES 必须逐项对应原词典槽位')
+    return checked
+  }
+  slots.elements.forEach((slot, index) => {
+    if (!ts.isObjectLiteralExpression(slot)) {
+      report.errors.push(`OVERRIDES[${index}] 必须是对象字面量`)
+      return
+    }
+    const fields = new Set<string>()
+    for (const prop of slot.properties) {
+      if (!ts.isPropertyAssignment(prop) || !(ts.isIdentifier(prop.name) || ts.isStringLiteral(prop.name)) ||
+        !ts.isStringLiteralLike(prop.initializer)) {
+        report.errors.push(`OVERRIDES[${index}] 的字段必须是字符串字面量`)
+        continue
+      }
+      const field = prop.name.text
+      const where = `OVERRIDES[${index}].${field}`
+      if (fields.has(field)) report.errors.push(`${where} 重复定义`)
+      fields.add(field)
+      try {
+        const values = decodeOverrideTranslations(field, prop.initializer.text, bundle[index]![1])
+        for (const value of values) if (CJK_TEXT_RE.test(value)) checkScript(where, value, report)
+        checked.add(prop.initializer)
+      } catch (error) {
+        report.errors.push(`${where}：${errorMessage(error)}`)
+      }
+    }
+  })
+  return checked
+}
+
+/** 扫描源码可同时覆盖替换函数、模块内常量和共用工具。注释与抛出的错误信息按约定除外。 */
+function scanLiterals(file: string, report: Report, sourceBundle?: LocaleBundle): void {
   let text: string
   try {
     text = readFileSync(file, 'utf8')
@@ -309,8 +350,9 @@ function scanLiterals(file: string, report: Report): void {
     return
   }
   const source = ts.createSourceFile(file, text, ts.ScriptTarget.Latest, true, ts.ScriptKind.TS)
+  const packed = sourceBundle && file === resolve(ROOT, 'overrides.ts') ? scanOverrides(source, sourceBundle, report) : new Set<ts.Node>()
   const visit = (node: ts.Node): void => {
-    if (isErrorMessage(node)) return
+    if (isErrorMessage(node) || packed.has(node)) return
     if (
       (ts.isStringLiteral(node) || ts.isNoSubstitutionTemplateLiteral(node) || ts.isTemplateLiteralToken(node)) &&
       CJK_TEXT_RE.test(node.text)
@@ -364,7 +406,7 @@ function checkRule(
     }
     if (CJK_LATIN_RE.test(replacement.replace(/\$\d+/g, '')))
       report.warnings.push(`${tag}：中英文之间缺空格 → ${replacement}`)
-    if (!PATTERN_END_PUNCT_RE.test(pattern.source) && TARGET_END_RE.test(replacement))
+    if (!regexEndsInPunctuation(pattern.source) && TARGET_END_RE.test(replacement))
       report.warnings.push(`${tag}：原文结尾无标点，替换文本结尾不应有标点 → ${replacement}`)
   } else if (typeof replacement !== 'function') {
     report.errors.push(`${tag}：替换必须是字符串或函数`)
@@ -493,8 +535,8 @@ function checkShape(dict: unknown, report: Report): dict is PageDictionary {
 
 const TABLE_LABELS = ['static', 'scoped', 'labels', 'labelDescriptions', 'listNames'] as const
 
-function checkDictionary(value: PageDictionary, report: Report, redos: RedosTask[]): void {
-  for (const label of TABLE_LABELS) checkEntries(label, value[label], report)
+function checkDictionary(value: PageDictionary, report: Report, redos: RedosTask[], source: PageDictionary, fallback: ReadonlyMap<string, string>): void {
+  for (const label of TABLE_LABELS) checkEntries(label, value[label], report, source, fallback)
   const checkArr = (
     name: 'regexp' | 'labelRegexp' | 'ignore' | 'attributeRules' | 'inline' | 'mergeText',
     fn: (item: unknown, i: number) => void,
@@ -760,17 +802,20 @@ function checkWiring(
 interface Owner {
   readonly name: string
   readonly value: string
+  readonly source?: object
 }
 
 /** 同一原文在 owners 中已有记录时：译文相同记警告，不同记错误 */
-function claim(owners: Map<string, Owner>, label: string, key: string, unit: Unit, value: string): void {
+function claim(owners: Map<string, Owner>, label: string, key: string, unit: Unit, value: string, field: TableField): void {
   const previous = owners.get(key)
+  const source = sourceTable(unit.source, field, key, trace)
   if (!previous) {
-    owners.set(key, { name: unit.name, value })
+    owners.set(key, { name: unit.name, value, source })
     return
   }
-  if (previous.value === value) unit.report.warnings.push(`${label} ${JSON.stringify(key)} 与 ${previous.name} 重复`)
-  else
+  const relation = definitionRelation(previous, { value, source })
+  if (relation === 'repeat') unit.report.warnings.push(`${label} ${JSON.stringify(key)} 与 ${previous.name} 重复`)
+  if (relation === 'conflict')
     unit.report.errors.push(
       `${label} ${JSON.stringify(key)} 冲突：${previous.name}「${previous.value}」≠ 本文件「${value}」`,
     )
@@ -784,13 +829,13 @@ function checkConflicts(units: readonly Unit[]): void {
   for (const unit of units) {
     for (const label of ['static', 'labels', 'labelDescriptions', 'listNames'] as const) {
       for (const [key, value] of Object.entries(recordOf(unit.own?.[label])))
-        claim(globalOwners[label], label, key, unit, value)
+        claim(globalOwners[label], label, key, unit, value, label)
     }
     for (const page of new Set(unit.keys)) {
       const owners = scopedOwners.get(page) ?? new Map<string, Owner>()
       scopedOwners.set(page, owners)
       for (const [key, value] of Object.entries(recordOf(unit.own?.scoped)))
-        claim(owners, `scoped（${page}）`, key, unit, value)
+        claim(owners, `scoped（${page}）`, key, unit, value, 'scoped')
     }
   }
 }
@@ -932,13 +977,15 @@ async function main(): Promise<void> {
   const whole = COMMAND.files.length === 0
   const compiledTW =
     TRADITIONAL && existsSync(resolve(ROOT, 'overrides.ts')) && existsSync(resolve(ROOT, 'replacers.ts'))
+  const originals: LocaleBundle | undefined = compiledTW
+    ? (await import(pathToFileURL(resolve('src/locales/zh-CN/index.ts')).href)).zhCN : undefined
   const redos: RedosTask[] = []
   let units: Unit[] = []
 
   if (compiledTW && whole) {
     for (const file of extraSources()) {
       const unit = unitOf(file)
-      scanLiterals(file, unit.report)
+      scanLiterals(file, unit.report, originals)
       if (hasProblems(unit.report)) units.push(unit)
     }
     const { bundle, error } = await loadBundle()
@@ -956,9 +1003,11 @@ async function main(): Promise<void> {
         report: { errors: [], warnings: [] },
         dict,
         own: dict,
+        source: originals?.[idx]?.[0] === page ? originals[idx]![1] : undefined,
         keys: [page],
       }))
-      for (const u of slotUnits) checkDictionary(u.dict!, u.report, redos)
+      const fallback = effectiveStatic(bundle)
+      for (const u of slotUnits) checkDictionary(u.dict!, u.report, redos, u.source ?? u.dict!, fallback)
       checkConflicts(slotUnits)
       units = [...units, ...slotUnits]
     }
@@ -969,20 +1018,24 @@ async function main(): Promise<void> {
 
   const loaded = (whole ? listDictionaryFiles(ROOT) : COMMAND.files).map(unitOf)
   for (const unit of loaded) await load(unit)
-  if (TRADITIONAL) for (const unit of loaded) scanLiterals(unit.file, unit.report)
+  if (TRADITIONAL) for (const unit of loaded) scanLiterals(unit.file, unit.report, originals)
   units = loaded.filter((unit) => !unit.helper || !whole || hasProblems(unit.report))
   if (TRADITIONAL && whole) {
     for (const file of extraSources()) {
       const unit = unitOf(file)
-      scanLiterals(file, unit.report)
+      scanLiterals(file, unit.report, originals)
       if (hasProblems(unit.report)) units.push(unit)
     }
   }
 
+  const needsBundle = whole || units.some(({ dict }) => dict?.scoped &&
+    (trace.preserved.has(dict.scoped) || trace.merges.has(dict)))
+  const { bundle, error } = needsBundle ? await loadBundle() : {}
+  const fallback = bundle ? effectiveStatic(bundle) : new Map<string, string>()
   if (!whole) {
     for (const unit of units) {
       unit.own = unit.dict
-      if (unit.dict) checkDictionary(unit.dict, unit.report, redos)
+      if (unit.dict) checkDictionary(unit.dict, unit.report, redos, unit.dict, fallback)
     }
   } else {
     const dicts = new Map(units.flatMap((unit) => (unit.dict ? [[unit.file, unit.dict] as const] : [])))
@@ -990,9 +1043,8 @@ async function main(): Promise<void> {
     const own = ownEntriesByFile(dicts, merged)
     for (const unit of units) {
       unit.own = own.get(unit.file)
-      if (unit.own) checkDictionary(unit.own, unit.report, redos)
+      if (unit.own) checkDictionary(unit.own, unit.report, redos, unit.dict!, fallback)
     }
-    const { bundle, error } = await loadBundle()
     if (bundle) checkWiring(units, bundle, merged)
     checkConflicts(units)
     checkGroupOverlap(units, merged)
