@@ -1,4 +1,4 @@
-/** bun scripts/bench.ts --modal [--source <checkout>] [--runs 7] */
+/** bun scripts/bench.ts --modal [--source <checkout>] [--runs 7] [--warmup 2] */
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { parseArgs } from 'node:util'
@@ -7,9 +7,15 @@ import { build } from 'esbuild'
 import type { measureMount } from './modal-workload'
 
 const { values } = parseArgs({ options: { modal: { type: 'boolean' }, source: { type: 'string', default: '.' },
-  runs: { type: 'string', default: '7' }, json: { type: 'boolean' } } })
+  runs: { type: 'string', default: '7' }, warmup: { type: 'string', default: '2' }, json: { type: 'boolean' } } })
 const runs = Number(values.runs)
 if (!Number.isSafeInteger(runs) || runs < 1) throw new Error('--runs must be positive')
+const warmup = Number(values.warmup)
+if (!Number.isSafeInteger(warmup) || warmup < 0) throw new Error('--warmup must be a non-negative integer')
+const backlog = 320
+// Gate: steady-state median plus a physical first-frame budget. p95/p99/max stay reported as observations.
+const P50_BUDGET_MS = 6
+const FRAME_BUDGET_MS = 1000 / 60
 const source = resolve(values.source)
 const modulePath = (file: string) => JSON.stringify(resolve(source, file).replaceAll('\\', '/'))
 const workload = JSON.stringify(resolve(import.meta.dirname, 'modal-workload.ts').replaceAll('\\', '/'))
@@ -51,21 +57,38 @@ try {
       if (!expected.Cancel || !expected.Close) throw new Error('Missing fixture dictionary entries')
       await page.waitForFunction(value => document.querySelector('#boot')?.textContent === value, expected.Cancel)
       for (const shape of ['dialog', 'command'] as const) {
+        const mount = () => page.evaluate(({ shape, backlog, expected }) =>
+          (window as unknown as BenchWindow).modalExperiment.measureMount(shape, backlog, expected), { shape, backlog, expected })
+        // Warmup mounts fully restore (section removed) and are excluded from the statistics.
+        for (let i = 0; i < warmup; i++) await mount()
         const samples = []
-        for (let i = 0; i < runs; i++) {
-          samples.push(await page.evaluate(({ shape, expected }) =>
-            (window as unknown as BenchWindow).modalExperiment.measureMount(shape, 320, expected), { shape, expected }))
-        }
+        for (let i = 0; i < runs; i++) samples.push(await mount())
         const times = samples.map(s => s.readyMs).sort((a, b) => a - b)
         const at = (q: number) => times[Math.ceil(q * times.length) - 1]!
-        results.push({ engine, shape, p50Ms: at(0.5), p95Ms: at(0.95), p99Ms: at(0.99),
-          firstFrameHits: samples.filter(s => s.translatedAtFirstFrame).length, samples })
+        // A hit: every control translated before the first painted frame, with the translation itself finished inside
+        // one frame budget. firstFrameMs (wait until the next vsync) stays in the samples as a raw observation.
+        const firstFrameHits = samples.filter(s => s.translatedAtFirstFrame && s.readyMs <= FRAME_BUDGET_MS
+          && s.controlsTranslated === 4 && s.backgroundTranslated === backlog).length
+        results.push({ engine, shape, p50Ms: at(0.5), p95Ms: at(0.95), p99Ms: at(0.99), maxMs: times.at(-1)!,
+          firstFrameHits, samples })
       }
     } finally {
       await page.close()
     }
   }
-  process.stdout.write(JSON.stringify({ chromium: browser.version(), runs, backlog: 320, results }, null, 2) + '\n')
+  process.stdout.write(JSON.stringify({ chromium: browser.version(), runs, warmup, backlog, results }, null, 2) + '\n')
+  const failures = results.flatMap(r => [
+    ...(r.p50Ms > P50_BUDGET_MS ? [`${r.engine}/${r.shape}: p50 ${r.p50Ms.toFixed(3)}ms > ${P50_BUDGET_MS}ms`] : []),
+    ...(r.firstFrameHits < runs ? [`${r.engine}/${r.shape}: first-frame ${r.firstFrameHits}/${runs}`] : []),
+  ])
+  const hits = results.reduce((n, r) => n + r.firstFrameHits, 0)
+  process.stdout.write('\n| Scenario | p50 (ms) | p95 (ms) | p99 (ms) | max (ms) | First frame |\n|---|---:|---:|---:|---:|---:|\n')
+  for (const r of results) process.stdout.write(`| ${r.engine}/${r.shape} | ${r.p50Ms.toFixed(3)} | ${r.p95Ms.toFixed(3)} | ${r.p99Ms.toFixed(3)} | ${r.maxMs.toFixed(3)} | ${r.firstFrameHits}/${runs} |\n`)
+  process.stdout.write(`\nGate: p50 <= ${P50_BUDGET_MS}ms per scenario, first frame <= ${FRAME_BUDGET_MS.toFixed(2)}ms: ${hits}/${results.length * runs}\n`)
+  if (failures.length) {
+    process.stderr.write('Modal latency gate failed:\n' + failures.map(f => '  ' + f + '\n').join(''))
+    process.exitCode = 1
+  }
 } finally {
   await browser.close()
 }
