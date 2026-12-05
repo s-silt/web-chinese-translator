@@ -1,0 +1,91 @@
+{
+  "_note": "人工复核 GPU 译文后的修正，由 apply.ts 落盘时套用。fixes：逐站逐词定下简繁中文译文（其他语言沿用 GPU 结果）；drop：各语言一起删除的词条；dropHarvested：不收公开页采集词的站点（多为文章、API 标识符等内容）；zhTWReplace：新生成的繁体译文按序替换的用语（依 docs/GLOSSARY.zh-TW.md 与台湾通行说法）。",
+  "dropHarvested": ["wikipedia", "pkggodev"],
+  "drop": { "fred": ["Exchange"] },
+  "zhTWReplace": [
+    ["倉庫", "儲存庫"], ["包註冊表", "套件登錄庫"], ["容器註冊表", "容器登錄庫"],
+    ["新建立", "新增"], ["新建", "新增"], ["流水線", "管線"], ["播客", "Podcast"], ["充值", "儲值"], ["提現", "提領"],
+    ["打開", "開啟"], ["導航", "導覽"], ["發佈", "發布"]
+  ],
+  "fixes": {
+    "x": {
+      "Spaces": ["语音空间", "語音空間"],
+      "Create your Space": ["创建你的语音空间", "建立你的語音空間"],
+      "Start your Space": ["开启你的语音空间", "開啟你的語音空間"],
+      "Schedule Space": ["预约语音空间", "預約語音空間"],
+      "Join this Space": ["加入此语音空间", "加入此語音空間"],
+      "End Space": ["结束语音空间", "結束語音空間"],
+      "Record Space": ["录制语音空间", "錄製語音空間"],
+      "Space ended": ["语音空间已结束", "語音空間已結束"],
+      "Speakers": ["发言人", "發言者"],
+      "Speaker": ["发言人", "發言者"],
+      "Remove speaker": ["移除发言人", "移除發言者"],
+      "Post": ["发帖", "發文"],
+      "Highlight on your profile": ["在个人资料中精选", "在個人檔案中精選"]
+    },
+    "perplexity": {
+      "Spaces": ["空间", "空間"],
+      "Create a Space": ["创建空间", "建立空間"],
+      "New Space": ["新建空间", "新增空間"],
+      "Space instructions": ["空间说明", "空間說明"],
+      "Threads in this Space": ["此空间中的对话", "此空間中的對話"],
+      "Threads": ["对话", "對話"],
+      "New Thread": ["新对话", "新對話"]
+    },
+    "discord": {
+      "Deafen": ["关闭声音", "拒聽"],
+      "Undeafen": ["开启声音", "取消拒聽"],
+      "Boost": ["助力", "加成"],
+      "Server Boost": ["服务器助力", "伺服器加成"]
+    },
+    "twitch": {
+      "Host": ["转播", "轉播"],
+      "Hosting": ["转播中", "轉播中"],
+      "Cheer": ["喝彩", "加油"],
+      "Drops": ["掉宝", "掉寶"]
+    },
+    "reddit": {
+      "Best": ["最佳", "最佳"],
+      "Hot": ["热门", "熱門"],
+      "Top": ["最高票", "最高票"],
+      "Rising": ["飙升", "竄升"],
+      "Cake day": ["注册纪念日", "註冊紀念日"],
+      "Crosspost": ["转帖", "轉貼"]
+    },
+    "sentry": {
+      "Regressed": ["已回归", "已復發"],
+      "Unresolve": ["取消解决", "取消解決"],
+      "Escalating": ["加剧中", "加劇中"],
+      "Until escalating": ["直到加剧", "直到加劇"],
+      "Spike Protection": ["突增保护", "突增保護"]
+    },
+    "notion": {
+      "Callout": ["标注", "標註"],
+      "Toggle list": ["折叠列表", "摺疊清單"]
+    },
+    "coingecko": { "Fully Diluted Valuation": ["完全稀释估值", "完全稀釋估值"] },
+    "tradingview": {
+      "Watchlist": ["观察列表", "觀察清單"],
+      "Heikin Ashi": ["平均 K 线", "平均 K 線"],
+      "Replay": ["行情回放", "行情回放"],
+      "Minds": ["观点", "觀點"]
+    },
+    "cloudflare": {
+      "Workers & Pages": ["Workers 和 Pages", "Workers 和 Pages"],
+      "Under Attack Mode": ["“正遭受攻击”模式", "「正遭受攻擊」模式"]
+    },
+    "gitlab": {
+      "Issues": ["议题", "議題"],
+      "Epics": ["史诗", "史詩"],
+      "Issue boards": ["议题看板", "議題看板"],
+      "New issue": ["新建议题", "新增議題"],
+      "Close issue": ["关闭议题", "關閉議題"],
+      "Reopen issue": ["重新打开议题", "重新開啟議題"],
+      "Repository": ["存储库", "儲存庫"],
+      "Repository graph": ["存储库图", "儲存庫圖表"],
+      "Pipelines": ["流水线", "管線"],
+      "Merge requests": ["合并请求", "合併請求"]
+    },
+    "miro": { "Frames": ["画框", "畫框"] }
+  }
+}

@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os'
 import { resolve } from 'node:path'
 import { chromium, test as nativeTest, type BrowserContext, type Locator, type Page } from '@playwright/test'
 import zhCN from '../../src/i18n/zh-CN'
+import { BUILTIN_DICTIONARY_META, DICTIONARY_CATEGORIES } from '../../src/translation/dictionaries/index'
 import type { TranslationPanel } from '../../src/translation/panel'
 import {
   expect,
@@ -4007,19 +4008,14 @@ window.addEventListener('pageshow',e=>window.fixturePersisted=e.persisted);</scr
       const options = await context.newPage()
       await options.goto(`chrome-extension://${extensionId}/options.html`)
       await showOptionsSection(options, 'sites')
-      for (const category of ['ai-code', 'ai-model', 'cloud', 'code', 'design', 'community'] as const) {
+      for (const category of DICTIONARY_CATEGORIES) {
         await expect(options.locator(`[data-test="wt-dict-group-${category}"]`)).toBeVisible()
       }
-      const expectedSites = [
-        'bolt', 'claude', 'colab', 'cursor', 'devin', 'devto', 'dockerhub', 'figma', 'gemini',
-        'hackernews', 'huggingface', 'kaggle', 'leetcode', 'linear', 'lovable', 'medium', 'netlify',
-        'npm', 'openrouter', 'producthunt', 'quora', 'railway', 'render', 'replit', 'stackoverflow',
-        'supabase', 'vercel',
-      ]
+      const expectedSites = BUILTIN_DICTIONARY_META.map((meta) => meta.id).sort()
       await expect.poll(() => options.locator('.wt-builtin-card').evaluateAll(cards =>
         cards.map(card => card.querySelector('[data-test]')?.getAttribute('data-test')?.replace(/^wt-dict-/, '')).sort(),
       )).toEqual(expectedSites)
-      for (const retiredId of ['gitlab', 'reddit', 'chatgpt', 'pypi', 'cloudflare', 'notion', 'jira', 'slack', 'perplexity', 'x', 'linkedin', 'threads', 'discord']) {
+      for (const retiredId of ['jira', 'linkedin', 'threads']) {
         await expect(options.locator(`[data-test="wt-dict-${retiredId}"]`)).toHaveCount(0)
       }
       for (const style of ['cyber', 'glass'] as const) {

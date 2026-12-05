@@ -26,6 +26,8 @@ export interface BuiltinRow {
   readonly hosts: string
   readonly category: DictionaryCategory
   readonly enabled: boolean
+  /** 域名不在安装期权限里且尚未授权：打开开关时申请 */
+  readonly needsAccess: boolean
 }
 
 export interface CustomRow {
@@ -68,11 +70,25 @@ async function requestOrigins(hosts: readonly string[]): Promise<boolean> {
   }
 }
 
+/** 尚未获得站点权限的 optionalHost 词典 id；已授「所有网站」时为空 */
+async function optionalWithoutAccess(): Promise<ReadonlySet<string>> {
+  const optional = BUILTIN_DICTIONARY_META.filter((d) => d.optionalHost === true)
+  const granted = await Promise.all(optional.map(async (d) => {
+    try {
+      return await browser.permissions.contains({ origins: d.hosts.map(hostMatchPattern) })
+    } catch {
+      return false
+    }
+  }))
+  return new Set(optional.filter((_, index) => !granted[index]).map((d) => d.id))
+}
+
 export function useCustomDictionaries(): UseCustomDictionaries {
   const ready = ref(false)
   const busy = ref(false)
   const loadFailed = ref(false)
   const disabledBuiltins = ref<readonly string[]>([])
+  const withoutAccess = shallowRef<ReadonlySet<string>>(new Set())
   const custom = shallowRef<CustomDictionary[]>([])
   const editing = ref<string | 'new' | undefined>()
   const draftLabel = ref('')
@@ -103,14 +119,28 @@ export function useCustomDictionaries(): UseCustomDictionaries {
   }
 
   const builtins = computed<BuiltinRow[]>(() =>
-    BUILTIN_DICTIONARY_META.map((d) => ({
-      id: d.id,
-      label: d.label,
-      hosts: d.hosts.join(', '),
-      category: d.category,
-      enabled: !disabledBuiltins.value.includes(d.id),
-    })),
+    BUILTIN_DICTIONARY_META.map((d) => {
+      const needsAccess = withoutAccess.value.has(d.id)
+      return {
+        id: d.id,
+        label: d.label,
+        hosts: d.hosts.join(', '),
+        category: d.category,
+        enabled: !needsAccess && !disabledBuiltins.value.includes(d.id),
+        needsAccess,
+      }
+    }),
   )
+
+  // 权限可能在浏览器的扩展管理页里改动：设置页重新可见时再查一次
+  const refreshAccess = (): void => {
+    if (document.visibilityState === 'hidden') return
+    void optionalWithoutAccess().then((next) => {
+      withoutAccess.value = next
+    })
+  }
+  refreshAccess()
+  document.addEventListener('visibilitychange', refreshAccess)
 
   const stopWatch = watchCustomDictionaries((next) => {
     changed = true
@@ -124,6 +154,7 @@ export function useCustomDictionaries(): UseCustomDictionaries {
   onScopeDispose(() => {
     stopWatch()
     stopConfigWatch()
+    document.removeEventListener('visibilitychange', refreshAccess)
   })
 
   Promise.all([
@@ -152,6 +183,11 @@ export function useCustomDictionaries(): UseCustomDictionaries {
       if (enabled && !(await requestOrigins(dictionary.hosts))) {
         toast.show('danger', 'wtPermissionDenied')
         return
+      }
+      if (enabled && withoutAccess.value.has(id)) {
+        const next = new Set(withoutAccess.value)
+        next.delete(id)
+        withoutAccess.value = next
       }
       await withDictLock(async () => {
         const latest = await sendTranslationMessage({ type: 'wt:get-config' }).catch(() => undefined)

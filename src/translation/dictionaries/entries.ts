@@ -1,14 +1,14 @@
 import { browser } from 'wxt/browser'
 import { isDevinReviewEntry, isDevinReviewRoute } from '../sites'
 import type { TargetLanguage } from '../target-language'
-import { BUILTIN_DICTIONARY_META, MAX_FIXED_ENTRIES } from './index'
+import { BUILTIN_DICTIONARY_META, DICTIONARY_LANGUAGES, MAX_FIXED_ENTRIES } from './index'
 
 type Entries = Readonly<Record<string, string>>
 export type DictionaryLoader = (id: string, language: TargetLanguage) => Promise<Entries>
 
 const EMPTY: Entries = Object.freeze({})
 const IDS = new Set(['common', ...BUILTIN_DICTIONARY_META.map((d) => d.id)])
-const LANGS = new Set<TargetLanguage>(['zh-CN', 'zh-TW', 'ja', 'ko'])
+const LANGS: ReadonlySet<TargetLanguage> = new Set(DICTIONARY_LANGUAGES)
 
 /** 打包本地 JSON（扩展只读资源，不是网页请求，不新增 web_accessible_resources）。 */
 async function readBundledTable(id: string, language: TargetLanguage): Promise<Entries> {

@@ -1815,10 +1815,7 @@ async function dispatch(message: TranslationMessage, sender: MessageSender): Pro
       const hostname = new URL(origin).hostname
       const disabled = new Set(config.disabledDictionaries)
       const custom = await getCustomDictionaries().catch(() => [])
-      const matchedBuiltin = dictionariesForHostname(
-        BUILTIN_DICTIONARY_META.filter((d) => !disabled.has(d.id)),
-        hostname,
-      )
+      const matchedBuiltin = dictionariesForHostname(BUILTIN_DICTIONARY_META, hostname).filter((d) => !disabled.has(d.id))
       const matchedCustom = dictionariesForHostname(custom.filter((d) => d.enabled), hostname)
       const hasDictionary = matchedBuiltin.length > 0 || matchedCustom.length > 0
       // 未授权/未启用或无任何词典命中时不加载（不再 await merge）：本地替换只在需要时进行。
