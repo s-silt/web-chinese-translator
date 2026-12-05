@@ -1,5 +1,5 @@
 import { LANGUAGE_CATALOG, LANGUAGE_CODES, isLanguageCode, type LanguageCode } from './language-catalog'
-import { detectLanguage } from './language-detect'
+import { detectLanguage, isConfidentlyLanguage, KIN_OF } from './language-detect'
 
 export type TargetLanguage = LanguageCode
 
@@ -48,7 +48,8 @@ const CONFIDENT_MARGIN = 4
 
 /**
  * 文本是否已经像目标语言：
- * - 中日韩、泰、印地、希腊、希伯来按本族文字；阿拉伯/波斯、俄/乌按专属字母与判别器，分不出时视为相同；
+ * - 中日韩、泰、印地、希腊、希伯来按本族文字；阿拉伯/波斯按专属字母，分不出时视为相同；
+ * - 近亲组（俄/乌、印尼/马来、西/意）须领先对侧近亲 KIN_MARGIN 分，否则视为不像；
  * - 拉丁字母语言用判别器，分差足够才下结论；不够时 en 退回「全 ASCII」，其余视为不像（交给模型处理）。
  */
 export function looksLikeTargetLanguage(text: string, language: TargetLanguage): boolean {
@@ -68,12 +69,16 @@ export function looksLikeTargetLanguage(text: string, language: TargetLanguage):
     if (!script.test(trimmed)) return false
     if (language === 'th' || language === 'hi' || language === 'el' || language === 'he') return true
     const detected = detectLanguage(trimmed)
+    // 俄/乌是近亲：分不清时交给模型；阿拉伯/波斯分不清时视为相同（字形近乎一致）
+    if (KIN_OF[language] !== undefined) return isConfidentlyLanguage(detected, language)
     return detected.language === language || detected.margin < 2
   }
   if (NON_LATIN_LETTER.test(trimmed)) return false
   const detected = detectLanguage(trimmed)
-  // 判为目标语言只需领先；判为其他语言要领先足够多，否则按字形兜底
-  if (detected.language === language && detected.margin > 0) return true
+  // 判为目标语言须领先（近亲组另看对侧分差）；判为其他语言要领先足够多，否则按字形兜底
+  if (isConfidentlyLanguage(detected, language)) return true
+  // 判为目标但近亲分差不够、或目标本身属近亲组：保守地视为不是，交给模型
+  if (detected.language === language || KIN_OF[language] !== undefined) return false
   if (detected.language !== undefined && detected.margin >= CONFIDENT_MARGIN) return false
   return language === 'en' && !NON_ASCII_LETTER.test(trimmed)
 }

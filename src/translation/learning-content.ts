@@ -74,7 +74,7 @@ export function createLearningLayer(options: LearningLayerOptions): LearningLaye
     gloss.textContent = hint.gloss
     const src = document.createElement('div')
     src.className = 'src'
-    src.textContent = `${hint.title || hint.url} · ${new Date(hint.seenAt).toLocaleDateString()}`
+    src.textContent = `${hint.title} · ${new Date(hint.seenAt).toLocaleDateString()}`
     body.append(term, gloss, src)
     body.style.left = `${Math.max(8, Math.min(x + 12, innerWidth - 330))}px`
     body.style.top = `${Math.max(8, Math.min(y + 16, innerHeight - 100))}px`
@@ -163,8 +163,14 @@ export function createLearningLayer(options: LearningLayerOptions): LearningLaye
     },
     dispose() {
       disposed = true
-      unwatchSettings()
-      unwatchPrefs()
+      // 扩展失效后存储监听可能已不可用：解除失败不影响其余清理
+      for (const unwatch of [unwatchSettings, unwatchPrefs]) {
+        try {
+          unwatch()
+        } catch {
+          void 0
+        }
+      }
       setLearningMask(false)
       highlighter?.dispose()
       gloss?.dispose()

@@ -95,6 +95,24 @@ export interface Detection {
   readonly language: LanguageCode | undefined
   /** 首选与次选的分差（书写系统唯一的语言为 Infinity） */
   readonly margin: number
+  /** 首选属于近亲组（id/ms、es/it、ru/uk）时，与对侧近亲的分差 */
+  readonly kinGap?: number
+}
+
+/** 短句里易混的近亲语言对 */
+export const KIN_OF: Readonly<Partial<Record<LanguageCode | 'idms', LanguageCode>>> = {
+  id: 'ms', ms: 'id', es: 'it', it: 'es', ru: 'uk', uk: 'ru',
+}
+/** 近亲之间至少领先这么多分才算「已是目标语言」 */
+export const KIN_MARGIN = 6
+
+/**
+ * 判别结果能否认定文本已是 language：须判为该语言且领先；
+ * 目标属于近亲组时，与对侧近亲的分差还须达到 KIN_MARGIN，否则保守地视为不是（交给模型翻译）。
+ */
+export function isConfidentlyLanguage(detection: Detection, language: LanguageCode): boolean {
+  if (detection.language !== language || detection.margin <= 0) return false
+  return KIN_OF[language] === undefined || (detection.kinGap ?? 0) >= KIN_MARGIN
 }
 
 const MAX_SCAN = 600
@@ -130,7 +148,7 @@ export function detectLanguage(input: string): Detection {
       const feats = features(lower)
       const uk = count(lower, UK_CHARS) * 3 + vote(m.uk, feats)
       const ru = count(lower, RU_CHARS) * 3 + vote(m.ru, feats)
-      return { language: uk > ru ? 'uk' : 'ru', margin: Math.abs(uk - ru) }
+      return { language: uk > ru ? 'uk' : 'ru', margin: Math.abs(uk - ru), kinGap: Math.abs(uk - ru) }
     }
     case 'han': {
       const { simplified, traditional } = hanVariantCounts(text)
@@ -144,6 +162,7 @@ export function detectLanguage(input: string): Detection {
       let first = -Infinity
       let second = -Infinity
       let hit = false
+      const scores = new Map<LatinClass, number>()
       for (const [language, table] of m.latin) {
         let score = 0
         for (const feature of feats) {
@@ -152,6 +171,7 @@ export function detectLanguage(input: string): Detection {
           hit = true
           score += weight
         }
+        scores.set(language, score)
         if (score > first) {
           second = first
           first = score
@@ -162,9 +182,14 @@ export function detectLanguage(input: string): Detection {
       if (top === 'idms') {
         const ms = vote(m.ms, feats)
         const id = vote(m.id, feats)
-        return { language: ms > id ? 'ms' : 'id', margin: Math.min(first - second, Math.abs(ms - id)) }
+        return { language: ms > id ? 'ms' : 'id', margin: first - second, kinGap: Math.abs(ms - id) }
       }
-      return { language: top, margin: first - second }
+      const kin = KIN_OF[top]
+      return {
+        language: top,
+        margin: first - second,
+        ...(kin === undefined ? {} : { kinGap: first - (scores.get(kin) ?? -Infinity) }),
+      }
     }
     default:
       return { language: undefined, margin: 0 }

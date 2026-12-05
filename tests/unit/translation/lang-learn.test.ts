@@ -4,7 +4,7 @@ import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
 import { attachBilingualBlock, removeBilingualNode } from '../../../src/translation/bilingual'
 import { LANGUAGE_CATALOG, LANGUAGE_CODES, searchLanguages, type LanguageCode } from '../../../src/translation/language-catalog'
-import { detectLanguage } from '../../../src/translation/language-detect'
+import { detectLanguage, isConfidentlyLanguage, KIN_MARGIN } from '../../../src/translation/language-detect'
 import { LANGUAGE_DETECT_MODEL } from '../../../src/translation/language-detect-model'
 import { chipLanguages, complementaryInputLanguage, nativeLanguageOf, pushRecent, sanitizeLanguagePreferences } from '../../../src/translation/language-preferences'
 import { MASK_CSS, setLearningMask, toggleMaskReveal } from '../../../src/translation/learning-mask'
@@ -93,6 +93,30 @@ describe('30 语短句判别器', () => {
   })
 })
 
+describe('近亲竞争边际保护', () => {
+  it.each([
+    ['id', 'ms'],
+    ['es', 'it'],
+    ['ru', 'uk'],
+  ] as const)('%s 与 %s 分差不足时不认定为目标语言，交给模型', (lang, kin) => {
+    const close = { language: lang, margin: 12, kinGap: KIN_MARGIN - 1 }
+    expect(isConfidentlyLanguage(close, lang)).toBe(false)
+    expect(isConfidentlyLanguage(close, kin)).toBe(false)
+    expect(isConfidentlyLanguage({ ...close, kinGap: undefined }, lang)).toBe(false)
+    expect(isConfidentlyLanguage({ ...close, kinGap: KIN_MARGIN }, lang)).toBe(true)
+    // 非近亲组只看领先
+    expect(isConfidentlyLanguage({ language: 'de', margin: 1 }, 'de')).toBe(true)
+    // 真实判别结果同样受保护：判为近亲一方但分差不够时，两侧都不跳过
+    for (const text of fixture.samples[lang]!) {
+      const detected = detectLanguage(text)
+      if (detected.language === lang && (detected.kinGap ?? 0) < KIN_MARGIN) {
+        expect(looksLikeTargetLanguage(text, lang)).toBe(false)
+        expect(looksLikeTargetLanguage(text, kin)).toBe(false)
+      }
+    }
+  })
+})
+
 describe('RTL 与毛玻璃遮罩', () => {
   it('属性：任意译文行都带 dir="auto"，样式用 unicode-bidi: plaintext', () => {
     fc.assert(fc.property(fc.string({ minLength: 1, maxLength: 40 }), fc.constantFrom('مرحبا بالعالم', 'שלום עולם', 'سلام دنیا', ''), (text, rtl) => {
@@ -156,7 +180,7 @@ function installHighlightApi(): Map<string, FakeHighlight> {
   return registry
 }
 
-const hint = (term: string): VocabHint => ({ term, gloss: 'g', title: 't', url: 'https://example.com/', seenAt: 0 })
+const hint = (term: string): VocabHint => ({ term, gloss: 'g', title: 't', seenAt: 0 })
 
 describe('CSS.highlights 生词偶遇', () => {
   it('属性：高亮不改动宿主 DOM（零节点、零属性、零文本变更）', () => {

@@ -19,7 +19,7 @@ const REVEAL_ALL_CSS = `:is(${TARGET}) { filter: none !important; }`
 let active = false
 let altHeld = false
 const styles = new Set<HTMLStyleElement>()
-const roots = new Set<Document | ShadowRoot>()
+let roots = new WeakSet<Document | ShadowRoot>()
 
 function cssText(): string {
   return altHeld ? `${MASK_CSS}${REVEAL_ALL_CSS}` : MASK_CSS
@@ -89,7 +89,7 @@ export function setLearningMask(enabled: boolean, doc: Document = document): voi
   altHeld = false
   for (const style of styles) style.remove()
   styles.clear()
-  roots.clear()
+  roots = new WeakSet()
 }
 
 /** 点击译文行：遮罩开启时切换固定显影，返回 true 表示已处理 */

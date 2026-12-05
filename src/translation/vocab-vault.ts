@@ -194,12 +194,12 @@ export interface VocabHint {
   readonly term: string
   readonly gloss: string
   readonly title: string
-  readonly url: string
   readonly seenAt: number
 }
 
+/** 不含来源地址：任一网页的内容脚本都能取到提示，只给高亮与浮卡所需的最少信息 */
 export async function vocabHints(): Promise<VocabHint[]> {
-  return (await listVocab()).map(({ term, gloss, title, url, seenAt }) => ({ term, gloss, title, url, seenAt }))
+  return (await listVocab()).map(({ term, gloss, title, seenAt }) => ({ term, gloss, title, seenAt }))
 }
 
 /** TSV 单元格：制表符、换行替换为空格；以 = + - @ 开头时前置单引号（防公式执行），以 # 开头时同样处理（Anki 把 # 开头的行当注释） */
