@@ -1,11 +1,54 @@
 // @vitest-environment-options { "url": "https://github.com/vuejs/core/issues" }
-import { afterEach, expect, it } from 'vitest'
+import { afterEach, expect, it, vi } from 'vitest'
 import { createTranslator } from '../../../src/core/translator'
 import { createMatcher } from '../../../src/core/matcher'
 import { collectTransientUi } from '../../../src/core/transient-ui'
+import * as transientUi from '../../../src/core/transient-ui'
 import { testMatcher } from './helpers'
 
 afterEach(() => { document.body.replaceChildren() })
+
+it('discovers overlays only on newly mounted branches, once for nested mutation records', () => {
+  document.body.innerHTML = '<section translate="no"><button>Issues</button></section><dialog>Issues</dialog>'
+  const section = document.querySelector('section')!
+  const discover = vi.spyOn(transientUi, 'collectTransientUi')
+  const translator = createTranslator({ matcher: testMatcher(), host: window })
+  try {
+    translator.start()
+    section.setAttribute('translate', 'yes')
+    translator.flush()
+    expect(section.textContent).toBe('议题')
+    expect(discover).not.toHaveBeenCalled()
+    const portal = document.body.appendChild(document.createElement('div'))
+    const dialog = portal.appendChild(document.createElement('dialog'))
+    dialog.appendChild(document.createTextNode('Issues'))
+    translator.flush()
+    expect(discover).toHaveBeenCalledTimes(1)
+    expect(discover.mock.calls[0]?.[0]).toBe(portal)
+    expect(dialog.textContent).toBe('议题')
+  } finally {
+    discover.mockRestore()
+    translator.stop()
+  }
+})
+
+it('avoids a JS walk of broad ordinary additions and still finds a later nested command', () => {
+  const background = document.createElement('div')
+  for (let i = 0; i < 80; i++) background.appendChild(document.createElement('button'))
+  const overlays = new Set<Element>()
+  const walker = vi.spyOn(document, 'createTreeWalker')
+  try {
+    collectTransientUi(background, overlays, () => false)
+    expect(overlays.size).toBe(0)
+    expect(walker).not.toHaveBeenCalled()
+    const nested = background.lastElementChild!.appendChild(document.createElement('span'))
+    nested.setAttribute('cmdk-root', '')
+    collectTransientUi(background, overlays, () => false)
+    expect([...overlays]).toEqual([nested])
+  } finally {
+    walker.mockRestore()
+  }
+})
 
 it('never inspects the descendants of an excluded editor to discover nested menus', () => {
   document.body.innerHTML = '<div class="cm-editor"><section id="protected"><dialog></dialog></section></div>' +

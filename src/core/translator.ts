@@ -11,8 +11,12 @@ import {
   type TranslatorOptions,
 } from './applier'
 import type { Matcher } from './matcher'
-import { OBSERVE_OPTIONS, createMutationBatch } from './mutation-batch'
+import { isPendingFrameworkRoot } from './framework-ownership'
+import { elementMatches } from './selectors'
+import { createHydrationScan } from './hydration-scan'
+import { OBSERVE_OPTIONS, PARSING_OBSERVE_OPTIONS, createMutationBatch } from './mutation-batch'
 import { createScanner } from './scanner'
+import { atNativeOpen, smallOverlayNodes } from './opening-overlay'
 import type { PageKey } from './types'
 import type { UntranslatedDelta } from './untranslated'
 
@@ -50,6 +54,10 @@ export function createTranslator(options: TranslatorOptions): Translator {
   const scanner = createScanner(s, applier)
 
   function retranslate(): void {
+    if (hydration.pending) {
+      hydration.retranslate()
+      return
+    }
     scanner.walkDocument('retranslate')
     applier.syncTitle()
   }
@@ -77,6 +85,54 @@ export function createTranslator(options: TranslatorOptions): Translator {
   }
 
   const batch = createMutationBatch(s, scanner, applier, checkLocation)
+  const hydration = createHydrationScan(s, scanner, applier, batch)
+
+  function onOpening(event: Event): void {
+    atNativeOpen(event, s.doc, (root, opening) => {
+      if (!s.active || hydration.pending || s.doc.readyState === 'loading' || s.roundSources !== null ||
+          root.getRootNode() !== s.doc || s.lastHref !== s.host.location.href ||
+          root.closest('[hidden],[inert],[aria-hidden="true" i]') || applier.insideSkipped(root) ||
+          (root.parentElement && applier.closestMerge(root.parentElement))) return
+      // The external ancestry was checked above. Inside this bounded light tree each parent
+      // precedes its children; a protected element ends this fast path before its text is read.
+      const excludedHere = (el: Element): boolean => elementMatches(s.hardSkipIndex, el) ||
+        elementMatches(s.ignore, el) || isPendingFrameworkRoot(el)
+      const nodes = smallOverlayNodes(root, excludedHere, true)
+      if (!nodes || nodes.some(node => node.nodeType === 3 ? s.records.hasText(node as Text) :
+          node.nodeType === 1 && s.records.translatedNames(node as Element).length > 0)) return
+      const observer = s.observer
+      applier.beginRound()
+      try {
+        scanner.walk(root, 'translate')
+      } finally {
+        applier.endRound()
+      }
+      // A later handler registered during dispatch can still cancel. Only this fresh panel was written.
+      queueMicrotask(() => {
+        if (!s.active || observer !== s.observer ||
+            (!opening.defaultPrevented && root.isConnected && !applier.insideSkipped(root) && smallOverlayNodes(root, excludedHere))) return
+        for (const node of nodes) {
+          if (node.nodeType === 3) s.records.restoreText(node as Text)
+          else if (node.nodeType === 1) s.records.restoreAttributes(node as Element)
+        }
+      })
+    })
+  }
+
+  function flush(): boolean {
+    if (!hydration.pending && !hydration.watchingParser) return batch.flushMutations()
+    const pending = s.observer?.takeRecords()
+    if (pending?.length) hydration.mutations(pending)
+    return false
+  }
+
+  function restoreParsed(): void {
+    // Earlier DOMContentLoaded listeners can synchronously append more server content. Consume
+    // those records under the same startup rule before running the existing structural cleanup.
+    if (hydration.pending || hydration.watchingParser) flush()
+    s.observer?.observe(s.doc, OBSERVE_OPTIONS)
+    batch.restoreParsed()
+  }
 
   return {
     get active() {
@@ -102,21 +158,26 @@ export function createTranslator(options: TranslatorOptions): Translator {
       s.pagesKey = s.pages.join('|')
       applier.compileIgnore()
       s.timeText.attach()
-      s.observer = new s.host.MutationObserver(batch.onMutations)
-      s.observer.observe(s.doc, OBSERVE_OPTIONS)
-      scanner.walkDocument('translate')
-      if (!s.active) return
-      applier.syncTitle()
-      if (s.active && s.doc.readyState === 'loading') s.doc.addEventListener('DOMContentLoaded', batch.restoreParsed)
+      s.observer = new s.host.MutationObserver(hydration.mutations)
+      s.doc.addEventListener('beforetoggle', onOpening, true)
+      s.observer.observe(s.doc, s.doc.readyState === 'loading' ? PARSING_OBSERVE_OPTIONS : OBSERVE_OPTIONS)
+      if (!hydration.start()) {
+        scanner.walkDocument('translate')
+        if (!s.active) return
+        applier.syncTitle()
+      }
+      if (s.active && s.doc.readyState === 'loading') s.doc.addEventListener('DOMContentLoaded', restoreParsed)
     },
 
     stop() {
       if (!s.active) return
       s.active = false
+      hydration.stop()
       scanner.stop()
       s.observer?.disconnect()
       s.observer = null
-      s.doc.removeEventListener('DOMContentLoaded', batch.restoreParsed)
+      s.doc.removeEventListener('beforetoggle', onOpening, true)
+      s.doc.removeEventListener('DOMContentLoaded', restoreParsed)
       s.timeText.detach()
       const root = s.doc.documentElement
       if (root) applier.restoreAll(root)
@@ -129,7 +190,7 @@ export function createTranslator(options: TranslatorOptions): Translator {
     setMatcher(next) {
       s.matcher = next
       if (!s.active) return
-      batch.flushMutations()
+      flush()
       if (!s.active) return
       applier.compileIgnore()
       retranslate()
@@ -139,7 +200,7 @@ export function createTranslator(options: TranslatorOptions): Translator {
       s.matcher = next
       s.timeLang = lang
       if (!s.active) return
-      batch.flushMutations()
+      flush()
       if (!s.active) return
       applier.compileIgnore()
       retranslate()
@@ -149,24 +210,24 @@ export function createTranslator(options: TranslatorOptions): Translator {
       const previous = s.features
       s.features = { ...s.features, ...next }
       if (!s.active) return
-      batch.flushMutations()
+      flush()
       if (!s.active) return
-      if (previous.translateTime !== s.features.translateTime) applier.processAllTime()
-      if (previous.translateTitle !== s.features.translateTitle) applier.syncTitle()
+      if (!hydration.pending && previous.translateTime !== s.features.translateTime) applier.processAllTime()
+      if (!hydration.pending && previous.translateTitle !== s.features.translateTitle) applier.syncTitle()
       if (previous.collectUntranslated === s.features.collectUntranslated) return
       if (!s.features.collectUntranslated) {
         applier.clearUntranslated()
         return
       }
       applier.updateCollectHere()
-      scanner.walkDocument('translate')
+      if (!hydration.pending) scanner.walkDocument('translate')
     },
 
     checkLocation() {
-      return batch.flushMutations() || checkLocation()
+      return flush() || checkLocation()
     },
     flush() {
-      batch.flushMutations()
+      flush()
     },
 
     translatedCount() {

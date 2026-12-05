@@ -18,6 +18,25 @@ afterEach(() => {
 })
 
 describe('dom-walker 扫描器', () => {
+  it('rechecks the cursor ancestry between slices and prunes newly protected descendants', async () => {
+    vi.useFakeTimers()
+    document.body.innerHTML = '<main><section><span>first</span><span>draft</span></section><button>outside</button></main>'
+    const section = document.querySelector('section')!
+    const result: string[] = []
+    const scanner = createDomScanner({
+      writesPerTask: 1,
+      visitText(text) { result.push(text.data); return 1 },
+    })
+    scanner.queue(document.querySelector('main')!)
+    await vi.runOnlyPendingTimersAsync()
+    expect(result).toEqual(['first'])
+    section.setAttribute('data-lexical-editor', 'true')
+    await vi.runAllTimersAsync()
+    expect(result).toEqual(['first', 'outside'])
+    expect(scanner.busy).toBe(false)
+    scanner.cancel()
+  })
+
   it('每个切片提交暂存写入，空闲通知看到已提交结果', async () => {
     vi.useFakeTimers()
     document.body.innerHTML = '<p>first</p><p>second</p>'

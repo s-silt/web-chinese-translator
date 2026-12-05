@@ -57,7 +57,13 @@ for (const family of ['react18', 'react19']) {
     window.mountFixture = async () => {
       let acknowledge
       const painted = new Promise(resolve => { acknowledge = resolve })
+      // The independent slow-boundary test controls this promise. The original matrix never sets it.
+      let hold = location.search === '?case=held-suspense'
+      const untilReleased = hold && new Promise(resolve => {
+        window.releaseBoundary = () => { hold = false; resolve() }
+      })
       function Boundary({children}) {
+        if (hold) throw untilReleased
         React.useLayoutEffect(() => { acknowledge() }, [])
         return children
       }

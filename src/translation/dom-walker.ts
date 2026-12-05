@@ -1,4 +1,5 @@
-import { canTranslateFixedFormAttributes, isExcludedElement } from './sites'
+import { isNativeField } from '../shared/editor-surface'
+import { canTranslateFixedFormAttributes, createSurfaceCheck, isExcludedChild, isExcludedElement } from './sites'
 
 export interface WalkerJob {
   root: Node
@@ -8,7 +9,7 @@ export interface WalkerJob {
 
 export interface DomScanner {
   queue(root: Node): void
-  expedite(root: Element): void
+  expedite(root: Element, immediate?: boolean): void
   cancel(): void
   readonly busy: boolean
 }
@@ -20,14 +21,6 @@ const WRITES_PER_TASK = 20
 
 function isPrunedElement(element: Element): boolean {
   return isExcludedElement(element) && !canTranslateFixedFormAttributes(element)
-}
-
-function filterNode(node: Node): number {
-  if (node instanceof Element && isPrunedElement(node)) return NodeFilter.FILTER_REJECT
-  if (node instanceof Text && (node.parentElement === null || isExcludedElement(node.parentElement, node))) {
-    return NodeFilter.FILTER_REJECT
-  }
-  return NodeFilter.FILTER_ACCEPT
 }
 
 export function createDomScanner(options: {
@@ -43,15 +36,33 @@ export function createDomScanner(options: {
 }): DomScanner {
   const roots: WalkerJob[] = []
   const overlays: WalkerJob[] = []
-  const queuedOverlays = new Set<Element>()
+  let queuedOverlays: Set<Element> | undefined
   let current: WalkerJob | undefined
   let timer: ReturnType<typeof setTimeout> | undefined
   let pendingMicrotask: object | undefined
   let ordinaryTurn = false
+  let draining = false
+  let openParents = new WeakSet<Element>()
+  let checkSurface = createSurfaceCheck()
 
   const stepMs = options.stepMs ?? TASK_MS
   const nodesPerTask = options.nodesPerTask ?? NODES_PER_TASK
   const writesPerTask = options.writesPerTask ?? WRITES_PER_TASK
+
+  function filterNode(node: Node): number {
+    const parent = node.parentElement
+    if (node instanceof Element) {
+      const excluded = parent && openParents.has(parent) ? isExcludedChild(node) : checkSurface(node)
+      if (!excluded) openParents.add(node)
+      else if (!isNativeField(node) || !canTranslateFixedFormAttributes(node)) return NodeFilter.FILTER_REJECT
+    } else if (node instanceof Text) {
+      if (!parent) return NodeFilter.FILTER_REJECT
+      if (openParents.has(parent)) {
+        if (node.assignedSlot && checkSurface(node.assignedSlot)) return NodeFilter.FILTER_REJECT
+      } else if (checkSurface(parent, node)) return NodeFilter.FILTER_REJECT
+    }
+    return NodeFilter.FILTER_ACCEPT
+  }
 
   function processNode(node: Node): number {
     if (node instanceof Text) return options.visitText(node)
@@ -72,8 +83,21 @@ export function createDomScanner(options: {
     }
   }
 
-  function drain(early: boolean): void {
+  function drain(early: boolean, only?: WalkerJob): void {
+    draining = true
+    try {
+      drainJobs(early, only)
+    } finally {
+      draining = false
+    }
+  }
+
+  function drainJobs(early: boolean, only?: WalkerJob): void {
     const started = performance.now()
+    // A framework may reparent the cursor or take ownership between task slices.
+    openParents = new WeakSet()
+    checkSurface = createSurfaceCheck()
+    let checked: WalkerJob | undefined
     let visited = 0
     let writes = 0
     const preferOverlay = early || !ordinaryTurn
@@ -81,10 +105,11 @@ export function createDomScanner(options: {
     while (visited < nodesPerTask && writes < writesPerTask && performance.now() - started < stepMs) {
       const priority = overlays.length > 0 && (preferOverlay || (!current && roots.length === 0))
       const job = priority ? overlays[0] : early ? undefined : (current ??= roots.shift())
-      if (!job) break
+      if (!job || (only && job !== only)) break
       let node: Node | null = null
-      if (job.root.isConnected && !(job.root instanceof Element && isPrunedElement(job.root)) &&
-        !(job.root instanceof Text && (!job.root.parentElement || isExcludedElement(job.root.parentElement, job.root)))) {
+      if (job.root.isConnected && (job === checked || (filterNode(job.root) === NodeFilter.FILTER_ACCEPT &&
+          !(job.root instanceof ShadowRoot && isExcludedElement(job.root.host))))) {
+        checked = job
         if (!job.root.contains(job.walker.currentNode)) {
           job.walker.currentNode = job.root
           job.rootPending = true
@@ -96,7 +121,7 @@ export function createDomScanner(options: {
       if (node) writes += processNode(node)
       else if (priority) {
         overlays.shift()
-        queuedOverlays.delete(job.root as Element)
+        queuedOverlays?.delete(job.root as Element)
       }
       else current = undefined
     }
@@ -113,10 +138,17 @@ export function createDomScanner(options: {
     drain(false)
   }
 
-  function expedite(root: Element): void {
-    if (!root.isConnected || queuedOverlays.has(root) || isPrunedElement(root)) return
+  function expedite(root: Element, immediate = false): void {
+    if (!root.isConnected || queuedOverlays?.has(root) || isPrunedElement(root)) return
+    queuedOverlays ??= new Set()
     queuedOverlays.add(root)
-    overlays.push(makeJob(root))
+    const job = makeJob(root)
+    if (immediate && !draining) {
+      overlays.unshift(job)
+      drain(true, job)
+      return
+    }
+    overlays.push(job)
     if (pendingMicrotask) return
     const ticket = pendingMicrotask = {}
     queueMicrotask(() => {
@@ -162,7 +194,9 @@ export function createDomScanner(options: {
       }
       roots.length = 0
       overlays.length = 0
-      queuedOverlays.clear()
+      queuedOverlays = undefined
+      openParents = new WeakSet()
+      checkSurface = createSurfaceCheck()
       pendingMicrotask = undefined
       current = undefined
     },

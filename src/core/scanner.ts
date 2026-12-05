@@ -15,7 +15,7 @@ import {
   type LabelPart,
   type WalkMode,
 } from './applier'
-import { EDITOR_MARKERS, editorMarkerChanged, lightDomOwner } from '../shared/editor-surface'
+import { EDITOR_MARKERS, editorMarkerChanged, isEditorMarker, lightDomOwner } from '../shared/editor-surface'
 import { ELEMENT_NODE, FILTER_ACCEPT, FILTER_REJECT, SHOW_ELEMENT, SHOW_TEXT, TEXT_NODE, TIME_TAGS, isTextNode } from './dom'
 import {
   CLASSIC_PREVIEW_SELECTOR,
@@ -29,7 +29,6 @@ import { normalizeText } from './matcher'
 import { CONTESTED } from './records'
 import { attributeMatches, elementMatches, safeMatches, tagMatches } from './selectors'
 import { hasNonSpace } from './text'
-import { collectTransientUi, TRANSIENT_UI_SELECTOR } from './transient-ui'
 
 const MAX_LABEL_DEPTH = 6
 const CODE_CONTAINER_CLASSES: ReadonlySet<string> = new Set(CODE_CONTAINER_SELECTORS.map((sel) => sel.slice(1)))
@@ -94,7 +93,7 @@ function hasReentryWithin(element: Element, scope: Element): boolean {
 
 export function createScanner(s: EngineState, applier: Applier) {
   let shadowObserver: MutationObserver | undefined
-  let shadows = new WeakSet<ShadowRoot>()
+  let shadows: WeakSet<ShadowRoot> | undefined
 
   const containsSlot = (node: Node): boolean => node.nodeType === ELEMENT_NODE &&
     ((node as Element).localName === 'slot' || (node as Element).querySelector('slot') !== null)
@@ -103,7 +102,7 @@ export function createScanner(s: EngineState, applier: Applier) {
   // can affect its text; editor completions and decorations entirely inside a shadow root cannot.
   function observeEditorSlots(element: Element): void {
     const root = element.shadowRoot
-    if (!root || shadows.has(root)) return
+    if (!root || shadows?.has(root)) return
     shadowObserver ??= new s.host.MutationObserver((mutations) => {
       if (!s.active) return
       const hosts = new Set<Element>()
@@ -132,6 +131,7 @@ export function createScanner(s: EngineState, applier: Applier) {
       childList: true, subtree: true, attributes: true, attributeOldValue: true,
       attributeFilter: ['class', 'slot', 'name', ...EDITOR_MARKERS],
     })
+    shadows ??= new WeakSet()
     shadows.add(root)
     // A projected slot can itself lie in the light children of another custom element.
     for (const slot of root.querySelectorAll('slot')) {
@@ -144,7 +144,7 @@ export function createScanner(s: EngineState, applier: Applier) {
   function stop(): void {
     shadowObserver?.disconnect()
     shadowObserver = undefined
-    shadows = new WeakSet()
+    shadows = undefined
   }
 
   function placeholderNode(region: Element): Text | null {
@@ -290,34 +290,36 @@ export function createScanner(s: EngineState, applier: Applier) {
 
   function processSingle(node: Text, beside: boolean): void {
     const parent = node.parentElement ?? null
-    if (applier.unavailableText(node) || (beside ? applier.kbdHasWebOwned(parent) : applier.sentenceHasWebOwned(parent))) return
+    // The tree filter checked the light parent and the Text's own slot before forming this run.
+    if (applier.webOwned(node) || (beside ? applier.kbdHasWebOwned(parent) : applier.sentenceHasWebOwned(parent))) return
     singleScratch[0] = node
     const claimed = s.inline.claimRun(singleScratch, beside)
     singleScratch[0] = null as unknown as Text
     if (claimed) return
-    applier.applyText(node, applier.sourceOf(node), true)
+    applier.applyAvailableText(node, applier.sourceOf(node), true)
   }
 
-  function processRun(run: readonly Text[], beside = besideKbd(run)): void {
+  function processRun(run: readonly Text[], beside = besideKbd(run), fromWalk = false): void {
     const parent = run[0]?.parentElement ?? null
     if (
-      run.some(applier.unavailableText) ||
+      run.some(fromWalk ? applier.webOwned : applier.unavailableText) ||
       (beside ? applier.kbdHasWebOwned(parent) : applier.sentenceHasWebOwned(parent))
     )
       return
     if (s.inline.claimRun(run, beside)) return
     const single = run.length === 1 ? run[0] : undefined
     if (single) {
-      applier.applyText(single, applier.sourceOf(single), true)
+      applier.applyAvailableText(single, applier.sourceOf(single), true)
       return
     }
-    applier.applyRun(run, run.map(applier.sourceOf), true)
+    applier.applyAvailableRun(run, run.map(applier.sourceOf), true)
   }
 
   function inspect(element: Element, mode: WalkMode): number {
     const localName = element.localName
     observeEditorSlots(element)
-    if (applier.editorElement(element)) {
+    const slot = element.assignedSlot
+    if (slot && applier.editorElement(slot)) {
       if (mode === 'retranslate') applier.restoreIfWritten(element)
       return FILTER_REJECT
     }
@@ -332,6 +334,11 @@ export function createScanner(s: EngineState, applier: Applier) {
     for (let i = 0; i < attributes.length; i++) {
       const attribute = attributes[i]!
       const name = attribute.name
+      if ((name === 'data-reactroot' || name === 'data-v-app') && s.discoverHydrationRoot?.(element)) return FILTER_REJECT
+      if (isEditorMarker(name, attribute.value)) {
+        if (mode === 'retranslate') applier.restoreIfWritten(element)
+        return FILTER_REJECT
+      }
       if (name === 'data-target' && isPendingFrameworkRoot(element, attribute.value)) {
         applier.restoreSubtree(element)
         return FILTER_REJECT
@@ -376,7 +383,9 @@ export function createScanner(s: EngineState, applier: Applier) {
       applier.translateAttribute(element, aName0, aVal0!)
     }
     if (mirrored && s.mirrorPending && isMirrorElement(element)) s.mirrorPending.push(element)
-    return SKIP_TAGS.has(localName) && !isReleasedTag(element) ? FILTER_REJECT : FILTER_ACCEPT
+    if (SKIP_TAGS.has(localName) && !isReleasedTag(element)) return FILTER_REJECT
+    applier.entered(element)
+    return FILTER_ACCEPT
   }
 
   function ignoredBetween(root: Element, region: Element): boolean {
@@ -388,6 +397,12 @@ export function createScanner(s: EngineState, applier: Applier) {
   }
 
   function walkSubtree(root: Element, mode: WalkMode, merged: Element | null): void {
+    // A merge can start an independent walk below a protected ancestor.
+    if (applier.withheldAtStartup(root)) return
+    if (applier.editorElement(root)) {
+      if (mode === 'retranslate') applier.restoreIfWritten(root)
+      return
+    }
     if (inspect(root, mode) === FILTER_REJECT) return
     let merging = merged
     let runFirst: Text | null = null
@@ -402,7 +417,7 @@ export function createScanner(s: EngineState, applier: Applier) {
       runRest = null
       const afterNext = isKbd(next) && next.parentNode === first.parentNode
       if (rest !== null) {
-        processRun(rest, runAfterKbd || afterNext || besideKbd(rest))
+        processRun(rest, runAfterKbd || afterNext || besideKbd(rest), true)
       } else {
         singleKbdCheck[0] = first
         const afterKbd = runAfterKbd || afterNext || besideKbd(singleKbdCheck)
@@ -412,7 +427,9 @@ export function createScanner(s: EngineState, applier: Applier) {
     }
     const filter = (node: Node): number => {
       if (node.nodeType === TEXT_NODE) {
-        if (!applier.editorText(node as Text)) return FILTER_ACCEPT
+        // The light parent passed inspect(). A bare Text can still be projected into an editor.
+        const slot = (node as Text).assignedSlot
+        if (!slot || !applier.editorElement(slot)) return FILTER_ACCEPT
         if (s.records.ownText(node as Text)) {
           s.records.restoreText(node as Text)
           if (node.parentElement) {
@@ -457,6 +474,7 @@ export function createScanner(s: EngineState, applier: Applier) {
   }
 
   function walkTree(root: Element, mode: WalkMode): void {
+    if (applier.withheldAtStartup(root)) return
     if (applier.editorElement(root)) {
       if (mode === 'retranslate') applier.restoreIfWritten(root)
       return
@@ -522,38 +540,11 @@ export function createScanner(s: EngineState, applier: Applier) {
     }
   }
 
-  function mountedOverlays(roots: ReadonlySet<Element>): Set<Element> {
-    const overlays = new Set<Element>()
-    const parents = new Map<Element, 'closed' | 'overlay' | 'open'>()
-    const excluded = (element: Element): boolean => elementMatches(s.hardSkipIndex, element) ||
-      elementMatches(s.ignore, element) || isPendingFrameworkRoot(element) || applier.editorElement(element)
-    for (const root of roots) {
-      if (!root.isConnected || root.getRootNode() !== s.doc) continue
-      const parent = root.parentElement
-      if (parent) {
-        let state = parents.get(parent)
-        if (state === undefined) {
-          state = isCovered(parent, roots) || applier.insideSkipped(parent) ? 'closed' :
-            parent.closest(TRANSIENT_UI_SELECTOR) ? 'overlay' : 'open'
-          parents.set(parent, state)
-        }
-        if (state === 'closed') continue
-        if (state === 'overlay') {
-          if (!excluded(root)) overlays.add(root)
-          continue
-        }
-      }
-      collectTransientUi(root, overlays, excluded)
-    }
-    return overlays
-  }
-
   s.scanHooks = { walk, walkSubtree, translateLabelsAt, collecting }
 
   return {
     stop,
     walk,
-    mountedOverlays,
     walkSubtree,
     walkDocument,
     processRun,

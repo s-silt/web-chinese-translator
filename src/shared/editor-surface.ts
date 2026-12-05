@@ -2,6 +2,8 @@
 const editorClasses = [
   'monaco-editor', 'CodeMirror', 'cm-editor', 'ProseMirror', 'tiptap', 'ql-editor', 'ace_editor', 'xterm',
 ]
+const EDITOR_CLASS_SET: ReadonlySet<string> = new Set(editorClasses)
+const classSeparator = /[\t\n\f\r ]/
 const editorClass = new RegExp(`(?:^|[\\t\\n\\f\\r ])(?:${editorClasses.join('|')})(?=$|[\\t\\n\\f\\r ])`)
 export const EDITOR_MARKERS = ['contenteditable', 'role', 'data-lexical-editor', 'data-slate-editor'] as const
 export const EDITOR_SELECTORS = [
@@ -19,16 +21,26 @@ export function isFormUiAttribute(name: string): boolean {
   return name === 'placeholder' || name === 'title' || name === 'aria-label'
 }
 
-function activeMarker(name: string, value: string | null): boolean {
+export function isEditorMarker(name: string, value: string | null): boolean {
   if (value === null) return false
-  if (name === 'class') return editorClass.test(value)
+  if (name === 'class') return classSeparator.test(value) ? editorClass.test(value) : EDITOR_CLASS_SET.has(value)
   if (name === 'contenteditable') return /^(?:true|plaintext-only)?$/i.test(value)
-  if (name === 'role') return value.toLowerCase() === 'textbox'
+  if (name === 'role') return value.length === 7 && /^textbox$/i.test(value)
   return name === 'data-slate-editor' || name === 'data-lexical-editor'
 }
 
 export function editorMarkerChanged(name: string, previous: string | null, current: string | null): boolean {
-  return activeMarker(name, previous) !== activeMarker(name, current)
+  return isEditorMarker(name, previous) !== isEditorMarker(name, current)
+}
+
+function hasEditorMarker(element: Element): boolean {
+  if (!element.hasAttributes()) return false
+  const attrs = element.attributes
+  for (let i = 0; i < attrs.length; i++) {
+    const attr = attrs[i]!
+    if (isEditorMarker(attr.name, attr.value)) return true
+  }
+  return false
 }
 
 export function lightDomOwner(element: Element): Element {
@@ -44,18 +56,20 @@ export function lightDomOwner(element: Element): Element {
 export function inEditor(element: Element, memo?: WeakMap<Element, boolean>): boolean {
   const cached = memo?.get(element)
   if (cached !== undefined) return cached
-  const path: Element[] = []
+  let ancestors: Element[] | undefined
   let current: Element | null = element
   let blocked = false
   while (current !== null) {
-    const known = memo?.get(current)
-    if (known !== undefined) {
-      blocked = known
-      break
+    if (memo && current !== element) {
+      const known = memo.get(current)
+      if (known !== undefined) {
+        blocked = known
+        break
+      }
+      ancestors ??= []
+      ancestors.push(current)
     }
-    path.push(current)
-    if (current.hasAttributes() && (activeMarker('class', current.getAttribute('class')) ||
-      EDITOR_MARKERS.some((name) => activeMarker(name, current!.getAttribute(name))))) {
+    if (hasEditorMarker(current)) {
       blocked = true
       break
     }
@@ -65,13 +79,12 @@ export function inEditor(element: Element, memo?: WeakMap<Element, boolean>): bo
       blocked = true
       break
     }
-    if (current.parentElement) current = current.parentElement
-    else {
-      const root = current.getRootNode() as Partial<ShadowRoot>
-      current = root.host ?? null
-    }
+    current = current.parentElement ?? (current.getRootNode() as Partial<ShadowRoot>).host ?? null
   }
-  if (memo) for (const item of path) memo.set(item, blocked)
+  if (memo) {
+    memo.set(element, blocked)
+    if (ancestors) for (const ancestor of ancestors) memo.set(ancestor, blocked)
+  }
   return blocked
 }
 

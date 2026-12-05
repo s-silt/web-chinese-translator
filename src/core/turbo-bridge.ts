@@ -1,4 +1,4 @@
-import { isMountedVueContainer, VUE_MOUNTED_EVENT } from './framework-ownership'
+import { FRAMEWORK_COMMITTED_EVENT, hasPendingReactHydration, isCommittedFrameworkRoot, isMountedVueContainer, REACT_HYDRATING_EVENT, VUE_MOUNTED_EVENT } from './framework-ownership'
 
 /**
  * Turbo 缓存桥接，运行在页面主世界（读得到 window.Turbo）。
@@ -160,6 +160,13 @@ export function installTurboBridge(win: BridgeWindow): () => void {
 
   const onVueMountQuery = (event: Event): void => {
     if (event.cancelable && isMountedVueContainer(event.target)) event.preventDefault()
+  }
+
+  const onReactHydrationQuery = (event: Event): void => {
+    if (event.cancelable && hasPendingReactHydration(event.target)) event.preventDefault()
+  }
+  const onFrameworkCommitQuery = (event: Event): void => {
+    if (event.cancelable && isCommittedFrameworkRoot(event.target)) event.preventDefault()
   }
 
   /** 当前页面上有 GitHub 从带译文的帧缓存写回的标题或元素 */
@@ -405,6 +412,8 @@ export function installTurboBridge(win: BridgeWindow): () => void {
   doc.addEventListener(RESTORED_EVENT, onRestored)
   doc.addEventListener(SOFT_NAV_SUCCESS_EVENT, onSoftNavSuccess)
   doc.addEventListener(VUE_MOUNTED_EVENT, onVueMountQuery, true)
+  doc.addEventListener(REACT_HYDRATING_EVENT, onReactHydrationQuery, true)
+  doc.addEventListener(FRAMEWORK_COMMITTED_EVENT, onFrameworkCommitQuery, true)
   win.addEventListener(TURBO_RESET_EVENT, onReset)
   win.addEventListener(TURBO_REVISIT_EVENT, onForcedRevisit)
   // GitHub 在文档就绪时缓存首个页面。安装时文档已就绪、没有旧桥接的记录：不知道当时是否在翻译，按现在算
@@ -423,6 +432,8 @@ export function installTurboBridge(win: BridgeWindow): () => void {
     doc.removeEventListener(RESTORED_EVENT, onRestored)
     doc.removeEventListener(SOFT_NAV_SUCCESS_EVENT, onSoftNavSuccess)
     doc.removeEventListener(VUE_MOUNTED_EVENT, onVueMountQuery, true)
+    doc.removeEventListener(REACT_HYDRATING_EVENT, onReactHydrationQuery, true)
+    doc.removeEventListener(FRAMEWORK_COMMITTED_EVENT, onFrameworkCommitQuery, true)
     doc.removeEventListener('DOMContentLoaded', noteCached)
     win.removeEventListener(TURBO_RESET_EVENT, onReset)
     win.removeEventListener(TURBO_REVISIT_EVENT, onForcedRevisit)

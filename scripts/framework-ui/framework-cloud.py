@@ -96,7 +96,11 @@ def run():
         (checkout / "node_modules").symlink_to(tools / "node_modules", target_is_directory=True)
         bun = str(tools / "node_modules/@oven/bun-linux-x64/bin/bun")
         execute("build", [bun, "scripts/framework-ui/framework-build.mjs", str(base), "assets"], checkout)
-        execute("matrix", [bun, "scripts/framework-ui/framework-matrix.mjs", "assets", "matrix.json", rounds, workers], checkout)
+        try:
+            execute("matrix", [bun, "scripts/framework-ui/framework-matrix.mjs", "assets", "matrix.json", rounds, workers], checkout)
+        finally:
+            if os.environ.get("WCT_FRAMEWORK_HYDRATION") == "1":
+                execute("hydration", [bun, "scripts/framework-ui/framework-hydration.mjs", "assets", "hydration.json"], checkout)
     finally:
         meta = {"inputSHA256": hashlib.sha256(packet.read_bytes()).hexdigest(), "sourceHead": source["head"],
                 "seconds": round(time.monotonic() - start, 3), "steps": events}

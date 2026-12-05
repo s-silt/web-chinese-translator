@@ -1,4 +1,4 @@
-import { changedFrameworkRoots, isFrameworkHost, PENDING_FRAMEWORK_ROOT, releasesTranslationFence } from './framework-ownership'
+import { changedFrameworkRoots, isFrameworkHost, isPendingFrameworkRoot, PENDING_FRAMEWORK_ROOT, releasesTranslationFence } from './framework-ownership'
 import {
   closestOf,
   HARD_SKIP_SELECTOR,
@@ -17,10 +17,12 @@ import { EXIT_ATTRIBUTES, MIRROR_ATTRIBUTES, TRANSLATABLE_ATTRIBUTES } from './i
 import { isKbd, kbdNeighbor } from './inline'
 import { hasLatin } from './text'
 import { isCovered, placeholderRegionOf, type Scanner } from './scanner'
+import { elementMatches } from './selectors'
+import { collectTransientUi, TRANSIENT_UI_SELECTOR } from './transient-ui'
 
 type ParentState = 'covered' | 'open' | 'closed' | 'search'
 
-export const OBSERVE_OPTIONS: MutationObserverInit = {
+export const OBSERVE_OPTIONS = {
   childList: true,
   subtree: true,
   characterData: true,
@@ -39,6 +41,12 @@ export const OBSERVE_OPTIONS: MutationObserverInit = {
       ...EXIT_ATTRIBUTES,
     ]),
   ],
+} satisfies MutationObserverInit
+
+// A later parser chunk can declare an SSR root on an element already present in the document.
+export const PARSING_OBSERVE_OPTIONS: MutationObserverInit = {
+  ...OBSERVE_OPTIONS,
+  attributeFilter: [...new Set([...OBSERVE_OPTIONS.attributeFilter, 'id', 'data-reactroot', 'data-v-app'])],
 }
 
 export function createMutationBatch(
@@ -63,11 +71,38 @@ export function createMutationBatch(
     return parent.closest(HARD_SKIP_SELECTOR) ? 'closed' : 'search'
   }
 
-  function processRoots(roots: ReadonlySet<Element>): void {
+  function mountedOverlays(roots: ReadonlySet<Element>): Set<Element> {
+    const overlays = new Set<Element>()
+    const parents = new Map<Element, 'closed' | 'overlay' | 'open'>()
+    const excluded = (element: Element): boolean => elementMatches(s.hardSkipIndex, element) ||
+      elementMatches(s.ignore, element) || isPendingFrameworkRoot(element) || applier.editorElement(element)
+    for (const root of roots) {
+      if (!root.isConnected || root.getRootNode() !== s.doc) continue
+      const parent = root.parentElement
+      if (parent) {
+        let state = parents.get(parent)
+        if (state === undefined) {
+          state = isCovered(parent, roots) || applier.insideSkipped(parent) ? 'closed' :
+            parent.closest(TRANSIENT_UI_SELECTOR) ? 'overlay' : 'open'
+          parents.set(parent, state)
+        }
+        if (state === 'closed') continue
+        if (state === 'overlay') {
+          if (!excluded(root)) overlays.add(root)
+          continue
+        }
+      }
+      collectTransientUi(root, overlays, excluded)
+    }
+    return overlays
+  }
+
+  function processRoots(roots: ReadonlySet<Element>, mounted: ReadonlySet<Element>): void {
     if (roots.size === 0) return
     // Observer delivery precedes rendering. A portal appended behind a large list must receive
     // the same boundary-aware walk before the list consumes that frame's budget.
-    const overlays = scanner.mountedOverlays(roots)
+    if (mounted.size === 0) return walkRoots(roots)
+    const overlays = mountedOverlays(mounted)
     if (overlays.size > 0) walkRoots(overlays)
     walkRoots(roots, overlays)
   }
@@ -217,6 +252,7 @@ export function createMutationBatch(
     const removed = new Set<Node>()
     const removedFrom = new Set<Node>()
     const addedTo = new Set<Node>()
+    const mounted = new Set<Element>()
     const reshaped = new Set<Element>()
     const rewritten = new Set<Element>()
     const editorBoundaries = new Set<Element>()
@@ -235,6 +271,7 @@ export function createMutationBatch(
         for (const node of mutation.addedNodes) {
           if (node.nodeType === ELEMENT_NODE) {
             roots.add(node as Element)
+            mounted.add(node as Element)
             addSeed(node.previousSibling)
             addSeed(node.nextSibling)
           } else if (isTextNode(node)) {
@@ -315,7 +352,7 @@ export function createMutationBatch(
       }
       for (const parent of addedTo) s.inline.noteChildren(parent)
       for (const root of roots) s.fitting.touch(root)
-      processRoots(roots)
+      processRoots(roots, mounted)
       processSeeds(seeds, roots)
       rejudgeHosts(hosts, roots)
       processReshapedMerges(reshaped)
@@ -373,5 +410,5 @@ export function createMutationBatch(
     applier.endRound()
   }
 
-  return { onMutations, flushMutations, restoreParsed }
+  return { onMutations, flushMutations, restoreParsed, mountedOverlays }
 }

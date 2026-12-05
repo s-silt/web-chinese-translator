@@ -191,6 +191,7 @@ export interface EngineState {
     translateLabelsAt(element: Element): void
     collecting(mode: WalkMode, task: () => void, root?: Element): void
   }
+  discoverHydrationRoot?: (element: Element) => boolean
 }
 
 export function closestOf(element: Element, selector: string): Element | null {
@@ -296,11 +297,27 @@ export function createEngineState(options: TranslatorOptions): EngineState {
 export function createApplier(s: EngineState) {
   const docKey = docCacheKey(s.doc)
   let editorMemo: WeakMap<Element, boolean> | undefined
-  const editorElement = (element: Element): boolean => inEditor(element, editorMemo)
+  // A synchronous walk has already checked these elements, their ancestry and their slots.
+  // Incremental entry points, siblings outside the walk and the next observer delivery recheck ownership.
+  let scannedOpen: WeakSet<Element> | undefined
+  const entered = (element: Element): void => { scannedOpen?.add(element) }
+  const editorElement = (element: Element): boolean => !scannedOpen?.has(element) && inEditor(element, editorMemo)
   const editorText = (node: Text): boolean => {
     const parent = node.parentElement
-    return Boolean(node.assignedSlot && editorElement(node.assignedSlot)) ||
+    const slot = node.assignedSlot
+    return Boolean(slot && editorElement(slot)) ||
       (parent !== null && (isNativeField(parent) || editorElement(parent)))
+  }
+
+  /** Ordinary walk parents are already certified. Look up only members touched out of order
+   * by a compound rule, deferred punctuation or a direct subtree entry. */
+  function withheldAtStartup(element: Element | null): boolean {
+    const discover = s.discoverHydrationRoot
+    if (!discover) return false
+    for (let el = element; el && !scannedOpen?.has(el); el = el.parentElement) {
+      if ((el.hasAttribute('data-reactroot') || el.hasAttribute('data-v-app')) && discover(el)) return true
+    }
+    return false
   }
 
   function isReleasedSkipTag(element: Element): boolean {
@@ -322,6 +339,7 @@ export function createApplier(s: EngineState) {
   }
 
   function insideSkipped(element: Element): boolean {
+    if (scannedOpen?.has(element)) return false
     if (editorElement(element)) return true
     const skipped = closestSkipped(element)
     if (!skipped) return false
@@ -446,7 +464,8 @@ export function createApplier(s: EngineState) {
     s.untranslated.add(text, 'attr', currentPage())
   }
 
-  s.fitting = createTextFit(s.records, (node) => node.parentElement !== null && !insideSkipped(node.parentElement))
+  s.fitting = createTextFit(s.records, (node) => node.parentElement !== null &&
+    !insideSkipped(node.parentElement) && !withheldAtStartup(node.parentElement))
 
   function sourceOf(node: Text): string | Contested {
     const known = s.roundSources?.get(node)
@@ -464,7 +483,11 @@ export function createApplier(s: EngineState) {
   }
 
   function applyText(node: Text, source: string | Contested, collect: boolean): void {
-    if (source === CONTESTED || editorText(node)) return
+    if (!editorText(node)) applyAvailableText(node, source, collect)
+  }
+
+  function applyAvailableText(node: Text, source: string | Contested, collect: boolean): void {
+    if (source === CONTESTED) return
     const translated = translate(source)
     if (translated !== undefined) {
       s.records.writeText(node, source, s.fitting.fit(node, translated))
@@ -485,9 +508,12 @@ export function createApplier(s: EngineState) {
   }
 
   function applyRun(run: readonly Text[], sources: readonly (string | Contested)[], collect: boolean): void {
-    if (run.some(unavailableText)) return
+    if (!run.some(unavailableText)) applyAvailableRun(run, sources, collect)
+  }
+
+  function applyAvailableRun(run: readonly Text[], sources: readonly (string | Contested)[], collect: boolean): void {
     if (run.length <= 1) {
-      if (run[0]) applyText(run[0], sources[0]!, collect)
+      if (run[0]) applyAvailableText(run[0], sources[0]!, collect)
       return
     }
     if (applyJoined(run, sources)) return
@@ -521,10 +547,11 @@ export function createApplier(s: EngineState) {
     translateInline: (key) => s.matcher.translateInline(key, s.pages),
     inlineEnabled: () => s.inlineEnabled,
     touch: (node) => s.fitting.touch(node),
-    skipped: (element) => insideSkipped(element),
+    skipped: (element) => insideSkipped(element) || withheldAtStartup(element),
   })
 
   function beginRound(): void {
+    scannedOpen = new WeakSet()
     editorMemo = new WeakMap()
     s.mergedRegions = new Map()
     s.releasedRegions = new Set()
@@ -535,19 +562,27 @@ export function createApplier(s: EngineState) {
   }
 
   function endRound(): void {
-    editorMemo = undefined
-    s.inline.endRound()
-    s.fitting.endRound()
-    endSelectorRound()
-    s.mergedRegions = new Map()
-    s.releasedRegions = new Set()
-    s.roundSources = null
+    try {
+      s.inline.endRound()
+      s.fitting.endRound()
+    } finally {
+      editorMemo = undefined
+      scannedOpen = undefined
+      endSelectorRound()
+      s.mergedRegions = new Map()
+      s.releasedRegions = new Set()
+      s.roundSources = null
+    }
   }
 
-  const unavailableText = (node: Text): boolean => s.ownership.ownerOf(node) === 'web' || editorText(node)
+  const webOwned = (node: Text): boolean => s.ownership.ownerOf(node) === 'web'
+  const unavailableText = (node: Text): boolean => webOwned(node) || editorText(node) || withheldAtStartup(node.parentElement)
 
   function hasWebOwnedText(root: Node): boolean {
     if (isTextNode(root)) return unavailableText(root)
+    const first = root.firstChild
+    if (first === null) return false
+    if (isTextNode(first) && first.nextSibling === null) return unavailableText(first)
     const walker = s.doc.createTreeWalker(root, SHOW_TEXT)
     for (let node = walker.nextNode(); node; node = walker.nextNode()) {
       if (unavailableText(node as Text)) return true
@@ -574,13 +609,15 @@ export function createApplier(s: EngineState) {
     s.mergeIndex.selector ? closestOf(element, s.mergeIndex.selector) : null
 
   function mergeTexts(region: Element): Text[] | undefined {
-    if (elementMatches(s.ignore, region) || region.closest(PENDING_FRAMEWORK_ROOT)) return undefined
+    if (elementMatches(s.ignore, region) || region.closest(PENDING_FRAMEWORK_ROOT) || withheldAtStartup(region)) return undefined
     const texts: Text[] = []
     const walker = s.doc.createTreeWalker(region, SHOW_ELEMENT | SHOW_TEXT)
     for (let node = walker.nextNode(); node; node = walker.nextNode()) {
       if (node.nodeType === TEXT_NODE) texts.push(node as Text)
       else if (UNMERGEABLE_TAGS.has((node as Element).localName) || elementMatches(s.ignore, node as Element) ||
-        isPendingFrameworkRoot(node as Element))
+        isPendingFrameworkRoot(node as Element) || (s.discoverHydrationRoot &&
+          ((node as Element).hasAttribute('data-reactroot') || (node as Element).hasAttribute('data-v-app')) &&
+          s.discoverHydrationRoot(node as Element)))
         return undefined
     }
     return texts
@@ -927,6 +964,7 @@ export function createApplier(s: EngineState) {
   }
 
   return {
+    withheldAtStartup,
     insideSkipped,
     elementState,
     isSkippedElement,
@@ -935,7 +973,9 @@ export function createApplier(s: EngineState) {
     sourceOf,
     restoreSource,
     applyText,
-    applyRun,
+    applyAvailableText,
+    applyAvailableRun,
+    webOwned,
     beginRound,
     endRound,
     unavailableText,
@@ -947,7 +987,7 @@ export function createApplier(s: EngineState) {
     handleMerge,
     translateAttribute,
     editorElement,
-    editorText,
+    entered,
     syncMirror,
     processTime,
     restoreSubtree,

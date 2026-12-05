@@ -1,5 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import {
+  createSurfaceCheck,
+  GENERAL_EXCLUDE_SELECTOR,
+  isExcludedChild,
   isExcludedElement,
   isModelCandidateText,
   joinTranslatedChunks,
@@ -7,6 +10,41 @@ import {
   splitLongText,
   type LongTextChunks,
 } from '../../../src/translation/sites'
+import { editorMarkers } from '../shared/editor-markers'
+
+it('revalidates queued light and shadow text after its host crosses every editor boundary', () => {
+  const root = document.createElement('main')
+  const host = root.appendChild(document.createElement('x-field'))
+  const leaf = host.attachShadow({ mode: 'open' }).appendChild(document.createElement('span'))
+  const sibling = root.appendChild(document.createElement('button'))
+  for (const [name, value] of editorMarkers) {
+    expect(createSurfaceCheck()(leaf)).toBe(false)
+    host.setAttribute(name, value)
+    const check = createSurfaceCheck()
+    expect(check(leaf)).toBe(true)
+    expect(check(sibling)).toBe(false)
+    expect(isExcludedElement(leaf)).toBe(check(leaf))
+    host.removeAttribute(name)
+  }
+})
+
+it('keeps the forward surface check equivalent to the browser selector on controls and editor lookalikes', () => {
+  const host = document.createElement('react-app')
+  host.setAttribute('data-ssr', 'true')
+  const leaf = host.appendChild(document.createElement('span'))
+  const surface = '[data-wt-bilingual="1"],' + GENERAL_EXCLUDE_SELECTOR
+  const samples: ReadonlyArray<readonly [string, string]> = [
+    ...editorMarkers, ['class', 'user monaco-editor-preview'], ['class', 'one ytp-caption-window-container two'],
+    ['class', 'notranslate-v2'], ['class', 'player-timedtext-text-container'], ['role', 'button'],
+    ['contenteditable', 'false'], ['data-wt-bilingual', '0'], ['data-wt-bilingual', '1'], ['data-wt-root', ''],
+    ['translate', 'NO'], ['data-sensitive', 'false'], ['data-target', 'react-app.reactRoot'], ['title', 'Search'],
+  ]
+  for (const [name, value] of samples) {
+    leaf.setAttribute(name, value)
+    expect(isExcludedChild(leaf)).toBe(leaf.matches(surface) || leaf.isContentEditable === true)
+    leaf.removeAttribute(name)
+  }
+})
 
 describe('isModelCandidateText', () => {
   it('接受普通英文文本', () => {

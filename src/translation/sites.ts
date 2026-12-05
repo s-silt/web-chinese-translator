@@ -1,5 +1,5 @@
 import { PENDING_FRAMEWORK_ROOT } from '../core/framework-ownership'
-import { EDITOR_SELECTORS, FORM_UI_ATTRIBUTES } from '../shared/editor-surface'
+import { EDITOR_SELECTORS, FORM_UI_ATTRIBUTES, isEditorMarker } from '../shared/editor-surface'
 import { isColabContent, isColabDocument } from '../core/selectors'
 import { joinsWithoutSpaces, looksLikeTargetLanguage, type SourceLanguage, type TargetLanguage } from './target-language'
 
@@ -12,7 +12,9 @@ export const FIXED_UI_SELECTOR = `${FIXED_CONTROL_SELECTOR},${FIXED_NAVIGATION_S
 export const FIXED_EXCLUDE_SELECTOR =
   '.prose,.markdown,.markdown-body,[data-message-id],[data-message-author-role]'
 
-const PROTECTED_CONTENT_SELECTOR = `script,style,noscript,code,pre,select,option,svg,math,canvas,iframe,${EDITOR_SELECTORS.join(',')},[translate="no"],.notranslate,[data-sensitive],[data-wt-root],.ytp-caption-window-container,.player-timedtext,.player-timedtext-text-container`
+const protectedTags = 'script,style,noscript,code,pre,select,option,svg,math,canvas,iframe'
+const excludedTags = new Set(`input,textarea,${protectedTags}`.split(','))
+const PROTECTED_CONTENT_SELECTOR = `${protectedTags},${EDITOR_SELECTORS.join(',')},[translate="no"],.notranslate,[data-sensitive],[data-wt-root],.ytp-caption-window-container,.player-timedtext,.player-timedtext-text-container`
 export const GENERAL_EXCLUDE_SELECTOR = `input,textarea,${PROTECTED_CONTENT_SELECTOR},${PENDING_FRAMEWORK_ROOT}`
 export const FIXED_ATTRIBUTES: readonly string[] = FORM_UI_ATTRIBUTES
 
@@ -132,6 +134,10 @@ function isColabControl(element: Element): boolean {
   return isColabDocument(element.ownerDocument) && element.matches('colab-toolbar-button,colab-run-button,colab-menu-button,md-icon-button,md-text-button,md-menu-item')
 }
 export function fixedUiContext(element: Element): boolean {
+  // The dictionary surface checks (including composed prose ancestry) remain at both call sites.
+  const tag = localNameGetter?.call(element)
+  if ((tag === 'button' && typeof HTMLButtonElement !== 'undefined' && element instanceof HTMLButtonElement) ||
+      (tag === 'a' && typeof HTMLAnchorElement !== 'undefined' && element instanceof HTMLAnchorElement)) return true
   let current: Element | null = element
   let paragraph = false
   for (let depth = 0; current !== null && depth < MAX_FIXED_UI_DEPTH; depth += 1) {
@@ -272,6 +278,10 @@ const assignedSlotGetter =
   typeof Element !== 'undefined' ? Object.getOwnPropertyDescriptor(Element.prototype, 'assignedSlot')?.get : undefined
 const nativeGetRootNode = typeof Node !== 'undefined' ? Node.prototype.getRootNode : undefined
 const nativeClosest = typeof Element !== 'undefined' ? Element.prototype.closest : undefined
+const nativeMatches = typeof Element !== 'undefined' ? Element.prototype.matches : undefined
+const excludedSurface = `[data-wt-bilingual="1"],${GENERAL_EXCLUDE_SELECTOR}`
+const attributesGetter = typeof Element !== 'undefined' ? Object.getOwnPropertyDescriptor(Element.prototype, 'attributes')?.get : undefined
+const localNameGetter = typeof Element !== 'undefined' ? Object.getOwnPropertyDescriptor(Element.prototype, 'localName')?.get : undefined
 
 /** closest() 跨 open ShadowRoot 与 slot 上溯：host、assignedSlot 或更外层祖先命中也算排除（保守：跨层受限时视为命中）。 */
 export function closestComposed(element: Element, selector: string): Element | null {
@@ -304,12 +314,73 @@ export function closestComposed(element: Element, selector: string): Element | n
 }
 
 export function isExcludedElement(element: Element, text?: Text): boolean {
-  if (text?.assignedSlot && closestComposed(text.assignedSlot, GENERAL_EXCLUDE_SELECTOR) !== null) return true
-  if (isColabContent(element, closestComposed, text)) return true
-  if (closestComposed(element, '[data-wt-bilingual="1"]') !== null) return true
-  if (closestComposed(element, GENERAL_EXCLUDE_SELECTOR) !== null) return true
-  if (element instanceof HTMLElement && element.isContentEditable) return true
-  return false
+  return createSurfaceCheck()(element, text)
+}
+
+function excludedHere(element: Element): boolean {
+  const tag: string = localNameGetter ? localNameGetter.call(element) : element.localName
+  if (excludedTags.has(tag)) return true
+  const attributes: NamedNodeMap = attributesGetter ? attributesGetter.call(element) : element.attributes
+  for (let i = 0; i < attributes.length; i++) {
+    const attribute = attributes[i]!
+    const name = attribute.name
+    if (isEditorMarker(name, attribute.value)) return true
+    // The browser resolves HTML case folding, quirks-mode class selectors and Catalyst ancestry.
+    // Only elements carrying a possible surface marker need to invoke its selector engine.
+    if (name === 'class') {
+      if (!/notranslate|ytp-caption-window-container|player-timedtext/i.test(attribute.value) &&
+        !(element.ownerDocument.compatMode === 'BackCompat' && /editor|mirror|tiptap|xterm/i.test(attribute.value))) continue
+    } else if (name !== 'translate' && name !== 'data-sensitive' && name !== 'data-wt-root' &&
+      name !== 'data-wt-bilingual' && name !== 'data-target') continue
+    if (nativeMatches ? nativeMatches.call(element, excludedSurface) : element.matches(excludedSurface)) return true
+    break
+  }
+  return (element instanceof HTMLElement && element.isContentEditable) || isColabContent(element, closestComposed)
+}
+
+function projectedSlot(element: Element): HTMLSlotElement | null {
+  return assignedSlotGetter ? assignedSlotGetter.call(element) : element.assignedSlot
+}
+
+/** The light parent has already passed the current walk. A slot has independent composed ancestry. */
+export function isExcludedChild(element: Element): boolean {
+  if (excludedHere(element)) return true
+  const slot = projectedSlot(element)
+  return Boolean(slot && isExcludedElement(slot))
+}
+
+/** Recheck arbitrary queued nodes as one synchronous batch. Test each shared ancestor once,
+ * from the root downward. A protected ancestor also shields descendants queued before a move. */
+export function createSurfaceCheck(): (element: Element, text?: Text) => boolean {
+  const known = new WeakMap<Element, boolean>()
+  function check(element: Element, projections = 0): boolean {
+    if (projections >= 128) return true
+    const path: Element[] = []
+    let current: Element | null = element
+    let blocked = false
+    while (current) {
+      const cached = known.get(current)
+      if (cached !== undefined) { blocked = cached; break }
+      path.push(current)
+      const parent: Element | null = parentElGetter ? parentElGetter.call(current) : current.parentElement
+      if (parent) current = parent
+      else {
+        // The parent of a shadow tree's top-level element is its ShadowRoot, even when detached.
+        const parentNode: Node | null = current.parentNode
+        current = parentNode instanceof ShadowRoot ? parentNode.host : null
+      }
+    }
+    for (let i = path.length - 1; i >= 0; i--) {
+      const item = path[i]!
+      if (!blocked) {
+        const slot = projectedSlot(item)
+        blocked = excludedHere(item) || Boolean(slot && check(slot, projections + 1))
+      }
+      known.set(item, blocked)
+    }
+    return blocked
+  }
+  return (element, text) => check(element) || Boolean(text?.assignedSlot && check(text.assignedSlot))
 }
 
 export function isFixedExcludedElement(element: Element, text?: Text): boolean {

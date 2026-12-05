@@ -1,4 +1,6 @@
 import { isFrameworkHost, isPendingFrameworkRoot, PENDING_FRAMEWORK_ROOT } from '../core/framework-ownership'
+import { createHydrationStart } from '../core/hydration-start'
+import { atNativeOpen, smallOverlayNodes } from '../core/opening-overlay'
 import { EDITOR_MARKERS, editorMarkerChanged, inEditor, isNativeField, lightDomOwner, restoreTextData } from '../shared/editor-surface'
 import { createDomScanner, type DomScanner } from './dom-walker'
 import { isColabAddTextButton, isColabContent, isColabDocument } from '../core/selectors'
@@ -6,16 +8,19 @@ import { collectTransientUi, isTransientUi, TRANSIENT_UI_SELECTOR } from '../cor
 import { textOwnership } from '../shared/text-ownership'
 import { pageIdentity } from './page-lifecycle'
 import { backoffDelayMs, isTransientFailure, MAX_ATTEMPTS, MAX_RETRY_AFTER_MS, type FailureInfo } from './failure'
-import { invalidateLayout, tryReplaceText, tryReplaceTexts, tryReplaceTextUnit, wasRejected, type TextReplacement } from './layout'
+import { invalidateLayout, openedTextsFit, tryReplaceText, tryReplaceTexts, tryReplaceTextUnit, wasRejected, type OpeningTextScope, type TextReplacement } from './layout'
 import { isReadableElement as isVisible } from './reading-context'
 import {
   canTranslateFixedAriaLabel,
   canTranslateFixedFormAttributes,
   closestComposed,
+  createSurfaceCheck,
   FIXED_ATTRIBUTES,
+  FIXED_EXCLUDE_SELECTOR,
   GENERAL_EXCLUDE_SELECTOR,
   fixedTextContext,
   isDevinReviewRowName,
+  isExcludedChild,
   isExcludedElement,
   isFixedExcludedElement,
   isFixedUiElement,
@@ -645,6 +650,7 @@ export function createDomEngine(options: DomEngineOptions): DomEngine {
   }
 
   const fixedWrites = new Map<Text, TextReplacement & { parent: Element; colabTextCell: boolean }>()
+  let openingWriteScope: OpeningTextScope | undefined
   const fixedRescanBlocks = new Set<Element>()
   let recordCapDeferred = false
 
@@ -656,12 +662,14 @@ export function createDomEngine(options: DomEngineOptions): DomEngine {
     fixedRescanBlocks.clear()
     recordCapDeferred = false
     if (disposed || suspended || !options.fixedEnabled()) return
+    const blocked = createSurfaceCheck()
     const changes = queued.filter(({ node, source, parent, colabTextCell }) =>
       node.isConnected && node.parentElement === parent && textValue(node) === source &&
+      (!openingWriteScope || ownership.ownerOf(node) !== 'github') &&
       (!colabTextCell || isColabAddTextButton(parent)) &&
-      !isFixedExcludedElement(parent, node) && fixedTextContext(parent, source),
+      !blocked(parent, node) && !closestComposed(parent, FIXED_EXCLUDE_SELECTOR) && fixedTextContext(parent, source),
     )
-    const applied = tryReplaceTexts(changes)
+    const applied = tryReplaceTexts(changes, openingWriteScope)
     changes.forEach((change, index) => {
       if (applied[index]) {
         rememberWrite(change)
@@ -688,7 +696,7 @@ export function createDomEngine(options: DomEngineOptions): DomEngine {
     if (translate === undefined || !options.fixedEnabled()) return 0
     const parent = node.parentElement
     const source = textValue(node)
-    if (parent === null || isFixedExcludedElement(parent, node) || !fixedTextContext(parent, source)) return 0
+    if (parent === null) return 0
     if (ownership.ownerOf(node) === 'github') return 0
     const record = records.get(node)
     if (record !== undefined && record.applied === source) return 0
@@ -697,6 +705,9 @@ export function createDomEngine(options: DomEngineOptions): DomEngine {
     const colabTextCell = translated === undefined && onColab && source.trim() === 'Text' && isColabAddTextButton(parent)
     if (colabTextCell) translated = translate(source.replace('Text', 'Text cell'))
     if (translated === undefined || translated === source) return 0
+    // The walker has pruned general exclusions. Only a dictionary hit needs UI context;
+    // flushFixedWrites revalidates ownership immediately before committing the text.
+    if (closestComposed(parent, FIXED_EXCLUDE_SELECTOR) || !fixedTextContext(parent, source)) return 0
     if (wasRejected(node, source)) return 0
     if (!modifiedTexts.has(node) && !fixedWrites.has(node) && trackedCount() >= recordBudget) {
       markCapped('records')
@@ -727,12 +738,15 @@ export function createDomEngine(options: DomEngineOptions): DomEngine {
     }
   }
 
-  function applyFixedAttributes(element: Element): number {
+  function applyFixedAttributes(element: Element, fromWalk = false): number {
     releaseStaleAttributes(element)
     const translate = options.translateFixed
     if (translate === undefined || !options.fixedEnabled()) return 0
-    const formAttributes = canTranslateFixedFormAttributes(element)
-    if (!formAttributes && isFixedExcludedElement(element)) return 0
+    if (!element.hasAttribute('title') && !element.hasAttribute('aria-label') && !element.hasAttribute('placeholder')) return 0
+    const nativeField = isNativeField(element)
+    const formAttributes = nativeField && canTranslateFixedFormAttributes(element)
+    if (!formAttributes && (nativeField || (fromWalk ? closestComposed(element, FIXED_EXCLUDE_SELECTOR) !== null :
+      isFixedExcludedElement(element)))) return 0
     const standardAttributes = formAttributes || isFixedUiElement(element)
     if (!standardAttributes && !canTranslateFixedAriaLabel(element)) return 0
     let writes = 0
@@ -1593,14 +1607,14 @@ export function createDomEngine(options: DomEngineOptions): DomEngine {
     }
   }
 
-  const scanner: DomScanner = createDomScanner({
+  const rawScanner: DomScanner = createDomScanner({
     flushWrites() {
       unitReplaySeen = undefined
       unitQueuedSeen = undefined
       flushFixedWrites()
     },
     visitText(node) {
-      if (disposed || suspended) return 0
+      if (disposed || suspended || startupSkips(node)) return 0
       if (!node.isConnected) return 0
       if (layoutHidden.has(node) && !wasRejected(node, node.data)) {
         displayRendering(options.displayMode?.() ?? 'replace', modelTexts.get(node)!)
@@ -1628,13 +1642,46 @@ export function createDomEngine(options: DomEngineOptions): DomEngine {
       return 0
     },
     visitElement(node) {
-      if (disposed || suspended) return 0
+      if (disposed || suspended || startupSkips(node)) return 0
       if (!node.isConnected) return 0
       if (isFrameworkHost(node)) frameworkHostSeen = true
       observeNewShadow(node)
-      return applyFixedAttributes(node)
+      return applyFixedAttributes(node, true)
     },
   })
+
+  let liveOverlays: WeakSet<Element> | undefined
+  const hydration = createHydrationStart(document,
+    () => { if (!suspended && !disposed && document.body) rawScanner.queue(document.body) },
+    isExcludedChild,
+    () => { if (document.body) hydration.queueOutside(document.body, rawScanner.queue) },
+  )
+
+  function startupSkips(node: Node): boolean {
+    if (!hydration.pending || !hydration.holds(node)) return false
+    // Only mutation delivery or a native toggle can grant priority. A scan never searches for a popup.
+    for (let current: Node | null = node; current;) {
+      if (current instanceof Element && liveOverlays?.has(current)) return false
+      current = current.parentNode ?? (current instanceof ShadowRoot ? current.host : null)
+    }
+    return true
+  }
+
+  const scanner: DomScanner = {
+    queue(node) {
+      if (hydration.pending) hydration.queueOutside(node, rawScanner.queue)
+      else rawScanner.queue(node)
+    },
+    expedite(overlay, immediate) {
+      if (hydration.pending) {
+        liveOverlays ??= new WeakSet()
+        liveOverlays.add(overlay)
+      }
+      rawScanner.expedite(overlay, immediate)
+    },
+    cancel: rawScanner.cancel,
+    get busy() { return rawScanner.busy },
+  }
 
   function isOwnTextWrite(node: Text): boolean {
     const record = records.get(node)
@@ -1751,6 +1798,7 @@ export function createDomEngine(options: DomEngineOptions): DomEngine {
 
   const observer = new MutationObserver((mutations) => {
     if (suspended || disposed) return
+    hydration.track(mutations)
     const roots = new Set<Node>()
     const notebookContents = onColab ? new WeakMap<Element, boolean>() : undefined
     const editorMemo = new WeakMap<Element, boolean>()
@@ -1867,8 +1915,14 @@ export function createDomEngine(options: DomEngineOptions): DomEngine {
       for (const target of populated) {
         if (!overlays.has(target) && closestComposed(target, TRANSIENT_UI_SELECTOR) && !isExcludedElement(target)) overlays.add(target)
       }
+      let triedSlice = false
       for (const overlay of overlays) {
-        if (!overlay.closest('[data-wt-root]')) scanner.expedite(overlay)
+        if (overlay.closest('[data-wt-root]')) continue
+        const candidate: boolean = !triedSlice && !hydration.pending && isTransientUi(overlay) &&
+          overlay.localName !== 'dialog' && !overlay.hasAttribute('popover')
+        const immediate = candidate && smallOverlayNodes(overlay, isExcludedChild) !== undefined
+        triedSlice ||= candidate
+        scanner.expedite(overlay, immediate)
       }
     }
     const fixedAttrTargets = new Set<Element>()
@@ -1951,7 +2005,7 @@ export function createDomEngine(options: DomEngineOptions): DomEngine {
     if (navigated) scheduleCleanup()
     if (roots.size > 0) redrawBatch += 1
     for (const element of fixedAttrTargets) {
-      if (!element.isConnected || rootsContain(roots, element)) continue
+      if (!element.isConnected || rootsContain(roots, element) || startupSkips(element)) continue
       if (isExcludedElement(element) && !canTranslateFixedFormAttributes(element)) continue
       applyFixedAttributes(element)
     }
@@ -2031,6 +2085,54 @@ export function createDomEngine(options: DomEngineOptions): DomEngine {
     revealTarget(event.target)
   }
   function expediteToggle(event: Event): void {
+    if (event.type === 'beforetoggle') {
+      atNativeOpen(event, document, (root, opening) => {
+        if (suspended || disposed || !options.fixedEnabled() || hydration.pending || document.readyState === 'loading' ||
+            isExcludedElement(root) || closestComposed(root, '[data-wt-root],[hidden],[inert],[aria-hidden="true" i]')) return
+        const nodes = smallOverlayNodes(root, isExcludedChild, true)
+        if (!nodes || nodes.some(node => node instanceof Text ? records.has(node) : node instanceof Element && attrRecords.has(node))) {
+          return
+        }
+        const epoch = generation
+        const previousScope = openingWriteScope
+        try {
+          openingWriteScope = {
+            root, nodes: new Set(nodes),
+            active: () => !suspended && !disposed && epoch === generation && !opening.defaultPrevented &&
+              root.isConnected && root.ownerDocument === document,
+          }
+          scanner.expedite(root, true)
+        } finally {
+          openingWriteScope = previousScope
+        }
+        // A closed panel has no visible geometry. Recheck the same writes against the opened
+        // panel before paint; a translation that clips must roll back through the normal guard.
+        const texts = nodes.flatMap(node => {
+          const record = node instanceof Text ? records.get(node) : undefined
+          return node instanceof Text && record ? [{ node, record }] : []
+        })
+        const attrs = nodes.flatMap(node => node instanceof Element && attrRecords.has(node) ? [node] : [])
+        if (texts.length || attrs.length) queueMicrotask(() => {
+          if (suspended || disposed || epoch !== generation) return
+          const canceled = opening.defaultPrevented || !root.isConnected || !smallOverlayNodes(root, isExcludedChild)
+          const changes: TextReplacement[] = []
+          for (const { node, record } of texts) {
+            if (records.get(node) !== record || textValue(node) !== record.applied) continue
+            const parent = node.parentElement
+            if (canceled || !parent || !root.contains(node) || isExcludedElement(parent, node)) restoreNode(node)
+            else changes.push({ node, source: record.original, translated: record.applied })
+          }
+          if (canceled) for (const element of attrs) restoreElementAttributes(element)
+          if (changes.length && !openedTextsFit(changes)) {
+            for (const change of changes) restoreTextData(change.node, change.source)
+            const fits = tryReplaceTexts(changes)
+            changes.forEach((change, i) => { if (!fits[i]) forgetNode(change.node) })
+            noteLayoutSkips(changes)
+          }
+        })
+      })
+      return
+    }
     if (!suspended && !disposed && options.fixedEnabled() && event.target instanceof Element &&
       isTransientUi(event.target) && !event.target.closest('[data-wt-root]') &&
       (!('newState' in event) || event.newState !== 'closed')) {
@@ -2124,6 +2226,8 @@ export function createDomEngine(options: DomEngineOptions): DomEngine {
   }
 
   function restore(): void {
+    hydration.stop()
+    liveOverlays = undefined
     suspended = true
     observer.disconnect()
     shadowEvents.abort()
@@ -2183,13 +2287,13 @@ export function createDomEngine(options: DomEngineOptions): DomEngine {
       if (disposed || document.body === null) return
       syncPageIdentity()
       if (!suspended) {
-        scanner.queue(document.body)
+        if (!hydration.pending) scanner.queue(document.body)
         return
       }
       suspended = false
       stopPending()
       observer.observe(document.documentElement, OBSERVER_INIT)
-      scanner.queue(document.body)
+      if (!hydration.start()) scanner.queue(document.body)
     },
     stop() {
       restore()

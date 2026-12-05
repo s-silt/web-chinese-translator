@@ -185,6 +185,25 @@ function asciiLower(s: string): string {
   return /[A-Z]/.test(s) ? s.replace(/[A-Z]/g, (c) => String.fromCharCode(c.charCodeAt(0) + 32)) : s
 }
 
+/** 只从单一选择器的最右复合段读取显式、无限定的元素类型。 */
+export function requiredSelectorTag(selector: string): string | undefined {
+  if (/[\\|&{}]/.test(selector) || selector.includes('/*') || selector.includes('::') || selector.includes('\0')) return
+  const parts = splitSelectorList(selector)
+  const single = parts[0]
+  if (parts.length !== 1 || !single || single !== trimCssSpaces(selector)) return
+  const compound = rightmostCompound(single)
+  const tag = TAG_RE.exec(compound)?.[1]
+  if (!tag) return
+  const next = compound[tag.length]
+  if (next !== undefined && next !== '[' && next !== '.' && next !== '#') return
+  let simple = true
+  scanTopLevel(compound, (char) => {
+    if (!/[\w.#-]/.test(char)) simple = false
+  })
+  if (!simple) return
+  return asciiLower(tag)
+}
+
 function parseAttribute(group: string): AttributeCondition | undefined {
   const match = ATTRIBUTE_RE.exec(group)
   if (!match) return undefined
@@ -271,22 +290,24 @@ export function selectorKeys(selector: string, depth = 0): SelectorKey[] | undef
 
 /** 属性值是否可能满足条件（ASCII 折叠比较，宁多勿漏） */
 export function conditionHolds(condition: AttributeCondition, value: string): boolean {
+  return !condition.operator || foldedConditionHolds(condition, asciiLower(value))
+}
+
+function foldedConditionHolds(condition: AttributeCondition, actual: string): boolean {
   const expected = condition.value
   switch (condition.operator) {
     case '~=':
-      return expected !== '' && !SPACES_RE.test(expected) && asciiLower(value).split(SPACES_RE).includes(expected)
-    case '|=': {
-      const actual = asciiLower(value)
+      return !SPACES_RE.test(expected) && hasClassToken(actual, expected)
+    case '|=':
       return actual === expected || actual.startsWith(`${expected}-`)
-    }
     case '^=':
-      return expected !== '' && asciiLower(value).startsWith(expected)
+      return expected !== '' && actual.startsWith(expected)
     case '$=':
-      return expected !== '' && asciiLower(value).endsWith(expected)
+      return expected !== '' && actual.endsWith(expected)
     case '*=':
-      return expected !== '' && asciiLower(value).includes(expected)
+      return expected !== '' && actual.includes(expected)
     case '=':
-      return asciiLower(value) === expected
+      return actual === expected
     default:
       return true
   }
@@ -398,6 +419,23 @@ function getLocalName(el: Element): string {
   return localNameGetter ? localNameGetter.call(el) : el.tagName.toLowerCase()
 }
 
+/** 基准可先加载模块再创建 DOM，从探针所属窗口取得原型 getter，避开实例同名属性。 */
+export function createElementTagReader(probe: Element): ((element: Element) => string | null) | undefined {
+  const prototype = localNameGetter ? undefined : getOwnerDocument(probe)?.defaultView?.Element?.prototype
+  const getter = localNameGetter ?? (prototype && Object.getOwnPropertyDescriptor(prototype, 'localName')?.get)
+  if (!getter) return
+  return (element) => {
+    try {
+      const name: unknown = getter.call(element)
+      // XML 大小写、非 ASCII 名称等交回原生 CSS。
+      return typeof name === 'string' && SIMPLE_TAG_RE.test(name) ? name : null
+    } catch {
+      // 不兼容的跨 realm 接收者仍可使用原有匹配路径。
+      return null
+    }
+  }
+}
+
 function getAttributes(el: Element): NamedNodeMap {
   return attributesGetter ? attributesGetter.call(el) : el.attributes
 }
@@ -491,14 +529,21 @@ function lastTopCombinator(selector: string): { readonly type: string; readonly 
 
 let selectorRoundDepth = 0
 let selectorRoundId = 0
+// Repeated class strings in a list have the same eligible attribute rules. Cache only that
+// string comparison. The selector itself must still match the current element and its ancestry.
+let roundClassRules: WeakMap<readonly IndexedSelector[], Map<string, readonly string[]>> | undefined
 
 export function beginSelectorRound(): void {
-  if (selectorRoundDepth === 0) selectorRoundId++
+  if (selectorRoundDepth === 0) {
+    selectorRoundId++
+    roundClassRules = new WeakMap()
+  }
   selectorRoundDepth++
 }
 
 export function endSelectorRound(): void {
   if (selectorRoundDepth > 0) selectorRoundDepth--
+  if (selectorRoundDepth === 0) roundClassRules = undefined
 }
 
 const MEMO_UNSAFE_ATTRS: ReadonlySet<string> = new Set([
@@ -626,19 +671,43 @@ function classMatches(index: IgnoreIndex, element: Element, classValue: string):
   return false
 }
 
+function classRuleCandidates(entries: readonly IndexedSelector[], value: string): readonly string[] | undefined {
+  if (!roundClassRules || value.length > 512) return undefined
+  let byClass = roundClassRules.get(entries)
+  if (!byClass) {
+    byClass = new Map()
+    roundClassRules.set(entries, byClass)
+  }
+  const cached = byClass.get(value)
+  if (cached) return cached
+  if (byClass.size >= 256) return undefined
+  const eligible: string[] = []
+  const folded = asciiLower(value)
+  for (const entry of entries) {
+    if (!entry.condition?.operator || foldedConditionHolds(entry.condition, folded)) eligible.push(entry.selector)
+  }
+  byClass.set(value, eligible)
+  return eligible
+}
+
 /** 单个属性（名、值）命中索引的选择器是否匹配 */
 export function attributeMatches(index: IgnoreIndex, element: Element, name: string, value: string): boolean {
   const keyName = asciiLower(name)
   const indexed = index.byAttribute.get(keyName)
-  if (indexed) {
+  // Multiple page rules can examine the same class/href. Its ASCII fold is local to this read.
+  let folded: string | undefined
+  const classRules = keyName === 'class' && indexed ? classRuleCandidates(indexed, value) : undefined
+  if (classRules) {
+    if (anyMatches(element, classRules)) return true
+  } else if (indexed) {
     for (let i = 0; i < indexed.length; i++) {
       const entry = indexed[i]!
-      if ((!entry.condition || conditionHolds(entry.condition, value)) && fastSafeMatches(element, entry.selector))
-        return true
+      if (entry.condition?.operator && !foldedConditionHolds(entry.condition, folded ??= asciiLower(value))) continue
+      if (fastSafeMatches(element, entry.selector)) return true
     }
   }
   const byValue = index.byValue.get(keyName)
-  if (byValue && anyMatches(element, byValue.get(asciiLower(value)))) return true
+  if (byValue && anyMatches(element, byValue.get(folded ?? asciiLower(value)))) return true
   if (keyName === 'class') return classMatches(index, element, value)
   if (keyName !== 'id') return false
   if (getOwnerDocument(element)?.compatMode === 'BackCompat') {

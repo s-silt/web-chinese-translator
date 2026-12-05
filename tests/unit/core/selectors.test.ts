@@ -1,9 +1,11 @@
 import { describe, expect, it } from 'vitest'
 import {
   attributeMatches,
+  beginSelectorRound,
   compileIgnoreIndex,
   conditionHolds,
   elementMatches,
+  endSelectorRound,
   safeMatches,
   selectorKeys,
   splitSelectorList,
@@ -82,6 +84,45 @@ describe('selectorKeys', () => {
 })
 
 describe('conditionHolds', () => {
+  it('reuses only class-value candidates across elements, rule sets and detached or moved controls', () => {
+    const menu = element('<section class="menu"></section>')
+    const other = element('<aside></aside>')
+    const control = element('<button></button>')
+    const rules = ['.menu > button[class*="Run"]', 'aside > [class~="Close"]', '[class$="-ok"]']
+    const inverse = ['aside > button[class*="Run"]']
+    const first = compileIgnoreIndex(rules, control)
+    const second = compileIgnoreIndex(inverse, control)
+    beginSelectorRound()
+    try {
+      for (const value of ['Run', 'Close', 'x-ok', ...Array.from({ length: 260 }, (_, i) => `row-${i}`),
+        'Run', `Run${'x'.repeat(520)}`]) {
+        control.className = value
+        for (const parent of [menu, other]) {
+          parent.append(control)
+          expect(attributeMatches(first, control, 'class', value)).toBe(control.matches(rules.join(',')))
+          expect(attributeMatches(second, control, 'class', value)).toBe(control.matches(inverse[0]!))
+        }
+        control.remove()
+        expect(attributeMatches(first, control, 'class', value)).toBe(control.matches(rules.join(',')))
+      }
+    } finally {
+      endSelectorRound()
+    }
+  })
+
+  it('keeps each attribute rule independent across ASCII folding, CSS spaces and later edits', () => {
+    const el = document.createElement('button')
+    const selectors = ['[data-key^="Run" i]', '[data-key$="Open" i]', '[data-key*="rc-" i]',
+      '[data-key~="ACT" i]', '[data-key|="view" i]', '[data-key="Éx" i]']
+    const index = compileIgnoreIndex(selectors, el)
+    for (const space of [' ', '\t', '\r', '\n', '\f', '\u00a0']) {
+      for (const [value, expected] of [[`menu${space}ACT`, space !== '\u00a0'], ['RUNNER', true], ['prc-Button', true],
+        ['reOPEN', true], ['VIEW-menu', true], ['Éx', true], ['éX', false], ['react', false], ['', false]] as const) {
+        el.setAttribute('data-key', value)
+        expect(attributeMatches(index, el, 'data-key', value)).toBe(expected)
+      }
+    }
+  })
   it.each([
     ['~=', 'coderepository', 'url codeRepository', true],
     ['~=', 'code', 'codeRepository', false],

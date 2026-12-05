@@ -4,19 +4,23 @@
 import { isFormUiAttribute, isNativeField } from '../shared/editor-surface'
 import { TRANSLATABLE_ATTRIBUTES } from './ignore'
 import { applyRule, normalizeText } from './matcher'
-import { safeMatches } from './selectors'
+import { createElementTagReader, requiredSelectorTag, safeMatches } from './selectors'
 import type { AttributeRule, RegExpRule } from './types'
 
 const SAFE_RULE_ATTRIBUTES: ReadonlySet<string> = new Set(TRANSLATABLE_ATTRIBUTES)
 
-/** 属性名 → [选择器, 规则]，按优先级 */
-export type AttributeRuleSet = ReadonlyMap<string, readonly (readonly [selector: string, rule: RegExpRule])[]>
+type CompiledRule = readonly [selector: string, rule: RegExpRule, requiredTag?: string]
+
+/** 属性名 → 原优先级顺序的全部规则，含无法提取目标标签的选择器。 */
+export interface AttributeRuleSet extends ReadonlyMap<string, readonly CompiledRule[]> {
+  readonly readTag?: (element: Element) => string | null
+}
 
 export const EMPTY_ATTRIBUTE_RULES: AttributeRuleSet = new Map()
 
 /** 按属性名分组；选择器不合法、非安全可译属性或自矛盾值选择器丢弃 */
 export function compileAttributeRules(rules: readonly AttributeRule[], probe: Element): AttributeRuleSet {
-  const set = new Map<string, (readonly [string, RegExpRule])[]>()
+  const set = new Map<string, CompiledRule[]>()
   for (const [selector, name, pattern, replacement] of rules) {
     if (!SAFE_RULE_ATTRIBUTES.has(name) || new RegExp(`\\[\\s*${name}\\s*[~|^$*]?=`, 'i').test(selector)) continue
     try {
@@ -25,11 +29,12 @@ export function compileAttributeRules(rules: readonly AttributeRule[], probe: El
       continue
     }
     const list = set.get(name)
-    const entry = [selector, [pattern, replacement]] as const
+    const entry: CompiledRule = [selector, [pattern, replacement], requiredSelectorTag(selector)]
     if (list) list.push(entry)
     else set.set(name, [entry])
   }
-  return set
+  const readTag = createElementTagReader(probe)
+  return readTag ? Object.assign(set, { readTag }) : set
 }
 
 /**
@@ -44,9 +49,15 @@ export function applyAttributeRules(
   const list = set.get(name)
   if (!list || !SAFE_RULE_ATTRIBUTES.has(name) || (isNativeField(element) && !isFormUiAttribute(name))) return undefined
   const text = normalizeText(source)
-  for (const [selector, rule] of list) {
+  let tag: string | null | undefined
+  for (const [selector, rule, requiredTag] of list) {
     rule[0].lastIndex = 0
-    if (!rule[0].test(text) || !safeMatches(element, selector)) continue
+    if (!rule[0].test(text)) continue
+    if (requiredTag !== undefined) {
+      if (tag === undefined) tag = set.readTag?.(element) ?? null
+      if (tag !== null && tag !== requiredTag) continue
+    }
+    if (!safeMatches(element, selector)) continue
     rule[0].lastIndex = 0
     const result = applyRule(text, rule)
     if (result !== undefined) return result === text ? source : result

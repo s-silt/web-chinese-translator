@@ -145,26 +145,55 @@ async function exercise({ family, scenario }, index) {
     // Keep a reference to the server node only through the hydration identity comparison.
     await page.evaluate(() => {
       window.serverKeeper = document.querySelector('#keeper')
+      window.serverText = window.serverKeeper?.firstChild
+      if (window.serverKeeper && location.search.includes('unmarked')) {
+        const ref = new WeakRef(window.serverKeeper)
+        const observer = new MutationObserver(() => {
+          const el = ref.deref()
+          if (!el?.isConnected || el.textContent === 'Settings' || el.textContent !== el.title) return
+          window.firstRealTranslation = { text: el.textContent, at: performance.now() }
+          observer.disconnect()
+        })
+        observer.observe(window.serverKeeper, { subtree: true, characterData: true, childList: true, attributes: true, attributeFilter: ['title'] })
+      }
     })
     await page.addScriptTag({ path: join(assets, family + '.js') })
     const early = scenario.startsWith('github') || scenario.startsWith('unmarked') || scenario === 'translate-fence'
-    if (early) await isolated('engine.set("zh-CN")')
+    if (early) await isolated('globalThis.scanBegan = performance.now(); engine.set("zh-CN")')
     row.preHydrationText = await page
       .locator('#keeper')
       .first()
       .textContent({ timeout: 1000 })
       .catch(() => null)
-    await page.evaluate(async () => {
+    if (scenario.startsWith('unmarked')) {
+      row.preHydrationTitle = await page.locator('#keeper').getAttribute('title')
+      await check(row.preHydrationText === 'Settings' && row.preHydrationTitle === 'Settings',
+        'Initial scan changed server text or title before hydration')
+    }
+    const atMount = await page.evaluate(async () => {
+      const el = document.querySelector('#keeper')
+      const source = el && { text: el.textContent, title: el.title, elementIdentity: el === window.serverKeeper,
+        textIdentity: el.firstChild === window.serverText }
       window.fixture = await window.mountFixture()
+      return source
     })
+    if (scenario.startsWith('unmarked')) {
+      row.atMount = atMount
+      await check(atMount?.text === 'Settings' && atMount.title === 'Settings' &&
+        atMount.elementIdentity && atMount.textIdentity, 'Server source changed at entry to the genuine framework mount')
+    }
     const hydration = await page.evaluate(() => {
       const same = !window.serverKeeper || window.serverKeeper === document.querySelector('#keeper')
+      const textSame = !window.serverText || window.serverText === document.querySelector('#keeper')?.firstChild
       delete window.serverKeeper
-      return { same, errors: window.hydrationErrors ?? [] }
+      delete window.serverText
+      return { same, textSame, errors: window.hydrationErrors ?? [] }
     })
     row.recoverable = hydration.errors
     row.serverNodePreserved = hydration.same
+    row.serverTextPreserved = hydration.textSame
     await check(hydration.same, 'Hydration replaced the original server node')
+    await check(hydration.textSame, 'Hydration replaced the original server Text')
     if (scenario === 'bilingual') {
       await page.locator('react-app.loaded').waitFor({ state: 'attached' })
       await page.evaluate(() => {
@@ -346,6 +375,18 @@ async function exercise({ family, scenario }, index) {
       await check(observed.identity, 'Keeper/text replaced at ' + i)
       await check(observed.structure, 'Reordered list/assigned slot changed shape at ' + i)
       await check(observed.value, 'Rendered text at ' + i + ' ' + JSON.stringify({ mode, state, expected, observed }))
+      if (i === 0 && scenario.startsWith('unmarked')) {
+        const witness = await page.evaluate(() => window.firstRealTranslation)
+        const started = await isolated('scanBegan')
+        row.firstTranslation = {
+          source: row.preHydrationText,
+          text: observed.keeper,
+          expected: expected.Settings,
+          correct: observed.value && observed.identity,
+          firstObservedMs: witness?.text === expected.Settings ? Math.round((witness.at - started) * 100) / 100 : null,
+          elapsedMs: Math.round(await isolated('performance.now() - scanBegan') * 100) / 100,
+        }
+      }
       row.rounds++
     }
     await page.evaluate(async () => {
