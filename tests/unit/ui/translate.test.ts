@@ -678,6 +678,13 @@ describe.skipIf(!App)('文本翻译窗口', () => {
 
 async function chooseLanguage(wrapper: VueWrapper, testId: string, label: string): Promise<void> {
   const trigger = wrapper.get(`[data-test="${testId}"]`)
+  if (trigger.classes('ui-lang-picker')) {
+    await trigger.get('[data-action="more"]').trigger('click')
+    const choice = trigger.findAll('[role="option"]').find((item) => item.get('.ui-lang-autonym').text() === label)
+    if (choice === undefined) throw new Error(`未找到选项：${label}`)
+    await choice.trigger('click')
+    return
+  }
   await trigger.trigger('click')
   const id = trigger.attributes('aria-controls') ?? ''
   const option = wrapper

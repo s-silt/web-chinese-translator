@@ -196,7 +196,7 @@ describe('translateTexts 请求', () => {
     }
     const contextContent = contextBody.messages[0]?.content ?? ''
     expect(createHash('sha256').update(contextContent).digest('hex')).toBe(
-      '7c01ca1c337a6acae1cc92ddf438dc0dcd1210925e9cd465b2e0cad1ca9e6f75',
+      '1ae4c9300193fef6553bf8946390ed49be258822259864f1654285dc7462bbb8',
     )
     expect(contextContent).not.toContain('The source language is')
   })

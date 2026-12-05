@@ -1,3 +1,4 @@
+import { ensureMaskStyle, toggleMaskReveal } from './learning-mask'
 import type { BilingualStyle } from './preferences-extra'
 
 export const BILINGUAL_ATTR = 'data-wt-bilingual'
@@ -18,6 +19,7 @@ ${LINE_SELECTOR} {
   line-height: 1.55;
   font-weight: 400;
   white-space: pre-wrap;
+  unicode-bidi: plaintext;
   cursor: pointer;
   transition: opacity 120ms ease;
 }
@@ -75,6 +77,7 @@ function createBilingualSpan(doc: Document, translatedText: string, variant: Bil
   el.setAttribute(BILINGUAL_ATTR, '1')
   updateBilingualVariant(el, variant)
   el.className = 'wt-bilingual-line'
+  el.dir = 'auto'
   el.textContent = translatedText
   el.tabIndex = 0
   el.setAttribute('role', 'button')
@@ -82,6 +85,7 @@ function createBilingualSpan(doc: Document, translatedText: string, variant: Bil
   el.addEventListener('click', (event) => {
     event.stopPropagation()
     event.preventDefault()
+    if (toggleMaskReveal(el)) return
     const collapsed = el.getAttribute('data-wt-bilingual-collapsed') === '1'
     if (collapsed) el.removeAttribute('data-wt-bilingual-collapsed')
     else el.setAttribute('data-wt-bilingual-collapsed', '1')
@@ -115,6 +119,7 @@ export function attachBilingualNode(
   ensureBilingualStyle(anchor)
   const el = createBilingualSpan(doc, translatedText, variant)
   parent.insertBefore(el, insertionPoint.nextSibling)
+  ensureMaskStyle(el)
   return el
 }
 
@@ -129,6 +134,7 @@ export function attachBilingualBlock(
   ensureBilingualStyle(block)
   const el = createBilingualSpan(doc, translatedText, variant)
   block.appendChild(el)
+  ensureMaskStyle(el)
   return el
 }
 

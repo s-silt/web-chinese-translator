@@ -130,7 +130,8 @@ import {
   restoreAutomaticPause,
   scheduleModelTask,
 } from './scheduler'
-import { CompletionCancelledError, requestModelList, setCompletionUsageObserver } from './transport'
+import { getLanguagePreferences, siteLanguage } from './language-preferences'
+import { CompletionCancelledError, requestCompletion, requestModelList, setCompletionUsageObserver } from './transport'
 import { installTextStreamPort, streamTranslatedText, type TextStream } from './background-stream'
 import {
   installSiteScriptSync,
@@ -1192,15 +1193,19 @@ async function handleTranslate(
       throw new CompletionCancelledError()
     }
     controller.recentSites = context === undefined ? [] : context.recentPages.map((entry) => entry.site)
+    const siteReading = feature === undefined && origin !== ''
+      ? siteLanguage(await getLanguagePreferences(), new URL(origin).hostname, 'reading')
+      : undefined
     const requestSnapshot: ModelSnapshot =
       feature === undefined
-        ? snapshot
+        ? siteReading === undefined ? snapshot : { ...snapshot, config: { ...snapshot.config, targetLanguage: siteReading } }
         : {
             ...snapshot,
             config: {
               ...snapshot.config,
               sourceLanguage: snapshot.config.inputSourceLanguage,
               targetLanguage: message.inputTargetLanguage ?? snapshot.config.inputTargetLanguage,
+              scene: 'input',
             },
           }
     const queueMode = message.mode === 'auto' ? 'auto' : 'selection'
@@ -2587,6 +2592,31 @@ function installCommandListener(): void {
   } catch {
     void 0
   }
+}
+
+/**
+ * 语言学习的一次模型调用：沿用页面翻译（scene='page'，须本站已开启自动翻译或手动翻译过）
+ * 或输入翻译（scene='input'）的全部放行检查，再以给定提示词请求一次补全。
+ */
+export async function learningCompletion(
+  sender: MessageSender,
+  scene: 'page' | 'input',
+  system: string,
+  user: string,
+): Promise<string> {
+  const url = sender.url ?? ''
+  if (sender.tab?.incognito === true || sender.tab?.id === undefined) throw new TranslationError('无权访问')
+  const snapshot = await modelSnapshot(scene)
+  const controller = new AbortController()
+  const origin = normalizeOrigin(url)
+  const policy: DispatchPolicy = scene === 'input'
+    ? { origin, pageSender: sender, feature: 'input', manualInput: true, sensitive: isSensitivePage(url) }
+    : { origin, pageSender: sender, auto: true, sensitive: isSensitivePage(url) }
+  await assertDispatchAllowed(snapshot, controller.signal, policy)
+  return scheduleModelTask('automatic', async (signal) => {
+    await assertDispatchAllowed(snapshot, signal, policy)
+    return requestCompletion(modelRequestConfig(snapshot), system, user, snapshot.apiKey, signal)
+  }, controller.signal)
 }
 
 export function installTranslationBackground(): void {

@@ -49,6 +49,7 @@
         <CustomEntriesSection />
       </div>
       <AppearanceSection v-if="translationSupported" v-show="currentNav === 'appearance-title'" />
+      <LearningSection v-if="translationSupported" v-show="currentNav === 'wt-learning-title'" />
       <section v-show="currentNav === 'about-title'" class="section" aria-labelledby="about-title">
         <h2 id="about-title" class="section-title">{{ t('about') }}</h2>
         <dl class="pairs">
@@ -80,6 +81,7 @@ import DictionarySection from './DictionarySection.vue'
 import ExcludedPathsSection from './ExcludedPathsSection.vue'
 import GeneralSection from '../popup/GeneralSection.vue'
 import LanguageSection from '../popup/LanguageSection.vue'
+import LearningSection from './LearningSection.vue'
 import ToolsSection from './ToolsSection.vue'
 import TranslationSection from './TranslationSection.vue'
 
@@ -102,6 +104,7 @@ const navLinks: readonly { target: string; key: MessageKey; group: NavGroupKey }
   { target: 'appearance-title', key: 'navAppearance', group: 'navGroupGeneral' },
   { target: 'wt-title', key: 'navModel', group: 'navGroupTranslation' },
   { target: 'wt-tools-title', key: 'navTools', group: 'navGroupTranslation' },
+  { target: 'wt-learning-title', key: 'wtLearnSection', group: 'navGroupTranslation' },
   { target: 'wt-dictionary-title', key: 'navSites', group: 'navGroupDictionary' },
   { target: 'github-title', key: 'navGithub', group: 'navGroupAdvanced' },
   { target: 'about-title', key: 'navAbout', group: 'navGroupAdvanced' },

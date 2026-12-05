@@ -1,0 +1,274 @@
+import 'fake-indexeddb/auto'
+import fc from 'fast-check'
+import { readFileSync } from 'node:fs'
+import { describe, expect, it } from 'vitest'
+import { attachBilingualBlock, removeBilingualNode } from '../../../src/translation/bilingual'
+import { LANGUAGE_CATALOG, LANGUAGE_CODES, searchLanguages, type LanguageCode } from '../../../src/translation/language-catalog'
+import { detectLanguage } from '../../../src/translation/language-detect'
+import { LANGUAGE_DETECT_MODEL } from '../../../src/translation/language-detect-model'
+import { chipLanguages, complementaryInputLanguage, nativeLanguageOf, pushRecent, sanitizeLanguagePreferences } from '../../../src/translation/language-preferences'
+import { MASK_CSS, setLearningMask, toggleMaskReveal } from '../../../src/translation/learning-mask'
+import { parseCoachTip, parseGlossResult } from '../../../src/translation/learning-prompts'
+import { collectHits, HIGHLIGHT_NAME, createVaultHighlighter } from '../../../src/translation/learning-vault-highlight'
+import { glossRange, paragraphText } from '../../../src/translation/learning-gloss'
+import { isCandidateDraft, joinsWithoutSpaces, looksLikeTargetLanguage } from '../../../src/translation/target-language'
+import { exportAnkiTsv, exportMarkdown, listVocab, saveVocab, tsvCell, VAULT_LIMIT, type VocabEntry, type VocabHint } from '../../../src/translation/vocab-vault'
+import { gzipSync } from 'node:zlib'
+
+describe('30 语目录与检索', () => {
+  it('收录三个梯队共 30 种语言，元数据齐全', () => {
+    expect(LANGUAGE_CODES).toHaveLength(30)
+    for (const code of LANGUAGE_CODES) {
+      const info = LANGUAGE_CATALOG[code]
+      for (const name of Object.values(info.names)) expect(name.trim()).not.toBe('')
+      expect(info.autonym.trim()).not.toBe('')
+    }
+    expect(LANGUAGE_CODES.filter((c) => LANGUAGE_CATALOG[c].rtl)).toEqual(['ar', 'he', 'fa'])
+    expect(LANGUAGE_CODES.filter((c) => joinsWithoutSpaces(c))).toEqual(['zh-CN', 'zh-TW', 'ja', 'th'])
+  })
+
+  it.each([
+    ['ry', 'ja'], ['ri', 'ja'], ['ja', 'ja'], ['日', 'ja'], ['xby', 'es'], ['es', 'es'], ['spa', 'es'],
+    ['Español', 'es'], ['espanol', 'es'], ['ar', 'ar'], ['עברית', 'he'], ['fil', 'tl'], ['ftzw', 'zh-TW'],
+  ] as const)('%s 首位命中 %s', (query, code) => {
+    expect(searchLanguages(query)[0]).toBe(code)
+  })
+
+  it('属性：每种语言都能用代码、自称、五种界面名称、英文名前缀检索到', () => {
+    fc.assert(fc.property(fc.constantFrom(...LANGUAGE_CODES), fc.integer({ min: 1, max: 4 }), (code, n) => {
+      const info = LANGUAGE_CATALOG[code]
+      const keys = [code, info.autonym, ...Object.values(info.names), info.names.en.slice(0, n + 1)]
+      for (const key of keys) expect(searchLanguages(key)).toContain(code)
+    }))
+  })
+
+  it('空检索返回全部，无匹配返回空', () => {
+    expect(searchLanguages('')).toHaveLength(30)
+    expect(searchLanguages('zzqx')).toEqual([])
+  })
+})
+
+interface Fixture { samples: Record<string, string[]> }
+const fixture = JSON.parse(readFileSync('tests/fixtures/lang-learn/holdout-sample.json', 'utf8')) as Fixture
+
+describe('30 语短句判别器', () => {
+  it('模型压缩后不超过 3 KB', () => {
+    expect(gzipSync(Buffer.from(LANGUAGE_DETECT_MODEL, 'utf8'), { level: 9 }).length).toBeLessThanOrEqual(3072)
+  })
+
+  it('Holdout 抽样：任意互译的判定准确率 ≥ 97%，首选准确率 ≥ 90%', () => {
+    let top = 0
+    let total = 0
+    let pairOk = 0
+    let pairs = 0
+    for (const [gold, texts] of Object.entries(fixture.samples)) {
+      for (const text of texts) {
+        const got = detectLanguage(text).language
+        total += 1
+        if (got === gold) top += 1
+        for (const target of LANGUAGE_CODES) {
+          pairs += 1
+          if ((got === target) === (gold === target)) pairOk += 1
+        }
+      }
+    }
+    expect(Object.keys(fixture.samples)).toHaveLength(30)
+    expect(pairOk / pairs).toBeGreaterThanOrEqual(0.97)
+    expect(top / total).toBeGreaterThanOrEqual(0.9)
+  })
+
+  it('同属拉丁字母的语言互译不再误判为已是目标语言', () => {
+    expect(looksLikeTargetLanguage('¿Dónde está la estación de tren más cercana?', 'en')).toBe(false)
+    expect(looksLikeTargetLanguage('¿Dónde está la estación de tren más cercana?', 'es')).toBe(true)
+    expect(isCandidateDraft('Je ne sais pas ce que tu veux dire par là', 'auto', 'en')).toBe(true)
+    expect(isCandidateDraft('Je ne sais pas ce que tu veux dire par là', 'auto', 'fr')).toBe(false)
+    expect(isCandidateDraft('Ich habe heute leider keine Zeit für das Meeting', 'auto', 'de')).toBe(false)
+    expect(isCandidateDraft('I do not have time for the meeting today', 'auto', 'de')).toBe(true)
+  })
+
+  it('母语混写草稿交给模型', () => {
+    expect(isCandidateDraft('How to 规避这个内存泄漏 before release?', 'auto', 'en')).toBe(true)
+    expect(isCandidateDraft('Привет, как дела у тебя сегодня?', 'auto', 'uk')).toBe(true)
+    expect(isCandidateDraft('سلام، امروز حالت چطور است؟', 'auto', 'fa')).toBe(false)
+  })
+})
+
+describe('RTL 与毛玻璃遮罩', () => {
+  it('属性：任意译文行都带 dir="auto"，样式用 unicode-bidi: plaintext', () => {
+    fc.assert(fc.property(fc.string({ minLength: 1, maxLength: 40 }), fc.constantFrom('مرحبا بالعالم', 'שלום עולם', 'سلام دنیا', ''), (text, rtl) => {
+      const block = document.body.appendChild(document.createElement('p'))
+      block.textContent = 'Hello'
+      const line = attachBilingualBlock(block, `${rtl}${text}`)!
+      expect(line.dir).toBe('auto')
+      expect(document.head.querySelector('[data-wt-bilingual-style]')?.textContent).toContain('unicode-bidi: plaintext')
+      removeBilingualNode(line)
+      block.remove()
+    }))
+  })
+
+  it('开启后注入一张遮罩样式表，点击固定显影；关闭后移除', () => {
+    setLearningMask(true)
+    const block = document.body.appendChild(document.createElement('p'))
+    const line = attachBilingualBlock(block, '译文')!
+    expect([...document.querySelectorAll('style[data-wt-learning-mask]')]).toHaveLength(1)
+    expect(MASK_CSS).toContain('filter: blur(5px)')
+    expect(MASK_CSS).toContain('transition: filter 120ms ease')
+    line.click()
+    expect(line.getAttribute('data-wt-mask-reveal')).toBe('1')
+    expect(line.hasAttribute('data-wt-bilingual-collapsed')).toBe(false)
+    expect(toggleMaskReveal(line)).toBe(true)
+    expect(line.hasAttribute('data-wt-mask-reveal')).toBe(false)
+    setLearningMask(false)
+    expect(document.querySelector('style[data-wt-learning-mask]')).toBeNull()
+    line.click()
+    expect(line.getAttribute('data-wt-bilingual-collapsed')).toBe('1')
+    removeBilingualNode(line)
+    block.remove()
+  })
+})
+
+class FakeHighlight extends Set<AbstractRange> {
+  constructor(...ranges: AbstractRange[]) { super(ranges) }
+}
+class FakeStaticRange {
+  readonly startContainer: Node
+  readonly startOffset: number
+  readonly endContainer: Node
+  readonly endOffset: number
+  readonly collapsed = false
+  constructor(init: StaticRangeInit) {
+    this.startContainer = init.startContainer
+    this.startOffset = init.startOffset
+    this.endContainer = init.endContainer
+    this.endOffset = init.endOffset
+  }
+}
+
+function installHighlightApi(): Map<string, FakeHighlight> {
+  const registry = new Map<string, FakeHighlight>()
+  for (const g of [globalThis, window] as unknown as Record<string, unknown>[]) {
+    g.Highlight = FakeHighlight
+    g.StaticRange = FakeStaticRange
+  }
+  // happy-dom 的 CSS 是每次读取都新建的 getter：换成固定对象
+  const css = { highlights: registry, supports: () => true, escape: (v: string) => v }
+  for (const target of new Set<object>([globalThis, window])) Object.defineProperty(target, 'CSS', { configurable: true, value: css })
+  return registry
+}
+
+const hint = (term: string): VocabHint => ({ term, gloss: 'g', title: 't', url: 'https://example.com/', seenAt: 0 })
+
+describe('CSS.highlights 生词偶遇', () => {
+  it('属性：高亮不改动宿主 DOM（零节点、零属性、零文本变更）', () => {
+    const registry = installHighlightApi()
+    fc.assert(fc.property(
+      fc.array(fc.constantFrom('ephemeral', 'serendipity', 'React', 'state', 'hook', 'render'), { minLength: 1, maxLength: 4 }),
+      fc.array(fc.constantFrom('<p>The ephemeral state</p>', '<div><b>React</b> hook <code>render</code></div>', '<ul><li>serendipity!</li></ul>', '<span>plain</span>'), { minLength: 1, maxLength: 5 }),
+      (terms, chunks) => {
+        document.body.innerHTML = chunks.join('')
+        const before = document.documentElement.outerHTML
+        const records: MutationRecord[] = []
+        const observer = new MutationObserver((list) => records.push(...list))
+        observer.observe(document.documentElement, { subtree: true, childList: true, attributes: true, characterData: true })
+        const highlighter = createVaultHighlighter(document)!
+        highlighter.update(terms.map(hint))
+        records.push(...observer.takeRecords())
+        observer.disconnect()
+        expect(records).toEqual([])
+        expect(document.documentElement.outerHTML).toBe(before)
+        expect(document.querySelector('mark')).toBeNull()
+        const ranges = [...(registry.get(HIGHLIGHT_NAME) ?? [])]
+        for (const range of ranges) {
+          const text = range.startContainer.nodeValue!.slice(range.startOffset, range.endOffset)
+          expect(terms.map((t) => t.toLowerCase())).toContain(text.toLowerCase())
+          expect(range.startContainer.parentElement?.closest('code')).toBeNull()
+        }
+        highlighter.dispose()
+        expect(registry.has(HIGHLIGHT_NAME)).toBe(false)
+      },
+    ), { numRuns: 60 })
+  })
+
+  it('按词边界匹配，跳过代码与可编辑区', () => {
+    installHighlightApi()
+    document.body.innerHTML = '<p>stateful state</p><code>state</code><div contenteditable="true">state</div>'
+    const hits = collectHits(document.body, [hint('state')])
+    expect(hits).toHaveLength(1)
+    expect(hits[0]!.range.startOffset).toBe(9)
+  })
+})
+
+describe('难词微注不动宿主', () => {
+  it('行内代码包进反引号，词条区间落在非代码文本里', () => {
+    installHighlightApi()
+    document.body.innerHTML = '<p>Call <code>debounce</code> to debounce the ubiquitous handler.</p>'
+    const p = document.querySelector('p')!
+    expect(paragraphText(p).text).toContain('`debounce`')
+    const range = glossRange(p, 'debounce')!
+    expect(range.startContainer.parentElement?.tagName).toBe('P')
+    const glosses = parseGlossResult([[{ term: 'ubiquitous', gloss: '无处不在' }, { term: 'debounce', gloss: 'x' }, { term: 'missing', gloss: 'y' }]], ['Call `debounce` to debounce the ubiquitous handler.'])
+    expect(glosses).toEqual([[{ term: 'ubiquitous', gloss: '无处不在' }, { term: 'debounce', gloss: 'x' }]])
+    expect(parseGlossResult([[{ term: 'debounce', gloss: 'x' }]], ['only `debounce` here'])).toEqual([[]])
+  })
+
+  it('写作点拨不超过 30 字', () => {
+    expect([...parseCoachTip({ tip: '一'.repeat(50) })]).toHaveLength(30)
+    expect(parseCoachTip({ tip: 'avoid → steer clear of' })).toBe('avoid → steer clear of')
+    expect(parseCoachTip('nope')).toBe('')
+  })
+})
+
+const entry = (term: string): Omit<VocabEntry, 'key'> & { key: string } => ({
+  key: term, term, gloss: 'g', context: 'c', title: 't', url: 'https://e.com/', createdAt: 0, seenAt: 0, encounters: 1, starred: false,
+})
+
+describe('生词库', () => {
+  it('并发收藏同一词不丢计数', async () => {
+    await Promise.all(Array.from({ length: 20 }, () => saveVocab({ term: 'Concurrency', gloss: '并发', context: '', title: '', url: '' })))
+    const saved = (await listVocab()).find((e) => e.key === 'concurrency')!
+    expect(saved.encounters).toBe(20)
+  })
+
+  it('超出上限时淘汰最久未见的未钉选词条', async () => {
+    const base = 10_000
+    for (let i = 0; i < VAULT_LIMIT + 3; i += 1) await saveVocab({ term: `w${i}`, gloss: '', context: '', title: '', url: '' }, base + i)
+    const all = await listVocab()
+    expect(all.length).toBeLessThanOrEqual(VAULT_LIMIT)
+    expect(all.some((e) => e.key === `w${VAULT_LIMIT + 2}`)).toBe(true)
+  }, 60_000)
+
+  it('属性：Anki TSV 每行恰好 3 列，字段内无制表符与换行，公式前缀被中和', () => {
+    fc.assert(fc.property(fc.array(fc.record({ term: fc.string(), gloss: fc.string(), context: fc.string(), title: fc.string() }), { maxLength: 8 }), (rows) => {
+      const tsv = exportAnkiTsv(rows.map((r) => ({ ...entry(r.term), ...r })))
+      const lines = tsv.trimEnd().split('\n').filter((l) => !l.startsWith('#'))
+      expect(lines).toHaveLength(rows.length)
+      for (const line of lines) {
+        const cells = line.split('\t')
+        expect(cells).toHaveLength(3)
+        for (const cell of cells) expect(cell).not.toMatch(/^[=+\-@#]/)
+      }
+    }))
+    expect(tsvCell('=HYPERLINK("x")')).toBe(`'=HYPERLINK("x")`)
+    expect(exportMarkdown([entry('a*b')], '复习')).toContain('a\\*b')
+  })
+})
+
+describe('语言偏好与智能默认', () => {
+  it('浏览器语言 → 阅读母语与互补输入语', () => {
+    expect(nativeLanguageOf(['zh-TW', 'en'])).toBe('zh-TW')
+    expect(nativeLanguageOf(['zh-Hans-CN'])).toBe('zh-CN')
+    expect(nativeLanguageOf(['fil-PH'])).toBe('tl')
+    expect(nativeLanguageOf(['xx'])).toBe('en')
+    expect(complementaryInputLanguage('zh-CN', ['zh-CN'])).toBe('en')
+    expect(complementaryInputLanguage('en', ['en-US', 'de-DE'])).toBe('de')
+    expect(complementaryInputLanguage('en', ['en-US'])).toBe('es')
+  })
+
+  it('胶囊条 3 个：钉选优先、含当前值；非法存储被清洗', () => {
+    const prefs = pushRecent(pushRecent(sanitizeLanguagePreferences({ pinned: ['ko', 'xx'], recent: [], sites: { 'bad host': { reading: 'ja' } } }), 'fr'), 'de')
+    expect(prefs.pinned).toEqual(['ko'])
+    expect(prefs.sites).toEqual({})
+    expect(chipLanguages(prefs, 'ko', ['en'])).toEqual(['ko', 'de', 'fr'])
+    expect(chipLanguages(prefs, 'ar' as LanguageCode, ['en'])).toEqual(['ar', 'ko', 'de'])
+  })
+})

@@ -37,10 +37,10 @@
         <section class="translate-pane" aria-labelledby="wt-text-target-label" :aria-busy="busy" :data-wt-page-hidden="pageHidden ? '' : undefined">
           <div class="translate-pane-head">
             <span id="wt-text-target-label" class="ui-label">{{ t('wtTargetLanguage') }}</span>
-            <UiSelect :model-value="target" :options="targetOptions" aria-labelledby="wt-text-target-label" data-test="wt-text-target" @update:model-value="setLang('target', $event)" />
+            <UiLanguagePicker :model-value="target" :label="t('wtTargetLanguage')" data-test="wt-text-target" @update:model-value="setLang('target', $event)" />
           </div>
           <label id="wt-text-result-label" class="ui-label" :for="RESULT_ID">{{ t('wtPanelResult') }}</label>
-          <UiTextarea :id="RESULT_ID" :model-value="result" class="translate-result" data-test="wt-text-result" :placeholder="t('textTranslateResultEmpty')" readonly :aria-busy="busy" />
+          <UiTextarea :id="RESULT_ID" :model-value="result" class="translate-result" dir="auto" data-test="wt-text-result" :placeholder="t('textTranslateResultEmpty')" readonly :aria-busy="busy" />
           <span v-if="busy" class="wt-progress" aria-hidden="true"><span /></span>
         </section>
       </div>
@@ -88,6 +88,7 @@ import type { TranslationConfig } from '../../translation/config'
 import { MAX_REQUEST_TIMEOUT_MS, QUEUE_WAIT_LIMIT_MS, type FailureCode } from '../../translation/failure'
 import { createId } from '../../translation/id'
 import { isTranslationReply, TEXT_STREAM_PORT, type TranslationFailure, type TranslationMessage, type TranslationReply } from '../../translation/messages'
+import UiLanguagePicker from '../../components/ui/UiLanguagePicker.vue'
 import { TARGET_LANGUAGES, TARGET_LANGUAGE_NATIVE_LABEL, type SourceLanguage, type TargetLanguage } from '../../translation/target-language'
 
 const MAX_TEXT = 6000, INPUT_ID = 'wt-text-input', RESULT_ID = 'wt-text-result', COUNT_ID = 'wt-text-count', SUBMIT_HINT_ID = 'wt-text-submit-hint', COPY_HINT_ID = 'wt-text-copy-hint', LOGO_URL = '/icon/48.png'

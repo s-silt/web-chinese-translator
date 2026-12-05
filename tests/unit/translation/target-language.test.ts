@@ -31,12 +31,13 @@ describe('looksLikeTargetLanguage', () => {
     expect(looksLikeTargetLanguage('你好', 'en')).toBe(false)
   })
 
-  it('es/fr/de/pt 不能只凭 ASCII 判定', () => {
+  it('es/fr/de/pt 由判别器区分，单词太短时不下结论', () => {
     for (const language of ['es', 'fr', 'de', 'pt'] as const) {
       expect(looksLikeTargetLanguage('Hello', language)).toBe(false)
-      expect(looksLikeTargetLanguage('Bonjour', language)).toBe(false)
       expect(joinsWithoutSpaces(language)).toBe(false)
     }
+    expect(looksLikeTargetLanguage('Je ne sais pas ce que tu veux dire', 'fr')).toBe(true)
+    expect(looksLikeTargetLanguage('Je ne sais pas ce que tu veux dire', 'en')).toBe(false)
   })
 })
 
@@ -95,8 +96,7 @@ describe('isCandidateDraft', () => {
 
 describe('isCandidateDraft 手动触发', () => {
   it('自动检测下字形像目标语言的草稿：自动预览跳过，手动触发仍发送', () => {
-    // 无重音法语 → 英语、简体 → 繁体：字形无法区分
-    expect(isCandidateDraft('Bonjour le monde', 'auto', 'en')).toBe(false)
+    // 简体与繁体共用的字形无法区分
     expect(isCandidateDraft('Bonjour le monde', 'auto', 'en', true)).toBe(true)
     expect(isCandidateDraft('你好', 'auto', 'zh-TW')).toBe(false)
     expect(isCandidateDraft('你好', 'auto', 'zh-TW', true)).toBe(true)

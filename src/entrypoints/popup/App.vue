@@ -59,6 +59,8 @@
       <p class="ui-hint">{{ t('textTranslateEntryHint') }}</p>
     </section>
 
+    <TranslationLanguages v-if="translationSupported" class="popup-section" />
+
     <TranslationControls
       class="popup-section"
       :github-state="state"
@@ -109,6 +111,7 @@ import { THEME_MESSAGE, useI18n, useUiPreferencesSync } from '../../components/u
 import { isFirefoxBuild } from '../../shared/extension'
 import PageStatusCard from './PageStatusCard.vue'
 import TranslationControls from './TranslationControls.vue'
+import TranslationLanguages from './TranslationLanguages.vue'
 import { usePopup } from './usePopup'
 import { provideTranslationControls } from './useTranslationControls'
 
