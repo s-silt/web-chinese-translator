@@ -53,7 +53,7 @@
     "@tiptap/core": "3.34.0",
     "@tiptap/pm": "3.34.0",
     "@tiptap/starter-kit": "3.34.0",
-    "@types/lodash": "4.17.27",
+    "@types/lodash": "4.17.28",
     "@types/node": "^26.6.6",
     "@types/react": "19.3.0",
     "@vitejs/plugin-vue": "^6.0.10",
