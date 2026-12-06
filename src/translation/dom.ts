@@ -2148,14 +2148,25 @@ export function createDomEngine(options: DomEngineOptions): DomEngine {
           overlays.add(mutation.target)
         }
       }
+      const isPopoverOpen = (el: Element): boolean => {
+        try { return el.matches(':popover-open') } catch { return false }
+      }
+      const populatedOpen = new Set<Element>()
       for (const target of populated) {
-        if (!overlays.has(target) && closestComposed(target, TRANSIENT_UI_SELECTOR) && !isExcludedElement(target)) overlays.add(target)
+        if (overlays.has(target) || isExcludedElement(target)) continue
+        const host = closestComposed(target, TRANSIENT_UI_SELECTOR)
+        if (!host) continue
+        overlays.add(target)
+        if ((host.localName !== 'dialog' || (host as HTMLDialogElement).open) &&
+            (!host.hasAttribute('popover') || isPopoverOpen(host))) {
+          populatedOpen.add(target)
+        }
       }
       let triedSlice = false
       for (const overlay of overlays) {
         if (overlay.closest('[data-wt-root]')) continue
-        const candidate: boolean = !triedSlice && !hydration.pending && isTransientUi(overlay) &&
-          overlay.localName !== 'dialog' && !overlay.hasAttribute('popover')
+        const candidate: boolean = !triedSlice && !hydration.pending &&
+          (populatedOpen.has(overlay) || (isTransientUi(overlay) && overlay.localName !== 'dialog' && !overlay.hasAttribute('popover')))
         const immediate = candidate && smallOverlayNodes(overlay, isExcludedChild) !== undefined
         triedSlice ||= candidate
         scanner.expedite(overlay, immediate)

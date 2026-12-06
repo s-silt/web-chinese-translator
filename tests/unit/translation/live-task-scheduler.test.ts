@@ -97,6 +97,45 @@ describe('cooperative DOM tasks', () => {
     expect(scanner.busy).toBe(false)
   })
 
+  it('commits small child and characterData updates inside an open overlay before postTask runs', async () => {
+    vi.spyOn(document, 'readyState', 'get').mockReturnValue('complete')
+    const deferred: (() => Promise<void>)[] = []
+    vi.stubGlobal('scheduler', {
+      postTask(run: () => Promise<void>) {
+        deferred.push(run)
+        return Promise.resolve()
+      },
+    })
+    engine = createDomEngine({
+      fixedEnabled: () => true,
+      autoEnabled: () => false,
+      targetLanguage: () => 'zh-CN',
+      translateFixed: text => (text === 'Cancel' ? '取消' : text === 'Close' ? '关闭' : undefined),
+      onAutoBatch() {},
+    })
+    engine.start()
+    for (const native of [true, false]) {
+      const panel = document.createElement(native ? 'dialog' : 'div')
+      if (native) panel.setAttribute('open', '')
+      else {
+        panel.setAttribute('role', 'dialog')
+        panel.setAttribute('cmdk-root', '')
+      }
+      document.body.replaceChildren(panel)
+      await Promise.resolve()
+      const button = document.createElement('button')
+      const label = document.createTextNode('Fixture skeleton')
+      button.append(label)
+      panel.append(button)
+      await Promise.resolve()
+      label.data = 'Close'
+      await Promise.resolve()
+      // Simulate requestAnimationFrame arriving before queued scheduler.postTask macrotasks execute.
+      expect(label.data).toBe('关闭')
+      expect(button.firstChild).toBe(label)
+    }
+  })
+
   it('counts excluded siblings against the ordinary scan budget', async () => {
     vi.useFakeTimers()
     vi.stubGlobal('scheduler', undefined)
