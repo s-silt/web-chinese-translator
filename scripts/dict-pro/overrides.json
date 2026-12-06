@@ -1,0 +1,220 @@
+{
+  "_note": "人工复核 GPU 译文后的修正，由 apply.ts 落盘时套用。fixes：逐站逐词定下译文（二元组为 [zh-CN, zh-TW]，对象为按 14 语种代码精确覆盖）；drop：各语言一起删除的词条；dropHarvested：不收公开页采集词的站点（多为文章、API 标识符等内容）；zhTWReplace：新生成的繁体译文按序替换的用语（依 docs/GLOSSARY.zh-TW.md 与台湾通行说法）。",
+  "dropHarvested": ["wikipedia", "pkggodev"],
+  "drop": { "fred": ["Exchange"] },
+  "zhTWReplace": [
+    ["倉庫", "儲存庫"], ["包註冊表", "套件登錄庫"], ["容器註冊表", "容器登錄庫"],
+    ["新建立", "新增"], ["新建", "新增"], ["流水線", "管線"], ["播客", "Podcast"], ["充值", "儲值"], ["提現", "提領"],
+    ["打開", "開啟"], ["導航", "導覽"], ["發佈", "發布"]
+  ],
+  "fixes": {
+    "x": {
+      "Spaces": { "zh-CN": "语音空间", "zh-TW": "語音空間", "ja": "スペース", "ko": "스페이스" },
+      "Create your Space": { "zh-CN": "创建你的语音空间", "zh-TW": "建立你的語音空間", "de": "Space erstellen", "ja": "スペースを作成" },
+      "Start your Space": { "zh-CN": "开启你的语音空间", "zh-TW": "開啟你的語音空間", "de": "Space starten", "ja": "スペースを開始" },
+      "Schedule Space": { "zh-CN": "预约语音空间", "zh-TW": "預約語音空間", "ja": "スペースをスケジュール" },
+      "Join this Space": { "zh-CN": "加入此语音空间", "zh-TW": "加入此語音空間", "de": "Diesem Space beitreten", "fr": "Rejoindre cet espace", "ja": "このスペースに参加" },
+      "End Space": { "zh-CN": "结束语音空间", "zh-TW": "結束語音空間", "de": "Space beenden", "ja": "スペースを終了" },
+      "Record Space": { "zh-CN": "录制语音空间", "zh-TW": "錄製語音空間", "id": "Rekam Space", "ja": "スペースを録音" },
+      "Space ended": { "zh-CN": "语音空间已结束", "zh-TW": "語音空間已結束", "ja": "スペースは終了しました" },
+      "Co-host": { "de": "Co-Host", "ru": "Соведущий", "vi": "Đồng chủ trì" },
+      "Volume": { "ja": "音量", "vi": "Âm lượng" },
+      "Speakers": ["发言人", "發言者"],
+      "Speaker": ["发言人", "發言者"],
+      "Remove speaker": ["移除发言人", "移除發言者"],
+      "Post": ["发帖", "發文"],
+      "Highlight on your profile": ["在个人资料中精选", "在個人檔案中精選"]
+    },
+    "perplexity": {
+      "Spaces": { "zh-CN": "空间", "zh-TW": "空間", "ja": "スペース" },
+      "Create a Space": ["创建空间", "建立空間"],
+      "New Space": ["新建空间", "新增空間"],
+      "Space instructions": ["空间说明", "空間說明"],
+      "Threads in this Space": { "zh-CN": "此空间中的对话", "zh-TW": "此空間中的對話", "it": "Thread in questo Space", "th": "เธรดใน Space นี้", "vi": "Cuộc trò chuyện trong Space này" },
+      "Add to Space": { "ja": "スペースに追加" },
+      "Remove from Space": { "ja": "スペースから削除" },
+      "Threads": ["对话", "對話"],
+      "New Thread": ["新对话", "新對話"]
+    },
+    "discord": {
+      "Deafen": ["关闭声音", "拒聽"],
+      "Undeafen": ["开启声音", "取消拒聽"],
+      "Boost": ["助力", "加成"],
+      "Server Boost": ["服务器助力", "伺服器加成"],
+      "Volume": { "vi": "Âm lượng" }
+    },
+    "twitch": {
+      "Host": { "zh-CN": "转播", "zh-TW": "轉播", "es": "Alojar", "fr": "Héberger", "id": "Host", "ru": "Ретрансляция", "vi": "Chuyển tiếp kênh" },
+      "Hosting": { "zh-CN": "转播中", "zh-TW": "轉播中", "ar": "جارٍ الاستضافة", "de": "Hostet", "es": "Alojando", "it": "In hosting", "pt": "Hospedando", "vi": "Đang chuyển tiếp" },
+      "Volume": { "vi": "Âm lượng" },
+      "Cheer": ["喝彩", "加油"],
+      "Drops": ["掉宝", "掉寶"]
+    },
+    "reddit": {
+      "Best": ["最佳", "最佳"],
+      "Hot": ["热门", "熱門"],
+      "Top": ["最高票", "最高票"],
+      "Rising": ["飙升", "竄升"],
+      "Cake day": ["注册纪念日", "註冊紀念日"],
+      "Crosspost": ["转帖", "轉貼"],
+      "Volume": { "vi": "Âm lượng" }
+    },
+    "sentry": {
+      "Regressed": ["已回归", "已復發"],
+      "Unresolve": ["取消解决", "取消解決"],
+      "Escalating": ["加剧中", "加劇中"],
+      "Until escalating": ["直到加剧", "直到加劇"],
+      "Spike Protection": ["突增保护", "突增保護"]
+    },
+    "notion": {
+      "Callout": ["标注", "標註"],
+      "Toggle list": ["折叠列表", "摺疊清單"]
+    },
+    "coingecko": {
+      "Fully Diluted Valuation": ["完全稀释估值", "完全稀釋估值"],
+      "Futures": { "ar": "العقود الآجلة", "de": "Terminkontrakte", "fr": "Contrats à terme", "ko": "선물" },
+      "Volume": { "ja": "取引量" },
+      "24h Volume": { "ja": "24時間取引量", "vi": "Khối lượng 24 giờ" },
+      "Volume %": { "vi": "% Khối lượng" }
+    },
+    "coinmarketcap": {
+      "Futures": { "ar": "العقود الآجلة", "de": "Terminkontrakte", "ko": "선물", "vi": "Hợp đồng tương lai" },
+      "Volume (24h)": { "vi": "Khối lượng (24 giờ)" },
+      "Volume/Market cap (24h)": { "vi": "Khối lượng/Vốn hóa thị trường (24 giờ)" }
+    },
+    "crunchbase": {
+      "Futures": { "ar": "العقود الآجلة", "de": "Terminkontrakte", "fr": "Contrats à terme", "id": "Kontrak Berjangka", "pt": "Futuros", "vi": "Hợp đồng tương lai" },
+      "Avg. volume": { "vi": "Khối lượng trung bình" }
+    },
+    "fred": {
+      "Bar": { "ar": "مخطط أعمدة", "de": "Balkendiagramm", "id": "Diagram batang", "it": "Grafico a barre" },
+      "Futures": { "ar": "العقود الآجلة", "de": "Terminkontrakte", "ru": "Фьючерсы" },
+      "Volume": { "fr": "Volume" }
+    },
+    "seekingalpha": {
+      "Options": { "ar": "عقود الخيارات", "fr": "Options", "id": "Opsi" },
+      "Futures": { "de": "Terminkontrakte", "it": "Futures" },
+      "Volume": { "fr": "Volume", "vi": "Khối lượng giao dịch" },
+      "Avg. volume": { "vi": "Khối lượng trung bình" }
+    },
+    "tradingview": {
+      "Watchlist": ["观察列表", "觀察清單"],
+      "Candles": {
+        "ar": "الشموع",
+        "de": "Kerzen",
+        "es": "Velas",
+        "fr": "Bougies",
+        "id": "Candlestick",
+        "it": "Candele",
+        "ja": "ローソク足",
+        "pt": "Velas"
+      },
+      "Bars": {
+        "ar": "الأعمدة",
+        "de": "Balken",
+        "fr": "Barres",
+        "it": "Barre",
+        "ja": "バー"
+      },
+      "Heikin Ashi": {
+        "zh-CN": "平均 K 线",
+        "zh-TW": "平均 K 線",
+        "es": "Heikin Ashi",
+        "ja": "平均足",
+        "ko": "하이킨 아시"
+      },
+      "Options": {
+        "ar": "عقود الخيارات",
+        "ru": "Опционы",
+        "vi": "Quyền chọn"
+      },
+      "Futures": {
+        "ar": "العقود الآجلة",
+        "de": "Terminkontrakte"
+      },
+      "Volume": {
+        "fr": "Volume"
+      },
+      "Avg. volume": {
+        "vi": "Khối lượng trung bình"
+      },
+      "Replay": ["行情回放", "行情回放"],
+      "Minds": ["观点", "觀點"]
+    },
+    "yahoofinance": {
+      "Options": { "ar": "عقود الخيارات", "ru": "Опционы", "vi": "Quyền chọn" },
+      "Futures": { "ar": "العقود الآجلة", "de": "Terminkontrakte", "es": "Futuros", "fr": "Contrats à terme", "vi": "Hợp đồng tương lai" },
+      "Volume": { "fr": "Volume", "vi": "Khối lượng giao dịch" },
+      "Avg. Volume": { "vi": "Khối lượng trung bình" },
+      "Avg. volume": { "zh-TW": "平均成交量", "vi": "Khối lượng trung bình" }
+    },
+    "ahrefs": {
+      "Search volume": { "ja": "検索ボリューム" }
+    },
+    "semrush": {
+      "Search Volume": { "vi": "Lượng tìm kiếm" }
+    },
+    "stripe": {
+      "Gross volume": { "ar": "إجمالي حجم المعاملات", "fr": "Volume brut", "vi": "Tổng khối lượng giao dịch" },
+      "Net volume": { "es": "Volumen neto", "vi": "Khối lượng giao dịch ròng" }
+    },
+    "youtube": {
+      "Volume": { "vi": "Âm lượng" },
+      "Stable Volume": { "vi": "Âm lượng ổn định" }
+    },
+    "coursera": { "Volume": { "vi": "Âm lượng" } },
+    "edx": { "Volume": { "de": "Lautstärke", "vi": "Âm lượng" } },
+    "goodreads": { "Volume": { "ja": "音量" } },
+    "khanacademy": { "Volume": { "vi": "Âm lượng" } },
+    "substack": { "Volume": { "de": "Lautstärke", "ja": "音量", "vi": "Âm lượng" } },
+    "udemy": { "Volume": { "vi": "Âm lượng" } },
+    "vimeo": { "Volume": { "vi": "Âm lượng" } },
+    "wikipedia": { "Volume": { "de": "Lautstärke", "vi": "Âm lượng" } },
+    "meet": {
+      "Host": { "vi": "Người tổ chức" },
+      "Host controls": { "ar": "عناصر تحكم المضيف", "it": "Controlli dell'organizzatore", "vi": "Bộ điều khiển của người tổ chức" },
+      "Host management": { "ar": "إدارة المضيف", "it": "Gestione dell'organizzatore", "vi": "Quản lý của người tổ chức" },
+      "Co-host": { "ar": "مضيف مشارك", "it": "Co-organizzatore", "ru": "Соорганизатор", "vi": "Người đồng tổ chức" },
+      "Add co-host": { "ar": "إضافة مضيف مشارك", "es": "Agregar coanfitrión", "it": "Aggiungi co-organizzatore", "ru": "Добавить соорганизатора", "vi": "Thêm người đồng tổ chức" },
+      "Volume": { "vi": "Âm lượng" }
+    },
+    "zoom": {
+      "Co-host": { "it": "Co-organizzatore", "pt": "Coanfitrião", "vi": "Đồng chủ trì" },
+      "Make Host": { "de": "Zum Host machen", "it": "Assegna ruolo di organizzatore" },
+      "Make Co-host": { "pt": "Tornar coanfitrião" },
+      "Claim Host": { "de": "Host-Rolle übernehmen" },
+      "Volume": { "vi": "Âm lượng" }
+    },
+    "webflow": {
+      "Hosting": { "es": "Alojamiento", "id": "Hosting", "vi": "Lưu trữ web" }
+    },
+    "kaggle": {
+      "Host a Competition": { "id": "Selenggarakan Kompetisi" }
+    },
+    "clickup": {
+      "Spaces": { "ar": "المساحات" },
+      "Space": { "ar": "المساحة" },
+      "Create Space": { "ar": "إنشاء مساحة" }
+    },
+    "huggingface": {
+      "Duplicate this Space": { "vi": "Nhân bản Space này" }
+    },
+    "cloudflare": {
+      "Workers & Pages": ["Workers 和 Pages", "Workers 和 Pages"],
+      "Under Attack Mode": ["“正遭受攻击”模式", "「正遭受攻擊」模式"]
+    },
+    "gitlab": {
+      "Issues": ["议题", "議題"],
+      "Epics": ["史诗", "史詩"],
+      "Issue boards": ["议题看板", "議題看板"],
+      "New issue": ["新建议题", "新增議題"],
+      "Close issue": ["关闭议题", "關閉議題"],
+      "Reopen issue": ["重新打开议题", "重新開啟議題"],
+      "Repository": ["存储库", "儲存庫"],
+      "Repository graph": ["存储库图", "儲存庫圖表"],
+      "Pipelines": ["流水线", "管線"],
+      "Merge requests": ["合并请求", "合併請求"]
+    },
+    "miro": { "Frames": ["画框", "畫框"] }
+  }
+}

@@ -1975,10 +1975,7 @@ async function dispatch(message: TranslationMessage, sender: MessageSender): Pro
       const disabled = new Set(config.disabledDictionaries)
       const custom = allowed ? await getCustomDictionaries().catch(() => []) : []
       const matchedBuiltin = allowed
-        ? dictionariesForHostname(
-            BUILTIN_DICTIONARY_META.filter((d) => !disabled.has(d.id)),
-            hostname,
-          )
+        ? dictionariesForHostname(BUILTIN_DICTIONARY_META, hostname).filter((d) => !disabled.has(d.id))
         : []
       const matchedCustom = dictionariesForHostname(custom.filter((d) => d.enabled), hostname)
       const hasDictionary = matchedBuiltin.length > 0 || matchedCustom.length > 0

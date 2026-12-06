@@ -126,7 +126,7 @@ describe.skipIf(!App)('设置页组件', () => {
       expect(wrapper.get('[data-test="wt-general-view"]').isVisible()).toBe(true)
       expect(wrapper.get('[data-test="wt-model-view"]').isVisible()).toBe(false)
       expect(wrapper.get('[data-test="wt-sites-view"]').isVisible()).toBe(false)
-      expect(wrapper.findAll('[role="switch"]')).toHaveLength(36)
+      expect(wrapper.findAll('[role="switch"]')).toHaveLength(110)
       expect(wrapper.get('[data-test="wt-hover-translate"] [role="switch"]').attributes('aria-checked')).toBe('false')
       expect(wrapper.find('[data-test="wt-video-subtitles-toggle"]').exists()).toBe(false)
       expect(wrapper.find('[data-test="wt-video-captions"]').exists()).toBe(false)

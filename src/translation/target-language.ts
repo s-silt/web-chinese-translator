@@ -55,7 +55,7 @@ const SCRIPT_OF: Readonly<Partial<Record<TargetLanguage, RegExp>>> = {
  * 文本是否已经像目标语言：
  * - 中日韩、泰、印地、希腊、希伯来按本族文字（中文若含对侧独有简繁字则视为非目标变体）；
  * - 近亲组（俄/乌、印尼/马来、西/意、阿/波）须领先对侧近亲 KIN_MARGIN 分，否则保守视为不像（交给模型处理）；
- * - 拉丁字母语言用判别器，分差足够才下结论；不够时 en 退回「全 ASCII」，其余视为不像（交给模型处理）。
+ * - 拉丁字母语言用判别器，分差足够才下结论；无判别特征的多词纯 ASCII 兜底给 en，其余视为不像（交给模型处理）。
  */
 export function looksLikeTargetLanguage(text: string, language: TargetLanguage): boolean {
   const trimmed = text.trim()
@@ -81,7 +81,6 @@ export function looksLikeTargetLanguage(text: string, language: TargetLanguage):
   }
   if (NON_LATIN_LETTER.test(trimmed)) return false
   const detected = detectLanguage(trimmed)
-  // 判为目标语言须领先（近亲组另看对侧分差）；判为其他语言则保守地交给模型；无判别特征的多词纯 ASCII 兜底给英语
   if (isConfidentlyLanguage(detected, language)) return true
   if (detected.language !== undefined || KIN_OF[language] !== undefined) return false
   return language === 'en' && !NON_ASCII_LETTER.test(trimmed) && MULTI_WORD_ASCII.test(trimmed)

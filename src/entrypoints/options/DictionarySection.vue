@@ -3,19 +3,29 @@
     <h2 id="wt-dictionary-title" class="section-title">{{ t('optFlowDictionary') }}</h2>
 
     <h3 class="ui-subtitle">{{ t('wtDictionaryBuiltin') }}</h3>
+    <UiInput
+      v-model="query"
+      class="wt-builtin-search"
+      type="search"
+      :placeholder="t('wtDictionarySearch')"
+      :aria-label="t('wtDictionarySearch')"
+      autocomplete="off"
+      spellcheck="false"
+      data-test="wt-dict-search"
+    />
     <div class="wt-builtin-groups">
-      <div
+      <details
         v-for="group in builtinGroups"
         :key="group.category"
         class="wt-builtin-group"
-        role="group"
-        :aria-labelledby="`wt-dict-heading-${group.category}`"
+        :open="filtering || !collapsed.has(group.category)"
         :data-test="`wt-dict-group-${group.category}`"
+        @toggle="onToggle(group.category, $event)"
       >
-        <h4 :id="`wt-dict-heading-${group.category}`" class="wt-builtin-heading">
+        <summary :id="`wt-dict-heading-${group.category}`" class="wt-builtin-heading">
           {{ t(group.label) }}<span class="wt-builtin-count">{{ t('wtDictionaryGroupItems', { count: group.rows.length }) }}</span>
-        </h4>
-        <ul class="wt-builtins">
+        </summary>
+        <ul class="wt-builtins" role="group" :aria-labelledby="`wt-dict-heading-${group.category}`">
           <li v-for="row in group.rows" :key="row.id" class="wt-builtin-card">
             <UiSwitch
               class="wt-builtin-switch"
@@ -26,9 +36,11 @@
               @change="setBuiltin(row.id, $event)"
             />
             <span class="wt-builtin-hosts">{{ row.hosts }}</span>
+            <span v-if="row.needsAccess" class="wt-builtin-access">{{ t('wtDictionaryNeedsAccess') }}</span>
           </li>
         </ul>
-      </div>
+      </details>
+      <p v-if="builtinGroups.length === 0" class="ui-hint" data-test="wt-dict-no-match">{{ t('wtDictionaryNoMatch') }}</p>
     </div>
 
     <div class="wt-custom-group ui-group">
@@ -120,16 +132,40 @@ const CATEGORY_LABELS: Record<DictionaryCategory, MessageKey> = {
   cloud: 'wtDictionaryCategoryCloud',
   code: 'wtDictionaryCategoryCode',
   design: 'wtDictionaryCategoryDesign',
+  productivity: 'wtDictionaryCategoryProductivity',
+  academic: 'wtDictionaryCategoryAcademic',
+  finance: 'wtDictionaryCategoryFinance',
+  commerce: 'wtDictionaryCategoryCommerce',
+  media: 'wtDictionaryCategoryMedia',
   community: 'wtDictionaryCategoryCommunity',
 }
 
-const builtinGroups = computed(() =>
-  DICTIONARY_CATEGORIES.map((category) => ({
+const query = ref('')
+const filtering = computed(() => query.value.trim() !== '')
+/** 用户收起的分类；搜索时全部展开显示匹配项 */
+const collapsed = ref<ReadonlySet<DictionaryCategory>>(new Set())
+
+function onToggle(category: DictionaryCategory, event: Event): void {
+  if (filtering.value) return
+  const open = (event.target as HTMLDetailsElement).open
+  if (open !== collapsed.value.has(category)) return
+  const next = new Set(collapsed.value)
+  if (open) next.delete(category)
+  else next.add(category)
+  collapsed.value = next
+}
+
+const builtinGroups = computed(() => {
+  const needle = query.value.trim().toLowerCase()
+  const rows = needle === ''
+    ? builtins.value
+    : builtins.value.filter((row) => row.label.toLowerCase().includes(needle) || row.hosts.includes(needle))
+  return DICTIONARY_CATEGORIES.map((category) => ({
     category,
     label: CATEGORY_LABELS[category],
-    rows: builtins.value.filter((row) => row.category === category),
-  })).filter((group) => group.rows.length > 0),
-)
+    rows: rows.filter((row) => row.category === category),
+  })).filter((group) => group.rows.length > 0)
+})
 
 const fileInput = ref<HTMLInputElement | undefined>()
 
@@ -150,6 +186,11 @@ async function onImportPicked(event: Event): Promise<void> {
 </script>
 
 <style scoped>
+.wt-builtin-search {
+  max-width: 360px;
+  margin-bottom: 12px;
+}
+
 .wt-builtin-groups {
   display: grid;
   gap: 24px;
@@ -160,6 +201,9 @@ async function onImportPicked(event: Event): Promise<void> {
   flex-direction: column;
   gap: 10px;
   min-width: 0;
+  /* 百余站点：屏幕外的分类跳过排版与绘制 */
+  content-visibility: auto;
+  contain-intrinsic-size: auto 320px;
 }
 
 .wt-builtin-heading {
@@ -168,13 +212,41 @@ async function onImportPicked(event: Event): Promise<void> {
   justify-content: space-between;
   gap: 12px;
   flex-wrap: wrap;
-  margin: 0;
+  margin: 0 0 10px;
   font-size: 13px;
   font-weight: 600;
   color: var(--gcn-fg);
+  cursor: pointer;
+  list-style: none;
+}
+
+.wt-builtin-heading::-webkit-details-marker {
+  display: none;
+}
+
+.wt-builtin-heading::before {
+  content: '';
+  width: 6px;
+  height: 6px;
+  margin-right: -4px;
+  border-right: 1.5px solid currentColor;
+  border-bottom: 1.5px solid currentColor;
+  transform: rotate(-45deg);
+  transition: transform 0.15s ease;
+}
+
+.wt-builtin-group[open] > .wt-builtin-heading::before {
+  transform: rotate(45deg);
+}
+
+.wt-builtin-heading:focus-visible {
+  outline: 2px solid var(--gcn-accent, currentColor);
+  outline-offset: 2px;
+  border-radius: 4px;
 }
 
 .wt-builtin-count {
+  margin-left: auto;
   font-size: 12px;
   font-weight: 400;
   font-variant-numeric: tabular-nums;
@@ -201,7 +273,8 @@ async function onImportPicked(event: Event): Promise<void> {
   grid-template-columns: minmax(0, 1fr) auto;
   grid-template-areas:
     'name switch'
-    'hosts switch';
+    'hosts switch'
+    'access switch';
   align-items: center;
   column-gap: 12px;
   row-gap: 2px;
@@ -233,6 +306,13 @@ async function onImportPicked(event: Event): Promise<void> {
   line-height: 1.4;
   color: var(--gcn-fg-muted);
   overflow-wrap: anywhere;
+}
+
+.wt-builtin-access {
+  grid-area: access;
+  font-size: 12px;
+  line-height: 1.4;
+  color: var(--gcn-fg-muted);
 }
 
 .wt-custom-group {

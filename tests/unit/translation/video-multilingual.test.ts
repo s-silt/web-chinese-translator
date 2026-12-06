@@ -1,5 +1,6 @@
 import { readFileSync } from 'node:fs'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { DICTIONARY_LANGUAGES } from '../../../src/translation/dictionaries'
 import { mergeFixedEntries, type DictionaryLoader } from '../../../src/translation/dictionaries/entries'
 import { createDomEngine, type AutoBatchApply, type DomEngine } from '../../../src/translation/dom'
 import { createTranslationPanel } from '../../../src/translation/panel'
@@ -180,19 +181,24 @@ describe('固定词典的目标语言', () => {
     expect(load).toHaveBeenCalledWith('devin', language)
   })
 
-  it.each([['ja', '設定'], ['ko', '설정']] as const)('%s 只加载相应的内置译表', async (language, settings) => {
-    const load = vi.fn(readBundled)
-    const merged = await mergeFixedEntries(['devin'], custom, language, load)
-    expect(merged['Settings']).toBe(settings)
-    expect(merged['CustomOnly']).toBeUndefined()
-    expect(load.mock.calls).toEqual([['common', language], ['devin', language]])
-    load.mockClear()
-    expect(await mergeFixedEntries([], custom, language, load)).toEqual({})
-    expect(load).not.toHaveBeenCalled()
-  })
+  it.each(DICTIONARY_LANGUAGES.filter((l) => l !== 'zh-CN' && l !== 'zh-TW'))(
+    '%s 只加载相应的内置译表，不混入无语种标记的中文自定义词条',
+    async (language) => {
+      const load = vi.fn(readBundled)
+      const merged = await mergeFixedEntries(['devin'], custom, language, load)
+      expect(typeof merged['Settings']).toBe('string')
+      expect(merged['Settings']?.length).toBeGreaterThan(0)
+      expect(merged['CustomOnly']).toBeUndefined()
+      expect(load.mock.calls).toEqual([['common', language], ['devin', language]])
+      load.mockClear()
+      expect(await mergeFixedEntries([], custom, language, load)).toEqual({})
+      expect(load).not.toHaveBeenCalled()
+    },
+  )
 
-  it.each(TARGET_LANGUAGES.filter(language => !['zh-CN', 'zh-TW', 'ja', 'ko'].includes(language)))(
-    '%s 跳过中文自定义词及内置加载', async language => {
+  it.each(TARGET_LANGUAGES.filter((language) => !(DICTIONARY_LANGUAGES as readonly string[]).includes(language)))(
+    '%s（其余 16 语）返回空静态表走模型翻译',
+    async (language) => {
       const load = vi.fn(readBundled)
       expect(await mergeFixedEntries(['devin'], custom, language, load)).toEqual({})
       expect(load).not.toHaveBeenCalled()
