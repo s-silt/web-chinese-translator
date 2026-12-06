@@ -52,8 +52,8 @@ export async function handleLearningMessage(
     case 'wt:learn-lang-use': {
       const origin = normalizeOrigin(sender.url ?? '')
       const senderHost = origin === '' ? '' : new URL(origin).hostname
-      const site = message.slot !== undefined && message.host !== undefined && (sender.frameId === 0 ? message.host === senderHost : true)
-        ? { host: message.host, slot: message.slot }
+      const site = message.slot !== undefined && message.host !== undefined && senderHost !== '' && message.host === senderHost
+        ? { host: senderHost, slot: message.slot }
         : undefined
       return { ok: true, prefs: await recordLanguageUse(message.code, site) }
     }

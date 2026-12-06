@@ -62,6 +62,8 @@ export interface DomEngine {
   budgetChanged(): void
   /** Reserve against the same page limit as DOM batches. Settle once with the billable character count. */
   reserveCaptionCharacters(chars: number): ((billed: number) => void) | undefined
+  /** Reserve against the page character limit for auto-page features (e.g. glosses) independent of caption settings. */
+  reserveAutoCharacters(chars: number): ((billed: number) => void) | undefined
   /** 连接变更时重新开始：取消在途批次并清零额度；普通刷新、恢复原文不得调用。 */
   resetBudget(): void
   /** 已放弃、仍保留原文的文本节点数。 */
@@ -2559,6 +2561,26 @@ export function createDomEngine(options: DomEngineOptions): DomEngine {
   document.addEventListener('pointerover', onHint, true)
   document.addEventListener('focusin', onHint, true)
 
+  function reserveBudgetCharacters(enabled: boolean, chars: number): ((billed: number) => void) | undefined {
+    if (disposed || autoPaused || capped || !enabled || !Number.isSafeInteger(chars) || chars < 1) return
+    if (spent + chars > budgetNow()) {
+      markCapped('characters')
+      return
+    }
+    const generationAtStart = budgetGeneration
+    spent += chars
+    let settled = false
+    return (billed) => {
+      if (settled || generationAtStart !== budgetGeneration) return
+      settled = true
+      const refund = chars - Math.min(chars, Math.max(0, billed))
+      if (refund > 0) {
+        spent -= refund
+        releaseCharacterCap()
+      }
+    }
+  }
+
   return {
     syncPageIdentity,
     setDocumentHidden,
@@ -2638,24 +2660,10 @@ export function createDomEngine(options: DomEngineOptions): DomEngine {
     reserveCaptionCharacters(chars) {
       // The page scanner stays suspended when only captions have been authorized.
       const enabled = options.captionsEnabled ? options.captionsEnabled() : pageRequested && options.autoEnabled()
-      if (disposed || autoPaused || capped || !enabled ||
-          !Number.isSafeInteger(chars) || chars < 1) return
-      if (spent + chars > budgetNow()) {
-        markCapped('characters')
-        return
-      }
-      const generationAtStart = budgetGeneration
-      spent += chars
-      let settled = false
-      return billed => {
-        if (settled || generationAtStart !== budgetGeneration) return
-        settled = true
-        const refund = chars - Math.min(chars, Math.max(0, billed))
-        if (refund > 0) {
-          spent -= refund
-          releaseCharacterCap()
-        }
-      }
+      return reserveBudgetCharacters(enabled, chars)
+    },
+    reserveAutoCharacters(chars) {
+      return reserveBudgetCharacters(options.autoEnabled(), chars)
     },
     resetBudget() {
       stopPending()

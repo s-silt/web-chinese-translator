@@ -20,7 +20,7 @@ export type LearningMessage =
 
 export type LearningReply =
   | { ok: true; entry?: VocabEntry; hints?: VocabHint[]; hint?: VocabHint; prefs?: LanguagePreferences; glosses?: GlossItem[][]; tip?: string }
-  | { ok: false; error: string }
+  | { ok: false; error: string; disconnected?: true }
 
 const REQUEST_ID = /^[A-Za-z0-9_-]{1,64}$/
 const HOST = /^[a-z0-9.-]{1,253}$/
@@ -70,8 +70,8 @@ export function parseLearningMessage(value: unknown): LearningMessage | undefine
 export async function sendLearningMessage(message: LearningMessage): Promise<LearningReply> {
   try {
     const reply = (await browser.runtime.sendMessage(message)) as LearningReply | undefined
-    return reply ?? { ok: false, error: 'no reply' }
+    return reply ?? { ok: false, error: 'no reply', disconnected: true }
   } catch (error) {
-    return { ok: false, error: error instanceof Error ? error.message : String(error) }
+    return { ok: false, error: error instanceof Error ? error.message : String(error), disconnected: true }
   }
 }

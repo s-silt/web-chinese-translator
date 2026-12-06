@@ -38,6 +38,7 @@ export interface LearningLayerOptions {
 }
 
 export interface LearningLayer {
+  ready(): boolean
   sync(): void
   onNavigate(): void
   saveWord(entry: VocabInput): Promise<boolean>
@@ -57,6 +58,7 @@ const CARD_CSS = `.card { position: fixed; max-width: min(320px, calc(100vw - 16
 export function createLearningLayer(options: LearningLayerOptions): LearningLayer {
   let settings: LearningSettings = DEFAULT_LEARNING_SETTINGS
   let prefs: LanguagePreferences = DEFAULT_LANGUAGE_PREFERENCES
+  let prefsReady = false
   let disposed = false
   let highlighter: VaultHighlighter | undefined
   let gloss: GlossRuntime | undefined
@@ -154,13 +156,17 @@ export function createLearningLayer(options: LearningLayerOptions): LearningLaye
     }).then((reply) => {
       if (reply.ok && reply.prefs) {
         prefs = sanitizeLanguagePreferences(reply.prefs)
+        prefsReady = true
         notifyPrefs()
         return
       }
-      return recordLanguageUse(code, host ? { host, slot } : undefined).then((next) => {
-        prefs = next
-        notifyPrefs()
-      })
+      if (!reply.ok && reply.disconnected) {
+        return recordLanguageUse(code, host ? { host, slot } : undefined).then((next) => {
+          prefs = next
+          prefsReady = true
+          notifyPrefs()
+        })
+      }
     }).catch(() => undefined)
   }
 
@@ -197,6 +203,7 @@ export function createLearningLayer(options: LearningLayerOptions): LearningLaye
   })
   const unwatchPrefs = languagePreferencesItem.watch((next) => {
     prefs = sanitizeLanguagePreferences(next)
+    prefsReady = true
     notifyPrefs()
   })
   void Promise.all([
@@ -205,6 +212,7 @@ export function createLearningLayer(options: LearningLayerOptions): LearningLaye
   ]).then(([s, p]) => {
     settings = s
     prefs = p
+    prefsReady = true
     sync()
     notifyPrefs()
   })
@@ -212,6 +220,7 @@ export function createLearningLayer(options: LearningLayerOptions): LearningLaye
   const currentReading = (): LanguageCode => siteLanguage(prefs, location.hostname, 'reading') ?? options.readingLanguage()
 
   return {
+    ready: () => prefsReady,
     sync,
     onNavigate() {
       if (disposed) return

@@ -65,6 +65,8 @@ export async function getLanguagePreferences(): Promise<LanguagePreferences> {
 let queue: Promise<unknown> = Promise.resolve()
 
 function withPreferenceLock<T>(task: () => Promise<T>): Promise<T> {
+  const proto = (globalThis.location as { protocol?: string } | undefined)?.protocol
+  if (proto !== undefined && !proto.endsWith('-extension:')) return task()
   const locks = (globalThis.navigator as { locks?: { request?: <R>(name: string, cb: () => Promise<R>) => Promise<R> } } | undefined)?.locks
   return typeof locks?.request === 'function' ? locks.request('wt:language-preferences', task) : task()
 }

@@ -78,7 +78,7 @@ export interface GlossRuntime {
 
 export function createGlossRuntime(doc: Document = document, runtimeOptions: GlossRuntimeOptions = {}): GlossRuntime | undefined {
   const win = globalThis
-  if (typeof win.Highlight !== 'function' || typeof win.CSS?.highlights?.set !== 'function') return undefined
+  if (typeof win.Highlight !== 'function' || typeof win.CSS?.highlights?.set !== 'function' || typeof win.IntersectionObserver !== 'function' || typeof win.StaticRange !== 'function') return undefined
   let level: GlossLevel = 'off'
   let epoch = 0
   let requests = 0

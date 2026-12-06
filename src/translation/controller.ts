@@ -22,7 +22,7 @@ import { createVideoPlayback } from './video-playback'
 import { createLiveCaptions } from './live-captions'
 import { mediaScene } from './live-scene'
 import { createNativeDraftTranslator } from './live-native-draft'
-import { detectTargetLanguage } from './target-language'
+import { detectTargetLanguage, type TargetLanguage } from './target-language'
 import { watchLiveRoute } from './live-route'
 import { closePageSession, sendTranslationMessage } from './client'
 import { localizeBackgroundError } from './error-i18n'
@@ -173,7 +173,7 @@ function createInstance(inputOnly = false): Instance {
         modelAllowed: () => autoActive && modelConfigured(),
         readingLanguage: () => modes.readingLanguage ?? config?.targetLanguage ?? 'zh-CN',
         uiLanguage: () => uiLanguage,
-        reserveChars: (chars) => ensureEngine().reserveCaptionCharacters(chars),
+        reserveChars: (chars) => ensureEngine().reserveAutoCharacters(chars),
         cancelRequest: (requestId) => {
           void sendTranslationMessage({ type: 'wt:cancel-assist', requestId })
         },
@@ -185,8 +185,13 @@ function createInstance(inputOnly = false): Instance {
     title: document.title,
     url: location.href,
   }))
-  const effectiveReadingLanguage = () => learning?.siteLanguage('reading') ?? modes.readingLanguage ?? config?.targetLanguage ?? 'zh-CN'
-  let lastReadingTarget: string | undefined
+  const resolveEffectiveReading = (cfg: TranslationConfig | undefined, m: PageModes): TargetLanguage =>
+    learning !== undefined && learning.ready()
+      ? learning.siteLanguage('reading') ?? cfg?.targetLanguage ?? 'zh-CN'
+      : m.readingLanguage ?? cfg?.targetLanguage ?? 'zh-CN'
+  const effectiveReadingLanguage = () => resolveEffectiveReading(config, modes)
+  let lastReadingTarget: TargetLanguage | undefined
+  let appliedReadingLanguage: TargetLanguage | undefined
   learning?.subscribePreferences(() => {
     if (disposed || suspended) return
     const nextTarget = effectiveReadingLanguage()
@@ -1178,6 +1183,8 @@ function createInstance(inputOnly = false): Instance {
     manualFeedback = false
     pageRestored = false
     lastError = ''
+    lastReadingTarget = undefined
+    appliedReadingLanguage = undefined
     modes = { enabled: false, fixed: false, auto: false, selection: false, smart: false }
     panel.hidePauseStatus()
     cancelAll()
@@ -1284,7 +1291,11 @@ function createInstance(inputOnly = false): Instance {
       ) {
         pageRestored = false
       }
-      const connectionChanged = translationOutputChanged(previousConfig, nextConfig)
+      const nextReadingLanguage = resolveEffectiveReading(nextConfig, nextModes)
+      const readingLanguageChanged = appliedReadingLanguage !== undefined && nextReadingLanguage !== appliedReadingLanguage
+      appliedReadingLanguage = nextReadingLanguage
+      lastReadingTarget = nextReadingLanguage
+      const connectionChanged = translationOutputChanged(previousConfig, nextConfig) || readingLanguageChanged
       if (
         connectionChanged ||
         nextConfig.inputTranslationEnabled !== previousConfig.inputTranslationEnabled ||
