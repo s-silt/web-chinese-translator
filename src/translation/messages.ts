@@ -61,6 +61,7 @@ export interface PageModes {
   readonly smart: boolean
   readonly floating?: boolean
   readonly input?: boolean
+  readonly readingLanguage?: TargetLanguage
   /** fixed === true 时页面可立即用于词典替换的完整词条表（含 COMMON_UI 底表）。 */
   readonly fixedEntries?: Readonly<Record<string, string>>
 }
@@ -832,6 +833,7 @@ function isModes(value: unknown): value is PageModes {
     (value.floating === undefined || typeof value.floating === 'boolean') &&
     (value.hover === undefined || typeof value.hover === 'boolean') &&
     (value.input === undefined || typeof value.input === 'boolean') &&
+    (value.readingLanguage === undefined || isTargetLanguage(value.readingLanguage)) &&
     (value.fixedEntries === undefined ||
       (isRecord(value.fixedEntries) &&
         Object.keys(value.fixedEntries).length <= MAX_FIXED_ENTRIES &&

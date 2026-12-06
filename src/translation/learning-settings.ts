@@ -11,11 +11,11 @@ export interface LearningSettings {
   readonly gloss: GlossLevel
   /** 输入翻译附带一句写作点拨 */
   readonly coach: boolean
-  /** 生词跨页偶遇高亮 */
+  /** 生词跨页偶遇高亮（默认关闭，因 CSS.highlights 注册表对页面可见，需用户显式开启） */
   readonly vaultHighlight: boolean
 }
 
-export const DEFAULT_LEARNING_SETTINGS: LearningSettings = { mask: false, gloss: 'off', coach: false, vaultHighlight: true }
+export const DEFAULT_LEARNING_SETTINGS: LearningSettings = { mask: false, gloss: 'off', coach: false, vaultHighlight: false }
 
 export function isGlossLevel(value: unknown): value is GlossLevel {
   return typeof value === 'string' && (GLOSS_LEVELS as readonly string[]).includes(value)
@@ -28,11 +28,11 @@ export function sanitizeLearningSettings(value: unknown): LearningSettings {
     mask: v.mask === true,
     gloss: isGlossLevel(v.gloss) ? v.gloss : 'off',
     coach: v.coach === true,
-    vaultHighlight: v.vaultHighlight !== false,
+    vaultHighlight: v.vaultHighlight === true,
   }
 }
 
-export const learningSettingsItem = storage.defineItem<LearningSettings>('local:learningSettings', {
+export const learningSettingsItem = /* @__PURE__ */ storage.defineItem<LearningSettings>('local:learningSettings', {
   fallback: DEFAULT_LEARNING_SETTINGS,
 })
 

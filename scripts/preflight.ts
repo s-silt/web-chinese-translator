@@ -5,7 +5,13 @@ import { isDeepStrictEqual } from 'node:util'
 import { gzipSync } from 'node:zlib'
 import ts from 'typescript'
 import JSZip from 'jszip'
-import { BUILTIN_DICTIONARY_META, DICTIONARY_LANGUAGES } from '../src/translation/dictionaries/index'
+import { BUILTIN_DICTIONARY_META, builtinHostPatterns, DICTIONARY_LANGUAGES } from '../src/translation/dictionaries/index'
+
+const GITHUB_ORIGINS = ['https://github.com/*', 'https://gist.github.com/*', 'https://www.githubstatus.com/*'] as const
+const CHROMIUM_HOSTS = [...GITHUB_ORIGINS, ...builtinHostPatterns()].sort()
+const FIREFOX_HOSTS = [...GITHUB_ORIGINS].sort()
+const CHROMIUM_PERMS = ['activeTab', 'alarms', 'contextMenus', 'scripting', 'storage'] as const
+const FIREFOX_PERMS = ['scripting', 'storage'] as const
 
 const OUT = '.output'
 const TARGETS = ['chrome-mv3', 'edge-mv3', 'firefox-mv3'] as const
@@ -103,14 +109,20 @@ for (const target of TARGETS) {
   ok(existsSync(manifestPath), `${target}: missing manifest.json`)
   if (!existsSync(manifestPath)) continue
   const rawManifest = readFileSync(manifestPath, 'utf8')
-  const m = JSON.parse(rawManifest) as { manifest_version?: number; default_locale?: string; incognito?: string; background?: { service_worker?: string; scripts?: string[] }; permissions?: string[]; optional_permissions?: string[]; host_permissions?: string[]; icons?: Record<string, string>; action?: { default_icon?: Record<string, string> | string } }
+  const m = JSON.parse(rawManifest) as { manifest_version?: number; default_locale?: string; incognito?: string; background?: { service_worker?: string; scripts?: string[] }; permissions?: string[]; optional_permissions?: string[]; host_permissions?: string[]; optional_host_permissions?: string[]; icons?: Record<string, string>; action?: { default_icon?: Record<string, string> | string } }
   ok(m.manifest_version === 3 && m.default_locale === 'en' && m.incognito === 'not_allowed', `${target}: invalid MV3 base fields`)
   ok(target === 'firefox-mv3' ? m.background?.scripts?.includes('background.js') === true : m.background?.service_worker === 'background.js', `${target}: invalid background entry`)
-  for (const h of ['https://github.com/*', 'https://gist.github.com/*', 'https://www.githubstatus.com/*']) ok(m.host_permissions?.includes(h) === true, `${target}: missing host_permission ${h}`)
-  ok((m.permissions ?? []).includes('storage') && (m.permissions ?? []).includes('scripting'), `${target}: missing required permissions`)
+  const audio = target !== 'firefox-mv3'
+  const expectedHosts = audio ? CHROMIUM_HOSTS : FIREFOX_HOSTS
+  const expectedPerms = audio ? CHROMIUM_PERMS : FIREFOX_PERMS
+  const expectedOptionalHosts = audio ? ['http://*/*', 'https://*/*'] : []
+  const expectedOptionalPerms = audio ? ['offscreen', 'tabCapture'] : []
+  ok([...(m.host_permissions ?? [])].sort().join(',') === expectedHosts.join(','), `${target}: exact host_permissions mismatch (${(m.host_permissions ?? []).length} vs ${expectedHosts.length})`)
+  ok([...(m.permissions ?? [])].sort().join(',') === expectedPerms.join(','), `${target}: exact permissions mismatch`)
+  ok([...(m.optional_host_permissions ?? [])].sort().join(',') === expectedOptionalHosts.join(','), `${target}: exact optional_host_permissions mismatch`)
+  ok([...(m.optional_permissions ?? [])].sort().join(',') === expectedOptionalPerms.join(','), `${target}: exact optional_permissions mismatch`)
   const icons = [...Object.values(m.icons ?? {}), ...(typeof m.action?.default_icon === 'string' ? [m.action.default_icon] : Object.values(m.action?.default_icon ?? {}))]
   for (const rel of [...new Set([...icons, ...REQUIRED])]) { const p = join(dir, rel); ok(existsSync(p) && statSync(p).size > 0, `${target}: missing or empty asset ${rel}`) }
-  const audio = target !== 'firefox-mv3'
   const noVue = new Set(NO_VUE)
   const roots: string[] = []
   for (const file of CHROMIUM_ENTRIES) ok(existsSync(join(dir,file)) === audio, `${target}: invalid target-specific entry ${file}`)
@@ -163,7 +175,7 @@ for (const target of TARGETS) {
     const js = buf.toString('utf8')
     ok(!/\beval\(|new Function\(/.test(js), `${target}: forbidden dynamic eval/Function in ${rel}`)
     if (noVue.has(rel)) ok(!/createElementBlock|defineComponent|__v_isRef/.test(js), `${target}: Vue runtime leaked into ${rel}`)
-    if (!audio) ok(!/\btabCapture\b|\boffscreen\b|OFFSCREEN_DOCUMENT|getMediaStreamId|wt:(?:video|media-|translate)|asrBaseUrl|documentPictureInPicture/.test(js), `${target}: Chromium model or capture code in ${rel}`)
+    if (!audio) ok(!/\btabCapture\b|\boffscreen\b|OFFSCREEN_DOCUMENT|getMediaStreamId|wt:(?:video|media-|translate|learn-)|asrBaseUrl|documentPictureInPicture|CSS\.highlights|wt-vocab-vault|local:(?:languagePreferences|learningSettings)/.test(js), `${target}: Chromium model, capture, or learning code in ${rel}`)
   }
   reportTargets[target] = { files: walk(dir).length, dicts: dictFiles.length, total: { raw: totalRaw, gzip: totalGzip }, bundles }
 }

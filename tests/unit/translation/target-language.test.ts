@@ -120,11 +120,12 @@ describe('isCandidateDraft', () => {
 })
 
 describe('isCandidateDraft 手动触发', () => {
-  it('自动检测下字形像目标语言的草稿：自动预览跳过，手动触发仍发送', () => {
+  it('自动检测下证据不足的短词保留为候选，已确认目标语的草稿自动跳过、手动触发仍发送', () => {
     expect(isCandidateDraft('Bonjour le monde', 'auto', 'en')).toBe(true)
     expect(isCandidateDraft('Bonjour le monde', 'auto', 'en', true)).toBe(true)
-    expect(isCandidateDraft('你好', 'auto', 'zh-TW')).toBe(false)
-    expect(isCandidateDraft('你好', 'auto', 'zh-TW', true)).toBe(true)
+    expect(isCandidateDraft('你好', 'auto', 'zh-TW')).toBe(true)
+    expect(isCandidateDraft('繁體設置', 'auto', 'zh-TW')).toBe(false)
+    expect(isCandidateDraft('繁體設置', 'auto', 'zh-TW', true)).toBe(true)
     // 手动触发也不放行空白、无字母或源与目标相同
     expect(isCandidateDraft('12345', 'auto', 'en', true)).toBe(false)
     expect(isCandidateDraft('hello', 'en', 'en', true)).toBe(false)

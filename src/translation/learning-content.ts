@@ -1,11 +1,22 @@
 /**
- * 内容脚本里的语言学习层：按学习设置开关遮罩、难词微注、生词偶遇高亮，并给输入浮窗提供胶囊/语境/点拨。
- * controller.ts 只在启动、页面可用性变化与销毁时调用这里。
+ * 内容脚本里的语言学习层：按学习设置开关遮罩、难词微注、生词偶遇高亮，并给输入浮窗和媒体 HUD 提供胶囊/语境/点拨。
+ * controller.ts 在启动、导航、挂起恢复、页面可用性变化与销毁时调用这里。
  */
 import type { UiLanguage } from '../shared/locale'
 import { createId } from './id'
 import type { LanguageCode } from './language-catalog'
-import { chipLanguages, DEFAULT_LANGUAGE_PREFERENCES, siteLanguage, type LanguageSlot, getLanguagePreferences, languagePreferencesItem, recordLanguageUse, sanitizeLanguagePreferences, suggestedLanguages, type LanguagePreferences } from './language-preferences'
+import {
+  chipLanguages,
+  DEFAULT_LANGUAGE_PREFERENCES,
+  getLanguagePreferences,
+  languagePreferencesItem,
+  recordLanguageUse,
+  sanitizeLanguagePreferences,
+  siteLanguage,
+  suggestedLanguages,
+  type LanguagePreferences,
+  type LanguageSlot,
+} from './language-preferences'
 import { createGlossRuntime, type GlossRuntime } from './learning-gloss'
 import type { InputLearningHooks } from './learning-input-coach'
 import { setLearningMask } from './learning-mask'
@@ -16,16 +27,19 @@ import type { MediaLanguageHooks } from './live-media'
 import type { VocabHint, VocabInput } from './vocab-vault'
 
 export interface LearningLayerOptions {
-  /** 页面可用（总开关开、未暂停、扩展上下文有效） */
+  /** 页面可用（总开关开、未暂停、未挂起、非敏感页且未被排除） */
   readonly active: () => boolean
   /** 本站允许自动模型处理（难词微注用） */
   readonly modelAllowed: () => boolean
   readonly readingLanguage: () => LanguageCode
   readonly uiLanguage: () => UiLanguage
+  readonly reserveChars?: (chars: number) => ((used: number) => void) | undefined
+  readonly cancelRequest?: (requestId: string) => void
 }
 
 export interface LearningLayer {
   sync(): void
+  onNavigate(): void
   saveWord(entry: VocabInput): Promise<boolean>
   /** 本站记住的目标语言 */
   siteLanguage(slot: LanguageSlot): LanguageCode | undefined
@@ -48,18 +62,21 @@ export function createLearningLayer(options: LearningLayerOptions): LearningLaye
   let gloss: GlossRuntime | undefined
   let card: { host: HTMLElement; body: HTMLElement } | undefined
   let hoverFrame = 0
+  let hoverEpoch = 0
   let pointer: { x: number; y: number } | undefined
   const seen = new Set<string>()
+  const detailCache = new Map<string, VocabHint>()
   const prefListeners = new Set<() => void>()
   const notifyPrefs = (): void => {
     for (const fn of prefListeners) fn()
   }
 
   function hideCard(): void {
+    hoverEpoch += 1
     card?.host.remove()
   }
 
-  function showCard(hint: VocabHint, x: number, y: number): void {
+  function renderCard(hint: VocabHint, x: number, y: number): void {
     if (card === undefined) {
       const host = document.createElement('div')
       host.setAttribute('data-wt-root', '')
@@ -77,12 +94,13 @@ export function createLearningLayer(options: LearningLayerOptions): LearningLaye
     body.textContent = ''
     const term = document.createElement('b')
     term.textContent = hint.term
-    const gloss = document.createElement('div')
-    gloss.textContent = hint.gloss
+    const glossEl = document.createElement('div')
+    glossEl.textContent = hint.gloss
     const src = document.createElement('div')
     src.className = 'src'
-    src.textContent = `${hint.title} · ${new Date(hint.seenAt).toLocaleDateString()}`
-    body.append(term, gloss, src)
+    const prefix = hint.title ? `${hint.title} · ` : ''
+    src.textContent = `${prefix}${new Date(hint.seenAt).toLocaleDateString()}`
+    body.append(term, glossEl, src)
     body.style.left = `${Math.max(8, Math.min(x + 12, innerWidth - 330))}px`
     body.style.top = `${Math.max(8, Math.min(y + 16, innerHeight - 100))}px`
     if (!host.isConnected) document.documentElement.append(host)
@@ -90,6 +108,22 @@ export function createLearningLayer(options: LearningLayerOptions): LearningLaye
       seen.add(hint.term)
       void sendLearningMessage({ type: 'wt:learn-vault-seen', term: hint.term })
     }
+  }
+
+  function showCard(hit: VocabHint, x: number, y: number): void {
+    const key = hit.term.toLowerCase()
+    const cached = detailCache.get(key)
+    if (cached !== undefined || hit.title !== '' || hit.gloss !== '') {
+      renderCard(cached ?? hit, x, y)
+      return
+    }
+    const req = ++hoverEpoch
+    void sendLearningMessage({ type: 'wt:learn-vault-detail', term: hit.term }).then((reply) => {
+      if (disposed || req !== hoverEpoch || pointer === undefined) return
+      const full = reply.ok && reply.hint ? reply.hint : hit
+      detailCache.set(key, full)
+      renderCard(full, pointer.x, pointer.y)
+    })
   }
 
   function onPointer(event: PointerEvent): void {
@@ -104,9 +138,30 @@ export function createLearningLayer(options: LearningLayerOptions): LearningLaye
   }
 
   async function refreshHints(): Promise<void> {
+    detailCache.clear()
     const reply = await sendLearningMessage({ type: 'wt:learn-vault-hints' })
     if (disposed || !reply.ok || highlighter === undefined) return
     highlighter.update(reply.hints ?? [])
+  }
+
+  function saveLanguageUse(code: LanguageCode, slot: LanguageSlot): void {
+    const host = location.hostname
+    void sendLearningMessage({
+      type: 'wt:learn-lang-use',
+      code,
+      slot,
+      ...(host ? { host } : {}),
+    }).then((reply) => {
+      if (reply.ok && reply.prefs) {
+        prefs = sanitizeLanguagePreferences(reply.prefs)
+        notifyPrefs()
+        return
+      }
+      return recordLanguageUse(code, host ? { host, slot } : undefined).then((next) => {
+        prefs = next
+        notifyPrefs()
+      })
+    }).catch(() => undefined)
   }
 
   function sync(): void {
@@ -127,7 +182,12 @@ export function createLearningLayer(options: LearningLayerOptions): LearningLaye
       hideCard()
     }
     const level = on && options.modelAllowed() ? settings.gloss : 'off'
-    if (level !== 'off') gloss ??= createGlossRuntime()
+    if (level !== 'off') {
+      gloss ??= createGlossRuntime(document, {
+        reserveChars: options.reserveChars,
+        cancelRequest: options.cancelRequest,
+      })
+    }
     gloss?.setLevel(level)
   }
 
@@ -149,12 +209,17 @@ export function createLearningLayer(options: LearningLayerOptions): LearningLaye
     notifyPrefs()
   })
 
-  const host = location.hostname
-  const currentReading = (): LanguageCode => siteLanguage(prefs, host, 'reading') ?? options.readingLanguage()
+  const currentReading = (): LanguageCode => siteLanguage(prefs, location.hostname, 'reading') ?? options.readingLanguage()
 
   return {
     sync,
-    siteLanguage: (slot) => siteLanguage(prefs, host, slot),
+    onNavigate() {
+      if (disposed) return
+      hideCard()
+      gloss?.reset()
+      if (highlighter !== undefined) void refreshHints()
+    },
+    siteLanguage: (slot) => siteLanguage(prefs, location.hostname, slot),
     subscribePreferences(listener) {
       prefListeners.add(listener)
       return () => { prefListeners.delete(listener) }
@@ -168,10 +233,7 @@ export function createLearningLayer(options: LearningLayerOptions): LearningLaye
       current: currentReading,
       chips: (current) => chipLanguages(prefs, current, suggestedLanguages(options.readingLanguage())),
       pick(code) {
-        void recordLanguageUse(code, host ? { host, slot: 'reading' } : undefined).then((next) => {
-          prefs = next
-          notifyPrefs()
-        }, () => undefined)
+        saveLanguageUse(code, 'reading')
       },
       subscribe(listener) {
         prefListeners.add(listener)
@@ -189,12 +251,11 @@ export function createLearningLayer(options: LearningLayerOptions): LearningLaye
         }
       },
       used(code) {
-        void recordLanguageUse(code, { host, slot: 'input' }).catch(() => undefined)
+        saveLanguageUse(code, 'input')
       },
     },
     dispose() {
       disposed = true
-      // 扩展失效后存储监听可能已不可用：解除失败不影响其余清理
       for (const unwatch of [unwatchSettings, unwatchPrefs]) {
         try {
           unwatch()
@@ -204,6 +265,7 @@ export function createLearningLayer(options: LearningLayerOptions): LearningLaye
       }
       setLearningMask(false)
       prefListeners.clear()
+      detailCache.clear()
       highlighter?.dispose()
       gloss?.dispose()
       removeEventListener('pointermove', onPointer)

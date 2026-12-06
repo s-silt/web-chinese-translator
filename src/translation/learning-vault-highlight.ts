@@ -1,6 +1,6 @@
 /**
  * 跨页偶遇高亮：用 CSS Custom Highlight API 给生词库里的词画细下划线。
- * 不在宿主页面插入、改写任何节点：Range 只引用已有文本节点，样式经 adoptedStyleSheets 挂上。
+ * 不在宿主页面插入、改写任何节点：Range 只引用已有可见文本节点，样式经 adoptedStyleSheets 挂上。
  * 扫描通过 scheduler 后台低优任务切片让步，隐藏标签页自动断开观察并冬眠，重新可见时按需补扫。
  */
 import { runTaskSlices } from './live-task-scheduler'
@@ -9,6 +9,7 @@ import type { VocabHint } from './vocab-vault'
 export const HIGHLIGHT_NAME = 'wt-vocab'
 const HIGHLIGHT_CSS = `::highlight(${HIGHLIGHT_NAME}) { text-decoration: underline dotted 1.5px color-mix(in srgb, #3b82f6 70%, currentColor); text-underline-offset: 3px; }`
 const SKIP = new Set(['SCRIPT', 'STYLE', 'NOSCRIPT', 'TEXTAREA', 'INPUT', 'CODE', 'PRE', 'KBD', 'SAMP', 'svg'])
+const UNSPACED_SCRIPT = /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Thai}\p{Script=Lao}\p{Script=Khmer}\p{Script=Myanmar}]/u
 const MAX_RANGES = 400
 const MAX_TEXT_NODES = 4000
 const SLICE_NODES = 250
@@ -31,24 +32,40 @@ function escapeRegExp(value: string): string {
   return value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
 }
 
-/** 词边界：拉丁等有空格的语言按字母边界，中日泰等直接子串匹配 */
+/** 词边界：拉丁等按字母边界，中日泰等不以空格分词的文字直接子串匹配 */
 export function buildMatcher(hints: readonly VocabHint[]): { re: RegExp; byKey: Map<string, VocabHint> } | undefined {
   const byKey = new Map<string, VocabHint>()
-  for (const hint of hints) byKey.set(hint.term.toLowerCase(), hint)
+  for (const hint of hints) {
+    const key = hint.term.toLowerCase().trim()
+    if (key !== '') byKey.set(key, hint)
+  }
   if (byKey.size === 0) return undefined
-  const terms = [...byKey.keys()].sort((a, b) => b.length - a.length).map(escapeRegExp)
-  return { re: new RegExp(`(?<![\\p{L}\\p{M}])(?:${terms.join('|')})(?![\\p{L}\\p{M}])`, 'giu'), byKey }
+  const sorted = [...byKey.keys()].sort((a, b) => b.length - a.length)
+  const unspaced = sorted.filter((term) => UNSPACED_SCRIPT.test(term)).map(escapeRegExp)
+  const spaced = sorted.filter((term) => !UNSPACED_SCRIPT.test(term)).map(escapeRegExp)
+  const branches: string[] = []
+  if (unspaced.length > 0) branches.push(`(?:${unspaced.join('|')})`)
+  if (spaced.length > 0) branches.push(`(?<![\\p{L}\\p{M}])(?:${spaced.join('|')})(?![\\p{L}\\p{M}])`)
+  return { re: new RegExp(branches.join('|'), 'giu'), byKey }
 }
 
 export function supportsHighlights(): boolean {
   return typeof globalThis.Highlight === 'function' && typeof globalThis.CSS?.highlights?.set === 'function' && typeof globalThis.StaticRange === 'function'
 }
 
+function isHiddenElement(el: HTMLElement): boolean {
+  if (el.hidden || el.getAttribute('aria-hidden') === 'true') return true
+  const inline = el.style
+  return inline.display === 'none' || inline.visibility === 'hidden' || inline.opacity === '0'
+}
+
 function createTextWalker(doc: Document, root: Node): TreeWalker {
   return doc.createTreeWalker(root, NodeFilter.SHOW_TEXT, {
     acceptNode(node) {
       for (let el = node.parentElement; el !== null; el = el.parentElement) {
-        if (SKIP.has(el.tagName) || el.isContentEditable || el.hasAttribute('data-wt-bilingual')) return NodeFilter.FILTER_REJECT
+        if (SKIP.has(el.tagName) || el.isContentEditable || el.hasAttribute('data-wt-bilingual') || isHiddenElement(el)) {
+          return NodeFilter.FILTER_REJECT
+        }
       }
       return (node.nodeValue?.trim() ?? '') === '' ? NodeFilter.FILTER_SKIP : NodeFilter.FILTER_ACCEPT
     },
@@ -67,7 +84,7 @@ function scanNode(node: Node, matcher: { re: RegExp; byKey: Map<string, VocabHin
   }
 }
 
-/** 扫描 root 下的文本节点，返回命中的 StaticRange；不触碰 DOM 结构 */
+/** 扫描 root 下的可见文本节点，返回命中的 StaticRange；不触碰 DOM 结构 */
 export function collectHits(root: Node, hints: readonly VocabHint[]): Hit[] {
   const matcher = buildMatcher(hints)
   if (matcher === undefined) return []
@@ -82,6 +99,20 @@ export function collectHits(root: Node, hints: readonly VocabHint[]): Hit[] {
   return hits
 }
 
+function nodeAtPoint(doc: Document, x: number, y: number): Node | undefined {
+  const caretDoc = doc as Document & {
+    caretPositionFromPoint?: (cx: number, cy: number) => { offsetNode?: Node | null } | null
+    caretRangeFromPoint?: (cx: number, cy: number) => Range | null
+  }
+  if (typeof caretDoc.caretPositionFromPoint === 'function') {
+    return caretDoc.caretPositionFromPoint(x, y)?.offsetNode ?? undefined
+  }
+  if (typeof caretDoc.caretRangeFromPoint === 'function') {
+    return caretDoc.caretRangeFromPoint(x, y)?.startContainer ?? undefined
+  }
+  return undefined
+}
+
 export function createVaultHighlighter(doc: Document = document): VaultHighlighter | undefined {
   if (!supportsHighlights()) return undefined
   const win = globalThis
@@ -92,6 +123,7 @@ export function createVaultHighlighter(doc: Document = document): VaultHighlight
   let dirty = false
   let disposed = false
   let hits: Hit[] = []
+  let hitsByNode = new Map<Node, Hit[]>()
   let hints: readonly VocabHint[] = []
   let timer: ReturnType<typeof setTimeout> | undefined
   let scanAbort: AbortController | undefined
@@ -104,15 +136,39 @@ export function createVaultHighlighter(doc: Document = document): VaultHighlight
   }
 
   function applyHits(nextHits: Hit[]): void {
-    // 旧 Range 随 Highlight 一并丢弃：先删注册表项，再换新对象，避免持有已移除节点
     win.CSS.highlights.delete(HIGHLIGHT_NAME)
     hits = nextHits
+    const map = new Map<Node, Hit[]>()
+    for (const hit of nextHits) {
+      const bucket = map.get(hit.range.startContainer)
+      if (bucket) bucket.push(hit)
+      else map.set(hit.range.startContainer, [hit])
+    }
+    hitsByNode = map
     if (hits.length === 0) return
     if (!attached) {
       doc.adoptedStyleSheets = [...doc.adoptedStyleSheets, sheet]
       attached = true
     }
     win.CSS.highlights.set(HIGHLIGHT_NAME, new win.Highlight(...hits.map((hit) => hit.range)))
+  }
+
+  function matchPoint(candidates: readonly Hit[], x: number, y: number): VocabHint | undefined {
+    const live = doc.createRange()
+    for (const hit of candidates) {
+      const { startContainer, startOffset, endOffset } = hit.range
+      if (!startContainer.isConnected) continue
+      try {
+        live.setStart(startContainer, startOffset)
+        live.setEnd(startContainer, endOffset)
+      } catch {
+        continue
+      }
+      for (const rect of live.getClientRects()) {
+        if (x >= rect.left && x <= rect.right && y >= rect.top && y <= rect.bottom) return hit.hint
+      }
+    }
+    return undefined
   }
 
   function startScan(): void {
@@ -166,7 +222,6 @@ export function createVaultHighlighter(doc: Document = document): VaultHighlight
     if (timer === undefined) timer = setTimeout(startScan, 400)
   }
 
-  // 只观察，不改：页面内容变化后延迟重扫；隐藏标签页断开观察冬眠
   const observer = new MutationObserver(schedule)
 
   function syncObserver(): void {
@@ -205,21 +260,14 @@ export function createVaultHighlighter(doc: Document = document): VaultHighlight
       startScan()
     },
     hitAt(x, y) {
-      for (const hit of hits) {
-        const { startContainer, startOffset, endOffset } = hit.range
-        if (!startContainer.isConnected) continue
-        const live = doc.createRange()
-        try {
-          live.setStart(startContainer, startOffset)
-          live.setEnd(startContainer, endOffset)
-        } catch {
-          continue
-        }
-        for (const rect of live.getClientRects()) {
-          if (x >= rect.left && x <= rect.right && y >= rect.top && y <= rect.bottom) return hit.hint
-        }
+      const pointed = nodeAtPoint(doc, x, y)
+      if (pointed !== undefined) {
+        const bucket = hitsByNode.get(pointed)
+        if (bucket !== undefined) return matchPoint(bucket, x, y)
+        // caretPositionFromPoint 明确指向非命中文本节点时无需遍历整页
+        if (pointed.nodeType === Node.TEXT_NODE) return undefined
       }
-      return undefined
+      return matchPoint(hits, x, y)
     },
     dispose() {
       disposed = true
@@ -229,6 +277,7 @@ export function createVaultHighlighter(doc: Document = document): VaultHighlight
       observing = false
       win.CSS.highlights.delete(HIGHLIGHT_NAME)
       hits = []
+      hitsByNode.clear()
       if (attached) doc.adoptedStyleSheets = doc.adoptedStyleSheets.filter((s) => s !== sheet)
       attached = false
     },

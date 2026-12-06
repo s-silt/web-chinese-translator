@@ -1,5 +1,6 @@
 /**
- * 生词库：只存在扩展自身源的 IndexedDB（后台与设置页），内容脚本经消息读写，网页读不到。
+ * 生词库：只存在扩展自身源的 IndexedDB（后台与设置页），网页无法直接访问该数据库；
+ * 当用户显式开启「生词跨页重现」后，非敏感/非排除页面上命中的词条区间会写入 CSS.highlights。
  * 每个词条按规范化原形去重；再次收藏或偶遇时累加次数、刷新最近语境。
  * 容量上限 VAULT_LIMIT：超出时淘汰「最久未见且偶遇次数最少」的词条，钉选（starred）的不淘汰。
  */
@@ -197,9 +198,17 @@ export interface VocabHint {
   readonly seenAt: number
 }
 
-/** 不含来源地址：任一网页的内容脚本都能取到提示，只给高亮与浮卡所需的最少信息 */
+/** 初始扫描只下发词形与时间，悬停命中后再按词取释义与来源标题 */
 export async function vocabHints(): Promise<VocabHint[]> {
-  return (await listVocab()).map(({ term, gloss, title, seenAt }) => ({ term, gloss, title, seenAt }))
+  return (await listVocab()).map(({ term, seenAt }) => ({ term, gloss: '', title: '', seenAt }))
+}
+
+export async function vocabHintDetail(term: string): Promise<VocabHint | undefined> {
+  const db = await openDb()
+  const tx = db.transaction(STORE, 'readonly')
+  const req = tx.objectStore(STORE).get(vocabKey(term))
+  const found = await done(tx, () => req.result as VocabEntry | undefined)
+  return found === undefined ? undefined : { term: found.term, gloss: found.gloss, title: found.title, seenAt: found.seenAt }
 }
 
 /** TSV 单元格：制表符、换行替换为空格；以 = + - @ 开头时前置单引号（防公式执行），以 # 开头时同样处理（Anki 把 # 开头的行当注释） */

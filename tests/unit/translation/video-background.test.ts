@@ -383,11 +383,12 @@ describe('Chromium 视频后台消息', () => {
 describe('字幕翻译权限与转写密钥', () => {
   it('站点授权可独立启用字幕，普通自动翻译仍需要自己的开关', async () => {
     const { fetcher } = fixture()
+    const modelCalls = () => fetcher.mock.calls.filter(([input]) => !String(input).startsWith('chrome-extension://'))
     expect(await trigger({ type: 'wt:page-modes' }, content())).toMatchObject({ ok: true, modes: { video: true, auto: false } })
     expect(await trigger({ type: 'wt:translate', mode: 'auto', texts: ['An ordinary paragraph.'] }, content())).toMatchObject({ ok: false })
-    expect(fetcher).not.toHaveBeenCalled()
+    expect(modelCalls()).toHaveLength(0)
     expect(await captions('An independently authorized synthetic caption.')).toMatchObject({ ok: true, texts: ['译文'] })
-    expect(fetcher).toHaveBeenCalledTimes(1)
+    expect(modelCalls()).toHaveLength(1)
   })
 
   it('授权站点读取自己文档的播放器字幕轨无需启用整页自动翻译', async () => {

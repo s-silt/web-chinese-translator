@@ -22,7 +22,7 @@
       <div class="media-lang-field">
         <span>{{ t('wtTargetLanguage') }}</span>
         <UiLanguagePicker
-          :model-value="config?.targetLanguage ?? 'zh-CN'"
+          :model-value="effectiveTarget"
           :label="t('wtTargetLanguage')"
           :site="mediaSite"
           :disabled="!config || locked"
@@ -51,10 +51,18 @@
 </template>
 
 <script setup lang="ts">
-import { computed, onBeforeUnmount, ref, watch } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { browser } from 'wxt/browser'
 import { sendTranslationMessage } from '../translation/client'
 import { hostPermissionPattern, normalizeOrigin, type TranslationConfig } from '../translation/config'
+import {
+  DEFAULT_LANGUAGE_PREFERENCES,
+  getLanguagePreferences,
+  languagePreferencesItem,
+  sanitizeLanguagePreferences,
+  siteLanguage,
+  type LanguagePreferences,
+} from '../translation/language-preferences'
 import { isExcludedSite, isSensitivePage } from '../translation/page-policy'
 import { isSiteScopeAllowed } from '../translation/site-scope'
 import { localizeBackgroundError } from '../translation/error-i18n'
@@ -117,6 +125,7 @@ browser.permissions.onAdded?.addListener(readAccess)
 browser.permissions.onRemoved?.addListener(readAccess)
 onBeforeUnmount(() => {
   disposed = true
+  unwatchLangPrefs?.()
   browser.permissions.onAdded?.removeListener(readAccess)
   browser.permissions.onRemoved?.removeListener(readAccess)
   emit('busy', false)
@@ -141,12 +150,21 @@ async function grantAccess(): Promise<void> {
 }
 
 const rtlLanguage = (code: string | undefined): boolean => isLanguageCode(code) && LANGUAGE_CATALOG[code].rtl
+const langPrefs = ref<LanguagePreferences>(DEFAULT_LANGUAGE_PREFERENCES)
 const mediaSite = computed(() => {
   try {
     return props.media.url ? { host: new URL(props.media.url).hostname, slot: 'reading' as const } : undefined
   } catch {
     return undefined
   }
+})
+const effectiveTarget = computed<LanguageCode>(() =>
+  (mediaSite.value ? siteLanguage(langPrefs.value, mediaSite.value.host, 'reading') : undefined) ?? props.config?.targetLanguage ?? 'zh-CN',
+)
+let unwatchLangPrefs: (() => void) | undefined
+onMounted(() => {
+  void getLanguagePreferences().then((p) => (langPrefs.value = p), () => undefined)
+  unwatchLangPrefs = languagePreferencesItem.watch((next) => (langPrefs.value = sanitizeLanguagePreferences(next)))
 })
 
 function changeSourceLanguage(event: Event): void {

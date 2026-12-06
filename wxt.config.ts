@@ -52,7 +52,19 @@ function sourceFiles(path: string): string[] {
   const stat = statSync(absolute)
   if (stat.isFile()) return [path]
   if (!stat.isDirectory()) return []
-  return readdirSync(absolute).flatMap((name) => sourceFiles(`${path}/${name}`))
+  return walkDirectory(path, absolute)
+}
+
+function walkDirectory(prefix: string, absoluteDir: string): string[] {
+  const files: string[] = []
+  for (const entry of readdirSync(absoluteDir, { withFileTypes: true })) {
+    const rel = `${prefix}/${entry.name}`
+    if (excludedFromSources(rel)) continue
+    if (entry.isFile()) files.push(rel)
+    else if (entry.isDirectory()) files.push(...walkDirectory(rel, `${absoluteDir}/${entry.name}`))
+    else if (entry.isSymbolicLink()) files.push(...sourceFiles(rel))
+  }
+  return files
 }
 
 /**

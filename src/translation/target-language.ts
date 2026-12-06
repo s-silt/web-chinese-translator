@@ -1,6 +1,6 @@
 import { hanVariantCounts } from '../shared/s2tw'
 import { LANGUAGE_CATALOG, LANGUAGE_CODES, isLanguageCode, type LanguageCode } from './language-catalog'
-import { detectLanguage, isConfidentlyLanguage, KIN_OF } from './language-detect'
+import { detectLanguage, isConfidentlyLanguage } from './language-detect'
 
 export type TargetLanguage = LanguageCode
 
@@ -37,9 +37,9 @@ export function sourceLanguageInstruction(source: SourceLanguage = 'auto'): stri
 const HAN = /\p{Script=Han}/u
 const KANA = /[\u3040-\u30ff\u31f0-\u31ff\uff66-\uff9f]/
 const HANGUL = /[\uac00-\ud7af\u1100-\u11ff\ua960-\ua97f]/
-const NON_ASCII_LETTER = /(?=\p{L})[^ -~]/u
-const MULTI_WORD_ASCII = /\p{L}\S*\s+\S*\p{L}/u
+const THREE_WORDS = /\p{L}\S*(?:\s+\S*\p{L}){2}/u
 const NON_LATIN_LETTER = /(?=\p{L})\P{Script=Latin}/u
+const NON_ASCII_LETTER = /(?=\p{L})[^ -~]/u
 const SCRIPT_OF: Readonly<Partial<Record<TargetLanguage, RegExp>>> = {
   th: /\p{Script=Thai}/u,
   hi: /\p{Script=Devanagari}/u,
@@ -53,9 +53,9 @@ const SCRIPT_OF: Readonly<Partial<Record<TargetLanguage, RegExp>>> = {
 
 /**
  * 文本是否已经像目标语言：
- * - 中日韩、泰、印地、希腊、希伯来按本族文字（中文若含对侧独有简繁字则视为非目标变体）；
+ * - 中日韩、泰、印地、希腊、希伯来按本族文字（zh-TW 须含繁体专属字且无简体专属字，简繁共用短词保持候选）；
  * - 近亲组（俄/乌、印尼/马来、西/意、阿/波）须领先对侧近亲 KIN_MARGIN 分，否则保守视为不像（交给模型处理）；
- * - 拉丁字母语言用判别器，分差足够才下结论；无判别特征的多词纯 ASCII 兜底给 en，其余视为不像（交给模型处理）。
+ * - 拉丁字母语言须经判别器确认且具备至少 3 词或高置信分差（≥6），证据不足的 1–2 词短语保持候选。
  */
 export function looksLikeTargetLanguage(text: string, language: TargetLanguage): boolean {
   const trimmed = text.trim()
@@ -65,7 +65,7 @@ export function looksLikeTargetLanguage(text: string, language: TargetLanguage):
     case 'zh-TW': {
       if (!HAN.test(trimmed) || KANA.test(trimmed)) return false
       const { simplified, traditional } = hanVariantCounts(trimmed)
-      return language === 'zh-CN' ? traditional <= simplified : simplified <= traditional
+      return language === 'zh-CN' ? traditional === 0 : simplified === 0 && traditional > 0
     }
     case 'ja':
       return KANA.test(trimmed)
@@ -81,9 +81,8 @@ export function looksLikeTargetLanguage(text: string, language: TargetLanguage):
   }
   if (NON_LATIN_LETTER.test(trimmed)) return false
   const detected = detectLanguage(trimmed)
-  if (isConfidentlyLanguage(detected, language)) return true
-  if (detected.language !== undefined || KIN_OF[language] !== undefined) return false
-  return language === 'en' && !NON_ASCII_LETTER.test(trimmed) && MULTI_WORD_ASCII.test(trimmed)
+  if (isConfidentlyLanguage(detected, language) && (THREE_WORDS.test(trimmed) || detected.margin >= 6)) return true
+  return language === 'en' && detected.language === undefined && !NON_ASCII_LETTER.test(trimmed) && THREE_WORDS.test(trimmed)
 }
 
 /** 分段拼接时相邻处是否不留空格。 */

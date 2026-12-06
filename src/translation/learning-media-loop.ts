@@ -1,6 +1,6 @@
 /**
  * 单句精听：对页面已有的 <video>/<audio> 做 [startMs, endMs] A-B 循环，可选慢放（默认 0.8x）。
- * 只调用媒体元素的公开属性与事件，不改 DOM；stop() 恢复原播放速度。供视频模块挂载。
+ * 只调用媒体元素的公开属性与事件，不改 DOM；用户手动拖离区间时自动退出循环，stop() 仅在倍速未被动过时恢复原速。
  */
 export interface MediaLoop {
   readonly media: HTMLMediaElement
@@ -33,29 +33,56 @@ export function startMediaLoop(media: HTMLMediaElement, options: MediaLoopOption
   const start = startMs / 1000
   const end = endMs / 1000
   const previousRate = media.playbackRate
-  media.playbackRate = Math.min(4, Math.max(0.25, options.rate ?? 0.8))
+  const appliedRate = Math.min(4, Math.max(0.25, options.rate ?? 0.8))
+  media.playbackRate = appliedRate
   let count = 0
+  let stopped = false
+  let rewinding = false
+
+  const rewind = (): void => {
+    rewinding = true
+    try {
+      media.currentTime = start
+    } finally {
+      rewinding = false
+    }
+  }
+
   const onTime = (): void => {
-    if (media.currentTime < end) return
+    if (stopped || media.currentTime < end) return
     count += 1
     if (options.repeats !== undefined && count >= options.repeats) {
       loop.stop()
       media.pause()
       return
     }
-    media.currentTime = start
+    rewind()
   }
+
+  const onSeeking = (): void => {
+    if (stopped || rewinding) return
+    if (media.currentTime < start - 0.05 || media.currentTime > end + 0.25) {
+      loop.stop()
+    }
+  }
+
   const loop: MediaLoop = {
     media,
     stop() {
+      if (stopped) return
+      stopped = true
       media.removeEventListener('timeupdate', onTime)
-      media.playbackRate = previousRate
+      media.removeEventListener('seeking', onSeeking)
+      if (Math.abs(media.playbackRate - appliedRate) < 1e-3) {
+        media.playbackRate = previousRate
+      }
       if (active.get(media) === loop) active.delete(media)
     },
   }
   active.set(media, loop)
   media.addEventListener('timeupdate', onTime)
-  media.currentTime = start
+  media.addEventListener('seeking', onSeeking)
+  rewind()
   void media.play().catch(() => undefined)
   return loop
 }

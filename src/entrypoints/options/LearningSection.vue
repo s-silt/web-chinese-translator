@@ -21,6 +21,24 @@
       <p class="ui-hint">{{ t('wtLearnVaultHint') }}</p>
     </div>
 
+    <div v-if="siteEntries.length > 0" class="ui-group" data-test="wt-site-langs">
+      <h3 class="ui-subtitle">{{ t('wtSiteLangTitle') }}</h3>
+      <div class="wt-vault-actions">
+        <UiButton size="sm" data-test="wt-site-langs-clear" @click="clearSites">{{ t('wtSiteLangClearAll') }}</UiButton>
+      </div>
+      <ul class="ui-list wt-vault-list">
+        <li v-for="[host, pair] in siteEntries" :key="host" class="ui-row wt-vault-row">
+          <div class="wt-vault-main">
+            <strong dir="ltr">{{ host }}</strong>
+            <span class="ui-hint">
+              {{ [pair.reading ? CATALOG[pair.reading].autonym : '', pair.input ? `→ ${CATALOG[pair.input].autonym}` : ''].filter(Boolean).join(' · ') }}
+            </span>
+          </div>
+          <UiButton size="sm" variant="danger" :aria-label="t('wtVaultDelete', { term: host })" data-test="wt-site-lang-delete" @click="removeSite(host)">✕</UiButton>
+        </li>
+      </ul>
+    </div>
+
     <div class="ui-group">
       <h3 class="ui-subtitle">{{ t('wtVaultTitle') }} · <span data-test="wt-vault-count">{{ t('wtVaultCount', { count: entries.length }) }}</span></h3>
       <div class="wt-vault-actions">
@@ -49,6 +67,16 @@ import UiButton from '../../components/ui/UiButton.vue'
 import UiSelect from '../../components/ui/UiSelect.vue'
 import UiSwitch from '../../components/ui/UiSwitch.vue'
 import { useI18n } from '../../components/ui-preferences'
+import { LANGUAGE_CATALOG as CATALOG } from '../../translation/language-catalog'
+import {
+  clearAllSites,
+  DEFAULT_LANGUAGE_PREFERENCES,
+  forgetSite,
+  getLanguagePreferences,
+  languagePreferencesItem,
+  sanitizeLanguagePreferences,
+  type LanguagePreferences,
+} from '../../translation/language-preferences'
 import {
   DEFAULT_LEARNING_SETTINGS,
   getLearningSettings,
@@ -62,7 +90,9 @@ import { deleteVocab, exportAnkiTsv, exportMarkdown, listVocab, type VocabEntry 
 const { t } = useI18n()
 const ready = ref(false)
 const learning = ref<LearningSettings>(DEFAULT_LEARNING_SETTINGS)
+const langPrefs = ref<LanguagePreferences>(DEFAULT_LANGUAGE_PREFERENCES)
 const entries = ref<VocabEntry[]>([])
+const siteEntries = computed(() => Object.entries(langPrefs.value.sites))
 
 const glossOptions = computed(() => [
   { value: 'off', label: t('wtLearnGlossOff') },
@@ -84,24 +114,40 @@ async function remove(key: string): Promise<void> {
   await reload()
 }
 
+async function removeSite(host: string): Promise<void> {
+  langPrefs.value = await forgetSite(host)
+}
+
+async function clearSites(): Promise<void> {
+  langPrefs.value = await clearAllSites()
+}
+
 const stamp = (): string => new Date().toISOString().slice(0, 10)
 const exportAnki = (): void => downloadText(`vocab-${stamp()}.tsv`, exportAnkiTsv(entries.value), 'text/tab-separated-values')
 const exportMd = (): void => downloadText(`vocab-${stamp()}.md`, exportMarkdown(entries.value, t('wtVaultHeading')), 'text/markdown')
 
 let unwatch: (() => void) | undefined
+let unwatchPrefs: (() => void) | undefined
 const onVisible = (): void => {
   if (document.visibilityState === 'visible') void reload()
 }
 onMounted(async () => {
-  learning.value = await getLearningSettings().catch(() => DEFAULT_LEARNING_SETTINGS)
+  const [loadedLearning, loadedPrefs] = await Promise.all([
+    getLearningSettings().catch(() => DEFAULT_LEARNING_SETTINGS),
+    getLanguagePreferences().catch(() => DEFAULT_LANGUAGE_PREFERENCES),
+  ])
+  learning.value = loadedLearning
+  langPrefs.value = loadedPrefs
   ready.value = true
   unwatch = watchLearningSettings((next) => (learning.value = next))
+  unwatchPrefs = languagePreferencesItem.watch((next) => (langPrefs.value = sanitizeLanguagePreferences(next)))
   document.addEventListener('visibilitychange', onVisible)
   window.addEventListener('hashchange', onVisible)
   await reload()
 })
 onBeforeUnmount(() => {
   unwatch?.()
+  unwatchPrefs?.()
   document.removeEventListener('visibilitychange', onVisible)
   window.removeEventListener('hashchange', onVisible)
 })

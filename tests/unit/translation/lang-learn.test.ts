@@ -6,8 +6,10 @@ import { attachBilingualBlock, removeBilingualNode } from '../../../src/translat
 import { LANGUAGE_CATALOG, LANGUAGE_CODES, searchLanguages, type LanguageCode } from '../../../src/translation/language-catalog'
 import { detectLanguage, isConfidentlyLanguage, KIN_MARGIN } from '../../../src/translation/language-detect'
 import { LANGUAGE_DETECT_MODEL } from '../../../src/translation/language-detect-model'
-import { chipLanguages, complementaryInputLanguage, nativeLanguageOf, pushRecent, sanitizeLanguagePreferences } from '../../../src/translation/language-preferences'
+import { chipLanguages, clearAllSites, complementaryInputLanguage, forgetSite, languagePreferencesItem, nativeLanguageOf, pushRecent, recordLanguageUse, resolveReadingLanguage, sanitizeLanguagePreferences } from '../../../src/translation/language-preferences'
 import { bindMaskWindow, MASK_CSS, MASK_HOST_ATTR, MASK_REVEAL_ATTR, MASK_TARGET_ATTR, setLearningMask, toggleMaskReveal } from '../../../src/translation/learning-mask'
+import { startMediaLoop } from '../../../src/translation/learning-media-loop'
+import { DEFAULT_LEARNING_SETTINGS, sanitizeLearningSettings } from '../../../src/translation/learning-settings'
 import { parseCoachTip, parseGlossResult } from '../../../src/translation/learning-prompts'
 import { collectHits, HIGHLIGHT_NAME, createVaultHighlighter } from '../../../src/translation/learning-vault-highlight'
 import { glossRange, paragraphText } from '../../../src/translation/learning-gloss'
@@ -232,11 +234,19 @@ describe('CSS.highlights 生词偶遇', () => {
     ), { numRuns: 60 })
   })
 
-  it('按词边界匹配，跳过代码与可编辑区', () => {
+  it('按词边界匹配拉丁词，中日泰等无空格文字直接子串匹配，并跳过代码、可编辑区与隐藏节点', () => {
     installHighlightApi()
-    document.body.innerHTML = '<p>stateful state</p><code>state</code><div contenteditable="true">state</div>'
-    const hits = collectHits(document.body, [hint('state')])
-    expect(hits).toHaveLength(1)
+    document.body.innerHTML = [
+      '<p>stateful state</p>',
+      '<p>毎日勉強します</p>',
+      '<p>ฉันเรียนภาษาไทย</p>',
+      '<code>state</code>',
+      '<div contenteditable="true">state</div>',
+      '<p style="display:none">state 勉強</p>',
+      '<p hidden>state</p>',
+    ].join('')
+    const hits = collectHits(document.body, [hint('state'), hint('勉強'), hint('ภาษา')])
+    expect(hits.map((h) => h.hint.term)).toEqual(['state', '勉強', 'ภาษา'])
     expect(hits[0]!.range.startOffset).toBe(9)
   })
 
@@ -515,11 +525,43 @@ describe('语言偏好与智能默认', () => {
     expect(complementaryInputLanguage('en', ['en-US'])).toBe('es')
   })
 
-  it('胶囊条 3 个：钉选优先、含当前值；非法存储被清洗', () => {
+  it('胶囊条 3 个：钉选优先、含当前值；非法存储被清洗；跨页高亮默认关闭且站点记忆可逐站或全量清除', async () => {
+    expect(DEFAULT_LEARNING_SETTINGS.vaultHighlight).toBe(false)
+    expect(sanitizeLearningSettings({}).vaultHighlight).toBe(false)
+    expect(sanitizeLearningSettings({ vaultHighlight: true }).vaultHighlight).toBe(true)
+
     const prefs = pushRecent(pushRecent(sanitizeLanguagePreferences({ pinned: ['ko', 'xx'], recent: [], sites: { 'bad host': { reading: 'ja' } } }), 'fr'), 'de')
     expect(prefs.pinned).toEqual(['ko'])
     expect(prefs.sites).toEqual({})
     expect(chipLanguages(prefs, 'ko', ['en'])).toEqual(['ko', 'de', 'fr'])
     expect(chipLanguages(prefs, 'ar' as LanguageCode, ['en'])).toEqual(['ar', 'ko', 'de'])
+
+    await recordLanguageUse('ja', { host: 'youtube.com', slot: 'reading' })
+    await recordLanguageUse('de', { host: 'tradingview.com', slot: 'reading' })
+    expect(resolveReadingLanguage('zh-CN', await languagePreferencesItem.getValue(), 'youtube.com')).toBe('ja')
+    await forgetSite('youtube.com')
+    expect(resolveReadingLanguage('zh-CN', await languagePreferencesItem.getValue(), 'youtube.com')).toBe('zh-CN')
+    await clearAllSites()
+    expect((await languagePreferencesItem.getValue()).sites).toEqual({})
+  })
+
+  it('A-B 精听循环在用户拖离区间时自动退出，且不覆盖循环期间手动改过的倍速', () => {
+    const audio = document.createElement('audio')
+    let t = 0
+    Object.defineProperty(audio, 'currentTime', { configurable: true, get: () => t, set: (v: number) => { t = v } })
+    audio.play = vi.fn(async () => undefined)
+    audio.playbackRate = 1.25
+    const loop = startMediaLoop(audio, { startMs: 1000, endMs: 3000, rate: 0.8 })
+    expect(audio.playbackRate).toBe(0.8)
+    // 用户在循环期间手动调为 1.5x
+    audio.playbackRate = 1.5
+    // 用户拖动进度条越过循环区间 -> 自动退出且保留用户调好的 1.5x
+    t = 8
+    audio.dispatchEvent(new Event('seeking'))
+    expect(audio.playbackRate).toBe(1.5)
+    t = 9
+    audio.dispatchEvent(new Event('timeupdate'))
+    expect(t).toBe(9)
+    loop.stop()
   })
 })

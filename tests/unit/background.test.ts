@@ -5,10 +5,18 @@ import { DEFAULT_SETTINGS, settingsItem, updateSettings } from '../../src/shared
 import { LOCALE_SCRIPT_ID } from '../../src/shared/locale-script'
 import { removeApi } from './shared/fake-api'
 import { fakeContentScripts, type FakeContentScripts } from './shared/fake-scripting'
-import { installTranslationBackground } from '../../src/translation/background'
+import { installTranslationBackground, learningCompletion, saveInitialLanguageDefaults } from '../../src/translation/background'
+import { installLearningBackground } from '../../src/translation/learning-background'
 
 // 本套件验证上游 GitHub 后台；模型后台有独立单测及联合浏览器验收。
-vi.mock('../../src/translation/background', () => ({ installTranslationBackground: vi.fn() }))
+vi.mock('../../src/translation/background', () => ({
+  installTranslationBackground: vi.fn(),
+  learningCompletion: vi.fn(),
+  saveInitialLanguageDefaults: vi.fn(),
+}))
+vi.mock('../../src/translation/learning-background', () => ({
+  installLearningBackground: vi.fn(),
+}))
 
 /** 界面语言为简体中文时停用的徽标文字 */
 const BADGE_OFF = '关'
@@ -38,10 +46,20 @@ afterEach(() => {
 })
 
 describe('background', () => {
-  it('同步安装模型后台，保留独立的 GitHub 后台启动流程', () => {
+  it('同步安装模型与外语学习后台，Firefox 下两者均不安装', () => {
     vi.mocked(installTranslationBackground).mockClear()
+    vi.mocked(installLearningBackground).mockClear()
     background.main()
     expect(installTranslationBackground).toHaveBeenCalledTimes(1)
+    expect(installLearningBackground).toHaveBeenCalledWith(learningCompletion, saveInitialLanguageDefaults)
+
+    vi.mocked(installTranslationBackground).mockClear()
+    vi.mocked(installLearningBackground).mockClear()
+    vi.stubEnv('FIREFOX', 'true')
+    vi.stubEnv('BROWSER', 'firefox')
+    background.main()
+    expect(installTranslationBackground).not.toHaveBeenCalled()
+    expect(installLearningBackground).not.toHaveBeenCalled()
   })
 
   it('启动时按设置同步徽标', async () => {

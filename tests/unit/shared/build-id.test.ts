@@ -52,15 +52,15 @@ describe('构建标识（wxt.config.ts）', () => {
 
   it('同一份源码各次相同；目录逐个文件计入，不存在的路径跳过', async () => {
     const { computeBuildId } = await loadConfig()
-    const id = computeBuildId(['public'])
+    const id = computeBuildId(['public/_locales'])
     expect(id).toMatch(/^[0-9a-f]{12}$/)
-    expect(computeBuildId(['public', 'missing-directory'])).toBe(id)
-    expect(computeBuildId(['public', 'LICENSE'])).not.toBe(id)
+    expect(computeBuildId(['public/_locales', 'missing-directory'])).toBe(id)
+    expect(computeBuildId(['public/_locales', 'LICENSE'])).not.toBe(id)
   })
 
   it('与当前目录无关：按 wxt.config.ts 所在目录（项目根目录）读取', async () => {
     const { computeBuildId } = await loadConfig()
-    const sources = ['public', 'LICENSE', 'tsconfig.json']
+    const sources = ['public/_locales', 'LICENSE', 'tsconfig.json']
     const id = computeBuildId(sources)
     const cwd = process.cwd()
     process.chdir(`${cwd}/public`)

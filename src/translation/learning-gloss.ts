@@ -65,20 +65,28 @@ interface Placed {
   readonly label: HTMLElement
 }
 
+export interface GlossRuntimeOptions {
+  readonly reserveChars?: (chars: number) => ((used: number) => void) | undefined
+  readonly cancelRequest?: (requestId: string) => void
+}
+
 export interface GlossRuntime {
   setLevel(level: GlossLevel): void
+  reset(): void
   dispose(): void
 }
 
-export function createGlossRuntime(doc: Document = document): GlossRuntime | undefined {
+export function createGlossRuntime(doc: Document = document, runtimeOptions: GlossRuntimeOptions = {}): GlossRuntime | undefined {
   const win = globalThis
   if (typeof win.Highlight !== 'function' || typeof win.CSS?.highlights?.set !== 'function') return undefined
   let level: GlossLevel = 'off'
+  let epoch = 0
   let requests = 0
   let refused = false
   let frame = 0
   let done = new WeakSet<Element>()
   const pending = new Set<Element>()
+  const activeRequests = new Set<string>()
   const placed: Placed[] = []
   const sheet = new CSSStyleSheet()
   sheet.replaceSync(HIGHLIGHT_CSS)
@@ -101,8 +109,13 @@ export function createGlossRuntime(doc: Document = document): GlossRuntime | und
         item.label.hidden = true
         continue
       }
-      live.setStart(startContainer, startOffset)
-      live.setEnd(startContainer, endOffset)
+      try {
+        live.setStart(startContainer, startOffset)
+        live.setEnd(startContainer, endOffset)
+      } catch {
+        item.label.hidden = true
+        continue
+      }
       const rect = live.getBoundingClientRect()
       const visible = rect.width > 0 && rect.bottom > 0 && rect.top < win.innerHeight
       item.label.hidden = !visible
@@ -143,18 +156,36 @@ export function createGlossRuntime(doc: Document = document): GlossRuntime | und
   function flush(): void {
     if (level === 'off' || refused || requests >= MAX_REQUESTS || pending.size === 0) return
     const batch = [...pending].slice(0, GLOSS_MAX_PARAGRAPHS)
-    for (const el of batch) pending.delete(el)
     const paragraphs = batch.map((el) => paragraphText(el).text.replace(/ +/g, ' ').trim().slice(0, GLOSS_MAX_CHARS))
+    const chars = paragraphs.reduce((sum, p) => sum + p.length, 0)
+    const settle = runtimeOptions.reserveChars ? runtimeOptions.reserveChars(chars) : () => undefined
+    if (settle === undefined) {
+      refused = true
+      return
+    }
+    for (const el of batch) pending.delete(el)
     requests += 1
     const requested = level
-    void sendLearningMessage({ type: 'wt:learn-gloss', requestId: createId(), level: requested, paragraphs }).then((reply) => {
-      if (level !== requested) return
+    const currentEpoch = epoch
+    const requestId = createId()
+    activeRequests.add(requestId)
+    void sendLearningMessage({ type: 'wt:learn-gloss', requestId, level: requested, paragraphs }).then((reply) => {
+      activeRequests.delete(requestId)
+      if (level !== requested || currentEpoch !== epoch) {
+        settle(0)
+        return
+      }
       if (!reply.ok || reply.glosses === undefined) {
+        settle(0)
         refused = true
         return
       }
+      settle(chars)
       apply(batch, reply.glosses)
       flush()
+    }, () => {
+      activeRequests.delete(requestId)
+      settle(0)
     })
   }
 
@@ -177,6 +208,9 @@ export function createGlossRuntime(doc: Document = document): GlossRuntime | und
   }
 
   function clear(): void {
+    epoch += 1
+    for (const id of activeRequests) runtimeOptions.cancelRequest?.(id)
+    activeRequests.clear()
     observer.disconnect()
     pending.clear()
     placed.length = 0
@@ -198,6 +232,14 @@ export function createGlossRuntime(doc: Document = document): GlossRuntime | und
       refused = false
       requests = 0
       if (next !== 'off') observeAll()
+    },
+    reset() {
+      const current = level
+      clear()
+      done = new WeakSet()
+      refused = false
+      requests = 0
+      if (current !== 'off') observeAll()
     },
     dispose() {
       level = 'off'

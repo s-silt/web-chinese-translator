@@ -69,6 +69,7 @@ import {
   sanitizeTranslationConfig,
   transcriptionUrl,
   translationConfigItem,
+  updateTranslationConfig,
   watchTranslationConfig,
   type TranslationConfig,
 } from './config'
@@ -137,7 +138,7 @@ import {
   restoreAutomaticPause,
   scheduleModelTask,
 } from './scheduler'
-import { getLanguagePreferences, siteLanguage } from './language-preferences'
+import { getLanguagePreferences, resolveReadingLanguage } from './language-preferences'
 import { CompletionCancelledError, requestCompletion, requestModelList, setCompletionUsageObserver } from './transport'
 import { installTextStreamPort, streamTranslatedText, type TextStream } from './background-stream'
 import {
@@ -1311,12 +1312,14 @@ async function handleTranslate(
       throw new CompletionCancelledError()
     }
     controller.recentSites = context === undefined ? [] : context.recentPages.map((entry) => entry.site)
-    const siteReading = feature === undefined && origin !== ''
-      ? siteLanguage(await getLanguagePreferences(), new URL(origin).hostname, 'reading')
+    const resolvedReading = feature === undefined && origin !== ''
+      ? resolveReadingLanguage(snapshot.config.targetLanguage, await getLanguagePreferences(), new URL(origin).hostname)
       : undefined
     const requestSnapshot: ModelSnapshot =
       feature === undefined
-        ? siteReading === undefined ? snapshot : { ...snapshot, config: { ...snapshot.config, targetLanguage: siteReading } }
+        ? resolvedReading === undefined || resolvedReading === snapshot.config.targetLanguage
+          ? snapshot
+          : { ...snapshot, config: { ...snapshot.config, targetLanguage: resolvedReading } }
         : {
             ...snapshot,
             config: {
@@ -1964,7 +1967,7 @@ async function dispatch(message: TranslationMessage, sender: MessageSender): Pro
         } satisfies TranslationReply<'wt:page-modes'>
       }
       if (!fromOurContent(sender)) return { ok: false, error: '无权访问' }
-      const [settings, config] = await Promise.all([getSettings(), getTranslationConfig()])
+      const [settings, config, prefs] = await Promise.all([getSettings(), getTranslationConfig(), getLanguagePreferences()])
       const origin = normalizeOrigin(sender.url ?? '')
       if (origin === '') return { ok: false, error: '站点地址无效' }
       const scopeAllowed = isSiteScopeAllowed(sender.url ?? '', config)
@@ -1972,6 +1975,7 @@ async function dispatch(message: TranslationMessage, sender: MessageSender): Pro
       const siteAuthorized = settings.enabled && scopeAllowed && await originAllowed(origin)
       const allowed = settings.enabled && (siteAuthorized || manualPage) && scopeAllowed
       const hostname = new URL(origin).hostname
+      const readingLanguage = resolveReadingLanguage(config.targetLanguage, prefs, hostname)
       const disabled = new Set(config.disabledDictionaries)
       const custom = allowed ? await getCustomDictionaries().catch(() => []) : []
       const matchedBuiltin = allowed
@@ -1981,7 +1985,7 @@ async function dispatch(message: TranslationMessage, sender: MessageSender): Pro
       const hasDictionary = matchedBuiltin.length > 0 || matchedCustom.length > 0
       // 未授权/未启用或无任何词典命中时不加载（不再 await merge）：本地替换只在需要时进行。
       const merged = allowed && hasDictionary
-        ? await mergeFixedEntries(matchedBuiltin.map((d) => d.id), matchedCustom, config.targetLanguage, undefined, new URL(sender.url!))
+        ? await mergeFixedEntries(matchedBuiltin.map((d) => d.id), matchedCustom, readingLanguage, undefined, new URL(sender.url!))
         : {}
       const fixed = allowed && hasDictionary && Object.keys(merged).length > 0
       const pageAllowed = allowed && !isExcludedSite(sender.url ?? '', config.excludedHosts)
@@ -2003,6 +2007,7 @@ async function dispatch(message: TranslationMessage, sender: MessageSender): Pro
           floating: interactiveAllowed && config.floatingButtonEnabled,
           ...(modelAllowed && config.hoverTranslateEnabled ? { hover: true } : {}),
           input: interactiveAllowed && siteAuthorized && await inputModelAllowed(config),
+          ...(readingLanguage !== config.targetLanguage ? { readingLanguage } : {}),
           ...(fixed ? { fixedEntries: merged } : {}),
         },
       } satisfies TranslationReply<'wt:page-modes'>
@@ -2758,20 +2763,35 @@ export async function learningCompletion(
   scene: 'page' | 'input',
   system: string,
   user: string,
+  requestId?: string,
 ): Promise<string> {
   const url = sender.url ?? ''
   if (sender.tab?.incognito === true || sender.tab?.id === undefined) throw new TranslationError('无权访问')
-  const snapshot = await modelSnapshot(scene)
-  const controller = new AbortController()
-  const origin = normalizeOrigin(url)
-  const policy: DispatchPolicy = scene === 'input'
-    ? { origin, pageSender: sender, feature: 'input', manualInput: true, sensitive: isSensitivePage(url) }
-    : { origin, pageSender: sender, auto: true, sensitive: isSensitivePage(url) }
-  await assertDispatchAllowed(snapshot, controller.signal, policy)
-  return scheduleModelTask('automatic', async (signal) => {
-    await assertDispatchAllowed(snapshot, signal, policy)
-    return requestCompletion(modelRequestConfig(snapshot), system, user, snapshot.apiKey, signal)
-  }, controller.signal)
+  const key = `${assistScope(sender)}:${requestId ?? crypto.randomUUID()}`
+  if (requests.has(key)) throw new TranslationError('请求 ID 重复')
+  const controller = new TrackedRequest(scene === 'input' ? 'input' : 'auto', url)
+  requests.set(key, controller)
+  try {
+    const snapshot = await modelSnapshot(scene)
+    const origin = normalizeOrigin(url)
+    const policy: DispatchPolicy = scene === 'input'
+      ? { origin, pageSender: sender, feature: 'input', manualInput: true, sensitive: isSensitivePage(url) }
+      : { origin, pageSender: sender, auto: true, sensitive: isSensitivePage(url) }
+    await assertDispatchAllowed(snapshot, controller.signal, policy)
+    return await scheduleModelTask('automatic', async (signal) => {
+      await assertDispatchAllowed(snapshot, signal, policy)
+      return requestCompletion(modelRequestConfig(snapshot), system, user, snapshot.apiKey, signal)
+    }, controller.signal)
+  } finally {
+    if (requests.get(key) === controller) requests.delete(key)
+  }
+}
+
+export function saveInitialLanguageDefaults(patch: Pick<TranslationConfig, 'targetLanguage' | 'inputTargetLanguage'>): Promise<void> {
+  return serializeMutation(async () => {
+    if ((await browser.storage.local.get('translationConfig')).translationConfig !== undefined) return
+    await updateTranslationConfig(patch)
+  })
 }
 
 export function installTranslationBackground(): void {

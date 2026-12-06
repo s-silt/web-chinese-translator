@@ -1,6 +1,7 @@
 /** 语言学习消息：内容脚本 ↔ 后台。与翻译消息分开校验、分开监听。 */
 import { browser } from 'wxt/browser'
 import { isLanguageCode, type LanguageCode } from './language-catalog'
+import type { LanguagePreferences, LanguageSlot } from './language-preferences'
 import type { GlossItem } from './learning-prompts'
 import { isGlossLevel, type GlossLevel } from './learning-settings'
 import { sanitizeVocabInput, type VocabEntry, type VocabHint, type VocabInput } from './vocab-vault'
@@ -11,15 +12,18 @@ export const GLOSS_MAX_CHARS = 1200
 export type LearningMessage =
   | { type: 'wt:learn-vault-add'; entry: VocabInput }
   | { type: 'wt:learn-vault-hints' }
+  | { type: 'wt:learn-vault-detail'; term: string }
   | { type: 'wt:learn-vault-seen'; term: string }
+  | { type: 'wt:learn-lang-use'; code: LanguageCode; slot?: LanguageSlot; host?: string }
   | { type: 'wt:learn-gloss'; requestId: string; level: Exclude<GlossLevel, 'off'>; paragraphs: string[] }
   | { type: 'wt:learn-coach'; requestId: string; draft: string; translation: string; target: LanguageCode; ui: LanguageCode }
 
 export type LearningReply =
-  | { ok: true; entry?: VocabEntry; hints?: VocabHint[]; glosses?: GlossItem[][]; tip?: string }
+  | { ok: true; entry?: VocabEntry; hints?: VocabHint[]; hint?: VocabHint; prefs?: LanguagePreferences; glosses?: GlossItem[][]; tip?: string }
   | { ok: false; error: string }
 
 const REQUEST_ID = /^[A-Za-z0-9_-]{1,64}$/
+const HOST = /^[a-z0-9.-]{1,253}$/
 const text = (value: unknown, max: number): value is string => typeof value === 'string' && value.trim() !== '' && value.length <= max
 
 export function parseLearningMessage(value: unknown): LearningMessage | undefined {
@@ -32,8 +36,21 @@ export function parseLearningMessage(value: unknown): LearningMessage | undefine
     }
     case 'wt:learn-vault-hints':
       return { type: v.type }
+    case 'wt:learn-vault-detail':
+      return text(v.term, 64) ? { type: v.type, term: v.term } : undefined
     case 'wt:learn-vault-seen':
       return text(v.term, 64) ? { type: v.type, term: v.term } : undefined
+    case 'wt:learn-lang-use': {
+      if (!isLanguageCode(v.code)) return undefined
+      if (v.slot !== undefined && v.slot !== 'reading' && v.slot !== 'input') return undefined
+      if (v.host !== undefined && (typeof v.host !== 'string' || !HOST.test(v.host))) return undefined
+      return {
+        type: v.type,
+        code: v.code,
+        ...(v.slot === undefined ? {} : { slot: v.slot }),
+        ...(typeof v.host === 'string' ? { host: v.host } : {}),
+      }
+    }
     case 'wt:learn-gloss': {
       const paragraphs = v.paragraphs
       if (!REQUEST_ID.test(String(v.requestId)) || !isGlossLevel(v.level) || v.level === 'off') return undefined

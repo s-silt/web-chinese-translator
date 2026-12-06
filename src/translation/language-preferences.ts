@@ -54,7 +54,7 @@ export function sanitizeLanguagePreferences(value: unknown): LanguagePreferences
   return { recent: languages(v.recent, RECENT_LIMIT), pinned: languages(v.pinned, PINNED_LIMIT), sites }
 }
 
-export const languagePreferencesItem = storage.defineItem<LanguagePreferences>('local:languagePreferences', {
+export const languagePreferencesItem = /* @__PURE__ */ storage.defineItem<LanguagePreferences>('local:languagePreferences', {
   fallback: DEFAULT_LANGUAGE_PREFERENCES,
 })
 
@@ -64,12 +64,17 @@ export async function getLanguagePreferences(): Promise<LanguagePreferences> {
 
 let queue: Promise<unknown> = Promise.resolve()
 
+function withPreferenceLock<T>(task: () => Promise<T>): Promise<T> {
+  const locks = (globalThis.navigator as { locks?: { request?: <R>(name: string, cb: () => Promise<R>) => Promise<R> } } | undefined)?.locks
+  return typeof locks?.request === 'function' ? locks.request('wt:language-preferences', task) : task()
+}
+
 function mutate(change: (prefs: LanguagePreferences) => LanguagePreferences): Promise<LanguagePreferences> {
-  const next = queue.then(async () => {
+  const next = queue.then(() => withPreferenceLock(async () => {
     const value = sanitizeLanguagePreferences(change(await getLanguagePreferences()))
     await languagePreferencesItem.setValue(value)
     return value
-  })
+  }))
   queue = next.catch(() => undefined)
   return next
 }
@@ -101,6 +106,14 @@ export function forgetSite(host: string): Promise<LanguagePreferences> {
     delete sites[host]
     return { ...prefs, sites }
   })
+}
+
+export function clearAllSites(): Promise<LanguagePreferences> {
+  return mutate((prefs) => ({ ...prefs, sites: {} }))
+}
+
+export function resolveReadingLanguage(fallback: LanguageCode, prefs: LanguagePreferences, host: string): LanguageCode {
+  return (host !== '' ? siteLanguage(prefs, host, 'reading') : undefined) ?? fallback
 }
 
 /** 胶囊条：钉选优先，其次最近使用，再用候补补足；当前值不在其中时放在首位 */

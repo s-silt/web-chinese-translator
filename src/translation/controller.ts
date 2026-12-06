@@ -163,10 +163,20 @@ function createInstance(inputOnly = false): Instance {
   const learning: LearningLayer | undefined = inputOnly
     ? undefined
     : createLearningLayer({
-        active: () => modes.enabled && !suspended && !pageRestored && !disposed,
+        active: () =>
+          modes.enabled &&
+          !suspended &&
+          !pageRestored &&
+          !disposed &&
+          !isSensitivePage(location.href) &&
+          (config === undefined || (isSiteScopeAllowed(location.href, config) && !isExcludedSite(location.href, config.excludedHosts))),
         modelAllowed: () => autoActive && modelConfigured(),
-        readingLanguage: () => config?.targetLanguage ?? 'zh-CN',
+        readingLanguage: () => modes.readingLanguage ?? config?.targetLanguage ?? 'zh-CN',
         uiLanguage: () => uiLanguage,
+        reserveChars: (chars) => ensureEngine().reserveCaptionCharacters(chars),
+        cancelRequest: (requestId) => {
+          void sendTranslationMessage({ type: 'wt:cancel-assist', requestId })
+        },
       })
   panel.setOnSaveWord(learning === undefined ? undefined : (term, gloss) => learning.saveWord({
     term,
@@ -175,14 +185,18 @@ function createInstance(inputOnly = false): Instance {
     title: document.title,
     url: location.href,
   }))
-  const effectiveReadingLanguage = () => learning?.siteLanguage('reading') ?? config?.targetLanguage ?? 'zh-CN'
-  let lastMediaTarget: string | undefined
+  const effectiveReadingLanguage = () => learning?.siteLanguage('reading') ?? modes.readingLanguage ?? config?.targetLanguage ?? 'zh-CN'
+  let lastReadingTarget: string | undefined
   learning?.subscribePreferences(() => {
-    if (disposed || suspended || (!liveCaptions && !videoPlayback)) return
+    if (disposed || suspended) return
     const nextTarget = effectiveReadingLanguage()
-    const changedTarget = lastMediaTarget !== undefined && nextTarget !== lastMediaTarget
-    lastMediaTarget = nextTarget
-    syncVideo(true, changedTarget)
+    const changedTarget = lastReadingTarget !== undefined && nextTarget !== lastReadingTarget
+    lastReadingTarget = nextTarget
+    if (changedTarget) {
+      void reload()
+      return
+    }
+    if (liveCaptions || videoPlayback) syncVideo(true, false)
   })
 
   function disposeIfInvalidated(): boolean {
@@ -685,7 +699,7 @@ function createInstance(inputOnly = false): Instance {
         appearance: () => surfacePreferences,
         iconUrl: browser.runtime.getURL('/icon/48.png' as Parameters<typeof browser.runtime.getURL>[0]),
         sourceLanguage: () => config?.inputSourceLanguage ?? 'auto',
-        targetLanguage: () => config?.inputTargetLanguage ?? 'en',
+        targetLanguage: () => learning?.siteLanguage('input') ?? config?.inputTargetLanguage ?? 'en',
       })
     }
   }
@@ -830,7 +844,7 @@ function createInstance(inputOnly = false): Instance {
     })
     const scene = mediaScene(document)
     const targetLanguage = effectiveReadingLanguage
-    lastMediaTarget = targetLanguage()
+    lastReadingTarget = targetLanguage()
     const saveMediaVocab = learning === undefined
       ? undefined
       : (item: { term: string; gloss: string; context: string }) => learning.saveWord({
@@ -997,7 +1011,7 @@ function createInstance(inputOnly = false): Instance {
       fixedEnabled: fixedOn,
       autoEnabled: autoOn,
       captionsEnabled: videoAllowed,
-      targetLanguage: () => config?.targetLanguage ?? 'zh-CN',
+      targetLanguage: effectiveReadingLanguage,
       displayMode: () => config?.displayMode ?? 'replace',
       bilingualStyle: () => config?.bilingualStyle ?? 'subtle',
       autoBudget: () => config?.pageCharLimit ?? DEFAULT_PAGE_CHAR_LIMIT,
@@ -1169,6 +1183,7 @@ function createInstance(inputOnly = false): Instance {
     cancelAll()
     tracker.reset()
     disposeWatchers()
+    learning?.onNavigate()
     reloadAndStart()
   }
 
@@ -1348,6 +1363,7 @@ function createInstance(inputOnly = false): Instance {
     fixedActive = false
     autoActive = false
     disposeWatchers()
+    learning?.sync()
     engine?.restore()
     tracker.refresh()
     panel.hidePauseStatus()
@@ -1506,6 +1522,7 @@ function createInstance(inputOnly = false): Instance {
       // 打开的端口会让部分浏览器放弃往返缓存，恢复后由下一个请求重新连接。
       closePageSession()
       disposeWatchers()
+      learning?.sync()
       tracker.refresh()
     },
     onResume() {
