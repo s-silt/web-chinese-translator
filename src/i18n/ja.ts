@@ -95,6 +95,16 @@ const messages: Messages = {
   wtProfileFinishDraft: "現在の接続設定の下書きを保存または破棄してから、プロファイルを切り替えてください。", wtBackupReadFailed: "バックアップファイルを読み込めませんでした。", wtBackupTitle: "設定のバックアップ", wtBackupDesc: "JSON で設定を書き出します（API キーと秘密ヘッダーは含まれません）。", wtBackupExport: "JSON を書き出す", wtBackupImport: "JSON を読み込む", wtBackupExported: "設定を書き出しました", wtBackupImported: "設定を読み込みました", wtBilingualStyleLabel: "対訳の見た目", wtBilingualStyleSubtle: "左ライン（デフォルト）", wtBilingualStyleHighlight: "ハイライト背景", wtBilingualStyleUnderline: "点線アンダーライン", wtGlossaryBulkToggle: "一括インポート", wtGlossaryBulkPlaceholder: "1 行に 1 件、原文 = 訳語、原文 -> 訳語、またはタブ区切りで入力します。コメントは「# 」で始めます。", wtGlossaryInvalidLine: "{line} 行目の原文と訳語をそれぞれ 1～{max} 文字で入力してください。", wtGlossaryTermTooLong: "原文と訳語はそれぞれ {max} 文字以内で入力してください。",
   wtGlossaryEmpty: "インポートする用語を 1 件以上入力してください。", wtGlossaryLimit: "統合後の用語数が上限の {max} 件を超えています。", wtGlossaryConflict: "別のウィンドウで用語集が変更されました。最新の内容を確認してから再試行してください。", wtGlossaryBulkImport: "マージして追加", wtGlossaryCopy: "用語集をコピー", wtGlossaryCopied: "用語集をコピーしました", wtGlossaryImported: "{count} 件の用語をインポートしました", wtInputTriggerLabel: "入力置換のトリガー方式", wtInputTriggerAuto: "入力停止後に自動置換（デフォルト）", wtInputTriggerManual: "ショートカットキーのみで実行", wtInputTriggerHotkeyLabel: "手動実行のショートカット", wtInputLocalTarget: "この原稿の翻訳先言語",
   wtLearnSaveWord: "単語を保存", wtLearnSaved: "保存済み", wtLearnRecentLanguages: "よく使う言語", wtLearnContextHint: "{name}の会話を検出 · 今回は{name}に翻訳", wtPickerMore: "その他", wtPickerSearch: "言語を検索：名前・英語名・コード", wtPickerEmpty: "該当する言語がありません", wtPickerRecent: "最近使った言語", wtPickerPin: "{name} をピン留め", wtPickerUnpin: "{name} のピン留めを解除", wtRegionEastAsia: "東アジア", wtRegionEurope: "ヨーロッパ", wtRegionSoutheastAsia: "東南アジア", wtRegionSouthAsia: "南アジア", wtRegionMiddleEast: "中東", wtLearnSection: "語学学習", wtLearnMask: "訳文をぼかす", wtLearnMaskHint: "まず原文を読む。ホバー・フォーカス・Alt 長押しで表示、クリックで固定。", wtLearnGloss: "難語の注釈", wtLearnGlossHint: "原文はそのまま、段落ごとにレベルを超える 2–4 語だけ注釈。自動翻訳を有効にしたサイトでのみ動作し、翻訳サービスを使用します。", wtLearnGlossOff: "オフ", wtLearnGlossBasic: "初級", wtLearnGlossAdvanced: "中級", wtLearnGlossExpert: "上級", wtLearnCoach: "作文のヒント", wtLearnCoachHint: "置換後、使われた自然な言い回しや文法を 1 行で表示します。", wtLearnVaultHighlight: "保存した単語を他のページで強調", wtLearnVaultHint: "この端末にのみ保存され、既定でオフです。有効時は非機密ページで細い下線で示します（そのページのスクリプトは強調範囲を参照できます）。", wtVaultTitle: "単語帳", wtVaultEmpty: "単語はまだありません。選択パネルの「単語を保存」で追加できます。", wtVaultCount: "{count} 語", wtVaultExportAnki: "Anki に書き出し（.tsv）", wtVaultExportMarkdown: "Markdown に書き出し", wtVaultDelete: "{term} を削除", wtVaultHeading: "単語の復習", wtVaultEncounters: "{count} 回出会った", wtSiteLangTitle: "サイトごとの記憶言語", wtSiteLangReset: "全体の言語に戻す", wtSiteLangClearAll: "すべてのサイト言語を消去",
+  wtDictionaryInvalidLineItem: "{line} 行目：{text}",
+  wtDictionaryInvalidLineMore: "ほか {count} 行の形式が無効です",
+  wtDictionaryStripInvalid: "無効な行を一括削除",
+  wtDictionaryFillExample: "記入例を挿入",
+  wtDictionaryEntriesExample: "Settings = 設定\nDashboard = ダッシュボード\nSign in = ログイン",
+  wtDictionaryImportSaveHint: "ファイルから語彙とドメインを入力しました。内容を確認し、「保存」を押してサイトの権限を許可し登録してください。",
+  wtBaseUrlAutofixHint: "エンドポイント末尾の {tail} を自動除去し、ベース URL に修正しました。",
+  wtBaseUrlQuotesAutofixHint: "前後の余分な引用符と空白を自動除去しました。",
+  wtZeroKeyGuideTitle: "API キーなしですぐに無料で使える機能",
+  wtZeroKeyGuideBody: "Base URL や API キーを設定しなくても、「GitHub UI ローカライズ + {count} 個の内蔵専門サイト辞書 +（デスクトップ版 Chrome 対応時の）ブラウザー内蔵ローカル無料翻訳」をそのまま無料で利用できます。下のモデル接続先は、大規模モデルによるページ全体翻訳・選択テキスト解説・入力翻訳を使う場合のみ設定してください。",
 }
 
 export default messages

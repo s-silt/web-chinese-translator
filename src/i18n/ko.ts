@@ -96,6 +96,16 @@ const messages: Messages = {
   wtBackupExported: "설정을 내보냈습니다", wtBackupImported: "설정을 가져왔습니다", wtBilingualStyleLabel: "병기 표시 스타일", wtBilingualStyleSubtle: "왼쪽 선 (기본)", wtBilingualStyleHighlight: "배경 강조 블록", wtBilingualStyleUnderline: "점선 밑줄", wtGlossaryBulkToggle: "일괄 가져오기", wtGlossaryBulkPlaceholder: "한 줄에 한 항목씩 원문 = 번역, 원문 -> 번역 또는 탭으로 구분하세요. 주석은 “# ”로 시작합니다.", wtGlossaryInvalidLine: "{line}번째 줄에 원문과 번역을 각각 1~{max}자로 입력하세요.", wtGlossaryTermTooLong: "원문과 번역은 각각 {max}자까지 입력할 수 있습니다.", wtGlossaryEmpty: "가져올 용어를 하나 이상 입력하세요.", wtGlossaryLimit: "병합 후 용어 수가 최대 {max}개를 초과합니다.", wtGlossaryConflict: "다른 창에서 용어집을 변경했습니다. 최신 내용을 확인한 후 다시 시도하세요.", wtGlossaryBulkImport: "병합 가져오기", wtGlossaryCopy: "용어집 복사", wtGlossaryCopied: "용어집을 복사했습니다",
   wtGlossaryImported: "용어 {count}개를 가져왔습니다", wtInputTriggerLabel: "입력 대체 트리거 방식", wtInputTriggerAuto: "입력 멈춤 후 자동 대체 (기본)", wtInputTriggerManual: "단축키로만 수동 실행", wtInputTriggerHotkeyLabel: "수동 실행 단축키", wtInputLocalTarget: "이 초안의 번역 대상 언어",
   wtLearnSaveWord: "단어 저장", wtLearnSaved: "저장됨", wtLearnRecentLanguages: "자주 쓰는 언어", wtLearnContextHint: "{name} 대화 감지 · 이번 답글을 {name}(으)로 번역", wtPickerMore: "더 보기", wtPickerSearch: "언어 검색: 이름, 영어 이름, 코드", wtPickerEmpty: "일치하는 언어 없음", wtPickerRecent: "최근 사용", wtPickerPin: "{name} 고정", wtPickerUnpin: "{name} 고정 해제", wtRegionEastAsia: "동아시아", wtRegionEurope: "유럽", wtRegionSoutheastAsia: "동남아시아", wtRegionSouthAsia: "남아시아", wtRegionMiddleEast: "중동", wtLearnSection: "언어 학습", wtLearnMask: "번역문 흐림", wtLearnMaskHint: "먼저 원문을 읽으세요. 마우스를 올리거나 포커스하거나 Alt를 누르면 보이고, 클릭하면 고정됩니다.", wtLearnGloss: "어려운 단어 주석", wtLearnGlossHint: "원문은 그대로 두고 단락마다 수준을 넘는 단어 2–4개만 표시합니다. 자동 번역을 켠 사이트에서만 실행되며 번역 서비스를 사용합니다.", wtLearnGlossOff: "끄기", wtLearnGlossBasic: "기초", wtLearnGlossAdvanced: "중급", wtLearnGlossExpert: "전문", wtLearnCoach: "작문 팁", wtLearnCoachHint: "대체 후 사용된 자연스러운 표현이나 문법을 한 줄로 보여 줍니다.", wtLearnVaultHighlight: "저장한 단어를 다른 페이지에서 표시", wtLearnVaultHint: "이 기기에만 저장되며 기본값은 꺼짐입니다. 켜면 민감하지 않은 페이지에서 밑줄로 표시합니다(해당 페이지 스크립트가 강조 범위를 읽을 수 있음).", wtVaultTitle: "단어장", wtVaultEmpty: "아직 단어가 없습니다. 선택 패널에서 단어 저장을 누르세요.", wtVaultCount: "{count}개 단어", wtVaultExportAnki: "Anki 내보내기(.tsv)", wtVaultExportMarkdown: "Markdown 내보내기", wtVaultDelete: "{term} 삭제", wtVaultHeading: "단어 복습", wtVaultEncounters: "{count}번 봄", wtSiteLangTitle: "기억된 사이트 언어", wtSiteLangReset: "전역 언어로 초기화", wtSiteLangClearAll: "모든 사이트 언어 지우기",
+  wtDictionaryInvalidLineItem: "{line}번째 줄: {text}",
+  wtDictionaryInvalidLineMore: "외 {count}줄 형식 오류",
+  wtDictionaryStripInvalid: "잘못된 줄 일괄 제거",
+  wtDictionaryFillExample: "예시 채우기",
+  wtDictionaryEntriesExample: "Settings = 설정\nDashboard = 대시보드\nSign in = 로그인",
+  wtDictionaryImportSaveHint: "파일에서 항목과 도메인을 미리 채웠습니다. 내용을 확인한 뒤 저장을 눌러 사이트 권한을 허용하고 사전을 저장하세요.",
+  wtBaseUrlAutofixHint: "엔드포인트 접미사 {tail}을(를) 자동으로 제거하여 기본 주소로 보정했습니다.",
+  wtBaseUrlQuotesAutofixHint: "앞뒤의 불필요한 따옴표와 공백을 자동으로 제거했습니다.",
+  wtZeroKeyGuideTitle: "API 키 없이 바로 무료로 사용 가능",
+  wtZeroKeyGuideBody: "Base URL이나 API 키를 입력하지 않아도 GitHub UI 현지화 + {count}개 내장 전문 사이트 사전 + 브라우저 로컬 무료 번역(데스크톱 Chrome 지원 시)을 바로 무료로 사용할 수 있습니다. 아래 모델 엔드포인트는 대규모 모델 전체 번역, 선택 텍스트 설명 또는 입력 번역이 필요할 때만 설정하세요.",
 }
 
 export default messages

@@ -2344,9 +2344,10 @@ describe('输入翻译生命周期联动', () => {
       floatingButtonEnabled: true,
     })
 
-    // 顶层调用 inputOnly 被拒绝；顶层正常实例忽略 wt:stop-input-frame 与 wt:refresh-input-frame
+    // 顶层调用 startInputFrameTranslation 被拒绝；顶层正常实例忽略 wt:stop-input-frame 与 wt:refresh-input-frame
+    const { startInputFrameTranslation } = await import('../../../src/translation/input-frame-controller')
     vi.stubGlobal('location', new URL('https://www.youtube.com/live_chat?v=fixture'))
-    await startPageTranslation({ inputOnly: true })
+    await startInputFrameTranslation()
     await settle(50)
     expect((globalThis as Record<symbol, unknown>)[SINGLETON_KEY]).toBeUndefined()
 
@@ -2375,7 +2376,7 @@ describe('输入翻译生命周期联动', () => {
         value: { location: { href: 'https://www.youtube.com/watch?v=fixture' } },
       })
       document.body.innerHTML = '<nav><button id="btn">Settings</button></nav><p id="p">English sentence.</p><textarea id="chat"></textarea>'
-      await startPageTranslation({ inputOnly: true })
+      await startInputFrameTranslation()
       await settle(200)
 
       // DOM 固定词典与自动翻译均不启动

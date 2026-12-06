@@ -231,6 +231,71 @@ export function normalizeBaseUrl(value: string): string {
   return normalized
 }
 
+const ENDPOINT_SUFFIXES = [
+  '/chat/completions',
+  '/responses',
+  '/messages',
+  '/models',
+  '/embeddings',
+] as const
+
+export interface NormalizedBaseUrlInput {
+  readonly url: string
+  readonly strippedTail?: string
+  readonly quotesStripped?: boolean
+}
+
+/**
+ * 新手输入纠偏：剥离首尾多余引号与空白，以及带版本路径前缀（如 /v1/...）时误粘的完整端点尾巴。
+ * 根路径直连端点（如 https://api.x.com/chat/completions 或 Azure .../models）保持原样，避免 completionUrl 误补 /v1。
+ */
+export function normalizeBaseUrlInput(raw: string): NormalizedBaseUrlInput {
+  const trimmed = raw.trim()
+  if (trimmed === '') return { url: '' }
+  let unquoted = trimmed
+  let hadQuotes = false
+  while (
+    unquoted.length >= 2 &&
+    ((unquoted.startsWith('"') && unquoted.endsWith('"')) ||
+      (unquoted.startsWith("'") && unquoted.endsWith("'")) ||
+      (unquoted.startsWith('`') && unquoted.endsWith('`')) ||
+      (unquoted.startsWith('“') && unquoted.endsWith('”')) ||
+      (unquoted.startsWith('‘') && unquoted.endsWith('’')))
+  ) {
+    unquoted = unquoted.slice(1, -1).trim()
+    hadQuotes = true
+  }
+  const base = normalizeBaseUrl(unquoted)
+  if (base === '') return { url: trimmed }
+  const parsed = new URL(base)
+  const lowerPath = parsed.pathname.toLowerCase()
+  for (const suffix of ENDPOINT_SUFFIXES) {
+    if (!lowerPath.endsWith(suffix)) continue
+    const actualTail = parsed.pathname.slice(parsed.pathname.length - suffix.length)
+    const prefixPath = parsed.pathname.slice(0, parsed.pathname.length - suffix.length).replace(/\/+$/, '')
+    // 根路径下剥离会导致 completionUrl(origin) 额外插入 /v1；仅在存在非空前缀路径时考虑剥离
+    if (prefixPath === '') break
+    // /models 与 /embeddings 仅在紧跟版本段（如 /v1、/v4）时剥离，保留 Azure AI /models 等真实服务前缀
+    if ((suffix === '/models' || suffix === '/embeddings') && !/\/v\d+(?:beta\d*)?$/i.test(prefixPath)) {
+      break
+    }
+    const candidate = parsed.origin + prefixPath
+    if (
+      (suffix === '/chat/completions' || suffix === '/responses') &&
+      completionUrl(candidate, suffix === '/responses' ? 'responses' : 'chat-completions') !==
+        completionUrl(base, suffix === '/responses' ? 'responses' : 'chat-completions')
+    ) {
+      break
+    }
+    return {
+      url: candidate,
+      strippedTail: actualTail,
+      ...(hadQuotes ? { quotesStripped: true } : {}),
+    }
+  }
+  return hadQuotes ? { url: base, quotesStripped: true } : { url: base }
+}
+
 export function hostPermissionPattern(value: string): string {
   const url = new URL(value)
   return `${url.protocol}//${url.hostname}/*`

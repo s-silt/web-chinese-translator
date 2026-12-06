@@ -59,7 +59,6 @@ import { DEFAULT_INPUT_REPLACE_KEY } from './input-hotkey'
 import { createInputTranslation, type InputTranslationOptions, type InputTranslationWatcher } from './input-translation'
 import { createDocumentInputTranslation, type DocumentInputWatcher } from './document-input'
 import type { DocumentEditorRequest, DocumentEditorResult } from './document-editor'
-import { currentInputFrameTopUrl, inputFrameUrl } from './input-frame'
 import { DEFAULT_SURFACE_PREFERENCES, type SurfacePreferences } from './ui-surface'
 
 const SINGLETON_KEY = Symbol.for('webTranslate.instance')
@@ -84,10 +83,6 @@ export interface Instance {
   healthy(): boolean
 }
 
-export interface StartPageTranslationOptions {
-  readonly inputOnly?: boolean
-}
-
 /** 收藏生词时的原句：当前选区所在块里含该词的那一句 */
 function sentenceAround(term: string): string {
   const node = window.getSelection()?.anchorNode
@@ -101,7 +96,7 @@ function sentenceAround(term: string): string {
   return text.slice(start, end).trim()
 }
 
-function createInstance(inputOnly = false): Instance {
+function createInstance(): Instance {
   let config: TranslationConfig | undefined
   let modes: PageModes = { enabled: false, fixed: false, auto: false, selection: false, smart: false }
   let engine: DomEngine | undefined
@@ -160,25 +155,23 @@ function createInstance(inputOnly = false): Instance {
   })
 
   const panel: TranslationPanel = createTranslationPanel()
-  const learning: LearningLayer | undefined = inputOnly
-    ? undefined
-    : createLearningLayer({
-        active: () =>
-          modes.enabled &&
-          !suspended &&
-          !pageRestored &&
-          !disposed &&
-          !isSensitivePage(location.href) &&
-          (config === undefined || (isSiteScopeAllowed(location.href, config) && !isExcludedSite(location.href, config.excludedHosts))),
-        modelAllowed: () => autoActive && modelConfigured(),
-        readingLanguage: () => modes.readingLanguage ?? config?.targetLanguage ?? 'zh-CN',
-        uiLanguage: () => uiLanguage,
-        reserveChars: (chars) => ensureEngine().reserveAutoCharacters(chars),
-        cancelRequest: (requestId) => {
-          void sendTranslationMessage({ type: 'wt:cancel-assist', requestId })
-        },
-      })
-  panel.setOnSaveWord(learning === undefined ? undefined : (term, gloss) => learning.saveWord({
+  const learning: LearningLayer = createLearningLayer({
+    active: () =>
+      modes.enabled &&
+      !suspended &&
+      !pageRestored &&
+      !disposed &&
+      !isSensitivePage(location.href) &&
+      (config === undefined || (isSiteScopeAllowed(location.href, config) && !isExcludedSite(location.href, config.excludedHosts))),
+    modelAllowed: () => autoActive && modelConfigured(),
+    readingLanguage: () => modes.readingLanguage ?? config?.targetLanguage ?? 'zh-CN',
+    uiLanguage: () => uiLanguage,
+    reserveChars: (chars) => ensureEngine().reserveAutoCharacters(chars),
+    cancelRequest: (requestId) => {
+      void sendTranslationMessage({ type: 'wt:cancel-assist', requestId })
+    },
+  })
+  panel.setOnSaveWord((term, gloss) => learning.saveWord({
     term,
     gloss,
     context: sentenceAround(term),
@@ -186,13 +179,13 @@ function createInstance(inputOnly = false): Instance {
     url: location.href,
   }))
   const resolveEffectiveReading = (cfg: TranslationConfig | undefined, m: PageModes): TargetLanguage =>
-    learning !== undefined && learning.ready()
+    learning.ready()
       ? learning.siteLanguage('reading') ?? cfg?.targetLanguage ?? 'zh-CN'
       : m.readingLanguage ?? cfg?.targetLanguage ?? 'zh-CN'
   const effectiveReadingLanguage = () => resolveEffectiveReading(config, modes)
   let lastReadingTarget: TargetLanguage | undefined
   let appliedReadingLanguage: TargetLanguage | undefined
-  learning?.subscribePreferences(() => {
+  learning.subscribePreferences(() => {
     if (disposed || suspended) return
     const nextTarget = effectiveReadingLanguage()
     const changedTarget = lastReadingTarget !== undefined && nextTarget !== lastReadingTarget
@@ -253,30 +246,13 @@ function createInstance(inputOnly = false): Instance {
     return smartOn() && !proactiveSuppressed
   }
 
-  function inputFrameLiveAllowed(): boolean {
-    if (config === undefined || !config.inputTranslationEnabled) return false
-    const topUrl = currentInputFrameTopUrl()
-    if (topUrl === undefined) return false
-    const frameUrl = inputFrameUrl(topUrl, location.href) ?? location.href
-    if (!isSiteScopeAllowed(topUrl, config) || !isSiteScopeAllowed(frameUrl, config)) return false
-    if (isExcludedSite(topUrl, config.excludedHosts) || isExcludedSite(frameUrl, config.excludedHosts)) return false
-    if (isSensitivePage(topUrl) || isSensitivePage(frameUrl)) return false
-    return true
-  }
-
   function inputTranslationOn(): boolean {
-    if (document.hidden || !modes.enabled || modes.input !== true || suspended || pageRestored) return false
-    return inputOnly ? inputFrameLiveAllowed() : true
+    return !document.hidden && modes.enabled && modes.input === true && !suspended && !pageRestored
   }
 
   function status(): PageTranslationStatus {
     return {
-      supported:
-        modes.enabled &&
-        (modes.fixed ||
-          modes.auto ||
-          modes.selection ||
-          (inputOnly ? inputTranslationOn() : modes.input === true)),
+      supported: modes.enabled && (modes.fixed || modes.auto || modes.selection || modes.input === true),
       fixed: fixedActive && !pageRestored,
       auto: autoActive && engine !== undefined && !engine.isAutoPaused() && !engine.isCapped() && !pageRestored,
       paused: pageRestored || (modes.auto && (engine?.isAutoPaused() ?? false)),
@@ -294,7 +270,7 @@ function createInstance(inputOnly = false): Instance {
   }
 
   function floatingEligible(): boolean {
-    if (document.hidden || inputOnly || disposed || suspended || floatingSuppressed || config === undefined) return false
+    if (document.hidden || disposed || suspended || floatingSuppressed || config === undefined) return false
     if (!config.floatingButtonEnabled || !modes.enabled || modes.floating !== true) return false
     const url = location.href
     if (!isSiteScopeAllowed(url, config)) return false
@@ -664,18 +640,14 @@ function createInstance(inputOnly = false): Instance {
       t: (key, params) => t(key, params),
       appearance: () => surfacePreferences,
       iconUrl: browser.runtime.getURL('/icon/48.png' as Parameters<typeof browser.runtime.getURL>[0]),
-      ...(inputOnly
-        ? {}
-        : {
-            replaceDiscordInput: async (request) => {
-              const reply = await sendMessage({ type: 'wt:replace-discord-input', ...request })
-              return reply.ok ? reply.inputReplacement : 'failed'
-            },
-            replaceChatInput: async (request) => {
-              const reply = await sendMessage({ type: 'wt:replace-chat-input', ...request })
-              return reply.ok ? reply.inputReplacement : 'failed'
-            },
-          }),
+      replaceDiscordInput: async (request) => {
+        const reply = await sendMessage({ type: 'wt:replace-discord-input', ...request })
+        return reply.ok ? reply.inputReplacement : 'failed'
+      },
+      replaceChatInput: async (request) => {
+        const reply = await sendMessage({ type: 'wt:replace-chat-input', ...request })
+        return reply.ok ? reply.inputReplacement : 'failed'
+      },
     })
     if (documentInput === undefined) {
       documentInput = createDocumentInputTranslation({
@@ -711,7 +683,7 @@ function createInstance(inputOnly = false): Instance {
 
   function videoAllowed(): boolean {
     const url = location.href
-    return !inputOnly && !disposed && !suspended && !pageRestored && modes.enabled &&
+    return !disposed && !suspended && !pageRestored && modes.enabled &&
       (autoOn() || modes.video === true) && modelConfigured() && config?.videoSubtitleEnabled === true &&
       !engine?.isAutoPaused() && !engine?.isCapped() && isSiteScopeAllowed(url, config) &&
       !isExcludedSite(url, config.excludedHosts) && !isSensitivePage(url) && pageModelPolicy(url) !== 'selection-only'
@@ -1267,21 +1239,10 @@ function createInstance(inputOnly = false): Instance {
         lastError = ''
       }
       modesRetries = 0
-      const rawModes =
+      const nextModes: PageModes =
         modesReply.ok && modesReply.modes !== undefined
           ? modesReply.modes
           : { enabled: false, fixed: false, auto: false, selection: false, smart: false }
-      const nextModes: PageModes = inputOnly
-        ? {
-            enabled: rawModes.enabled,
-            fixed: false,
-            auto: false,
-            selection: false,
-            smart: false,
-            floating: false,
-            input: rawModes.input === true,
-          }
-        : rawModes
       if (
         pageRestored &&
         (nextModes.enabled !== hadEnabled ||
@@ -1388,25 +1349,6 @@ function createInstance(inputOnly = false): Instance {
     if (!isContentTranslationMessage(message)) return undefined
     if (disposeIfInvalidated() || sender.id !== browser.runtime.id || sender.tab !== undefined) return undefined
     if (message.type === 'wt:refresh-input-frame' || message.type === 'wt:stop-input-frame') {
-      if (!inputOnly) return undefined
-      if (message.type === 'wt:stop-input-frame') {
-        stopInstance()
-        sendResponse({ ok: true } satisfies ContentTranslationReply<'wt:stop-input-frame'>)
-        return true
-      }
-      void ready.then(() => {
-        void reload().then(() => {
-          sendResponse({ ok: true } satisfies ContentTranslationReply<'wt:refresh-input-frame'>)
-        })
-      })
-      return true
-    }
-    if (
-      inputOnly &&
-      message.type !== 'wt:refresh' &&
-      message.type !== 'wt:stop' &&
-      message.type !== 'wt:status'
-    ) {
       return undefined
     }
     if (message.type === 'wt:stop') {
@@ -1420,7 +1362,7 @@ function createInstance(inputOnly = false): Instance {
       const sameNav = !disposed && msgNavEpoch === navEpoch && msgHref === pageIdentity(location.href)
       switch (message.type) {
         case 'wt:video-audio-feed': {
-          const current = sameNav && pageIdentity(message.url) === msgHref && !inputOnly
+          const current = sameNav && pageIdentity(message.url) === msgHref
           if (current && (!message.active || (videoAllowed() && (!message.text || (audioActive && !livePaused))))) {
             if (message.active && !message.text) livePaused = false
             if (audioActive !== message.active) audioEpoch++
@@ -1551,7 +1493,7 @@ function createInstance(inputOnly = false): Instance {
   })
 
   function hoverOn(): boolean {
-    if (document.hidden || inputOnly || disposed || suspended || !modes.enabled || !modes.hover || !config?.hoverTranslateEnabled || !modelConfigured()) return false
+    if (document.hidden || disposed || suspended || !modes.enabled || !modes.hover || !config?.hoverTranslateEnabled || !modelConfigured()) return false
     const url = location.href
     return isSiteScopeAllowed(url, config) && !isExcludedSite(url, config.excludedHosts) && !isSensitivePage(url)
   }
@@ -1685,11 +1627,8 @@ function createInstance(inputOnly = false): Instance {
   }
 }
 
-export async function startPageTranslation(options: StartPageTranslationOptions = {}): Promise<void> {
-  const inputOnly = options.inputOnly === true
-  if (inputOnly) {
-    if (window.top === window || currentInputFrameTopUrl() === undefined) return
-  } else if (window.top !== window) {
+export async function startPageTranslation(): Promise<void> {
+  if (window.top !== window) {
     return
   }
   const scope = globalThis as Record<symbol, Instance | undefined>
@@ -1698,5 +1637,5 @@ export async function startPageTranslation(options: StartPageTranslationOptions 
     if (existing.healthy()) return
     existing.dispose()
   }
-  scope[SINGLETON_KEY] = createInstance(inputOnly)
+  scope[SINGLETON_KEY] = createInstance()
 }

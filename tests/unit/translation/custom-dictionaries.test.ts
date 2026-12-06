@@ -1,11 +1,14 @@
 import { describe, expect, it } from 'vitest'
 import {
   LIMITS,
+  normalizeDictionaryHost,
+  parseDictionaryHostInput,
   parseDictionaryJson,
   parseEntryLines,
   sanitizeCustomDictionaries,
   serializeDictionary,
   serializeEntryLines,
+  stripInvalidEntryLines,
 } from '../../../src/translation/custom-dictionaries'
 
 describe('sanitizeCustomDictionaries', () => {
@@ -41,9 +44,47 @@ describe('parseEntryLines / serializeEntryLines', () => {
     expect(invalid).toHaveLength(3)
   })
 
-  it('序列化往返一致', () => {
-    const entries = { Settings: '设置', Cancel: '取消' }
-    expect(parseEntryLines(serializeEntryLines(entries)).entries).toEqual(entries)
+  it('序列化往返一致（含尾部箭头、井号开头、JSON 数组字面量、内嵌操作符与扁平元字段名）', () => {
+    const entries = {
+      Settings: '设置',
+      Cancel: '取消',
+      'Next →': '下一步 →',
+      'Learn more ->': '了解更多',
+      'Continue =>': '继续',
+      '# of results': '结果数',
+      '#': '井号',
+      '["a","b"]': '数组字面量',
+      'a ＝ b': '甲等于乙',
+      'Score = 1': '得分 = 1',
+      '| pipe |': '管道',
+    }
+    const serialized = serializeEntryLines(entries)
+    const parsedBack = parseEntryLines(serialized)
+    expect(parsedBack.invalid).toEqual([])
+    expect(parsedBack.entries).toEqual(entries)
+
+    // 扁平词条对象中 label / host 若不构成包装结构，保留为普通词条（m1）
+    expect(parseDictionaryJson('{"label":"标签","host":"主机","Settings":"设置"}')).toEqual({
+      label: '',
+      hosts: [],
+      entries: { label: '标签', host: '主机', Settings: '设置' },
+    })
+
+    // 多行 Markdown 表格自动跳过表头行与分隔行，且 x == y 拒绝误拆（m2 / m3）
+    const mdAndOps = parseEntryLines([
+      '| 原文 | 译文 |',
+      '| --- | --- |',
+      '| Hydrate | 水合 |',
+      'Note： x = y',
+      'pipeline= 阶段 A -> 阶段 B',
+      'x == y',
+    ].join('\n'))
+    expect(mdAndOps.entries).toEqual({
+      Hydrate: '水合',
+      'Note： x': 'y',
+      pipeline: '阶段 A -> 阶段 B',
+    })
+    expect(mdAndOps.invalid).toEqual(['x == y'])
   })
 })
 
@@ -72,5 +113,97 @@ describe('parseDictionaryJson / serializeDictionary', () => {
       { id: 'custom:a1b2c3', label: 'x', hosts: ['com', 'co.uk', 'com.vn', 'example.com'], entries: { a: 'b' }, enabled: true },
     ])
     expect(stored[0]?.hosts).toEqual(['example.com'])
+  })
+
+  it('parseEntryLines 支持无空格等号、全角符号、箭头、TSV、Markdown 表格及无效行精准剔除', () => {
+    const raw = [
+      '# 金融词条',
+      'A=B',
+      'Ｃ＝Ｄ',
+      'E -> F',
+      'G => H',
+      'Key：Value',
+      'Arrow→译文',
+      'ExcelCol1\tExcelCol2',
+      '| TableSrc | TableDst |',
+      '| :--- | ---: |',
+      'a=b -> A = B',
+      'broken line',
+      '= empty',
+      '| | emptyKey |',
+    ].join('\n')
+    const { entries, invalid, invalidLines } = parseEntryLines(raw)
+    expect(entries).toEqual({
+      A: 'B',
+      Ｃ: 'Ｄ',
+      E: 'F',
+      G: 'H',
+      Key: 'Value',
+      Arrow: '译文',
+      ExcelCol1: 'ExcelCol2',
+      TableSrc: 'TableDst',
+      'a=b': 'A = B',
+    })
+    expect(invalid).toEqual(['broken line', '= empty', '| | emptyKey |'])
+    expect(invalidLines).toEqual([
+      { line: 12, text: 'broken line' },
+      { line: 13, text: '= empty' },
+      { line: 14, text: '| | emptyKey |' },
+    ])
+    const stripped = stripInvalidEntryLines(raw)
+    expect(parseEntryLines(stripped).invalid).toEqual([])
+    expect(parseEntryLines(stripped).entries).toEqual(entries)
+  })
+
+  it('parseDictionaryHostInput 兼容完整网址与中英文分隔符并去重', () => {
+    expect(normalizeDictionaryHost('//www.tradingview.com/chart/?symbol=BTC#top')).toBe('www.tradingview.com')
+    const hosts = parseDictionaryHostInput(
+      'https://www.tradingview.com/chart/?symbol=BTC，https://WWW.TradingView.com/x；app.example.com/docs、sub.example.org; "foo.bar.com"\nhttps://co.uk/',
+    )
+    expect(hosts).toEqual(['www.tradingview.com', 'app.example.com', 'sub.example.org', 'foo.bar.com'])
+  })
+
+  it('parseDictionaryJson 兼容 BOM、代码块围栏、注释（保留字符串内 https://）、尾逗号、智能弯引号、AI 数组别名与文件名回退', () => {
+    const messy = [
+      '\uFEFF```json',
+      '// AI generated dictionary',
+      '{',
+      '  “url”: "https://www.tradingview.com/chart/?symbol=BTC", // keep https:// inside string',
+      '  "domains": ["https://docs.tradingview.com/path",],',
+      '  “entries”: [',
+      '    { "source": "Watch", "target": "观察", },',
+      '    { “en”: “Candles”, “zh”: “K线” },',
+      '    { "key": "Say “Hi”", "value": "说“你好”" },',
+      '    { "from": "Buy", "to": "买入" },',
+      '    { "term": "Sell", "translation": "卖出" },',
+      '    { "original": "Volume", "translated": "成交量", },',
+      '  ],',
+      '}',
+      '```',
+    ].join('\n')
+    const parsedWithFile = parseDictionaryJson(messy, '  tradingview-pro.json ')
+    expect(parsedWithFile).toEqual({
+      label: 'tradingview-pro',
+      hosts: ['www.tradingview.com', 'docs.tradingview.com'],
+      entries: {
+        Watch: '观察',
+        Candles: 'K线',
+        'Say “Hi”': '说“你好”',
+        Buy: '买入',
+        Sell: '卖出',
+        Volume: '成交量',
+      },
+      enabled: undefined,
+    })
+
+    const parsedFallbackHost = parseDictionaryJson(messy, '.json')
+    expect(parsedFallbackHost?.label).toBe('www.tradingview.com')
+
+    const topArray = parseDictionaryJson('\uFEFF[\n  { "source": "Deploy", "target": "部署", }, // trailing\n]', 'ai-terms.json')
+    expect(topArray).toEqual({
+      label: 'ai-terms',
+      hosts: [],
+      entries: { Deploy: '部署' },
+    })
   })
 })

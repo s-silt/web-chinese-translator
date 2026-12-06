@@ -88,7 +88,7 @@ jobs:
         run: |
           bun run build
           unset NO_AT_BRIDGE
-          xvfb-run -a dbus-run-session -- bunx playwright test --project=offline --workers=1 --retries=0 --max-failures=1
+          xvfb-run -a dbus-run-session -- bunx playwright test --project=offline --project=offline-serial --workers=1 --retries=0 --max-failures=1
 
       - name: 保存浏览器失败证据
         if: failure()
