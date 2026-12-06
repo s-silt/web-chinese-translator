@@ -6,6 +6,7 @@ export const captionMessages = {
   wtMediaCopy: 'Copy meeting notes as Markdown',
   wtMediaSmaller: 'Decrease caption size',
   wtMediaLarger: 'Increase caption size',
+  wtMediaLoop: 'Loop current line (0.8×)',
   wtVideoAudioFreshTab: 'This browser needs a fresh tab after the first permission grant. Open the same page in a new tab when convenient, then open the extension there and choose Start interpreting.',
   wtVideoAudioReopen: 'If the permission dialog closes this popup, reopen the extension on the same tab to continue.',
   wtVideoAudioOverload: 'Audio capture stopped because the recognition service fell behind. Native captions are available again.',

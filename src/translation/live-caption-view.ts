@@ -1,3 +1,4 @@
+import { MASK_TARGET_ATTR } from './learning-mask'
 import type { LiveLine } from './live-surface'
 import { layoutCaptionLines } from './video-caption-lines'
 
@@ -18,11 +19,19 @@ function writeLine(row: HTMLLIElement, line: LiveLine, bilingual: boolean, langu
   const speaker = row.firstElementChild!
   const content = row.lastElementChild!
   if (speaker.textContent !== line.speaker) speaker.textContent = line.speaker
-  const parts = [bilingual ? line.text : '',layoutCaptionLines(line.translation,language).lines.join('\n')].filter(Boolean)
+  const translatedText = layoutCaptionLines(line.translation,language).lines.join('\n')
+  const entries: Array<{ text: string; masked: boolean }> = []
+  if (bilingual && line.text) entries.push({ text: line.text, masked: false })
+  if (translatedText) entries.push({ text: translatedText, masked: true })
   content.replaceChildren()
-  for (const [i,part] of parts.entries()) {
+  for (const [i, entry] of entries.entries()) {
     const run = doc.createElement('bdi')
-    run.dir = 'auto'; run.textContent = part
+    run.dir = 'auto'
+    run.textContent = entry.text
+    if (entry.masked) {
+      run.setAttribute(MASK_TARGET_ATTR, '1')
+      run.tabIndex = 0
+    }
     if (i) content.append('\n')
     content.append(run)
   }

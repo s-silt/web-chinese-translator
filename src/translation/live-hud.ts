@@ -1,6 +1,13 @@
 import { translateMessage } from '../i18n/surface'
 import { detectUiLanguage } from '../shared/locale'
-import type { MediaAction, MediaHudLabels } from './live-media'
+import { isLanguageCode, LANGUAGE_CATALOG, LANGUAGE_CODES } from './language-catalog'
+import type { HudAction, MediaHudLabels, MediaLanguageHooks } from './live-media'
+
+export interface MediaHudOptions {
+  readonly supportsLoop?: boolean
+  readonly supportsVocab?: boolean
+  readonly languageHooks?: MediaLanguageHooks
+}
 
 export const HUD_CSS = `
 /* The unused portion of the HUD row must hit the underlying player, even inside the live panel. */
@@ -23,6 +30,7 @@ export const HUD_CSS = `
   display: flex;
   flex: 0 1 auto;
   flex-wrap: wrap;
+  align-items: center;
   min-inline-size: 0;
   gap: 2px;
   border-radius: var(--gcn-radius, 6px);
@@ -38,7 +46,7 @@ export const HUD_CSS = `
 @media (prefers-reduced-motion: no-preference) {
   .media-hud-actions { transition: opacity var(--gcn-duration-fast, 140ms) var(--gcn-ease, ease); }
 }
-.media-hud button {
+.media-hud button, .media-hud select {
   position: static;
   box-sizing: border-box;
   flex: none;
@@ -59,10 +67,28 @@ export const HUD_CSS = `
   cursor: pointer;
   unicode-bidi: plaintext;
 }
-.media-hud button[hidden] { display: none; }
-.media-hud button:is(:hover, :focus-visible) { background: var(--gcn-btn-hover-bg, ButtonFace); }
-.media-hud button:focus-visible { outline: 2px solid var(--gcn-focus, Highlight); outline-offset: -2px; }
-.media-hud button[aria-pressed="true"] { color: var(--gcn-accent, LinkText); }
+.media-hud button[hidden], .media-hud .media-hud-langs[hidden] { display: none; }
+.media-hud button:disabled { opacity: .45; cursor: default; }
+.media-hud button:is(:hover, :focus-visible), .media-hud select:is(:hover, :focus-visible) { background: var(--gcn-btn-hover-bg, ButtonFace); }
+.media-hud button:focus-visible, .media-hud select:focus-visible { outline: 2px solid var(--gcn-focus, Highlight); outline-offset: -2px; }
+.media-hud button[aria-pressed="true"], .media-hud button[data-saved="1"] { color: var(--gcn-accent, LinkText); font-weight: 600; }
+.media-hud .media-hud-langs {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  min-inline-size: 0;
+  gap: 2px;
+}
+.media-hud .media-hud-lang {
+  font-size: 12px;
+  padding-inline: 6px;
+  border-radius: 999px;
+}
+.media-hud .media-hud-lang-select {
+  font-size: 12px;
+  max-inline-size: 7.5em;
+  padding-inline: 5px;
+}
 .media-hud .media-hud-toggle, .media-hud .media-hud-disclosure {
   position: relative;
   inset: auto;
@@ -85,7 +111,7 @@ export const HUD_CSS = `
   .media-hud [data-action="transcript"]::before { content:'☰'; font:500 15px/1.3 system-ui; }
 }
 @media (any-pointer: coarse) {
-  .media-hud button { min-block-size: 34px; }
+  .media-hud button, .media-hud select { min-block-size: 34px; }
   .media-hud .media-hud-toggle, .media-hud .media-hud-disclosure { inline-size: 34px; }
 }
 `
@@ -93,7 +119,12 @@ export const HUD_CSS = `
 let nextHudId = 0
 const HOVER_DELAY = 120
 
-export function createMediaHud(doc: Document, labels: MediaHudLabels, act: (cmd: MediaAction) => unknown) {
+export function createMediaHud(
+  doc: Document,
+  labels: MediaHudLabels,
+  act: (cmd: HudAction) => unknown,
+  hudOptions: MediaHudOptions = {},
+) {
   const life = new AbortController()
   const listen = { signal: life.signal }
   const element = doc.createElement('div')
@@ -106,8 +137,10 @@ export function createMediaHud(doc: Document, labels: MediaHudLabels, act: (cmd:
   const triggers = new WeakSet<HTMLElement>()
   const hovered = new Set<HTMLElement>()
   let timer: ReturnType<typeof setTimeout> | undefined
+  let savedTimer: ReturnType<typeof setTimeout> | undefined
+  let currentEnabled = false
 
-  function command(key: MediaAction, text: string, label = text) {
+  function command(key: HudAction, text: string, label = text) {
     const button = doc.createElement('button')
     button.type = 'button'
     button.dir = 'auto'
@@ -116,7 +149,7 @@ export function createMediaHud(doc: Document, labels: MediaHudLabels, act: (cmd:
     button.title = label
     button.setAttribute('aria-label', label)
     button.addEventListener('click', event => {
-      if (!event.isTrusted || button.hidden || (actions.contains(button) && actions.inert)) return
+      if (!event.isTrusted || button.hidden || button.disabled || (actions.contains(button) && actions.inert)) return
       event.stopPropagation()
       // In particular, keep the PiP request on the native click's activation stack.
       act(key)
@@ -140,10 +173,89 @@ export function createMediaHud(doc: Document, labels: MediaHudLabels, act: (cmd:
   const smaller = command('font-decrease', 'A-', labels.smaller)
   const larger = command('font-increase', 'A+', labels.larger)
   smaller.dir = larger.dir = 'ltr'
+  const abLoop = command('ab-loop', 'A-B', labels.loop)
+  abLoop.dir = 'ltr'
+  abLoop.hidden = true
+  abLoop.setAttribute('aria-pressed', 'false')
+  const vocabSave = command('vocab-save', '+★', labels.saveWord)
+  vocabSave.dir = 'ltr'
+  vocabSave.hidden = true
   const minutes = command('transcript', labels.minutes ?? '')
   const pip = command('pip', 'PiP', labels.pip)
-  actions.append(mode, smaller, larger, minutes, pip)
+
+  const langGroup = doc.createElement('div')
+  langGroup.className = 'media-hud-langs'
+  langGroup.setAttribute('role', 'group')
+  langGroup.dataset.hudLangs = ''
+  langGroup.hidden = true
+  const langChipBox = doc.createElement('span')
+  langChipBox.className = 'media-hud-langs'
+  const langSelect = doc.createElement('select')
+  langSelect.className = 'media-hud-lang-select'
+  langSelect.dataset.action = 'lang-select'
+  if (hudOptions.languageHooks) {
+    for (const code of LANGUAGE_CODES) {
+      const opt = doc.createElement('option')
+      opt.value = code
+      opt.lang = code
+      opt.dir = 'auto'
+      opt.textContent = LANGUAGE_CATALOG[code].autonym
+      langSelect.append(opt)
+    }
+    langSelect.addEventListener('change', event => {
+      if (!event.isTrusted || actions.inert) return
+      event.stopPropagation()
+      const next = langSelect.value
+      if (isLanguageCode(next)) hudOptions.languageHooks!.pick(next)
+      syncLanguages()
+    }, listen)
+    langGroup.append(langChipBox, langSelect)
+  }
+
+  actions.append(langGroup, mode, abLoop, vocabSave, smaller, larger, minutes, pip)
   element.append(toggle, disclosure, actions)
+
+  function uiLocale() {
+    const tree = element.getRootNode() as Partial<ShadowRoot>
+    return detectUiLanguage(tree.host?.getAttribute('lang') || doc.documentElement.lang)
+  }
+
+  function syncLanguages() {
+    const hooks = hudOptions.languageHooks
+    if (!hooks || life.signal.aborted) {
+      langGroup.hidden = true
+      return
+    }
+    const language = uiLocale()
+    const groupLabel = translateMessage(language, 'wtTargetLanguage')
+    langGroup.setAttribute('aria-label', groupLabel)
+    langSelect.title = translateMessage(language, 'wtPickerMore')
+    langSelect.setAttribute('aria-label', groupLabel)
+    const current = hooks.current()
+    langSelect.value = current
+    langSelect.lang = current
+    langChipBox.replaceChildren()
+    for (const code of hooks.chips(current)) {
+      const btn = doc.createElement('button')
+      btn.type = 'button'
+      btn.className = 'media-hud-lang'
+      btn.dataset.lang = code
+      btn.lang = code
+      btn.dir = 'auto'
+      btn.textContent = LANGUAGE_CATALOG[code].autonym
+      btn.setAttribute('aria-pressed', String(code === current))
+      btn.addEventListener('click', event => {
+        if (!event.isTrusted || actions.inert) return
+        event.stopPropagation()
+        hooks.pick(code)
+        syncLanguages()
+      }, listen)
+      langChipBox.append(btn)
+    }
+    langGroup.hidden = !currentEnabled
+  }
+
+  const unsubscribeLangs = hudOptions.languageHooks?.subscribe?.(syncLanguages)
 
   function cancelDelay() {
     clearTimeout(timer)
@@ -209,8 +321,8 @@ export function createMediaHud(doc: Document, labels: MediaHudLabels, act: (cmd:
   }, listen)
 
   function setState(enabled: boolean, bilingual: boolean, includesMinutes: boolean) {
-    const tree = element.getRootNode() as Partial<ShadowRoot>
-    const language = detectUiLanguage(tree.host?.getAttribute('lang') || doc.documentElement.lang)
+    currentEnabled = enabled
+    const language = uiLocale()
     disclosure.title = translateMessage(language, 'popupMoreControls')
     disclosure.setAttribute('aria-label', disclosure.title)
     pip.title = labels.pip ?? translateMessage(language, 'wtMediaPip')
@@ -219,6 +331,15 @@ export function createMediaHud(doc: Document, labels: MediaHudLabels, act: (cmd:
     smaller.setAttribute('aria-label', smaller.title)
     larger.title = labels.larger ?? translateMessage(language, 'wtMediaLarger')
     larger.setAttribute('aria-label', larger.title)
+    abLoop.title = labels.loop ?? translateMessage(language, 'wtMediaLoop')
+    abLoop.setAttribute('aria-label', abLoop.title)
+    abLoop.hidden = !enabled || !hudOptions.supportsLoop
+    const saveText = vocabSave.dataset.saved === '1'
+      ? (labels.savedWord ?? translateMessage(language, 'wtLearnSaved'))
+      : (labels.saveWord ?? translateMessage(language, 'wtLearnSaveWord'))
+    vocabSave.title = saveText
+    vocabSave.setAttribute('aria-label', saveText)
+    vocabSave.hidden = !enabled || !hudOptions.supportsVocab
     const label = enabled ? labels.stop : labels.start
     toggleLabel.textContent = toggle.title = label
     toggle.setAttribute('aria-label', label)
@@ -231,12 +352,37 @@ export function createMediaHud(doc: Document, labels: MediaHudLabels, act: (cmd:
     minutes.textContent = minutes.title = labels.minutes ?? translateMessage(language, 'wtMediaMinutes')
     minutes.setAttribute('aria-label', minutes.title)
     minutes.hidden = !includesMinutes
+    syncLanguages()
+  }
+
+  function setLoopState(active: boolean, available: boolean) {
+    abLoop.setAttribute('aria-pressed', String(active))
+    abLoop.disabled = !active && !available
+  }
+
+  function markVocabSaved() {
+    clearTimeout(savedTimer)
+    const language = uiLocale()
+    const savedLabel = labels.savedWord ?? translateMessage(language, 'wtLearnSaved')
+    vocabSave.dataset.saved = '1'
+    vocabSave.textContent = '✓★'
+    vocabSave.title = savedLabel
+    vocabSave.setAttribute('aria-label', savedLabel)
+    savedTimer = setTimeout(() => {
+      savedTimer = undefined
+      if (life.signal.aborted) return
+      delete vocabSave.dataset.saved
+      vocabSave.textContent = '+★'
+      const idleLabel = labels.saveWord ?? translateMessage(language, 'wtLearnSaveWord')
+      vocabSave.title = idleLabel
+      vocabSave.setAttribute('aria-label', idleLabel)
+    }, 1500)
   }
 
   setState(false, false, false)
   bind(element)
   return {
-    element, bind, setState,
+    element, bind, setState, setLoopState, markVocabSaved, syncLanguages,
     revealPip() {
       if (life.signal.aborted) return
       show(true)
@@ -249,7 +395,9 @@ export function createMediaHud(doc: Document, labels: MediaHudLabels, act: (cmd:
     },
     dispose() {
       life.abort()
+      unsubscribeLangs?.()
       cancelDelay()
+      clearTimeout(savedTimer)
       hovered.clear()
       element.remove()
     },

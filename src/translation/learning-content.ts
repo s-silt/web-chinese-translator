@@ -12,6 +12,7 @@ import { setLearningMask } from './learning-mask'
 import { sendLearningMessage } from './learning-messages'
 import { DEFAULT_LEARNING_SETTINGS, getLearningSettings, watchLearningSettings, type LearningSettings } from './learning-settings'
 import { createVaultHighlighter, type VaultHighlighter } from './learning-vault-highlight'
+import type { MediaLanguageHooks } from './live-media'
 import type { VocabHint, VocabInput } from './vocab-vault'
 
 export interface LearningLayerOptions {
@@ -28,7 +29,9 @@ export interface LearningLayer {
   saveWord(entry: VocabInput): Promise<boolean>
   /** 本站记住的目标语言 */
   siteLanguage(slot: LanguageSlot): LanguageCode | undefined
+  subscribePreferences(listener: () => void): () => void
   readonly inputHooks: InputLearningHooks
+  readonly mediaLanguageHooks: MediaLanguageHooks
   dispose(): void
 }
 
@@ -47,6 +50,10 @@ export function createLearningLayer(options: LearningLayerOptions): LearningLaye
   let hoverFrame = 0
   let pointer: { x: number; y: number } | undefined
   const seen = new Set<string>()
+  const prefListeners = new Set<() => void>()
+  const notifyPrefs = (): void => {
+    for (const fn of prefListeners) fn()
+  }
 
   function hideCard(): void {
     card?.host.remove()
@@ -130,6 +137,7 @@ export function createLearningLayer(options: LearningLayerOptions): LearningLaye
   })
   const unwatchPrefs = languagePreferencesItem.watch((next) => {
     prefs = sanitizeLanguagePreferences(next)
+    notifyPrefs()
   })
   void Promise.all([
     getLearningSettings().catch(() => DEFAULT_LEARNING_SETTINGS),
@@ -138,17 +146,37 @@ export function createLearningLayer(options: LearningLayerOptions): LearningLaye
     settings = s
     prefs = p
     sync()
+    notifyPrefs()
   })
 
   const host = location.hostname
+  const currentReading = (): LanguageCode => siteLanguage(prefs, host, 'reading') ?? options.readingLanguage()
 
   return {
     sync,
     siteLanguage: (slot) => siteLanguage(prefs, host, slot),
+    subscribePreferences(listener) {
+      prefListeners.add(listener)
+      return () => { prefListeners.delete(listener) }
+    },
     async saveWord(entry) {
       const reply = await sendLearningMessage({ type: 'wt:learn-vault-add', entry })
       if (reply.ok) void refreshHints()
       return reply.ok
+    },
+    mediaLanguageHooks: {
+      current: currentReading,
+      chips: (current) => chipLanguages(prefs, current, suggestedLanguages(options.readingLanguage())),
+      pick(code) {
+        void recordLanguageUse(code, host ? { host, slot: 'reading' } : undefined).then((next) => {
+          prefs = next
+          notifyPrefs()
+        }, () => undefined)
+      },
+      subscribe(listener) {
+        prefListeners.add(listener)
+        return () => { prefListeners.delete(listener) }
+      },
     },
     inputHooks: {
       chips: (current) => chipLanguages(prefs, current, suggestedLanguages(options.readingLanguage())),
@@ -175,6 +203,7 @@ export function createLearningLayer(options: LearningLayerOptions): LearningLaye
         }
       }
       setLearningMask(false)
+      prefListeners.clear()
       highlighter?.dispose()
       gloss?.dispose()
       removeEventListener('pointermove', onPointer)

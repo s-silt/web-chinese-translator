@@ -1,4 +1,5 @@
 import { virtualItems, virtualRange } from '../components/virtual-window'
+import { MASK_TARGET_ATTR } from './learning-mask'
 import type { LiveLabels, LiveLine } from './live-surface'
 
 export const MINUTES_CSS = `
@@ -140,6 +141,10 @@ export function createLiveMinutes(doc: Document, labels: LiveLabels, close: () =
           const name = doc.createElement('b'), source = doc.createElement('bdi'), translated = doc.createElement('bdi')
           name.dir = source.dir = translated.dir = 'auto'
           name.textContent = line.speaker; source.textContent = line.text; translated.textContent = line.translation
+          if (line.translation) {
+            translated.setAttribute(MASK_TARGET_ATTR, '1')
+            translated.tabIndex = 0
+          }
           el.replaceChildren(name,source,'\n',translated)
           entry.line = line
         }

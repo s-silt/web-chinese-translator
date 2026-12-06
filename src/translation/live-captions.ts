@@ -6,7 +6,7 @@ import type { LiveLabels, LiveLine } from './live-surface'
 import type { SurfacePreferences } from './ui-surface'
 import type { TargetLanguage } from './target-language'
 import { mediaScene } from './live-scene'
-import type { MediaAction } from './live-media'
+import type { HudAction, MediaLanguageHooks, SaveMediaVocab } from './live-media'
 
 export interface LiveCaptionOptions {
   labels: LiveLabels
@@ -19,6 +19,8 @@ export interface LiveCaptionOptions {
   onToggle?(enabled: boolean): void
   scene?: 'meeting' | 'live'
   targetLanguage?: () => TargetLanguage
+  languageHooks?: MediaLanguageHooks
+  saveVocab?: SaveMediaVocab
 }
 
 export function createLiveCaptions(options: LiveCaptionOptions) {
@@ -37,7 +39,10 @@ export function createLiveCaptions(options: LiveCaptionOptions) {
     if (disposed || value === enabled) return
     setEnabled(value)
     options.onToggle?.(value)
-  }, options.displayMode ?? (scene === 'meeting' ? 'translation' : 'bilingual'), options.appearance, scene, options.targetLanguage)
+  }, options.displayMode ?? (scene === 'meeting' ? 'translation' : 'bilingual'), options.appearance, scene, options.targetLanguage, {
+    languageHooks: options.languageHooks,
+    saveVocab: options.saveVocab,
+  })
   function flush() {
     if (!enabled || dormant || disposed || !pending.size || active.size >= 2 || [...active.keys()].some(c => !c.signal.aborted)) return
     const job = [...pending.values()].find(j => j.phase === 'commit') ?? pending.values().next().value!
@@ -150,7 +155,7 @@ export function createLiveCaptions(options: LiveCaptionOptions) {
     if (invalidateTranslation || language !== lastLanguage) { lastLanguage = language; suspend(); if (!dormant) flush() }
     surface.refresh()
   }
-  return { ingest, setEnabled, setNative, setDormant, refresh, reset, status:surface.status, action:(command:MediaAction)=>surface.action(command), dispose() {
+  return { ingest, setEnabled, setNative, setDormant, refresh, reset, status:surface.status, action:(command:HudAction)=>surface.action(command), dispose() {
     if (disposed) return
     disposed = true; enabled = false; stopSource?.(); reset(); surface.dispose()
   } }

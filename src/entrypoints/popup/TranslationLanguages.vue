@@ -27,11 +27,12 @@
 </template>
 
 <script setup lang="ts">
-import { onMounted, ref } from 'vue'
+import { onBeforeUnmount, onMounted, ref } from 'vue'
 import UiLanguagePicker from '../../components/ui/UiLanguagePicker.vue'
 import { createToastSource } from '../../components/toast'
 import { useI18n } from '../../components/ui-preferences'
 import { sendTranslationMessage } from '../../translation/client'
+import { watchTranslationConfig } from '../../translation/config'
 import type { LanguageCode } from '../../translation/language-catalog'
 import type { LanguageSlot } from '../../translation/language-preferences'
 import { useProvidedTranslationControls } from './useTranslationControls'
@@ -45,13 +46,19 @@ const input = ref<LanguageCode>('en')
 
 const site = (slot: LanguageSlot) => (host.value === '' ? undefined : { host: host.value, slot })
 
+let unwatchConfig: (() => void) | undefined
 onMounted(async () => {
+  unwatchConfig = watchTranslationConfig((next) => {
+    reading.value = next.targetLanguage
+    input.value = next.inputTargetLanguage
+  })
   const reply = await sendTranslationMessage({ type: 'wt:get-config' })
   if (!reply.ok) return
   reading.value = reply.config.targetLanguage
   input.value = reply.config.inputTargetLanguage
   ready.value = true
 })
+onBeforeUnmount(() => unwatchConfig?.())
 
 async function save(key: 'targetLanguage' | 'inputTargetLanguage', value: LanguageCode): Promise<void> {
   const target = key === 'targetLanguage' ? reading : input

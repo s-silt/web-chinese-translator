@@ -1,13 +1,13 @@
 import type { Locator, Page } from '@playwright/test'
 import { MESSAGES } from '../../src/i18n'
-import { TARGET_LANGUAGE_NATIVE_LABEL } from '../../src/translation/target-language'
+import { TARGET_LANGUAGES, TARGET_LANGUAGE_NATIVE_LABEL } from '../../src/translation/target-language'
 import { acceptOwnedPermission, expect, inspectClosedShadowPage, test, waitForSiteScriptRegistration, type ExtensionControl } from './fixtures'
 
 type ExtensionApi = typeof import('wxt/browser').browser
 const locales = ['zh-CN', 'zh-TW', 'en', 'ja', 'ko'] as const
 const targets = [
   'zh-CN', 'zh-TW', 'en', 'ja', 'ko', 'es', 'fr', 'de', 'pt',
-  'ru', 'ar', 'vi', 'th', 'id', 'it', 'tr', 'pl', 'hi',
+  'ru', 'ar', 'fa', 'he', 'vi', 'th', 'id', 'it', 'tr', 'pl', 'hi',
 ] as const
 const scenes = [
   { scene: 'github', url: 'https://github.com/octo-org/hello-world', body: '<main><h1>hello-world</h1></main>' },
@@ -22,7 +22,7 @@ const sceneTitles = {
   github: 'popupSceneGithub', article: 'popupSceneArticle', vod: 'popupSceneVod',
   live: 'popupSceneLive', meeting: 'popupSceneMeeting',
 } as const
-const quickControls = '[data-media-action],select[data-media-language],[data-test="wt-video-captions"] [role="switch"]'
+const quickControls = '[data-media-action],select[data-media-language],[data-media-language="target"] .ui-lang-chip,[data-test="wt-video-captions"] [role="switch"]'
 
 // Opening popup.html in a browser tab would change which document the extension controls.
 // Chromium exposes a toolbar popup as an "other" target. Use the same attachment mode
@@ -151,7 +151,7 @@ for (const locale of locales) {
           const more = popup.locator('details[data-popup-more]')
           await expect(more).toHaveJSProperty('open', false)
           const source = popup.locator('select[data-media-language="source"]')
-          const target = popup.locator('select[data-media-language="target"]')
+          const target = popup.locator('[data-media-language="target"]')
           if (media) {
             const captions = popup.locator('[data-test="wt-video-captions"] [role="switch"]')
             await expect(captions).toBeVisible()
@@ -163,8 +163,13 @@ for (const locale of locales) {
             }
             await expect(target).toHaveAccessibleName(/\S/)
             await expect(source).toHaveAccessibleName(/\S/)
-            expect(await optionValues(target)).toEqual([...targets].sort())
-            expect(await optionValues(source)).toEqual(['auto', ...targets].sort())
+            if (locale === 'en' && fixture.scene === 'vod') {
+              await target.locator('[data-action="more"]').click()
+              const dialogCodes = await target.locator('[role="option"]').evaluateAll(els => [...new Set(els.map(el => el.getAttribute('data-lang') ?? ''))].sort())
+              expect(dialogCodes).toEqual([...TARGET_LANGUAGES].sort())
+              await popup.keyboard.press('Escape')
+            }
+            expect(await optionValues(source)).toEqual(['auto', ...TARGET_LANGUAGES].sort())
             await source.selectOption('ja')
             await expect.poll(() => savedLanguage(options, 'sourceLanguage')).toBe('ja')
             await source.selectOption('auto')
@@ -178,22 +183,27 @@ for (const locale of locales) {
           for (const language of targets) {
             await test.step(language, async () => {
               if (media) {
-                await target.selectOption(language)
-                await expect(target).toHaveValue(language)
+                const directChip = target.locator(`.ui-lang-chip[data-lang="${language}"]`)
+                if (await directChip.isVisible()) {
+                  await directChip.click()
+                } else {
+                  await target.locator('[data-action="more"]').click()
+                  await target.locator(`[role="option"][data-lang="${language}"]`).first().click()
+                }
+                await expect(target.locator(`.ui-lang-chip[data-lang="${language}"][aria-pressed="true"]`)).toBeVisible()
               } else {
-                // These scenes have no target picker. Save through the same extension API
-                // as Options without opening a different active tab under the toolbar popup.
-                const saved = await options.evaluate(async targetLanguage => {
-                  const { chrome } = globalThis as unknown as { chrome: ExtensionApi }
-                  const reply = await chrome.runtime.sendMessage({ type: 'wt:save-config', patch: { targetLanguage } })
-                  return reply.ok && reply.config?.targetLanguage
-                }, language)
-                expect(saved).toBe(language)
+                const readingPicker = popup.locator('[data-test="wt-popup-reading-language"]')
+                const directChip = readingPicker.locator(`.ui-lang-chip[data-lang="${language}"]`)
+                if (await directChip.isVisible()) {
+                  await directChip.click()
+                } else {
+                  await readingPicker.locator('[data-action="more"]').click()
+                  await readingPicker.locator(`[role="option"][data-lang="${language}"]`).first().click()
+                }
+                await expect(readingPicker.locator(`.ui-lang-chip[data-lang="${language}"][aria-pressed="true"]`)).toBeVisible()
               }
               await expect.poll(() => savedLanguage(options, 'targetLanguage')).toBe(language)
-              // The combobox has hidden text sizers for every language. Only the
-              // displayed label proves the Options view rendered the current target.
-              const selected = options.locator('[data-test="wt-target-language"] .ui-select-label:not([aria-hidden])')
+              const selected = options.locator('[data-test="wt-target-language"] .ui-lang-chip[aria-pressed="true"]')
               await expect(selected).toBeVisible()
               await expect(selected).toHaveText(TARGET_LANGUAGE_NATIVE_LABEL[language])
               await expect(card).toBeVisible()

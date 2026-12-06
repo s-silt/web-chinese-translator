@@ -1,18 +1,21 @@
 import 'fake-indexeddb/auto'
 import fc from 'fast-check'
 import { readFileSync } from 'node:fs'
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { attachBilingualBlock, removeBilingualNode } from '../../../src/translation/bilingual'
 import { LANGUAGE_CATALOG, LANGUAGE_CODES, searchLanguages, type LanguageCode } from '../../../src/translation/language-catalog'
 import { detectLanguage, isConfidentlyLanguage, KIN_MARGIN } from '../../../src/translation/language-detect'
 import { LANGUAGE_DETECT_MODEL } from '../../../src/translation/language-detect-model'
 import { chipLanguages, complementaryInputLanguage, nativeLanguageOf, pushRecent, sanitizeLanguagePreferences } from '../../../src/translation/language-preferences'
-import { MASK_CSS, setLearningMask, toggleMaskReveal } from '../../../src/translation/learning-mask'
+import { bindMaskWindow, MASK_CSS, MASK_HOST_ATTR, MASK_REVEAL_ATTR, MASK_TARGET_ATTR, setLearningMask, toggleMaskReveal } from '../../../src/translation/learning-mask'
 import { parseCoachTip, parseGlossResult } from '../../../src/translation/learning-prompts'
 import { collectHits, HIGHLIGHT_NAME, createVaultHighlighter } from '../../../src/translation/learning-vault-highlight'
 import { glossRange, paragraphText } from '../../../src/translation/learning-gloss'
+import { createLiveSurface } from '../../../src/translation/live-surface'
+import { extractCaptionVocab } from '../../../src/translation/media-vocab'
+import { createPlayerSurface } from '../../../src/translation/player-surface'
 import { isCandidateDraft, joinsWithoutSpaces, looksLikeTargetLanguage } from '../../../src/translation/target-language'
-import { exportAnkiTsv, exportMarkdown, listVocab, saveVocab, tsvCell, VAULT_LIMIT, type VocabEntry, type VocabHint } from '../../../src/translation/vocab-vault'
+import { exportAnkiTsv, exportMarkdown, listVocab, sanitizeVocabInput, saveVocab, tsvCell, VAULT_LIMIT, type VocabEntry, type VocabHint } from '../../../src/translation/vocab-vault'
 import { gzipSync } from 'node:zlib'
 
 describe('30 语目录与检索', () => {
@@ -235,6 +238,214 @@ describe('CSS.highlights 生词偶遇', () => {
     const hits = collectHits(document.body, [hint('state')])
     expect(hits).toHaveLength(1)
     expect(hits[0]!.range.startOffset).toBe(9)
+  })
+
+  it('大页面扫描走 scheduler 后台切片让步，隐藏标签页冬眠并在重新可见时恢复', async () => {
+    const registry = installHighlightApi()
+    const priorities: string[] = []
+    let yieldCalls = 0
+    const g = globalThis as Record<string, unknown>
+    const previousScheduler = g.scheduler
+    const hiddenDesc = Object.getOwnPropertyDescriptor(document, 'hidden')
+    let isHidden = true
+    Object.defineProperty(document, 'hidden', { configurable: true, get: () => isHidden })
+    g.scheduler = {
+      postTask<T>(cb: () => T, opts: { priority: string }) {
+        priorities.push(opts.priority)
+        return Promise.resolve().then(cb)
+      },
+      yield() {
+        yieldCalls += 1
+        return Promise.resolve()
+      },
+    }
+    try {
+      document.body.innerHTML = Array.from({ length: 320 }, (_, i) => `<p>${i === 310 ? 'ephemeral signal' : 'plain filler words'}</p>`).join('')
+      const highlighter = createVaultHighlighter(document)!
+      highlighter.update([hint('ephemeral')])
+      // 隐藏状态下不派发后台扫描任务，也不提前写入高亮
+      await new Promise((r) => setTimeout(r, 10))
+      expect(priorities).toEqual([])
+      expect(registry.has(HIGHLIGHT_NAME)).toBe(false)
+
+      // 标签页恢复可见后触发后台切片扫描并跨切片 yield
+      isHidden = false
+      document.dispatchEvent(new Event('visibilitychange'))
+      await vi.waitFor(() => expect(registry.get(HIGHLIGHT_NAME)?.size).toBe(1))
+      expect(priorities).toEqual(['background'])
+      expect(yieldCalls).toBeGreaterThanOrEqual(1)
+      highlighter.dispose()
+    } finally {
+      if (previousScheduler === undefined) delete g.scheduler
+      else g.scheduler = previousScheduler
+      if (hiddenDesc) Object.defineProperty(document, 'hidden', hiddenDesc)
+      else Reflect.deleteProperty(document, 'hidden')
+    }
+  })
+})
+
+describe('音视频同传联动外语学习与原生语言胶囊条', () => {
+  function captureClosedShadows() {
+    const roots = new Map<Element, ShadowRoot>()
+    const orig = Element.prototype.attachShadow
+    const spy = vi.spyOn(Element.prototype, 'attachShadow').mockImplementation(function (this: Element, init: ShadowRootInit) {
+      const root = orig.call(this, init)
+      roots.set(this, root)
+      return root
+    })
+    return { roots, restore: () => spy.mockRestore() }
+  }
+
+  function trustedClick(el: Element): void {
+    const ev = new MouseEvent('click', { bubbles: true, cancelable: true })
+    Object.defineProperty(ev, 'isTrusted', { configurable: true, value: true })
+    el.dispatchEvent(ev)
+  }
+
+  it('点播字幕支持毛玻璃盲听、Alt 跨窗口显影、A-B 循环慢放、生词一键入库与原生语言胶囊切换', async () => {
+    const shadows = captureClosedShadows()
+    const video = document.createElement('video')
+    Object.defineProperty(video, 'getBoundingClientRect', {
+      value: () => ({ left: 0, top: 0, right: 640, bottom: 360, width: 640, height: 360, x: 0, y: 0, toJSON: () => ({}) }),
+    })
+    let mediaTime = 1
+    Object.defineProperty(video, 'currentTime', { configurable: true, get: () => mediaTime, set: (v: number) => { mediaTime = v } })
+    video.play = vi.fn(async () => undefined)
+    document.body.append(video)
+
+    let currentLang: LanguageCode = 'zh-CN'
+    const langListeners = new Set<() => void>()
+    const picked: LanguageCode[] = []
+
+    const surface = createPlayerSurface(
+      video,
+      { start: '开启字幕', stop: '关闭字幕', bilingual: '双语', translatedOnly: '仅译文', loop: '循环慢放', saveWord: '收藏生词', savedWord: '已收藏' },
+      () => undefined,
+      {
+        targetLanguage: () => currentLang,
+        languageHooks: {
+          current: () => currentLang,
+          chips: (cur) => chipLanguages({ pinned: ['ja'], recent: ['es'], sites: {} }, cur, ['zh-CN', 'en']),
+          pick: (code) => {
+            picked.push(code)
+            currentLang = code
+            for (const fn of langListeners) fn()
+          },
+          subscribe: (fn) => {
+            langListeners.add(fn)
+            return () => { langListeners.delete(fn) }
+          },
+        },
+        saveVocab: async (item) => {
+          const valid = sanitizeVocabInput({ ...item, title: 'Lecture 1', url: 'https://www.youtube.com/watch?v=1' })
+          if (!valid) return false
+          await saveVocab(valid)
+          return true
+        },
+      },
+    )
+
+    try {
+      surface.setEnabled(true)
+      surface.render({
+        startMs: 1000,
+        endMs: 4000,
+        text: 'The committee reached a tentative consensus after a long debate.\n委员会在漫长辩论后达成了初步共识。',
+        translation: '委员会在漫长辩论后达成了初步共识。',
+      })
+      const host = document.querySelector('[data-wt-root]')!
+      const root = shadows.roots.get(host)!
+
+      // 1. 原生语言胶囊条（零 Vue）：展开 HUD 后可点击切换语言并刷新 aria-pressed
+      trustedClick(root.querySelector('.media-hud-disclosure')!)
+      const jaChip = root.querySelector<HTMLButtonElement>('.media-hud-lang[data-lang="ja"]')!
+      expect(jaChip.textContent).toBe('日本語')
+      trustedClick(jaChip)
+      expect(picked).toEqual(['ja'])
+      expect(root.querySelector('.media-hud-lang[data-lang="ja"]')?.getAttribute('aria-pressed')).toBe('true')
+
+      // 2. 毛玻璃盲听：仅译文 bdi 打标，Alt 显影（含置顶小窗窗口绑定），点击译文切换固定显影
+      const bdis = [...root.querySelectorAll('.caption bdi')]
+      expect(bdis).toHaveLength(2)
+      expect(bdis[0]!.hasAttribute(MASK_TARGET_ATTR)).toBe(false)
+      expect(bdis[1]!.getAttribute(MASK_TARGET_ATTR)).toBe('1')
+      setLearningMask(true)
+      expect(host.getAttribute(MASK_HOST_ATTR)).toBe('1')
+      const fakePipWin = new EventTarget() as unknown as Window
+      const unbindPip = bindMaskWindow(fakePipWin)
+      fakePipWin.dispatchEvent(new KeyboardEvent('keydown', { key: 'Alt', altKey: true }))
+      expect(host.hasAttribute(MASK_HOST_ATTR)).toBe(false)
+      fakePipWin.dispatchEvent(new KeyboardEvent('keyup', { key: 'Alt', altKey: false }))
+      expect(host.getAttribute(MASK_HOST_ATTR)).toBe('1')
+      unbindPip()
+      trustedClick(bdis[1]!)
+      expect(bdis[1]!.getAttribute(MASK_REVEAL_ATTR)).toBe('1')
+
+      // 3. 单句 A-B 循环慢放：切到 0.8x，越过终点回跳起点，再点恢复原速
+      video.playbackRate = 1.25
+      await surface.action('ab-loop')
+      expect(video.playbackRate).toBe(0.8)
+      expect(mediaTime).toBe(1)
+      mediaTime = 4.2
+      video.dispatchEvent(new Event('timeupdate'))
+      expect(mediaTime).toBe(1)
+      await surface.action('ab-loop')
+      expect(video.playbackRate).toBe(1.25)
+
+      // 4. 字幕生词一键收藏进 vocab-vault（长句自动提取合规核心词）
+      const saveResult = await surface.action('vocab-save')
+      expect(saveResult.ok).toBe(true)
+      expect(root.querySelector('[data-action="vocab-save"]')?.getAttribute('data-saved')).toBe('1')
+      const vault = await listVocab()
+      expect(vault[0]?.key).toBe('committee')
+      expect(vault[0]?.gloss).toBe('委员会在漫长辩论后达成了初步共识。')
+    } finally {
+      setLearningMask(false)
+      surface.dispose()
+      video.remove()
+      shadows.restore()
+    }
+  })
+
+  it('会议与 X Spaces 胶囊支持毛玻璃遮罩、点击译文显影不误触抽屉、生词提取入库', async () => {
+    const shadows = captureClosedShadows()
+    const savedTerms: string[] = []
+    const live = createLiveSurface(
+      { start: '开启', stop: '关闭', collapse: '收起', expand: '展开', bilingual: '双语', translatedOnly: '仅译文', minutes: '记录' },
+      () => undefined,
+      'bilingual',
+      undefined,
+      'meeting',
+      () => 'zh-CN',
+      {
+        saveVocab: (item) => {
+          savedTerms.push(item.term)
+          return true
+        },
+      },
+    )
+    try {
+      live.setEnabled(true)
+      live.render([{ id: 1, speaker: 'Host', text: 'serendipity happens', translation: '不期而遇的惊喜', committed: true, confirmed: true }])
+      const host = [...shadows.roots.keys()].at(-1)!
+      const root = shadows.roots.get(host)!
+      setLearningMask(true)
+      expect(host.getAttribute(MASK_HOST_ATTR)).toBe('1')
+      const maskedBdi = root.querySelector<HTMLElement>(`.live-lines [${MASK_TARGET_ATTR}="1"]`)!
+      expect(maskedBdi.textContent).toBe('不期而遇的惊喜')
+      trustedClick(maskedBdi)
+      expect(maskedBdi.getAttribute(MASK_REVEAL_ATTR)).toBe('1')
+      expect(root.querySelector<HTMLElement>('.minutes')!.hidden).toBe(true)
+
+      const vocab = await live.action('vocab-save')
+      expect(vocab.ok).toBe(true)
+      expect(savedTerms).toEqual(['serendipity happens'])
+      expect(extractCaptionVocab('  tentative consensus! ', 'The tentative consensus', '初步共识')?.term).toBe('tentative consensus')
+    } finally {
+      setLearningMask(false)
+      live.dispose()
+      shadows.restore()
+    }
   })
 })
 

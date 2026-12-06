@@ -5,6 +5,7 @@ import { isDeepStrictEqual } from 'node:util'
 import { gzipSync } from 'node:zlib'
 import ts from 'typescript'
 import JSZip from 'jszip'
+import { BUILTIN_DICTIONARY_META, DICTIONARY_LANGUAGES } from '../src/translation/dictionaries/index'
 
 const OUT = '.output'
 const TARGETS = ['chrome-mv3', 'edge-mv3', 'firefox-mv3'] as const
@@ -16,6 +17,27 @@ const errors: string[] = []
 const ok = (cond: boolean, msg: string): void => { if (!cond) errors.push(msg) }
 const walk = (dir: string, root = dir): string[] => existsSync(dir) ? readdirSync(dir, { withFileTypes: true }).flatMap((e) => e.isDirectory() ? walk(join(dir, e.name), root) : [relative(root, join(dir, e.name)).replaceAll('\\', '/')]) : []
 const dictFiles = walk('public/dictionaries').filter((f) => f.endsWith('.json'))
+const expectedDictIds = [...BUILTIN_DICTIONARY_META.map((m) => m.id), 'common'].sort()
+ok(DICTIONARY_LANGUAGES.length === 14, `dictionaries: expected 14 languages, got ${DICTIONARY_LANGUAGES.length}`)
+ok(BUILTIN_DICTIONARY_META.length === 101, `dictionaries: expected 101 builtin sites, got ${BUILTIN_DICTIONARY_META.length}`)
+ok(BUILTIN_DICTIONARY_META.filter((m) => m.optionalHost !== true).length === 27, 'dictionaries: install-time sites must remain 27')
+ok(readdirSync('public/dictionaries').sort().join(',') === [...DICTIONARY_LANGUAGES].sort().join(','), 'dictionaries: language directories mismatch DICTIONARY_LANGUAGES')
+const zhDictKeys = new Map<string, string>()
+for (const id of expectedDictIds) {
+  const p = join('public', 'dictionaries', 'zh-CN', `${id}.json`)
+  if (existsSync(p)) zhDictKeys.set(id, Object.keys(JSON.parse(readFileSync(p, 'utf8')) as Record<string, unknown>).sort().join('\0'))
+}
+for (const lang of DICTIONARY_LANGUAGES) {
+  const actualIds = existsSync(join('public', 'dictionaries', lang))
+    ? readdirSync(join('public', 'dictionaries', lang)).filter((f) => f.endsWith('.json')).map((f) => f.slice(0, -5)).sort()
+    : []
+  ok(actualIds.join(',') === expectedDictIds.join(','), `dictionaries/${lang}: table set mismatch (${actualIds.length} vs ${expectedDictIds.length})`)
+  for (const id of actualIds) {
+    const table = JSON.parse(readFileSync(join('public', 'dictionaries', lang, `${id}.json`), 'utf8')) as Record<string, unknown>
+    ok(Object.keys(table).sort().join('\0') === zhDictKeys.get(id), `dictionaries/${lang}/${id}.json: key parity mismatch with zh-CN`)
+  }
+}
+ok(dictFiles.length === DICTIONARY_LANGUAGES.length * expectedDictIds.length, `dictionaries: expected ${DICTIONARY_LANGUAGES.length * expectedDictIds.length} files, got ${dictFiles.length}`)
 const pkg = JSON.parse(readFileSync('package.json', 'utf8')) as { version: string }
 const sizeOf = (buf: Buffer) => ({ raw: buf.length, gzip: gzipSync(buf).length })
 const placeholders = (msg: { message?: string; placeholders?: Record<string, unknown> }) => [...new Set([...(Object.keys(msg.placeholders ?? {})), ...([...msg.message?.matchAll(/\$([A-Z0-9_]+)\$/g) ?? []].map((m) => m[1]!))])].sort().join(',')

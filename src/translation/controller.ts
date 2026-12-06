@@ -175,6 +175,15 @@ function createInstance(inputOnly = false): Instance {
     title: document.title,
     url: location.href,
   }))
+  const effectiveReadingLanguage = () => learning?.siteLanguage('reading') ?? config?.targetLanguage ?? 'zh-CN'
+  let lastMediaTarget: string | undefined
+  learning?.subscribePreferences(() => {
+    if (disposed || suspended || (!liveCaptions && !videoPlayback)) return
+    const nextTarget = effectiveReadingLanguage()
+    const changedTarget = lastMediaTarget !== undefined && nextTarget !== lastMediaTarget
+    lastMediaTarget = nextTarget
+    syncVideo(true, changedTarget)
+  })
 
   function disposeIfInvalidated(): boolean {
     if (isExtensionContextValid()) return false
@@ -820,9 +829,20 @@ function createInstance(inputOnly = false): Instance {
       syncVideo()
     })
     const scene = mediaScene(document)
-    const targetLanguage = () => config?.targetLanguage ?? 'zh-CN'
-    const hudLabels = { pip: t('wtMediaPip'), minutes: t('wtMediaMinutes'), copy: t('wtMediaCopy'),
-      smaller: t('wtMediaSmaller'), larger: t('wtMediaLarger') }
+    const targetLanguage = effectiveReadingLanguage
+    lastMediaTarget = targetLanguage()
+    const saveMediaVocab = learning === undefined
+      ? undefined
+      : (item: { term: string; gloss: string; context: string }) => learning.saveWord({
+          ...item,
+          title: document.title,
+          url: location.href,
+        })
+    const hudLabels = {
+      pip: t('wtMediaPip'), minutes: t('wtMediaMinutes'), copy: t('wtMediaCopy'),
+      smaller: t('wtMediaSmaller'), larger: t('wtMediaLarger'),
+      loop: t('wtMediaLoop'), saveWord: t('wtLearnSaveWord'), savedWord: t('wtLearnSaved'),
+    }
     if (audioActive || scene === 'meeting' || scene === 'live') {
       const nextScene = scene === 'live' ? 'live' : 'meeting'
       if (lastLiveScene !== nextScene) {
@@ -843,6 +863,8 @@ function createInstance(inputOnly = false): Instance {
         enabled: !livePaused,
         scene: nextScene,
         targetLanguage,
+        languageHooks: learning?.mediaLanguageHooks,
+        saveVocab: saveMediaVocab,
         onToggle(enabled) {
           livePaused = !enabled
           if (!enabled) releaseNativeDraft()
@@ -881,6 +903,8 @@ function createInstance(inputOnly = false): Instance {
     }
     videoPlayback ??= createVideoPlayback({
       targetLanguage,
+      languageHooks: learning?.mediaLanguageHooks,
+      saveVocab: saveMediaVocab,
       labels,
       appearance: () => surfacePreferences,
       readTrack: async () => {

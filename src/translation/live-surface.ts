@@ -1,8 +1,10 @@
+import { isMaskActive, MASK_HOST_ATTR, MASK_TARGET_ATTR, SHADOW_MASK_CSS, subscribeLearningMask, toggleMaskReveal } from './learning-mask'
 import { createLiveCaptionView } from './live-caption-view'
 import { createMediaHud, HUD_CSS } from './live-hud'
-import type { MediaAction, MediaHudLabels, MediaResult, MediaStatus } from './live-media'
+import type { HudAction, MediaHudLabels, MediaLanguageHooks, MediaResult, MediaStatus, SaveMediaVocab } from './live-media'
 import { createLiveMinutes, MINUTES_CSS } from './live-minutes'
 import { createMediaPip } from './live-pip'
+import { extractCaptionVocab, readRootSelection } from './media-vocab'
 import type { TargetLanguage } from './target-language'
 import { applySurfacePreferences, DEFAULT_SURFACE_PREFERENCES, SURFACE_CSS, type SurfacePreferences } from './ui-surface'
 
@@ -65,6 +67,7 @@ export function createLiveSurface(
   appearance?: () => SurfacePreferences,
   scene: 'live' | 'meeting' = 'meeting',
   targetLanguage: () => TargetLanguage = ()=>'zh-CN',
+  surfaceHooks: { languageHooks?: MediaLanguageHooks; saveVocab?: SaveMediaVocab } = {},
 ) {
   const doc = document
   const life = new AbortController()
@@ -76,8 +79,12 @@ export function createLiveSurface(
     'z-index:2147483647!important;pointer-events:none!important;display:block!important;width:max-content!important;contain:content!important;'
   const root = host.attachShadow({ mode: 'closed' })
   const sheet = new CSSStyleSheet()
-  sheet.replaceSync(SURFACE_CSS + LIVE_CSS + MINUTES_CSS + HUD_CSS)
+  sheet.replaceSync(SURFACE_CSS + LIVE_CSS + MINUTES_CSS + HUD_CSS + SHADOW_MASK_CSS)
   root.adoptedStyleSheets = [sheet]
+  const unwatchMask = subscribeLearningMask(blurred => {
+    if (blurred) host.setAttribute(MASK_HOST_ATTR, '1')
+    else host.removeAttribute(MASK_HOST_ATTR)
+  })
 
   const panel = doc.createElement('section')
   panel.className = 'live-surface'
@@ -112,7 +119,10 @@ export function createLiveSurface(
 
   const view = createLiveCaptionView(doc, scene, syncNativePip, targetLanguage)
   const minutes = scene === 'meeting' ? createLiveMinutes(doc, labels, () => showDrawer(false)) : undefined
-  const hud = createMediaHud(doc, labels, action)
+  const hud = createMediaHud(doc, labels, action, {
+    supportsVocab: Boolean(surfaceHooks.saveVocab),
+    languageHooks: surfaceHooks.languageHooks,
+  })
   hud.element.classList.add('live-hud')
   const pip = createMediaPip(host, root, home, moved)
   const pipButton = hud.element.querySelector<HTMLButtonElement>('[data-action="pip"]')
@@ -202,20 +212,45 @@ export function createLiveSurface(
         ['top', y], ['bottom', window.innerHeight - box.height - y],
       ]
       edge = distances.reduce((best, current) => current[1] < best[1] ? current : best)[0]
-    } else if (event.type === 'pointerup' && !drag.moved && enabled) showDrawer(!drawerOpen)
+    } else if (event.type === 'pointerup' && !drag.moved && enabled) {
+      const hitMask = isMaskActive() && Boolean((event.target as Element | null)?.closest(`[${MASK_TARGET_ATTR}="1"]`))
+      if (!hitMask) showDrawer(!drawerOpen)
+    }
     drag = undefined
     queuePosition()
   }
+
+  panel.addEventListener('click', event => {
+    if (!event.isTrusted || !isMaskActive()) return
+    const target = (event.target as Element | null)?.closest<HTMLElement>(`[${MASK_TARGET_ATTR}="1"]`)
+    if (!target) return
+    event.stopPropagation()
+    toggleMaskReveal(target)
+  }, opt)
+  panel.addEventListener('keydown', event => {
+    if (!event.isTrusted || !isMaskActive() || (event.key !== 'Enter' && event.key !== ' ')) return
+    const target = (event.target as Element | null)?.closest<HTMLElement>(`[${MASK_TARGET_ATTR}="1"]`)
+    if (!target) return
+    event.preventDefault()
+    event.stopPropagation()
+    toggleMaskReveal(target)
+  }, opt)
 
   if (scene === 'meeting') {
     face.tabIndex = 0
     face.setAttribute('role','button')
     face.addEventListener('keydown',event=>{
       if (event.isTrusted && enabled && (event.key === 'Enter' || event.key === ' ')) {
+        if (isMaskActive() && (event.target as Element | null)?.closest(`[${MASK_TARGET_ATTR}="1"]`)) return
         event.preventDefault(); showDrawer(!drawerOpen)
       }
     },opt)
-    face.addEventListener('click',event=>{ if (inPip && enabled && event.isTrusted) showDrawer(!drawerOpen) },opt)
+    face.addEventListener('click',event=>{
+      if (inPip && enabled && event.isTrusted) {
+        if (isMaskActive() && (event.target as Element | null)?.closest(`[${MASK_TARGET_ATTR}="1"]`)) return
+        showDrawer(!drawerOpen)
+      }
+    },opt)
     face.addEventListener('pointerdown', event => {
       if (!event.isTrusted || inPip || !event.isPrimary || event.button !== 0) return
       const box = panel.getBoundingClientRect()
@@ -223,12 +258,14 @@ export function createLiveSurface(
         id: event.pointerId, startX: event.clientX, startY: event.clientY,
         dx: event.clientX - box.left, dy: event.clientY - box.top, moved: false,
       }
-      face.setPointerCapture(event.pointerId)
     }, opt)
     face.addEventListener('pointermove', event => {
       if (drag?.id !== event.pointerId) return
-      if (!drag.moved && Math.hypot(event.clientX - drag.startX, event.clientY - drag.startY) < 4) return
-      drag.moved = true
+      if (!drag.moved) {
+        if (Math.hypot(event.clientX - drag.startX, event.clientY - drag.startY) < 4) return
+        drag.moved = true
+        face.setPointerCapture(event.pointerId)
+      }
       edge = undefined
       x = event.clientX - drag.dx
       y = event.clientY - drag.dy
@@ -313,7 +350,7 @@ export function createLiveSurface(
     return { enabled, pip: pip.supported, transcript: Boolean(minutes) }
   }
 
-  async function action(command: MediaAction): Promise<MediaResult> {
+  async function action(command: HudAction): Promise<MediaResult> {
     if (life.signal.aborted) return { ok: false }
     switch (command) {
       case 'toggle': {
@@ -343,6 +380,17 @@ export function createLiveSurface(
         fontSize = Math.max(12, Math.min(32, fontSize + (command === 'font-increase' ? 2 : -2)))
         refresh()
         break
+      case 'vocab-save': {
+        if (!surfaceHooks.saveVocab || !enabled) return { ok: false }
+        const line = view.current()
+        const item = extractCaptionVocab(readRootSelection(root, host.ownerDocument), line?.text ?? '', line?.translation ?? '')
+        if (!item) return { ok: false }
+        const ok = await surfaceHooks.saveVocab(item)
+        if (ok && !life.signal.aborted) hud.markVocabSaved()
+        return { ok: Boolean(ok) }
+      }
+      case 'ab-loop':
+        return { ok: false }
     }
     return { ok: true }
   }
@@ -402,6 +450,7 @@ export function createLiveSurface(
     dispose() {
       if (life.signal.aborted) return
       life.abort()
+      unwatchMask()
       geometries.abort()
       resize.disconnect()
       if (frame !== undefined) cancelAnimationFrame(frame)

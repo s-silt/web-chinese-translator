@@ -5,6 +5,7 @@
  */
 export const MASK_TARGET_ATTR = 'data-wt-mask-target'
 export const MASK_REVEAL_ATTR = 'data-wt-mask-reveal'
+export const MASK_HOST_ATTR = 'data-wt-masked'
 const STYLE_ATTR = 'data-wt-learning-mask'
 
 const TARGET = `.wt-bilingual-line[data-wt-bilingual="1"], [${MASK_TARGET_ATTR}="1"]`
@@ -14,12 +15,20 @@ export const MASK_CSS = `
 :is(${TARGET}):hover, :is(${TARGET}):focus-visible, :is(${TARGET})[${MASK_REVEAL_ATTR}="1"] { filter: none; }
 @media (prefers-reduced-motion: reduce) { :is(${TARGET}) { transition: none; } }
 `
+export const SHADOW_MASK_CSS = `
+:host([${MASK_HOST_ATTR}="1"]) [${MASK_TARGET_ATTR}="1"] { filter: blur(5px); transition: filter 120ms ease, opacity 120ms ease; will-change: filter; cursor: pointer; }
+:host([${MASK_HOST_ATTR}="1"]) [${MASK_TARGET_ATTR}="1"]:hover,
+:host([${MASK_HOST_ATTR}="1"]) [${MASK_TARGET_ATTR}="1"]:focus-visible,
+:host([${MASK_HOST_ATTR}="1"]) [${MASK_TARGET_ATTR}="1"][${MASK_REVEAL_ATTR}="1"] { filter: none; }
+@media (prefers-reduced-motion: reduce) { :host([${MASK_HOST_ATTR}="1"]) [${MASK_TARGET_ATTR}="1"] { transition: none; } }
+`
 const REVEAL_ALL_CSS = `:is(${TARGET}) { filter: none !important; }`
 
 let active = false
 let altHeld = false
 const styles = new Set<HTMLStyleElement>()
 let roots = new WeakSet<Document | ShadowRoot>()
+const listeners = new Set<(blurred: boolean) => void>()
 
 function cssText(): string {
   return altHeld ? `${MASK_CSS}${REVEAL_ALL_CSS}` : MASK_CSS
@@ -48,9 +57,15 @@ export function ensureMaskStyle(node: Node): void {
   roots.add(root)
 }
 
+function notify(): void {
+  const blurred = active && !altHeld
+  for (const listener of listeners) listener(blurred)
+}
+
 function refresh(): void {
   const text = cssText()
   for (const style of styles) style.textContent = text
+  notify()
 }
 
 function onKey(event: KeyboardEvent): void {
@@ -70,6 +85,29 @@ export function isMaskActive(): boolean {
   return active
 }
 
+export function isMaskBlurred(): boolean {
+  return active && !altHeld
+}
+
+/** 供闭合 ShadowRoot 与 Document PiP 订阅遮罩显隐状态 */
+export function subscribeLearningMask(listener: (blurred: boolean) => void): () => void {
+  listeners.add(listener)
+  listener(isMaskBlurred())
+  return () => { listeners.delete(listener) }
+}
+
+/** 在置顶小窗等额外窗口上同步监听 Alt 显影键 */
+export function bindMaskWindow(win: Window): () => void {
+  win.addEventListener('keydown', onKey, true)
+  win.addEventListener('keyup', onKey, true)
+  win.addEventListener('blur', onBlur)
+  return () => {
+    win.removeEventListener('keydown', onKey, true)
+    win.removeEventListener('keyup', onKey, true)
+    win.removeEventListener('blur', onBlur)
+  }
+}
+
 /** 开关遮罩；关闭时移除全部自有样式与监听 */
 export function setLearningMask(enabled: boolean, doc: Document = document): void {
   if (enabled === active) return
@@ -81,6 +119,7 @@ export function setLearningMask(enabled: boolean, doc: Document = document): voi
     win?.addEventListener('blur', onBlur)
     ensureMaskStyle(doc)
     for (const line of doc.querySelectorAll(TARGET)) ensureMaskStyle(line)
+    notify()
     return
   }
   win?.removeEventListener('keydown', onKey, true)
@@ -90,6 +129,7 @@ export function setLearningMask(enabled: boolean, doc: Document = document): voi
   for (const style of styles) style.remove()
   styles.clear()
   roots = new WeakSet()
+  notify()
 }
 
 /** 点击译文行：遮罩开启时切换固定显影，返回 true 表示已处理 */

@@ -6,6 +6,7 @@ export const captionMessages = {
   wtMediaCopy: '会議メモを Markdown 形式でコピー',
   wtMediaSmaller: '字幕を小さくする',
   wtMediaLarger: '字幕を大きくする',
+  wtMediaLoop: 'この文を 0.8× ループ',
   wtVideoAudioFreshTab: '初回の許可後は、新しいタブで音声取得を許可する必要があります。都合のよいときに同じページを新しいタブで開き、拡張機能の「通訳を開始」を押してください。',
   wtVideoAudioReopen: '権限の確認後にポップアップが閉じた場合は、元のタブで拡張機能をもう一度開くと通訳を続けられます。',
   wtVideoAudioOverload: '音声認識が再生に追いつかないため、タブ音声の取得を停止しました。元の字幕に戻ります。',

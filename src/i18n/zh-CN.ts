@@ -6,6 +6,7 @@ export const captionMessages = {
   wtMediaCopy: '复制 Markdown 会议记录',
   wtMediaSmaller: '缩小字幕字号',
   wtMediaLarger: '放大字幕字号',
+  wtMediaLoop: '单句循环慢放',
   wtVideoAudioFreshTab: '首次授权后，浏览器需要在新标签页授予采集权。方便时可在新标签页打开同一页面，再打开扩展并点击「开始同传」。',
   wtVideoAudioReopen: '如果授权窗口关闭了弹窗，请在原标签页再次打开扩展，继续已授权的音频同传。',
   wtVideoAudioOverload: '语音识别处理过慢，已停止音频同传并恢复原生字幕来源。',

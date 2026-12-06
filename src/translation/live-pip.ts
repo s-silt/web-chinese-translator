@@ -1,4 +1,5 @@
 import tokens from '../components/ui-tokens.css?inline'
+import { bindMaskWindow } from './learning-mask'
 import type { MediaResult } from './live-media'
 
 type PipWindow = Window & Pick<typeof globalThis, 'CSSStyleSheet'>
@@ -50,10 +51,12 @@ export function createMediaPip(host: HTMLElement, root: ShadowRoot, home: () => 
     const original = [...root.adoptedStyleSheets]
     const copies = original.map(sheet => copySheet(sheet, win, source.baseURI))
     const theme = new MutationObserver(syncTheme)
+    const unbindMask = bindMaskWindow(win)
     let announced = false
     function restore() {
       if (session?.win !== win) return
       session = undefined
+      unbindMask()
       win.removeEventListener('pagehide', restore)
       theme.disconnect()
       if (host.ownerDocument === doc) {

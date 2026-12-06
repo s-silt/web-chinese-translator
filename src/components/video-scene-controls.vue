@@ -9,25 +9,28 @@
       :disabled="actionDisabled" @click="act('toggle')"
     >{{ t(media.scene === 'vod' ? (media.enabled ? 'wtVideoStop' : 'wtVideoStart') : (media.enabled ? 'wtLiveStop' : 'wtLiveStart')) }}</UiButton>
     <div class="media-languages">
-      <label>
+      <label class="media-lang-field">
         <span>{{ t('wtSourceLanguage') }}</span>
         <select
-          class="ui-field" data-media-language="source" :dir="config?.sourceLanguage === 'ar' ? 'rtl' : 'auto'"
+          class="ui-field" data-media-language="source" :dir="rtlLanguage(config?.sourceLanguage) ? 'rtl' : 'auto'"
           :lang="config?.sourceLanguage === 'auto' ? undefined : config?.sourceLanguage" :value="config?.sourceLanguage"
-          :disabled="!config || locked" @change="changeLanguage('source', $event)">
+          :disabled="!config || locked" @change="changeSourceLanguage">
           <option value="auto">{{ t('wtSourceAuto') }}</option>
           <option v-for="lang in TARGET_LANGUAGES" :key="lang" :value="lang" :lang="lang" dir="auto">{{ TARGET_LANGUAGE_NATIVE_LABEL[lang] }}</option>
         </select>
       </label>
-      <label>
+      <div class="media-lang-field">
         <span>{{ t('wtTargetLanguage') }}</span>
-        <select
-          class="ui-field" data-media-language="target" :dir="config?.targetLanguage === 'ar' ? 'rtl' : 'auto'"
-          :lang="config?.targetLanguage" :value="config?.targetLanguage"
-          :disabled="!config || locked" @change="changeLanguage('target', $event)">
-          <option v-for="lang in TARGET_LANGUAGES" :key="lang" :value="lang" :lang="lang" dir="auto">{{ TARGET_LANGUAGE_NATIVE_LABEL[lang] }}</option>
-        </select>
-      </label>
+        <UiLanguagePicker
+          :model-value="config?.targetLanguage ?? 'zh-CN'"
+          :label="t('wtTargetLanguage')"
+          :site="mediaSite"
+          :disabled="!config || locked"
+          data-test="wt-media-target-language"
+          data-media-language="target"
+          @update:model-value="pickTargetLanguage"
+        />
+      </div>
     </div>
     <div class="media-actions">
       <UiButton
@@ -57,7 +60,9 @@ import { isSiteScopeAllowed } from '../translation/site-scope'
 import { localizeBackgroundError } from '../translation/error-i18n'
 import type { MediaAction, TranslationReply } from '../translation/messages'
 import { isSourceLanguage, isTargetLanguage, TARGET_LANGUAGES, TARGET_LANGUAGE_NATIVE_LABEL } from '../translation/target-language'
+import { LANGUAGE_CATALOG, isLanguageCode, type LanguageCode } from '../translation/language-catalog'
 import UiButton from './ui/UiButton.vue'
+import UiLanguagePicker from './ui/UiLanguagePicker.vue'
 import { useI18n } from './ui-preferences'
 
 const props = withDefaults(defineProps<{
@@ -135,16 +140,30 @@ async function grantAccess(): Promise<void> {
   }
 }
 
-function changeLanguage(field: 'source' | 'target', event: Event): void {
+const rtlLanguage = (code: string | undefined): boolean => isLanguageCode(code) && LANGUAGE_CATALOG[code].rtl
+const mediaSite = computed(() => {
+  try {
+    return props.media.url ? { host: new URL(props.media.url).hostname, slot: 'reading' as const } : undefined
+  } catch {
+    return undefined
+  }
+})
+
+function changeSourceLanguage(event: Event): void {
   const select = event.currentTarget as HTMLSelectElement
   const cfg = props.config
   if (!cfg) return
   const next = select.value
   // Keep the saved value visible until the worker accepts this single-field patch.
-  select.value = field === 'source' ? cfg.sourceLanguage : cfg.targetLanguage
+  select.value = cfg.sourceLanguage
   if (locked.value) return
-  if (field === 'source' && isSourceLanguage(next) && next !== cfg.sourceLanguage) emit('language', { sourceLanguage: next })
-  if (field === 'target' && isTargetLanguage(next) && next !== cfg.targetLanguage) emit('language', { targetLanguage: next })
+  if (isSourceLanguage(next) && next !== cfg.sourceLanguage) emit('language', { sourceLanguage: next })
+}
+
+function pickTargetLanguage(next: LanguageCode): void {
+  const cfg = props.config
+  if (!cfg || locked.value) return
+  if (isTargetLanguage(next) && next !== cfg.targetLanguage) emit('language', { targetLanguage: next })
 }
 
 async function act(action: Exclude<MediaAction, 'bilingual'>): Promise<void> {
@@ -188,20 +207,24 @@ async function act(action: Exclude<MediaAction, 'bilingual'>): Promise<void> {
 </script>
 
 <style scoped>
-.media-controls, .media-languages label {
+.media-controls, .media-lang-field {
   display: grid;
   min-width: 0;
-  gap: 5px;
+  gap: 4px;
 }
 .media-controls { gap: 8px; }
-.media-languages, .media-actions {
+.media-languages {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
+  min-width: 0;
   gap: 6px;
 }
-.media-languages label { align-content: end; font-size: 12px; }
+.media-actions {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 6px;
+}
+.media-lang-field { align-content: end; font-size: 12px; }
 .media-languages select { width: 100%; min-width: 0; max-width: 100%; font: inherit; }
-.media-actions { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 .media-actions :deep(button) { padding-inline: 4px; }
 .media-access bdi { display: block; }
 .live-size { display: flex; gap: 6px; }

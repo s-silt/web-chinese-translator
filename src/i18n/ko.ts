@@ -6,6 +6,7 @@ export const captionMessages = {
   wtMediaCopy: '회의록을 Markdown 형식으로 복사',
   wtMediaSmaller: '자막 글자 줄이기',
   wtMediaLarger: '자막 글자 키우기',
+  wtMediaLoop: '현재 문장 0.8× 반복',
   wtVideoAudioFreshTab: '처음 권한을 허용한 후에는 새 탭에서 오디오 캡처를 시작해야 합니다. 편할 때 같은 페이지를 새 탭에서 열고 확장 프로그램에서 통역 시작을 누르세요.',
   wtVideoAudioReopen: '권한 대화상자가 팝업을 닫으면 원래 탭에서 확장 프로그램을 다시 열어 통역을 계속하세요.',
   wtVideoAudioOverload: '음성 인식이 재생 속도를 따라가지 못해 탭 오디오 캡처를 중지했습니다. 기본 자막으로 돌아갑니다.',

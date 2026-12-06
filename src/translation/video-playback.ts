@@ -2,7 +2,7 @@ import { createRollingStabilizer, groupCues, projectCues, type Cue } from './vid
 import { readPlayerCues, watchPlayerSource, type PlayerCue } from './player-source'
 import { createPlayerSurface } from './player-surface'
 import type { SurfacePreferences } from './ui-surface'
-import type { MediaAction, MediaHudLabels, MediaResult, MediaStatus } from './live-media'
+import type { HudAction, MediaHudLabels, MediaLanguageHooks, MediaResult, MediaStatus, SaveMediaVocab } from './live-media'
 import type { TargetLanguage } from './target-language'
 
 interface PlaybackOptions {
@@ -10,6 +10,8 @@ interface PlaybackOptions {
   displayMode?: 'bilingual' | 'translation'
   appearance?: () => SurfacePreferences
   targetLanguage?: () => TargetLanguage
+  languageHooks?: MediaLanguageHooks
+  saveVocab?: SaveMediaVocab
   readTrack(): Promise<string | undefined>
   translate(texts: string[], signal: AbortSignal): Promise<readonly string[] | undefined>
 }
@@ -248,9 +250,11 @@ function bindPlayer(video: HTMLVideoElement, options: PlaybackOptions, dispatch:
     const sameTrack = video.currentSrc === mediaSource && !['loadstart', 'emptied', 'loadedmetadata'].includes(event.type)
     const timeline = sameTrack && first && (!first.rolling || first.wordOffsetsMs) ? cues : []
     const retainedOverlap = overlap
+    const retainedTranslations = sameTrack && timeline.length ? new Map(translated) : undefined
     invalidate()
     cues = timeline
     if (cues.length) overlap = retainedOverlap
+    if (retainedTranslations) for (const [key, cue] of retainedTranslations) translated.set(key, cue)
     if (mediaSource && video.currentSrc !== mediaSource) {
       enabled = false
       surface.setEnabled(false)
@@ -353,7 +357,7 @@ export function createVideoPlayback(options: PlaybackOptions) {
   }
   subscribe()
   const status = (): MediaStatus => player?.status() ?? {enabled:Boolean(resumeVideo),pip:false,transcript:false}
-  return { status, action:(cmd:MediaAction):Promise<MediaResult> => player?.action(cmd) ?? Promise.resolve({ok:false}), setDormant,
+  return { status, action:(cmd:HudAction):Promise<MediaResult> => player?.action(cmd) ?? Promise.resolve({ok:false}), setDormant,
     refresh(labels?:MediaHudLabels,invalidateTranslation = false) {
       if (labels) Object.assign(options.labels,labels)
       player?.refresh(invalidateTranslation)
