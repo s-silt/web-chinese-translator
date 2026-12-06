@@ -1,8 +1,8 @@
 import { defineConfig } from '@playwright/test'
 
 /**
- * 涉及 Win32 原生前台焦点（UIAutomation 权限弹窗/右键菜单、SendInput 快捷键、标题栏点击激活）
- * 或有头窗口系统焦点敏感（document.hasFocus / window blur）的离线用例，单独归入 offline-serial 串行执行。
+ * 涉及 Win32 原生前台焦点（UIAutomation 权限弹窗/右键菜单、SendInput 快捷键、标题栏点击激活）、
+ * 有头窗口系统焦点敏感（document.hasFocus / window blur）或亚 50ms 渲染耗时微基准的离线用例，单独归入 offline-serial 串行执行。
  */
 const OFFLINE_SERIAL_SPECS: readonly string[] = [
   'browser-acceptance.spec.ts',
@@ -21,6 +21,7 @@ const OFFLINE_SERIAL_SPECS: readonly string[] = [
   'video-audio-capture.spec.ts',
   'video-audio-extension.spec.ts',
   'video-popup-layout.spec.ts',
+  'wave6-polish.spec.ts',
 ]
 
 const liveEnabled = Boolean(process.env.E2E_LIVE && process.env.E2E_LIVE !== '0')
