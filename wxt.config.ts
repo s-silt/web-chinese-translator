@@ -1,6 +1,7 @@
 import { builtinHostPatterns } from './src/translation/dictionaries/index'
 import { createHash } from 'node:crypto'
-import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs'
+import { existsSync, readdirSync, readFileSync, rmSync, statSync } from 'node:fs'
+import { join } from 'node:path'
 import { defineConfig } from 'wxt'
 import { packTablesPlugin } from './scripts/pack-tables'
 import { stripVueStaticContentPlugin, VUE_COMPILER_OPTIONS } from './scripts/strip-vue-static-content'
@@ -156,6 +157,21 @@ export default defineConfig({
         }
       : {}),
   }),
+  hooks: {
+    'build:publicAssets': (wxt, files) => {
+      if (wxt.config.browser !== 'firefox') return
+      for (let i = files.length - 1; i >= 0; i -= 1) {
+        if (/^dictionaries[\\/]/.test(files[i]!.relativeDest)) files.splice(i, 1)
+      }
+    },
+    'build:done': (wxt, output) => {
+      if (wxt.config.browser !== 'firefox') return
+      for (let i = output.publicAssets.length - 1; i >= 0; i -= 1) {
+        if (/^dictionaries[\\/]/.test(output.publicAssets[i]!.fileName)) output.publicAssets.splice(i, 1)
+      }
+      rmSync(join(wxt.config.outDir, 'dictionaries'), { recursive: true, force: true })
+    },
+  },
   zip: {
     includeSources: SOURCES,
   },

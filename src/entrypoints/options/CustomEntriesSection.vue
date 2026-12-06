@@ -3,8 +3,8 @@
     <div class="section-head">
       <h2 id="entries-title" class="section-title">{{ t('customEntries') }}</h2>
       <div class="section-tools">
-        <UiButton size="sm" @click="fileInput?.click()">{{ t('import') }}</UiButton>
-        <UiButton size="sm" :disabled="total === 0" @click="exportFile">{{ t('export') }}</UiButton>
+        <UiButton size="sm" data-test="import-entries" @click="fileInput?.click()">{{ t('import') }}</UiButton>
+        <UiButton size="sm" :disabled="total === 0" data-test="export-entries" @click="exportFile">{{ t('export') }}</UiButton>
         <input
           ref="fileInput"
           type="file"

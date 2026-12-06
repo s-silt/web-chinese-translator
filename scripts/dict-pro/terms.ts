@@ -6,6 +6,9 @@ export const POLYSEMOUS: ReadonlySet<string> = new Set([
   'Hold', 'Buy', 'Sell', 'Track', 'Record', 'Records', 'Cover', 'Pan', 'Tilt', 'Roll', 'Scale', 'Lead', 'Leads', 'Deal',
   'Deals', 'Spot', 'Options', 'Futures', 'Bonds', 'Coupon', 'Draft', 'Drafts', 'Drops', 'Raid', 'Bits', 'Clip', 'Clips',
   'Board', 'Boards', 'Shots', 'Units', 'Series', 'Fill', 'Stroke', 'Frame', 'Frames', 'Stack', 'Grid', 'Balance',
-  'Issues', 'Release', 'Releases', 'Live', 'Hot', 'Top', 'Feed', 'Stories', 'Rating', 'Ratings', 'Library', 'Field',
+  'Issues', 'Issue', 'Release', 'Releases', 'Live', 'Hot', 'Top', 'Feed', 'Stories', 'Rating', 'Ratings', 'Library', 'Field',
   'Fields', 'Item', 'Items', 'Notes', 'Tasks', 'Run', 'Runs', 'Jobs', 'Job', 'Instance', 'Instances', 'Stream', 'Streams',
+  'Candles', 'Candle', 'Bars', 'Bar', 'Margin', 'Float', 'Order Book', 'Stem', 'Stems', 'Gain', 'Solo', 'Mute',
+  'Timeline', 'Render', 'Renders', 'Abstract', 'Abstracts', 'Preprint', 'Preprints', 'Peer Review',
+  'Worker', 'Workers', 'Secret', 'Secrets', 'Artifact', 'Artifacts', 'Environment', 'Environments',
 ])

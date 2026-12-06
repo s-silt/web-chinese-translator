@@ -208,7 +208,7 @@ describe('translateTexts 请求', () => {
       '2b7bc2a269d6dbefd895cd7e4e7decf05dc833585e1f5465586f875ce83c7bb2',
     )
     expect(createHash('sha256').update(contextContent).digest('hex')).toBe(
-      '39f8b4f3872ebc37c1a8d46f2d1cee146d66059c19f01e7350c85feb92dc6e20',
+      'ae4ad231d537fd9d143ec2c2a9a358d93150edeff2e103700fd56c0acbff14c8',
     )
     expect(contextContent).not.toContain('The source language is')
   })

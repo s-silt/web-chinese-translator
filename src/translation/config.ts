@@ -231,6 +231,47 @@ export function normalizeBaseUrl(value: string): string {
   return normalized
 }
 
+const ENDPOINT_SUFFIXES = [
+  '/chat/completions',
+  '/responses',
+  '/messages',
+  '/models',
+  '/embeddings',
+] as const
+
+/** 新手输入纠偏：剥离首尾多余引号与空白，以及误粘的完整端点尾巴（保留 /v1 等版本前缀）。 */
+export function normalizeBaseUrlInput(raw: string): { url: string; strippedTail?: string } {
+  const trimmed = raw.trim()
+  if (trimmed === '') return { url: '' }
+  let unquoted = trimmed
+  let hadQuotes = false
+  while (
+    unquoted.length >= 2 &&
+    ((unquoted.startsWith('"') && unquoted.endsWith('"')) ||
+      (unquoted.startsWith("'") && unquoted.endsWith("'")) ||
+      (unquoted.startsWith('`') && unquoted.endsWith('`')) ||
+      (unquoted.startsWith('“') && unquoted.endsWith('”')) ||
+      (unquoted.startsWith('‘') && unquoted.endsWith('’')))
+  ) {
+    unquoted = unquoted.slice(1, -1).trim()
+    hadQuotes = true
+  }
+  const base = normalizeBaseUrl(unquoted)
+  if (base === '') return { url: trimmed }
+  const parsed = new URL(base)
+  const lowerPath = parsed.pathname.toLowerCase()
+  for (const suffix of ENDPOINT_SUFFIXES) {
+    if (lowerPath.endsWith(suffix)) {
+      const actualTail = parsed.pathname.slice(parsed.pathname.length - suffix.length)
+      const prefixPath = parsed.pathname.slice(0, parsed.pathname.length - suffix.length).replace(/\/+$/, '')
+      const url = prefixPath === '' ? parsed.origin : parsed.origin + prefixPath
+      return { url, strippedTail: actualTail }
+    }
+  }
+  if (hadQuotes) return { url: base, strippedTail: '"' }
+  return { url: base }
+}
+
 export function hostPermissionPattern(value: string): string {
   const url = new URL(value)
   return `${url.protocol}//${url.hostname}/*`

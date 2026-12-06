@@ -145,17 +145,23 @@ for (const target of TARGETS) {
     }
   }
   if (audio) for (const rel of inspectOffscreenScripts(dir,target,roots)) noVue.add(rel)
-  for (const d of dictFiles) {
-    const p = join(dir, 'dictionaries', d)
-    try {
-      const data: unknown = JSON.parse(readFileSync(p, 'utf8'))
-      const source: unknown = JSON.parse(readFileSync(join('public', 'dictionaries', d), 'utf8'))
-      const valid = typeof data === 'object' && data !== null && !Array.isArray(data) &&
-        Object.entries(data).every(([key, value]) => key.trim() !== '' && typeof value === 'string' && value.trim() !== '')
-      ok(valid && isDeepStrictEqual(data, source), `${target}: invalid or mismatched dictionary ${d}`)
-    } catch {
-      ok(false, `${target}: unreadable dictionary ${d}`)
+  if (audio) {
+    const builtDictFiles = walk(join(dir, 'dictionaries'))
+    ok(builtDictFiles.length === dictFiles.length, `${target}: expected ${dictFiles.length} built dictionaries, got ${builtDictFiles.length}`)
+    for (const d of dictFiles) {
+      const p = join(dir, 'dictionaries', d)
+      try {
+        const data: unknown = JSON.parse(readFileSync(p, 'utf8'))
+        const source: unknown = JSON.parse(readFileSync(join('public', 'dictionaries', d), 'utf8'))
+        const valid = typeof data === 'object' && data !== null && !Array.isArray(data) &&
+          Object.entries(data).every(([key, value]) => key.trim() !== '' && typeof value === 'string' && value.trim() !== '')
+        ok(valid && isDeepStrictEqual(data, source), `${target}: invalid or mismatched dictionary ${d}`)
+      } catch {
+        ok(false, `${target}: unreadable dictionary ${d}`)
+      }
     }
+  } else {
+    ok(!existsSync(join(dir, 'dictionaries')) && !walk(dir).some((rel) => rel.startsWith('dictionaries/')), `${target}: unexpected dictionaries/ directory`)
   }
   let baseKeys: string[] = []; const phByKey = new Map<string, string>()
   for (const loc of LOCALES) {
@@ -177,7 +183,7 @@ for (const target of TARGETS) {
     if (noVue.has(rel)) ok(!/createElementBlock|defineComponent|__v_isRef/.test(js), `${target}: Vue runtime leaked into ${rel}`)
     if (!audio) ok(!/\btabCapture\b|\boffscreen\b|OFFSCREEN_DOCUMENT|getMediaStreamId|wt:(?:video|media-|translate|learn-)|asrBaseUrl|documentPictureInPicture|CSS\.highlights|wt-vocab-vault|local:(?:languagePreferences|learningSettings)/.test(js), `${target}: Chromium model, capture, or learning code in ${rel}`)
   }
-  reportTargets[target] = { files: walk(dir).length, dicts: dictFiles.length, total: { raw: totalRaw, gzip: totalGzip }, bundles }
+  reportTargets[target] = { files: walk(dir).length, dicts: walk(join(dir, 'dictionaries')).length, total: { raw: totalRaw, gzip: totalGzip }, bundles }
 }
 const zips: Record<string, number> = {}
 for (const kind of ['chrome', 'edge', 'firefox', 'sources']) {
@@ -188,6 +194,9 @@ for (const kind of ['chrome', 'edge', 'firefox', 'sources']) {
   const folder = join(OUT,`${kind}-mv3`)
   try {
     const zip = await JSZip.loadAsync(readFileSync(zp),{checkCRC32:true})
+    if (kind === 'firefox') {
+      ok(!Object.keys(zip.files).some((entryName) => entryName === 'dictionaries' || entryName.startsWith('dictionaries/')), `archive: ${name} must not contain dictionaries/`)
+    }
     const files = Object.values(zip.files).filter(entry => !entry.dir)
     const wanted = new Set(walk(folder))
     for (const entry of files) {

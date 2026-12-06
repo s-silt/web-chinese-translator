@@ -100,4 +100,42 @@ describe('批量导入术语', () => {
       wrapper.unmount()
     }
   })
+
+  it('支持无空格等号、全角符号、TSV 两列与 Markdown 表格批量导入，空键表格行仍拦截', async () => {
+    const save = vi.fn(async (message: Save): Promise<TranslationReply<'wt:save-config'>> => ({
+      ok: true,
+      config: { ...DEFAULT_TRANSLATION_CONFIG, ...message.patch },
+      keyState: 'none',
+    }))
+    const { wrapper, input, submit } = await openImporter(() => [], save)
+    try {
+      await input.setValue('| | 空键 |')
+      await submit.trigger('click')
+      expect(useToasts().value.at(-1)?.key).toBe('wtGlossaryInvalidLine')
+      expect(save).not.toHaveBeenCalled()
+
+      await input.setValue([
+        '| 原文 | 译文 |',
+        '| :--- | ---: |',
+        'A=B',
+        'Ｃ＝Ｄ',
+        'Key：Value',
+        'Arrow→箭头',
+        'TabA\tTabB',
+      ].join('\n'))
+      await submit.trigger('click')
+      await flushPromises()
+      expect(save).toHaveBeenCalledOnce()
+      expect(save.mock.calls[0]?.[0].patch.promptGlossary).toEqual([
+        { source: '原文', target: '译文' },
+        { source: 'A', target: 'B' },
+        { source: 'Ｃ', target: 'Ｄ' },
+        { source: 'Key', target: 'Value' },
+        { source: 'Arrow', target: '箭头' },
+        { source: 'TabA', target: 'TabB' },
+      ])
+    } finally {
+      wrapper.unmount()
+    }
+  })
 })

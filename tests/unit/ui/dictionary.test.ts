@@ -201,6 +201,62 @@ describe('DictionarySection', () => {
     expect((wrapper.get('[data-test="wt-dict-name"]').element as HTMLInputElement).value).toBe('Imported')
     expect((wrapper.get('[data-test="wt-dict-hosts"]').element as HTMLInputElement).value).toContain('docs.example.com')
     expect((wrapper.get('[data-test="wt-dict-entries"]').element as HTMLTextAreaElement).value).toContain('Deploy = 部署')
+    expect(wrapper.find('[data-test="wt-dict-import-save-hint"]').exists()).toBe(true)
     wrapper.unmount()
+  })
+
+  it('可视化展示无效行号、支持填入示例与一键剔除无效行，以及无 label JSON 文件名回退与滚入视口', async () => {
+    vi.spyOn(fakeBrowser.permissions, 'request').mockImplementation(async () => true)
+    const scrollSpy = vi.fn()
+    const origScroll = HTMLElement.prototype.scrollIntoView
+    HTMLElement.prototype.scrollIntoView = scrollSpy
+    const wrapper = mountSection()
+    try {
+      await flushPromises()
+      const messyJson = '\uFEFF// comment\n{"url": "https://app.example.com/dashboard?tab=1", "entries": [{"source": "Watch", "target": "观看"},]}'
+      const file = new File([messyJson], 'my-site-dict.json', { type: 'application/json' })
+      const input = wrapper.get('input[type="file"]')
+      Object.defineProperty(input.element, 'files', { value: [file], configurable: true })
+      await input.trigger('change')
+      await flushPromises()
+
+      expect((wrapper.get('[data-test="wt-dict-name"]').element as HTMLInputElement).value).toBe('my-site-dict')
+      expect((wrapper.get('[data-test="wt-dict-hosts"]').element as HTMLInputElement).value).toBe('app.example.com')
+      expect(wrapper.find('[data-test="wt-dict-import-save-hint"]').exists()).toBe(true)
+      expect(scrollSpy).toHaveBeenCalled()
+
+      await wrapper.get('[data-test="wt-dict-hosts"]').setValue('https://docs.example.com/guide?x=1，https://sub.example.com/a')
+      await wrapper.get('[data-test="wt-dict-hosts"]').trigger('blur')
+      expect((wrapper.get('[data-test="wt-dict-hosts"]').element as HTMLInputElement).value).toBe('docs.example.com, sub.example.com')
+
+      await wrapper.get('[data-test="wt-dict-entries"]').setValue('A=B\nbroken line\n| C | D |\n|---|---|\n= empty')
+      await flushPromises()
+      const items = wrapper.findAll('[data-test="wt-dict-invalid-line-item"]')
+      expect(items).toHaveLength(2)
+      expect(items[0]?.text()).toContain('2')
+      expect(items[0]?.text()).toContain('broken line')
+      expect(items[1]?.text()).toContain('5')
+
+      await wrapper.get('[data-test="wt-dict-strip-invalid"]').trigger('click')
+      await flushPromises()
+      expect(wrapper.find('[data-test="wt-dict-invalid-lines"]').exists()).toBe(false)
+
+      await wrapper.get('[data-test="wt-dict-fill-example"]').trigger('click')
+      await flushPromises()
+      expect((wrapper.get('[data-test="wt-dict-entries"]').element as HTMLTextAreaElement).value).toContain('Settings =')
+
+      await wrapper.get('[data-test="wt-dict-save"]').trigger('submit')
+      await flushPromises()
+      const saved = await customDictionariesItem.getValue()
+      expect(saved).toHaveLength(1)
+      expect(saved[0]).toMatchObject({
+        label: 'my-site-dict',
+        hosts: ['docs.example.com', 'sub.example.com'],
+        entries: expect.objectContaining({ A: 'B', C: 'D' }),
+      })
+    } finally {
+      HTMLElement.prototype.scrollIntoView = origScroll
+      wrapper.unmount()
+    }
   })
 })

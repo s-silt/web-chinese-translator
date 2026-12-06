@@ -3,6 +3,16 @@
     <h2 :id="sectionTitle" class="section-title">{{ t(sectionLabel) }}</h2>
     <p v-show="props.view === 'all' || props.view === 'general'" class="ui-hint">{{ t('wtGeneralHint') }}</p>
 
+    <UiNotice
+      v-if="showZeroKeyGuide"
+      v-show="props.view === 'all' || props.view === 'general' || props.view === 'model'"
+      :title="t('wtZeroKeyGuideTitle')"
+      class="wt-zero-key-guide"
+      data-test="wt-zero-key-guide"
+    >
+      <p>{{ t('wtZeroKeyGuideBody', { count: builtinDictCount }) }}</p>
+    </UiNotice>
+
     <div v-show="props.view === 'all' || props.view === 'model'" class="wt-onboarding">
       <p class="ui-hint">{{ t('wtSetupSteps') }}</p>
       <UiNotice :title="t('wtModelDisclosureTitle')" data-test="wt-model-disclosure">
@@ -31,7 +41,27 @@
     <div v-show="props.view === 'all' || props.view === 'model'" class="wt-fields" data-test="wt-model-view">
       <label class="wt-field">
         <span id="wt-base-url-label" class="ui-label">{{ t('wtBaseUrl') }}</span>
-        <UiInput ref="baseUrlInput" v-model="baseUrl" :disabled="!ready || saving || testing" placeholder="https://api.example.com/v1" aria-labelledby="wt-base-url-label" :aria-describedby="endpointPreview === '' ? 'wt-base-url-hint' : 'wt-endpoint-preview wt-base-url-hint'" />
+        <UiInput
+          ref="baseUrlInput"
+          v-model="baseUrl"
+          :disabled="!ready || saving || testing"
+          placeholder="https://api.example.com/v1"
+          aria-labelledby="wt-base-url-label"
+          :aria-describedby="endpointPreview === '' ? 'wt-base-url-hint' : 'wt-endpoint-preview wt-base-url-hint'"
+          @input="onBaseUrlRawInput"
+          @change="normalizeBaseUrlDraft"
+          @blur="normalizeBaseUrlDraft"
+          @paste="onBaseUrlPaste"
+        />
+        <span
+          v-if="baseUrlAutofixTail !== ''"
+          id="wt-baseurl-autofix-hint"
+          class="ui-hint wt-baseurl-autofix-hint"
+          role="status"
+          data-test="wt-baseurl-autofix-hint"
+        >
+          {{ baseUrlAutofixTail === '"' ? t('wtBaseUrlQuotesAutofixHint') : t('wtBaseUrlAutofixHint', { tail: baseUrlAutofixTail }) }}
+        </span>
         <span v-if="endpointPreview !== ''" id="wt-endpoint-preview" class="wt-endpoint-preview" data-test="wt-endpoint-preview">{{ t('wtEndpointPreview') }}: {{ endpointPreview }}</span>
         <span id="wt-base-url-hint" class="ui-hint">{{ t('wtBaseUrlHint') }}</span>
       </label>
@@ -217,8 +247,9 @@ import { isFirefoxBuild } from '../../shared/extension'
 import {
   completionUrl, DEFAULT_TRANSLATION_CONFIG, hostPermissionPattern, INPUT_AUTO_REPLACE_DELAY_DEFAULT,
   INPUT_AUTO_REPLACE_DELAY_PRESETS, INPUT_TRIGGER_HOTKEY_PRESETS, isInputAutoReplaceDelay, isPageCharLimit,
-  normalizeBaseUrl, normalizeOrigin, PAGE_CHAR_LIMITS, watchTranslationConfig, type ModelProfile, type TranslationConfig,
+  normalizeBaseUrl, normalizeBaseUrlInput, normalizeOrigin, PAGE_CHAR_LIMITS, watchTranslationConfig, type ModelProfile, type TranslationConfig,
 } from '../../translation/config'
+import { BUILTIN_DICTIONARY_META } from '../../translation/dictionaries/index'
 import { createId } from '../../translation/id'
 import type { CustomHeadersState, KeyState, TranslationConfigPatch, TranslationReply } from '../../translation/messages'
 import { EXCLUDED_LIMIT_ERROR, normalizeExcludedHost } from '../../translation/page-policy'
@@ -264,6 +295,8 @@ const ready = ref(false), saving = ref(false), testing = ref(false), allSitesGra
 const endpointAuthorized = ref(true), grantingEndpoint = ref(false), baseUrlInput = ref<{ focus(): void } | null>(null)
 const connection = ref<{ kind: ConnectionKind; latencyMs?: number; error?: string }>({ kind: 'unconfigured' })
 const baseUrl = ref(''), model = ref(''), apiType = ref<ApiType>('chat-completions'), apiKey = ref('')
+const baseUrlAutofixTail = ref('')
+const builtinDictCount = BUILTIN_DICTIONARY_META.length
 const temperatureDraft = ref(''), temperatureBadInput = ref(false), requestParamsDraft = ref(''), customHeadersDraft = ref('')
 const profileDraft = ref<ModelProfile>(), keyState = ref<KeyState>('none'), headersState = ref<CustomHeadersState>('none')
 const invalidField = ref<InvalidField>(null), advancedDetails = ref<HTMLDetailsElement | null>(null)
@@ -312,6 +345,32 @@ const testDisabledReason = computed<MessageKey | ''>(() => {
   return persistedBase && !endpointAuthorized.value ? 'wtConnUnauthorized' : 'wtNotConfigured'
 })
 const showTextTrial = computed(() => (props.view === 'all' || props.view === 'model') && connection.value.kind === 'ok' && !connectionDirty.value && !testing.value && !saving.value)
+const showZeroKeyGuide = computed(() => {
+  void persistedRevision.value
+  return ready.value && persistedBase === '' && (baseUrl.value.trim() === '' || (keyState.value === 'none' && apiKey.value.trim() === ''))
+})
+
+function onBaseUrlRawInput(): void {
+  baseUrlAutofixTail.value = ''
+}
+
+function normalizeBaseUrlDraft(): string {
+  const raw = baseUrl.value
+  const fixed = normalizeBaseUrlInput(raw)
+  if (fixed.url !== '' && normalizeBaseUrl(fixed.url) !== '' && fixed.url !== raw) {
+    baseUrl.value = fixed.url
+    if (fixed.strippedTail !== undefined) baseUrlAutofixTail.value = fixed.strippedTail
+  } else if (raw.trim() === '') {
+    baseUrlAutofixTail.value = ''
+  }
+  return baseUrl.value
+}
+
+function onBaseUrlPaste(): void {
+  setTimeout(() => {
+    normalizeBaseUrlDraft()
+  }, 0)
+}
 const requestParamsPlaceholder = computed(() => apiType.value === 'responses' ? '{\n  "reasoning": {\n    "effort": "medium"\n  }\n}' : '{\n  "reasoning_effort": "medium"\n}')
 const customHeadersPlaceholder = '{\n  "X-Custom-Header": "value"\n}'
 
@@ -436,6 +495,7 @@ function applyConfig(config: TranslationConfig, state: KeyState, replaceDrafts =
     draftConnection = undefined
     profileDraft.value = undefined
     baseUrl.value = config.baseUrl; model.value = config.model; apiType.value = config.apiType
+    baseUrlAutofixTail.value = ''
     resetTempDraft(); requestParamsDraft.value = persistedParams; customHeadersDraft.value = ''; invalidField.value = null
   }
   if (changed || (!endpointAuthorized.value && Boolean(persistedBase && persistedModel)) || (connection.value.kind !== 'testing' && connection.value.kind !== 'ok')) {
@@ -499,6 +559,7 @@ async function mutateHostList(kind: 'scope' | 'excluded', raw: string, add: bool
 async function fetchModels(): Promise<void> {
   if (!ready.value || saving.value || testing.value || fetchingModels.value) return
   clearInvalid('customHeaders')
+  normalizeBaseUrlDraft()
   const base = normalizeBaseUrl(baseUrl.value)
   if (!base) { modelChoices.value = []; modelsMessage.value = t('wtInvalidValue'); modelsError.value = true; return }
   let trimmedKey: string | undefined
@@ -531,6 +592,7 @@ function discardDraft(): void {
   if (saving.value || testing.value || grantingEndpoint.value) return
   draftConnection = undefined
   profileDraft.value = undefined; baseUrl.value = persistedBase; model.value = persistedModel; apiType.value = persistedApiType
+  baseUrlAutofixTail.value = ''
   apiKey.value = ''; customHeadersDraft.value = ''; resetTempDraft(); requestParamsDraft.value = persistedParams; invalidField.value = null; setStatus('', false)
 }
 function applyPreset(url: string): void {
@@ -538,7 +600,7 @@ function applyPreset(url: string): void {
   let sameOrig: boolean
   try { sameOrig = baseUrl.value.trim() !== '' && url !== '' && new URL(baseUrl.value.trim()).origin === new URL(url).origin } catch { sameOrig = false }
   if (!sameOrig) { apiKey.value = ''; customHeadersDraft.value = '' }
-  profileDraft.value = undefined; baseUrl.value = url; apiType.value = 'chat-completions'; if (url === '') void nextTick(() => baseUrlInput.value?.focus())
+  profileDraft.value = undefined; baseUrl.value = url; baseUrlAutofixTail.value = ''; apiType.value = 'chat-completions'; if (url === '') void nextTick(() => baseUrlInput.value?.focus())
 }
 async function testConnection(): Promise<void> {
   if (!ready.value || saving.value || testing.value || fetchingModels.value || connectionDirty.value || !persistedBase || !persistedModel) return
@@ -554,8 +616,9 @@ async function testConnection(): Promise<void> {
 async function saveAndConnect(): Promise<void> {
   if (!ready.value || saving.value || testing.value || fetchingModels.value) return
   setStatus('', false); modelsMessage.value = ''; modelsError.value = false; invalidField.value = null
+  normalizeBaseUrlDraft()
   const trimmed = baseUrl.value.trim(), advFail = (f: Exclude<InvalidField, null>, k: MessageKey) => { if (advancedDetails.value) advancedDetails.value.open = true; invalidField.value = f; setStatus(t(k), true) }
-  if (trimmed !== '' && normalizeBaseUrl(trimmed) === '') { setStatus(t('wtInvalidValue'), true); return }
+  if (trimmed !== '' && normalizeBaseUrl(trimmed) === '') { baseUrlAutofixTail.value = ''; setStatus(t('wtInvalidValue'), true); return }
   if (apiKey.value !== '' && !/^[\x21-\x7e]{1,512}$/.test(apiKey.value.trim())) { setStatus(t('wtKeyInvalid'), true); return }
   if (tempEl()?.validity.badInput) { advFail('temperature', 'wtTemperatureInvalid'); return }
   let parsedTemp: number | null = null
@@ -701,7 +764,7 @@ async function grantEndpointAccess(): Promise<void> {
 }
 function prepareProfile(profile: ModelProfile): void {
   if (!ready.value || saving.value || testing.value || connectionDirty.value) { setStatus(t('wtProfileFinishDraft'), true); return }
-  profileDraft.value = profile; baseUrl.value = profile.baseUrl; model.value = profile.model; apiType.value = profile.apiType
+  profileDraft.value = profile; baseUrl.value = profile.baseUrl; baseUrlAutofixTail.value = ''; model.value = profile.model; apiType.value = profile.apiType
   temperatureDraft.value = profile.temperature === null ? '' : String(profile.temperature); requestParamsDraft.value = ''
   customHeadersDraft.value = headersState.value === 'none' ? '' : '{}'
   if (customHeadersDraft.value && advancedDetails.value) advancedDetails.value.open = true

@@ -63,7 +63,7 @@
             <UiButton size="sm" :disabled="busy" :data-test="`wt-dict-edit-${row.id}`" @click="startEdit(row)">
               {{ t('wtDictionaryEdit') }}
             </UiButton>
-            <UiButton size="sm" :disabled="busy" :data-test="`wt-dict-export-${row.id}`" @click="exportDictionary(row)">
+            <UiButton size="sm" :disabled="busy" :data-dict-id="row.id" data-test="wt-dict-export" @click="exportDictionary(row)">
               {{ t('wtDictionaryExport') }}
             </UiButton>
             <UiButton size="sm" :disabled="busy" :data-test="`wt-dict-remove-${row.id}`" @click="removeDictionary(row.id)">
@@ -78,16 +78,38 @@
         <UiButton :disabled="!ready || busy || editing !== undefined" data-test="wt-dict-new" @click="startNew">
           {{ t('wtDictionaryNew') }}
         </UiButton>
-        <UiButton :disabled="!ready || busy || editing !== undefined" data-test="wt-dict-import" @click="chooseImport">
+        <UiButton :disabled="!ready || busy" data-test="wt-dict-import" @click="chooseImport">
           {{ t('wtDictionaryImport') }}
         </UiButton>
-        <input ref="fileInput" type="file" accept="application/json" hidden @change="onImportPicked" />
+        <input ref="fileInput" type="file" accept=".json,application/json" hidden data-test="wt-dict-file" @change="onImportPicked" />
       </div>
     </div>
 
-    <form v-if="editing !== undefined" class="wt-dict-form" data-test="wt-dict-form" @submit.prevent="saveDraft">
+    <form v-if="editing !== undefined" ref="formEl" class="wt-dict-form" data-test="wt-dict-form" @submit.prevent="saveDraft">
+      <UiNotice v-if="importedPendingSave" live="polite" data-test="wt-dict-import-save-hint">
+        <p>{{ t('wtDictionaryImportSaveHint') }}</p>
+      </UiNotice>
       <UiInput v-model="draftLabel" :disabled="busy" :placeholder="t('wtDictionaryName')" data-test="wt-dict-name" />
-      <UiInput v-model="draftHosts" :disabled="busy" :placeholder="t('wtDictionaryHostsPlaceholder')" data-test="wt-dict-hosts" />
+      <UiInput
+        v-model="draftHosts"
+        :disabled="busy"
+        :placeholder="t('wtDictionaryHostsPlaceholder')"
+        data-test="wt-dict-hosts"
+        @blur="normalizeDraftHosts"
+      />
+      <div class="wt-dict-entry-tools">
+        <UiButton size="sm" :disabled="busy" data-test="wt-dict-fill-example" @click="fillExampleEntries(t('wtDictionaryEntriesExample'))">
+          {{ t('wtDictionaryFillExample') }}
+        </UiButton>
+        <UiButton
+          size="sm"
+          :disabled="busy || invalidEntryLines.length === 0"
+          data-test="wt-dict-strip-invalid"
+          @click="stripInvalidLines"
+        >
+          {{ t('wtDictionaryStripInvalid') }}
+        </UiButton>
+      </div>
       <UiTextarea
         v-model="draftEntries"
         mono
@@ -98,6 +120,17 @@
         :placeholder="t('wtDictionaryEntriesPlaceholder')"
         data-test="wt-dict-entries"
       />
+      <div v-if="invalidEntryLines.length > 0" class="wt-dict-invalid-box" role="status" data-test="wt-dict-invalid-lines">
+        <p class="wt-dict-invalid-title">{{ t('wtDictionaryInvalidLines', { count: invalidEntryLines.length }) }}</p>
+        <ul class="wt-dict-invalid-list">
+          <li v-for="item in shownInvalidLines" :key="item.line" data-test="wt-dict-invalid-line-item">
+            {{ t('wtDictionaryInvalidLineItem', { line: item.line, text: summarizeInvalidLine(item.text) }) }}
+          </li>
+          <li v-if="moreInvalidLineCount > 0" class="ui-hint">
+            {{ t('wtDictionaryInvalidLineMore', { count: moreInvalidLineCount }) }}
+          </li>
+        </ul>
+      </div>
       <div class="section-actions">
         <UiButton variant="primary" :disabled="busy" data-test="wt-dict-save" type="submit">{{ t('save') }}</UiButton>
         <UiButton :disabled="busy" data-test="wt-dict-cancel" @click="cancelEdit">{{ t('cancel') }}</UiButton>
@@ -107,9 +140,10 @@
 </template>
 
 <script setup lang="ts">
-import { computed, ref } from 'vue'
+import { computed, nextTick, ref } from 'vue'
 import UiButton from '../../components/ui/UiButton.vue'
 import UiInput from '../../components/ui/UiInput.vue'
+import UiNotice from '../../components/ui/UiNotice.vue'
 import UiSwitch from '../../components/ui/UiSwitch.vue'
 import UiTextarea from '../../components/ui/UiTextarea.vue'
 import { useI18n } from '../../components/ui-preferences'
@@ -121,8 +155,9 @@ import type { CustomDictionary } from '../../translation/custom-dictionaries'
 const { t } = useI18n()
 const {
   ready, busy, builtins, custom, editing,
-  draftLabel, draftHosts, draftEntries,
+  draftLabel, draftHosts, draftEntries, importedPendingSave, invalidEntryLines,
   setBuiltin, setCustomEnabled, startNew, startEdit, cancelEdit,
+  normalizeDraftHosts, stripInvalidLines, fillExampleEntries,
   saveDraft, removeDictionary, exportDictionary, importFile,
 } = useCustomDictionaries()
 
@@ -168,6 +203,16 @@ const builtinGroups = computed(() => {
 })
 
 const fileInput = ref<HTMLInputElement | undefined>()
+const formEl = ref<HTMLFormElement | undefined>()
+
+const MAX_SHOWN_INVALID_LINES = 4
+const shownInvalidLines = computed(() => invalidEntryLines.value.slice(0, MAX_SHOWN_INVALID_LINES))
+const moreInvalidLineCount = computed(() => Math.max(0, invalidEntryLines.value.length - shownInvalidLines.value.length))
+
+function summarizeInvalidLine(raw: string): string {
+  const trimmed = raw.trim()
+  return trimmed.length > 60 ? `${trimmed.slice(0, 60)}…` : trimmed
+}
 
 function entryCount(row: CustomDictionary): number {
   return Object.keys(row.entries).length
@@ -181,7 +226,12 @@ async function onImportPicked(event: Event): Promise<void> {
   const input = event.target as HTMLInputElement
   const file = input.files?.[0]
   input.value = ''
-  if (file !== undefined) await importFile(file)
+  if (file !== undefined && (await importFile(file))) {
+    await nextTick()
+    const reduceMotion =
+      typeof window !== 'undefined' && window.matchMedia?.('(prefers-reduced-motion: reduce)').matches === true
+    formEl.value?.scrollIntoView?.({ behavior: reduceMotion ? 'auto' : 'smooth', block: 'nearest' })
+  }
 }
 </script>
 
@@ -358,5 +408,36 @@ async function onImportPicked(event: Event): Promise<void> {
   gap: 12px;
   padding-top: 12px;
   border-top: 1px solid var(--gcn-border-muted);
+}
+
+.wt-dict-entry-tools {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.wt-dict-invalid-box {
+  display: grid;
+  gap: 4px;
+  padding: 10px 12px;
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--gcn-danger-fg, #cf222e);
+  background: var(--gcn-danger-bg, var(--gcn-bg-muted));
+  border: 1px solid var(--gcn-border-muted);
+  border-radius: var(--gcn-radius);
+  overflow-wrap: anywhere;
+}
+
+.wt-dict-invalid-title {
+  margin: 0;
+  font-weight: 600;
+}
+
+.wt-dict-invalid-list {
+  margin: 0;
+  padding-left: 18px;
+  font-family: var(--gcn-font-mono);
 }
 </style>

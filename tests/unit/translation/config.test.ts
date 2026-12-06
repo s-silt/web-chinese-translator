@@ -16,6 +16,7 @@ import {
   MAX_DISCOVERED_MODELS,
   modelsUrl,
   normalizeBaseUrl,
+  normalizeBaseUrlInput,
   normalizeOrigin,
   sanitizeTranslationConfig,
   updateTranslationConfig,
@@ -55,6 +56,41 @@ describe('normalizeBaseUrl', () => {
     expect(normalizeBaseUrl('  https://a.com/relay/openai  ')).toBe('https://a.com/relay/openai')
     expect(normalizeBaseUrl('api.example.com/v1')).toBe('')
     expect(normalizeBaseUrl('')).toBe('')
+  })
+})
+
+describe('normalizeBaseUrlInput', () => {
+  it('剥离常见端点尾巴与多余引号，保留合法根路径与非法原草稿', () => {
+    expect(normalizeBaseUrlInput(' "https://api.openai.com/v1/chat/completions" ')).toEqual({
+      url: 'https://api.openai.com/v1',
+      strippedTail: '/chat/completions',
+    })
+    expect(normalizeBaseUrlInput('https://api.deepseek.com/chat/completions/')).toEqual({
+      url: 'https://api.deepseek.com',
+      strippedTail: '/chat/completions',
+    })
+    expect(normalizeBaseUrlInput('https://api.anthropic.com/v1/messages')).toEqual({
+      url: 'https://api.anthropic.com/v1',
+      strippedTail: '/messages',
+    })
+    expect(normalizeBaseUrlInput('https://api.anthropic.com/messages')).toEqual({
+      url: 'https://api.anthropic.com',
+      strippedTail: '/messages',
+    })
+    expect(normalizeBaseUrlInput('`https://api.openai.com/v1/responses`')).toEqual({
+      url: 'https://api.openai.com/v1',
+      strippedTail: '/responses',
+    })
+    expect(normalizeBaseUrlInput('“https://api.openai.com/v1”')).toEqual({
+      url: 'https://api.openai.com/v1',
+      strippedTail: '"',
+    })
+    expect(normalizeBaseUrlInput('https://api.openai.com/v1')).toEqual({
+      url: 'https://api.openai.com/v1',
+    })
+    expect(normalizeBaseUrlInput('http://insecure-non-loopback.example/v1')).toEqual({
+      url: 'http://insecure-non-loopback.example/v1',
+    })
   })
 })
 

@@ -84,6 +84,16 @@ const TW_OVERRIDES: Partial<Messages> = {
   wtBackupProfileLimitPreview: "若略過授權，本機使用中的設定檔會佔用名額。設定檔最多可儲存 {max} 個，以下備份設定檔將不會匯入。", wtBackupProfileLimitResult: "已保留本機使用中的設定檔。已達 {max} 個設定檔上限，以下備份設定檔未匯入。", wtBackupTooLarge: "備份檔案超過 1 MiB。", wtProfileReviewConnection: "請核對新端點，視需要輸入 API Key，再儲存。原端點的自訂標頭將清除，也可填入新端點的標頭。", wtProfileFinishDraft: "請先儲存或捨棄目前的連線草稿，再切換模型設定檔。", wtBackupReadFailed: "無法讀取備份檔案。", wtBackupTitle: "設定匯入與匯出", wtBackupDesc: "匯出為 JSON 檔案（自動排除 API Key 與自訂標頭憑證），方便跨裝置遷移。", wtBackupImported: "已匯入設定並套用", wtBilingualStyleLabel: "雙語對照外觀", wtBilingualStyleSubtle: "左豎線柔和（預設）", wtBilingualStyleUnderline: "底部虛線底線", wtGlossaryBulkToggle: "批次匯入", wtGlossaryBulkPlaceholder: "每行一筆，支援「原文 = 譯文」「原文 -> 譯文」或 Tab 分隔。註解以「# 」開頭。", wtGlossaryInvalidLine: "第 {line} 行需要原文和譯文，每項限 1 至 {max} 個字元。",
   wtGlossaryTermTooLong: "原文和譯文每項最多 {max} 個字元。", wtGlossaryEmpty: "請至少輸入一筆要匯入的術語。", wtGlossaryLimit: "合併後的術語表超過 {max} 筆上限。", wtGlossaryConflict: "其他視窗已修改術語表。請核對最新內容後再試一次。", wtGlossaryCopy: "複製術語表", wtGlossaryCopied: "已複製術語表至剪貼簿", wtGlossaryImported: "已匯入 {count} 條術語", wtInputTriggerLabel: "輸入替換觸發方式", wtInputTriggerAuto: "停輸自動替換（預設）", wtInputTriggerManual: "僅按快捷鍵觸發（不打斷輸入）", wtInputTriggerHotkeyLabel: "手動觸發快捷鍵", wtInputLocalTarget: "本次輸入的目標語言",
   wtLearnSaveWord: "收藏生字", wtLearnSaved: "已收藏", wtLearnRecentLanguages: "常用語言", wtLearnContextHint: "偵測到{name}語境 · 本次改譯為{name}", wtPickerMore: "更多", wtPickerSearch: "搜尋語言：名稱、拼音、英文名稱或代碼", wtPickerEmpty: "沒有符合的語言", wtPickerRecent: "最近使用", wtPickerPin: "釘選 {name}", wtPickerUnpin: "取消釘選 {name}", wtRegionEastAsia: "東亞", wtRegionEurope: "歐洲", wtRegionSoutheastAsia: "東南亞", wtRegionSouthAsia: "南亞", wtRegionMiddleEast: "中東", wtLearnSection: "語言學習", wtLearnMask: "譯文毛玻璃遮罩", wtLearnMaskHint: "先讀原文；滑鼠停留、聚焦或按住 Alt 顯示譯文，點一下可固定顯示。", wtLearnGloss: "難詞微注", wtLearnGlossHint: "保留原文，每段只標 2–4 個超出所選程度的詞。僅在已開啟自動翻譯的網站執行，會呼叫翻譯服務。", wtLearnGlossOff: "關閉", wtLearnGlossBasic: "基礎", wtLearnGlossAdvanced: "進階", wtLearnGlossExpert: "專業", wtLearnCoach: "寫作提點", wtLearnCoachHint: "輸入翻譯取代後，在浮動視窗底部用一行說明本次用到的道地搭配或文法重點。", wtLearnVaultHighlight: "生字跨頁重現", wtLearnVaultHint: "僅儲存在本機，預設關閉。開啟後在非敏感網頁以細底線標示（網頁腳本可讀取目前頁面被標示的詞區間）。", wtVaultTitle: "生字本", wtVaultEmpty: "還沒有生字。在選取文字面板點「收藏生字」即可加入。", wtVaultCount: "{count} 個詞", wtVaultExportAnki: "匯出 Anki（.tsv）", wtVaultExportMarkdown: "匯出 Markdown", wtVaultDelete: "刪除 {term}", wtVaultHeading: "生字複習", wtVaultEncounters: "遇到 {count} 次", wtSiteLangTitle: "已記住的網站語言", wtSiteLangReset: "恢復全域語言", wtSiteLangClearAll: "清空全部網站語言",
+  wtDictionaryInvalidLineItem: "第 {line} 行：{text}",
+  wtDictionaryInvalidLineMore: "另有 {count} 行格式無效",
+  wtDictionaryStripInvalid: "一鍵剔除無效行",
+  wtDictionaryFillExample: "填入範例",
+  wtDictionaryEntriesExample: "Settings = 設定\nDashboard = 儀表板\nSign in = 登入",
+  wtDictionaryImportSaveHint: "已從檔案預填詞條與網域，請核對後點選「儲存」完成網站授權並寫入詞庫。",
+  wtBaseUrlAutofixHint: "已自動移除端點後綴 {tail}，保留標準介面根位址。",
+  wtBaseUrlQuotesAutofixHint: "已自動去除首尾多餘引號與空白。",
+  wtZeroKeyGuideTitle: "免填 API Key 即可免費使用",
+  wtZeroKeyGuideBody: "即使不填寫 Base URL 與 API Key，也可直接免費使用「GitHub 介面漢化 + {count} 個內建專業網站詞典 +（桌面版 Chrome 支援時的）瀏覽器本機免費翻譯」。下方模型介面僅在需要大型模型整頁翻譯、選字解釋或輸入翻譯時選填。",
 }
 
 const zhTW: Messages = {

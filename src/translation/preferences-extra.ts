@@ -183,7 +183,9 @@ type GlossaryImport =
   | { ok: false; reason: 'invalid'; line: number }
   | { ok: false; reason: 'empty' | 'limit' }
 
-const glossarySeparator = /=>|->|=|,/
+const glossarySeparator = /=>|->|=|＝|→|：|,/
+const glossaryDividerRow = /^\|(?:\s*:?-+:?\s*\|)+\s*$/
+const glossaryTableRow = /^\|([^|]*)\|([^|]*)\|$/
 
 function parseGlossaryLine(line: string): PromptGlossaryEntry | undefined {
   if (line.startsWith('["')) {
@@ -195,8 +197,12 @@ function parseGlossaryLine(line: string): PromptGlossaryEntry | undefined {
     } catch { /* Invalid JSON is reported with the original line number. */ }
     return undefined
   }
+  const md = glossaryTableRow.exec(line)
+  if (md) {
+    return { source: md[1]!.trim(), target: md[2]!.trim() }
+  }
   // The first operator followed by whitespace separates fields; later operators belong to the translation.
-  const match = /(?:=>|->|=)(?=\s)/.exec(line) ?? glossarySeparator.exec(line)
+  const match = /(?:=>|->|=|＝|→|：)(?=\s)/.exec(line) ?? glossarySeparator.exec(line)
   if (!match) return undefined
   return { source: line.slice(0, match.index).trim(), target: line.slice(match.index + match[0].length).trim() }
 }
@@ -205,14 +211,15 @@ function parseGlossaryLine(line: string): PromptGlossaryEntry | undefined {
 export function parseGlossaryBulkText(raw: string): GlossaryImport {
   const entries = new Map<string, PromptGlossaryEntry>()
   for (const [index, line] of raw.split(/\r\n?|\n/).entries()) {
-    if (!line.trim()) continue
+    const trimmedLine = line.trim()
+    if (!trimmedLine || glossaryDividerRow.test(trimmedLine)) continue
     // Spreadsheet rows have exactly two cells. Split before trimming so a missing cell stays visible.
     const cells = line.split('\t')
     const first = cells[0]!.trim()
     let entry: PromptGlossaryEntry | undefined
     if (cells.length === 2) {
       // A spaced operator before the tab is an explicit separator, as in "release =<tab>发行版".
-      entry = { source: first.replace(/\s+(?:=>|->|=)$/, ''), target: cells[1]!.trim() }
+      entry = { source: first.replace(/\s+(?:=>|->|=|＝|→|：)$/, ''), target: cells[1]!.trim() }
     } else if (/^#(?:\s|$)/.test(first)) {
       continue
     } else if (cells.length === 1) {
@@ -235,7 +242,13 @@ export function formatGlossaryBulkText(entries: readonly PromptGlossaryEntry[]):
   return entries.map(({ source, target }) => {
     const row = `${source} = ${target}`
     // Escape characters that cannot travel literally through every platform's text clipboard.
-    if (source.startsWith('#') || source.startsWith('["') || glossarySeparator.test(source) || JSON.stringify(row) !== `"${row}"`) {
+    if (
+      source.startsWith('#') ||
+      source.startsWith('["') ||
+      source.startsWith('|') ||
+      glossarySeparator.test(source) ||
+      JSON.stringify(row) !== `"${row}"`
+    ) {
       return JSON.stringify([source, target])
     }
     return row

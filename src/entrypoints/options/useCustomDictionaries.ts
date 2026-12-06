@@ -8,13 +8,16 @@ import {
   getCustomDictionaries,
   newCustomDictionaryId,
   normalizeDictionaryHost,
+  parseDictionaryHostInput,
   parseDictionaryJson,
   parseEntryLines,
   serializeDictionary,
   serializeEntryLines,
   setCustomDictionaries,
+  stripInvalidEntryLines,
   watchCustomDictionaries,
   type CustomDictionary,
+  type InvalidEntryLine,
 } from '../../translation/custom-dictionaries'
 import { watchTranslationConfig, type TranslationConfig } from '../../translation/config'
 import type { TranslationConfigPatch } from '../../translation/messages'
@@ -48,15 +51,20 @@ export interface UseCustomDictionaries {
   readonly draftLabel: Ref<string>
   readonly draftHosts: Ref<string>
   readonly draftEntries: Ref<string>
+  readonly importedPendingSave: Readonly<Ref<boolean>>
+  readonly invalidEntryLines: ComputedRef<readonly InvalidEntryLine[]>
   setBuiltin(id: string, enabled: boolean): Promise<void>
   setCustomEnabled(id: string, enabled: boolean): Promise<void>
   startNew(): void
   startEdit(dictionary: CustomDictionary): void
   cancelEdit(): void
+  normalizeDraftHosts(): void
+  stripInvalidLines(): void
+  fillExampleEntries(exampleText: string): void
   saveDraft(): Promise<void>
   removeDictionary(id: string): Promise<void>
   exportDictionary(dictionary: CustomDictionary): void
-  importFile(file: Blob): Promise<boolean>
+  importFile(file: Blob & { readonly name?: string }): Promise<boolean>
 }
 
 const EXPORT_NAME = 'custom-dictionary.json'
@@ -94,6 +102,8 @@ export function useCustomDictionaries(): UseCustomDictionaries {
   const draftLabel = ref('')
   const draftHosts = ref('')
   const draftEntries = ref('')
+  const importedPendingSave = ref(false)
+  const invalidEntryLines = computed<readonly InvalidEntryLine[]>(() => parseEntryLines(draftEntries.value).invalidLines)
   const toast = createToastSource()
   let changed = false
   let configChanged = false
@@ -252,6 +262,7 @@ export function useCustomDictionaries(): UseCustomDictionaries {
     importSeq += 1
     draftSeq += 1
     draftBase = undefined
+    importedPendingSave.value = false
     editing.value = 'new'
     draftLabel.value = ''
     draftHosts.value = ''
@@ -263,6 +274,7 @@ export function useCustomDictionaries(): UseCustomDictionaries {
     draftSeq += 1
     const entriesText = serializeEntryLines(dictionary.entries)
     draftBase = { id: dictionary.id, label: dictionary.label, hosts: [...dictionary.hosts], entriesText }
+    importedPendingSave.value = false
     editing.value = dictionary.id
     draftLabel.value = dictionary.label
     draftHosts.value = dictionary.hosts.join(', ')
@@ -272,6 +284,7 @@ export function useCustomDictionaries(): UseCustomDictionaries {
   function clearDraft(): void {
     draftSeq += 1
     draftBase = undefined
+    importedPendingSave.value = false
     editing.value = undefined
     draftLabel.value = ''
     draftHosts.value = ''
@@ -283,20 +296,27 @@ export function useCustomDictionaries(): UseCustomDictionaries {
     clearDraft()
   }
 
-  function parseHostInput(): string[] {
-    const hosts: string[] = []
-    for (const token of draftHosts.value.split(/[\s,]+/)) {
-      if (token === '') continue
-      const host = normalizeDictionaryHost(token)
-      if (host !== '' && !hosts.includes(host)) hosts.push(host)
+  function normalizeDraftHosts(): void {
+    const tokens = draftHosts.value.split(/[\s,，、;；]+/).filter((t) => t !== '')
+    if (tokens.length === 0) return
+    if (tokens.every((token) => normalizeDictionaryHost(token) !== '')) {
+      draftHosts.value = parseDictionaryHostInput(draftHosts.value).join(', ')
     }
-    return hosts
+  }
+
+  function stripInvalidLines(): void {
+    draftEntries.value = stripInvalidEntryLines(draftEntries.value)
+  }
+
+  function fillExampleEntries(exampleText: string): void {
+    const trimmed = draftEntries.value.trim()
+    draftEntries.value = trimmed === '' ? exampleText : `${draftEntries.value.replace(/\s+$/, '')}\n${exampleText}`
   }
 
   async function saveDraft(): Promise<void> {
     if (busy.value || editing.value === undefined) return
     const label = draftLabel.value.trim()
-    const hosts = parseHostInput()
+    const hosts = parseDictionaryHostInput(draftHosts.value)
     const { entries, invalid } = parseEntryLines(draftEntries.value)
     if (label === '' || hosts.length === 0 || hosts.length > LIMITS.hosts ||
       Object.keys(entries).length > LIMITS.entries) {
@@ -411,7 +431,7 @@ export function useCustomDictionaries(): UseCustomDictionaries {
     downloadText(EXPORT_NAME, serializeDictionary(dictionary))
   }
 
-  async function importFile(file: Blob): Promise<boolean> {
+  async function importFile(file: Blob & { readonly name?: string }): Promise<boolean> {
     const seq = ++importSeq
     const snap = {
       editing: editing.value,
@@ -435,13 +455,14 @@ export function useCustomDictionaries(): UseCustomDictionaries {
       draftHosts.value !== snap.hosts ||
       draftEntries.value !== snap.entries
     ) return false
-    const draft = parseDictionaryJson(text)
+    const draft = parseDictionaryJson(text, typeof file.name === 'string' ? file.name : undefined)
     if (draft === undefined) {
       toast.show('danger', 'invalidFormat')
       return false
     }
     draftSeq += 1
     draftBase = undefined
+    importedPendingSave.value = true
     editing.value = 'new'
     draftLabel.value = draft.label
     draftHosts.value = draft.hosts.join(', ')
@@ -451,8 +472,9 @@ export function useCustomDictionaries(): UseCustomDictionaries {
 
   return {
     ready, busy, loadFailed, builtins, custom, editing,
-    draftLabel, draftHosts, draftEntries,
+    draftLabel, draftHosts, draftEntries, importedPendingSave, invalidEntryLines,
     setBuiltin, setCustomEnabled, startNew, startEdit, cancelEdit,
+    normalizeDraftHosts, stripInvalidLines, fillExampleEntries,
     saveDraft, removeDictionary, exportDictionary, importFile,
   }
 }

@@ -467,4 +467,32 @@ describe('输入翻译开关与权限', () => {
       wrapperReloaded.unmount()
     }
   })
+
+  it('未填 Base URL / API Key 时展示免 Key 新手引导，粘贴完整端点地址自动剥离后缀并提示', async () => {
+    applyUiPreferences({ uiLanguage: 'zh-CN', theme: 'auto', uiStyle: 'classic' })
+    replies({
+      'wt:get-config': () => ({ ok: true, config: DEFAULT_TRANSLATION_CONFIG, keyState: 'none' }),
+    })
+    const wrapper = mount(TranslationSection, { props: { view: 'model' } })
+    try {
+      await flushPromises()
+      const guide = wrapper.get('[data-test="wt-zero-key-guide"]')
+      expect(guide.text()).toContain('GitHub')
+      expect(guide.text()).toContain('101')
+
+      const baseInput = wrapper.get<HTMLInputElement>('input[aria-labelledby="wt-base-url-label"]')
+      await baseInput.setValue('  "https://api.openai.com/v1/chat/completions"  ')
+      await flushPromises()
+      expect(baseInput.element.value).toBe('https://api.openai.com/v1')
+      const hint = wrapper.get('[data-test="wt-baseurl-autofix-hint"]')
+      expect(hint.text()).toContain('/chat/completions')
+
+      // 填写 API Key 后新手引导自动收起
+      await wrapper.get<HTMLInputElement>('input[aria-labelledby="wt-api-key-label"]').setValue('sk-test-123')
+      await flushPromises()
+      expect(wrapper.find('[data-test="wt-zero-key-guide"]').exists()).toBe(false)
+    } finally {
+      wrapper.unmount()
+    }
+  })
 })
