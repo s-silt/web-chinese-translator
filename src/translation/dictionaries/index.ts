@@ -1,5 +1,5 @@
 import type { TargetLanguage } from '../target-language'
-import metaJson from './metadata.json'
+import metaJson from './metadata.json' with { type: 'json' }
 
 export const DICTIONARY_CATEGORIES = [
   'ai-code', 'ai-model', 'cloud', 'code', 'design', 'productivity', 'academic', 'finance', 'commerce', 'media', 'community',

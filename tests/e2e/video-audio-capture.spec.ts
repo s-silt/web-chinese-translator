@@ -135,6 +135,10 @@ test('an explicit browser action captures tab audio through the installed offscr
         }
       })
     const pressed = await sendOwnedBrowserAltShortcut(page, 'Y', async () => (await state()).invoked)
+    test.skip(
+      !pressed.sent && pressed.reason?.includes('FOREGROUND_MISMATCH') === true && !(await state()).invoked,
+      'Windows 前台不属于测试窗口，未发送原生 Alt+Y',
+    )
     expect(pressed.sent, pressed.reason).toBe(true)
     await expect
       .poll(async () => {

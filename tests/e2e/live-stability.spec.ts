@@ -33,7 +33,7 @@ test('installed extension moves the same Spaces capsule to desktop PiP, updates 
   const translation = '我们会核对日程。'
   await context.route('https://**/*', async route => {
     if (route.request().url() === url) return route.fulfill({ contentType: 'text/html; charset=utf-8', body:
-      '<!doctype html><html><body><main><section data-testid="SpaceCaptions"><div data-testid="captionRow"><b data-testid="captionSpeaker"></b><span data-testid="captionText"></span></div></section><button id="controls">Mute</button></main></body></html>' })
+      '<!doctype html><html><body><main><section data-testid="SpaceCaptions"><div data-testid="captionRow"><b data-testid="captionSpeaker"></b><span data-testid="captionText"></span></div></section><div data-testid="audioSpacePlayer"><button id="controls">Mute</button></div></main></body></html>' })
     if (route.request().url() !== endpoint + '/chat/completions') return route.abort()
     const messages = route.request().postDataJSON().messages as { content: string }[]
     const input = JSON.parse(messages[1]!.content) as string[] | { texts: string[] }

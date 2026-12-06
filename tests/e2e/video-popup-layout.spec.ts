@@ -277,6 +277,7 @@ for (const locale of locales) {
           await expectLayout(popup, primary)
           await summary.press('Enter')
           await expect(more).toHaveJSProperty('open', false)
+          await expect.poll(() => popup.evaluate(() => localStorage.getItem('gcn:popup-more-open'))).toBe('false')
         } finally {
           await info.attach('measured-layout', { body: JSON.stringify(samples), contentType: 'application/json' })
           if (!popup.isClosed()) await popup.close()

@@ -146,13 +146,12 @@ export function createLearningLayer(options: LearningLayerOptions): LearningLaye
     highlighter.update(reply.hints ?? [])
   }
 
-  function saveLanguageUse(code: LanguageCode, slot: LanguageSlot): void {
-    const host = location.hostname
+  function saveLanguageUse(code: LanguageCode, slot?: LanguageSlot): void {
+    const host = slot === undefined ? '' : location.hostname
     void sendLearningMessage({
       type: 'wt:learn-lang-use',
       code,
-      slot,
-      ...(host ? { host } : {}),
+      ...(slot !== undefined && host ? { slot, host } : {}),
     }).then((reply) => {
       if (reply.ok && reply.prefs) {
         prefs = sanitizeLanguagePreferences(reply.prefs)
@@ -161,7 +160,7 @@ export function createLearningLayer(options: LearningLayerOptions): LearningLaye
         return
       }
       if (!reply.ok && reply.disconnected) {
-        return recordLanguageUse(code, host ? { host, slot } : undefined).then((next) => {
+        return recordLanguageUse(code, slot !== undefined && host ? { host, slot } : undefined).then((next) => {
           prefs = next
           prefsReady = true
           notifyPrefs()
@@ -260,7 +259,7 @@ export function createLearningLayer(options: LearningLayerOptions): LearningLaye
         }
       },
       used(code) {
-        saveLanguageUse(code, 'input')
+        saveLanguageUse(code)
       },
     },
     dispose() {

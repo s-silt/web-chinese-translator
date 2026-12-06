@@ -20,7 +20,7 @@ test('手动输入翻译保留原稿，浮层可按次改语言，Alt+Z 无请�
     const { messages } = route.request().postDataJSON() as { messages: { content: string }[] }
     const content = JSON.parse(messages[1]!.content)
     const texts: string[] = Array.isArray(content) ? content : content.texts
-    const language = messages[0]!.content.includes('Japanese') ? 'ja' : 'en'
+    const language = messages[0]!.content.includes('into natural, accurate Japanese') ? 'ja' : 'en'
     calls.push({ texts, language, endpoint: destination })
     return route.fulfill({ json: { choices: [{ message: {
       content: JSON.stringify(texts.map(() => language === 'ja' ? '下書きを確認してください。' : 'Please check this draft.')),

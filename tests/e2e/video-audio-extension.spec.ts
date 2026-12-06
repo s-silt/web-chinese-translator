@@ -104,6 +104,10 @@ async function ownPopup(page: Page, session: CDPSession, url: string) {
       await expect.poll(async () => Boolean(await target())).toBe(true)
     } else {
       const pressed = await sendOwnedBrowserAltShortcut(page, 'Y', async () => Boolean(await target()))
+      test.skip(
+        !pressed.sent && pressed.reason?.includes('FOREGROUND_MISMATCH') === true && !(await target()),
+        'Windows 前台不属于测试窗口，未发送原生 Alt+Y',
+      )
       expect(pressed.sent, pressed.reason).toBe(true)
     }
     popup = await target()

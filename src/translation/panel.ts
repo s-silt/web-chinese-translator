@@ -248,7 +248,7 @@ export function createTranslationPanel(): TranslationPanel {
   copyResultButton.textContent = labels.copy
   const saveWordButton = document.createElement('button')
   saveWordButton.type = 'button'
-  saveWordButton.className = 'panel-copy'
+  saveWordButton.className = 'panel-save'
   saveWordButton.dataset.action = 'save-word'
   let onSaveWord: ((term: string, gloss: string) => Promise<boolean>) | undefined
   let saveWordPair: { term: string; gloss: string } | undefined

@@ -43,7 +43,7 @@ test('四层语言选择器、毛玻璃遮罩、混写点拨、生词跨页 CSS.
   await extension.setTranslationConfig({
     baseUrl: ENDPOINT, model: 'fixture', inputTranslationEnabled: true, inputReplaceMode: 'auto', inputAutoReplaceDelayMs: 500,
     inputTriggerMode: 'manual', inputTriggerHotkey: 'Alt+Enter', inputTargetLanguage: 'en', targetLanguage: 'zh-CN',
-    floatingButtonEnabled: false, displayMode: 'bilingual', autoOrigins: ['https://app.devin.ai'],
+    floatingButtonEnabled: false, displayMode: 'bilingual', autoOrigins: ['https://app.devin.ai'], disabledDictionaries: ['devin'],
   })
 
   // 1. 选择器：设置页按拼音首字母检索并键盘选择
@@ -79,7 +79,7 @@ test('四层语言选择器、毛玻璃遮罩、混写点拨、生词跨页 CSS.
   await extension.setTranslationConfig({
     baseUrl: ENDPOINT, model: 'fixture', inputTranslationEnabled: true, inputReplaceMode: 'auto', inputAutoReplaceDelayMs: 500,
     inputTriggerMode: 'manual', inputTriggerHotkey: 'Alt+Enter', inputTargetLanguage: 'en', targetLanguage: 'zh-CN',
-    floatingButtonEnabled: false, displayMode: 'bilingual', autoOrigins: ['https://app.devin.ai'],
+    floatingButtonEnabled: false, displayMode: 'bilingual', autoOrigins: ['https://app.devin.ai'], disabledDictionaries: ['devin'],
   })
 
   // 2. 学习开关
@@ -143,7 +143,7 @@ test('四层语言选择器、毛玻璃遮罩、混写点拨、生词跨页 CSS.
   await extension.page.evaluate(() => chrome.storage.local.set({ learningSettings: { mask: false, gloss: 'off', coach: true, vaultHighlight: true } }))
   await extension.setTranslationConfig({
     baseUrl: ENDPOINT, model: 'fixture', inputTranslationEnabled: true, inputTriggerMode: 'manual', inputTargetLanguage: 'en',
-    floatingButtonEnabled: false, autoOrigins: [], inputReplaceMode: 'auto',
+    floatingButtonEnabled: false, autoOrigins: [], inputReplaceMode: 'auto', disabledDictionaries: ['devin'],
   })
   const other = await context.newPage()
   await other.goto(URL_B)

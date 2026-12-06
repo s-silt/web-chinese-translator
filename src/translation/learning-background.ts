@@ -87,6 +87,7 @@ export async function applySmartLanguageDefaults(
 ): Promise<void> {
   if ((await browser.storage.local.get('translationConfig')).translationConfig !== undefined) return
   const native = nativeLanguageOf(languages)
+  if (native === 'en') return
   await save({ targetLanguage: native, inputTargetLanguage: complementaryInputLanguage(native, languages) })
 }
 
@@ -96,7 +97,14 @@ export function installLearningBackground(
 ): void {
   browser.runtime.onInstalled.addListener((details) => {
     if (details.reason === 'install') {
-      void applySmartLanguageDefaults(navigator.languages ?? [navigator.language], saveInitialDefaults).catch(() => undefined)
+      let ui: string | undefined
+      try {
+        ui = browser.i18n.getUILanguage?.() || undefined
+      } catch {
+        ui = undefined
+      }
+      const langs = [...(ui ? [ui] : []), ...(navigator.languages ?? (navigator.language ? [navigator.language] : []))]
+      void applySmartLanguageDefaults(langs, saveInitialDefaults).catch(() => undefined)
     }
   })
   browser.runtime.onMessage.addListener((raw: unknown, sender: MessageSender, sendResponse) => {
