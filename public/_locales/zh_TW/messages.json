@@ -3,7 +3,7 @@
     "message": "網頁漢化助手"
   },
   "extDescription": {
-    "message": "把 GitHub 介面翻譯成中文；支援劃詞翻譯與逐站點自動翻譯（自選模型介面）"
+    "message": "本機漢化 GitHub 與 101 個常用網站介面；自選模型介面，支援 30 種語言網頁、劃詞、輸入與影音字幕翻譯"
   },
   "extDescriptionFirefox": {
     "message": "使用本機詞庫與自訂規則，將 GitHub 頁面介面翻譯成中文。"

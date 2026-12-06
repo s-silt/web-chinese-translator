@@ -44,10 +44,15 @@ describe('扩展名称、说明（public/_locales）', () => {
 
   it('各语言的键相同', () => {
     const keys = Object.keys(messagesOf('en')).sort()
-    for (const folder of ['zh_CN', 'zh_TW']) expect(Object.keys(messagesOf(folder)).sort()).toEqual(keys)
+    for (const folder of ['zh_CN', 'zh_TW', 'ja', 'ko']) expect(Object.keys(messagesOf(folder)).sort()).toEqual(keys)
   })
 
-  it('繁体不混入简体字；英文不含中文', () => {
+  it('扩展说明不超过 Chrome 商店 132 字符上限；繁体不混入简体字；英文不含中文', () => {
+    for (const folder of ['en', 'zh_CN', 'zh_TW', 'ja', 'ko']) {
+      for (const key of ['extDescription', 'extDescriptionFirefox']) {
+        expect(messagesOf(folder)[key]!.length, `${folder}.${key}`).toBeLessThanOrEqual(132)
+      }
+    }
     for (const [key, text] of Object.entries(messagesOf('zh_TW'))) expect(simplifiedChars(text), key).toEqual([])
     for (const [key, text] of Object.entries(messagesOf('en'))) expect(text, key).not.toMatch(/[一-鿿]/)
   })
