@@ -223,10 +223,9 @@ function parseGlossaryLine(line: string): PromptGlossaryEntry | undefined {
   if (md) {
     return { source: md[1]!.trim(), target: md[2]!.trim() }
   }
-  // Spaced operators take precedence (ignoring trailing arrow before ` = `), then half-spaced, then any separator.
+  // First operator followed by whitespace (excluding prose `：` and trailing arrows before ` = `) wins.
   const match =
-    /\s(?:=>|->|=|＝|→|：)\s(?!=\s)/.exec(line) ??
-    /(?:=>|->|(?<!=)=(?!=)|＝|→|：)(?=\s)(?!\s*=\s)/.exec(line) ??
+    /(?:=>|->|(?<!=)=(?!=)|＝|→)(?=\s)(?!\s*=\s)/.exec(line) ??
     glossarySeparator.exec(line)
   if (!match) return undefined
   return { source: line.slice(0, match.index).trim(), target: line.slice(match.index + match[0].length).trim() }

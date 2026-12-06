@@ -76,11 +76,13 @@ describe('parseEntryLines / serializeEntryLines', () => {
       '| --- | --- |',
       '| Hydrate | 水合 |',
       'Note： x = y',
+      'pipeline= 阶段 A -> 阶段 B',
       'x == y',
     ].join('\n'))
     expect(mdAndOps.entries).toEqual({
       Hydrate: '水合',
       'Note： x': 'y',
+      pipeline: '阶段 A -> 阶段 B',
     })
     expect(mdAndOps.invalid).toEqual(['x == y'])
   })

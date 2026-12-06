@@ -168,8 +168,8 @@ const MD_HEADER_WORDS: ReadonlySet<string> = new Set([
   'source', 'target', 'term', 'translation', 'original', 'translated', 'key', 'value', 'en', 'zh',
   'english', 'chinese', '原文', '译文', '譯文', '源词', '源詞', '目标', '目標', '术语', '術語', '英文', '中文',
 ])
-const ENTRY_SPACED_OP = /\s(?:=>|->|=|＝|→|：)\s(?!=\s)/
-const ENTRY_HALF_SPACED = /(?:=>|->|＝|→|：)(?=\s)(?!\s*=\s)|(?<=\s)(?:=>|->|＝|→|：)(?!\s*=\s)|(?<!=)=(?=\s)|(?<=\s)=(?!=)/
+const ENTRY_WS_OP = /(?:=>|->|(?<!=)=(?!=)|＝|→)(?=\s)(?!\s*=\s)|(?<=\s)(?:=>|->|(?<!=)=(?!=)|＝|→)(?!\s*=\s)/
+const ENTRY_COLON_WS_OP = /\s：\s(?!=\s)/
 const ENTRY_OPERATOR = /=>|->|＝|→|：|(?<!=)=(?!=)/
 
 function isMarkdownHeaderBeforeDivider(lines: readonly string[], index: number, mdMatch: RegExpExecArray): boolean {
@@ -234,8 +234,8 @@ function parseSingleEntryLine(
     return { source: md[1]!.trim(), target: md[2]!.trim() }
   }
   const match =
-    ENTRY_SPACED_OP.exec(line) ??
-    ENTRY_HALF_SPACED.exec(line) ??
+    ENTRY_WS_OP.exec(line) ??
+    ENTRY_COLON_WS_OP.exec(line) ??
     ENTRY_OPERATOR.exec(line)
   if (match === null) return undefined
   return {
