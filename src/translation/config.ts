@@ -111,6 +111,8 @@ export interface TranslationConfig {
   readonly hoverTranslateEnabled: boolean
   readonly inputTriggerMode: InputTriggerMode
   readonly inputTriggerHotkey: string
+  /** 仅运行时：输入翻译请求标记为 input，提示词按聊天语体书写；不存储 */
+  readonly scene?: 'input'
 }
 
 export function normalizeInputTriggerHotkey(value: unknown): string | undefined {
@@ -175,7 +177,7 @@ export type CompletionConfig = Pick<TranslationConfig, 'baseUrl' | 'model'> & Re
 
 export type TranslationModelConfig = CompletionConfig &
   Pick<TranslationConfig, 'targetLanguage'> &
-  Partial<Pick<TranslationConfig, 'sourceLanguage' | 'translationStyle' | 'promptGlossary'>>
+  Partial<Pick<TranslationConfig, 'sourceLanguage' | 'translationStyle' | 'promptGlossary' | 'scene'>>
 
 export const translationConfigItem = /* @__PURE__ */ storage.defineItem<TranslationConfig>('local:translationConfig', {
   fallback: DEFAULT_TRANSLATION_CONFIG,

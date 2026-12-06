@@ -3,6 +3,7 @@
     <h2 id="wt-engines-title" class="sr-only">{{ t('wtGroupFeatures') }}</h2>
 
     <template v-if="translationSupported">
+      <slot name="before-more" />
       <UiButton v-if="!modelConfigured && (!canTranslate || sensitive || canRestore || canResume)" size="sm" data-test="wt-configure-now" @click="openOptionsAt('#wt-title')">
         {{ t('wtConfigureNow') }}
       </UiButton>

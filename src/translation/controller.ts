@@ -40,6 +40,7 @@ import { pageIdentity, watchPageLifecycle } from './page-lifecycle'
 import { createPageContextTracker } from './page-context-tracker'
 import { copySelectionText } from './clipboard'
 import type { FloatingAction, FloatingCallbacks, FloatingLabels, FloatingPosition, FloatingView } from './floating'
+import { createLearningLayer, type LearningLayer } from './learning-content'
 import { createTranslationPanel, type TranslationPanel } from './panel'
 import { collectPageContext } from './reading-context'
 import { watchReadingSignals, type ReadingCandidate } from './reading-signals'
@@ -85,6 +86,19 @@ export interface Instance {
 
 export interface StartPageTranslationOptions {
   readonly inputOnly?: boolean
+}
+
+/** 收藏生词时的原句：当前选区所在块里含该词的那一句 */
+function sentenceAround(term: string): string {
+  const node = window.getSelection()?.anchorNode
+  const block = (node instanceof Element ? node : node?.parentElement)?.closest('p, li, td, dd, blockquote, h1, h2, h3, h4, div')
+  const text = (block?.textContent ?? '').replace(/\s+/g, ' ').trim()
+  const at = text.toLowerCase().indexOf(term.toLowerCase())
+  if (at < 0) return ''
+  const start = Math.max(text.lastIndexOf('. ', at) + 1, text.lastIndexOf('。', at) + 1, at - 200, 0)
+  const ends = ['. ', '。', '! ', '? '].map((mark) => text.indexOf(mark, at + term.length)).filter((i) => i >= 0)
+  const end = Math.min(...ends.map((i) => i + 1), at + term.length + 200, text.length)
+  return text.slice(start, end).trim()
 }
 
 function createInstance(inputOnly = false): Instance {
@@ -146,6 +160,21 @@ function createInstance(inputOnly = false): Instance {
   })
 
   const panel: TranslationPanel = createTranslationPanel()
+  const learning: LearningLayer | undefined = inputOnly
+    ? undefined
+    : createLearningLayer({
+        active: () => modes.enabled && !suspended && !pageRestored && !disposed,
+        modelAllowed: () => autoActive && modelConfigured(),
+        readingLanguage: () => config?.targetLanguage ?? 'zh-CN',
+        uiLanguage: () => uiLanguage,
+      })
+  panel.setOnSaveWord(learning === undefined ? undefined : (term, gloss) => learning.saveWord({
+    term,
+    gloss,
+    context: sentenceAround(term),
+    title: document.title,
+    url: location.href,
+  }))
 
   function disposeIfInvalidated(): boolean {
     if (isExtensionContextValid()) return false
@@ -587,13 +616,15 @@ function createInstance(inputOnly = false): Instance {
       return sendMessage({
         type: 'wt:translate', mode: 'input', texts, requestId,
         ...(manualInput ? { manualInput: true } : {}),
-        ...(inputTargetLanguage ? { inputTargetLanguage } : {}),
+        ...((inputTargetLanguage ?? learning?.siteLanguage('input')) ? { inputTargetLanguage: inputTargetLanguage ?? learning?.siteLanguage('input') } : {}),
       })
     }
     inputTranslation = createInputTranslation({
       autoPreview: () => config?.autoInteractionEnabled !== false,
       sourceLanguage: () => config?.inputSourceLanguage ?? 'auto',
-      targetLanguage: () => config?.inputTargetLanguage ?? 'en',
+      targetLanguage: () => learning?.siteLanguage('input') ?? config?.inputTargetLanguage ?? 'en',
+      ...(learning === undefined ? {} : { learning: learning.inputHooks }),
+      uiLanguage: () => uiLanguage,
       replaceKey: () => config?.inputReplaceKey ?? DEFAULT_INPUT_REPLACE_KEY,
       replaceMode: () => config?.inputReplaceMode ?? 'auto',
       autoReplaceDelayMs: () => config?.inputAutoReplaceDelayMs ?? INPUT_AUTO_REPLACE_DELAY_DEFAULT,
@@ -1017,6 +1048,7 @@ function createInstance(inputOnly = false): Instance {
   function applyModes(force = false): void {
     if (disposed) return
     syncWatchers()
+    learning?.sync()
     const nextFixed = fixedOn()
     const nextAuto = autoOn()
     if (!force && nextFixed === fixedActive && nextAuto === autoActive) {
@@ -1036,6 +1068,7 @@ function createInstance(inputOnly = false): Instance {
       if (startingAuto || force) active.resumeAuto()
       startPageScan(active)
     }
+    learning?.sync()
   }
 
   const tracker = createPageContextTracker({
@@ -1173,6 +1206,8 @@ function createInstance(inputOnly = false): Instance {
         limit: t('wtLimitBubbleTitle'),
         more: t('wtMoreActions'),
         details: t('wtErrorDetails'),
+        saveWord: t('wtLearnSaveWord'),
+        savedWord: t('wtLearnSaved'),
       })
       if (!modesReply.ok && modesReply.code === 'disconnected') {
         if (modesRetries < MAX_MODES_RETRIES) {
@@ -1577,6 +1612,7 @@ function createInstance(inputOnly = false): Instance {
     }
     engine?.dispose()
     panel.dispose()
+    learning?.dispose()
     const scope = globalThis as Record<symbol, unknown>
     delete scope[SINGLETON_KEY]
   }

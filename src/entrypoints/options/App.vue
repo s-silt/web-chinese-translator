@@ -53,6 +53,7 @@
       <AppearanceSection v-if="translationSupported" v-show="currentNav === 'appearance-title'">
         <LanguageSection v-if="currentNav !== 'github-title'" />
       </AppearanceSection>
+      <LearningSection v-if="translationSupported" v-show="currentNav === 'wt-learning-title'" />
       <section v-show="currentNav === 'about-title'" class="section" aria-labelledby="about-title">
         <h2 id="about-title" class="section-title">{{ t('about') }}</h2>
         <dl class="pairs">
@@ -84,12 +85,14 @@ import ModelDictionarySection from './DictionarySection.vue'
 import ExcludedPathsSection from './ExcludedPathsSection.vue'
 import GeneralSection from '../popup/GeneralSection.vue'
 import LanguageSection from '../popup/LanguageSection.vue'
+import ModelLearningSection from './LearningSection.vue'
 import ModelToolsSection from './ToolsSection.vue'
 import ModelTranslationSection from './TranslationSection.vue'
 
 const translationSupported = import.meta.env.BROWSER !== 'firefox' && !isFirefoxBuild()
 const AppearanceSection = import.meta.env.BROWSER === 'firefox' ? undefined : ModelAppearanceSection
 const DictionarySection = import.meta.env.BROWSER === 'firefox' ? undefined : ModelDictionarySection
+const LearningSection = import.meta.env.BROWSER === 'firefox' ? undefined : ModelLearningSection
 const ToolsSection = import.meta.env.BROWSER === 'firefox' ? undefined : ModelToolsSection
 const TranslationSection = import.meta.env.BROWSER === 'firefox' ? undefined : ModelTranslationSection
 const translationSection = ref<InstanceType<typeof ModelTranslationSection>>()
@@ -109,6 +112,7 @@ const taskLinks: NavLink[] = translationSupported ? [
   { target: 'appearance-title', key: 'optFlowAppearance' },
   { target: 'wt-general-title', key: 'optFlowWeb' },
   { target: 'wt-video-title', key: 'optFlowVideo' },
+  { target: 'wt-learning-title', key: 'wtLearnSection' },
   { target: 'wt-title', key: 'optFlowProfiles' },
   { target: 'wt-dictionary-title', key: 'optFlowDictionary' },
 ] : []

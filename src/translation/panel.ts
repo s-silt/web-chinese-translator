@@ -45,6 +45,8 @@ export interface PanelLabels {
   readonly limit?: string
   readonly more?: string
   readonly details?: string
+  readonly saveWord?: string
+  readonly savedWord?: string
 }
 
 export const DEFAULT_LABELS: Required<PanelLabels> = {
@@ -74,6 +76,8 @@ export const DEFAULT_LABELS: Required<PanelLabels> = {
   limit: '已达本页翻译上限',
   more: '更多操作',
   details: '查看原因',
+  saveWord: '收藏生词',
+  savedWord: '已收藏',
 }
 
 export interface TranslationPanel {
@@ -99,6 +103,8 @@ export interface TranslationPanel {
   close(options?: { keepFloatingMenu?: boolean }): void
   dispose(): void
   setOnClose(handler: () => void): void
+  /** 释义/译文结果里的「收藏生词」；不设时不显示按钮 */
+  setOnSaveWord(handler: ((term: string, gloss: string) => Promise<boolean>) | undefined): void
   setOnResume(handler: () => void): void
   setOnLiteral(handler: () => void): void
   setOnRetry(handler: () => void): void
@@ -240,6 +246,23 @@ export function createTranslationPanel(): TranslationPanel {
   copyResultButton.type = 'button'
   copyResultButton.dataset.action = 'copy-result'
   copyResultButton.textContent = labels.copy
+  const saveWordButton = document.createElement('button')
+  saveWordButton.type = 'button'
+  saveWordButton.className = 'panel-copy'
+  saveWordButton.dataset.action = 'save-word'
+  let onSaveWord: ((term: string, gloss: string) => Promise<boolean>) | undefined
+  let saveWordPair: { term: string; gloss: string } | undefined
+  saveWordButton.addEventListener('click', (event) => {
+    event.stopPropagation()
+    const pair = saveWordPair
+    if (!event.isTrusted || pair === undefined || onSaveWord === undefined) return
+    saveWordButton.disabled = true
+    void onSaveWord(pair.term, pair.gloss).then((ok) => {
+      if (saveWordPair !== pair) return
+      saveWordButton.textContent = ok ? labels.savedWord ?? DEFAULT_LABELS.savedWord : labels.saveWord ?? DEFAULT_LABELS.saveWord
+      saveWordButton.disabled = ok
+    })
+  })
   const literalButton = document.createElement('button')
   literalButton.type = 'button'
   literalButton.textContent = labels.literal
@@ -1192,6 +1215,14 @@ export function createTranslationPanel(): TranslationPanel {
         resultText = answer
         actions.append(copyResultButton)
       }
+      const term = source.trim()
+      saveWordPair = undefined
+      if (onSaveWord !== undefined && answer !== '' && term.length <= 64 && term.split(/\s+/).length <= 6) {
+        saveWordPair = { term, gloss: answer }
+        saveWordButton.disabled = false
+        saveWordButton.textContent = labels.saveWord ?? DEFAULT_LABELS.saveWord
+        actions.append(saveWordButton)
+      }
       moreBody.append(literalButton)
       if (result.intent !== 'none') moreBody.append(dismissProactiveButton)
       actions.append(moreActions)
@@ -1275,6 +1306,9 @@ export function createTranslationPanel(): TranslationPanel {
     },
     setOnClose(handler) {
       onClose = handler
+    },
+    setOnSaveWord(handler) {
+      onSaveWord = handler
     },
     setOnResume(handler) {
       onResume = handler

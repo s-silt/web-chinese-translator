@@ -83,7 +83,11 @@
       @authorize="authorize"
       @reload="reloadTab"
     >
+      <template v-if="!media" #before-more>
+        <TranslationLanguages />
+      </template>
       <template v-if="media">
+        <TranslationLanguages class="popup-section" />
         <PageStatusCard class="popup-section" />
         <UiButton size="sm" data-test="wt-open-translate" @click="openTranslateWindow">{{ t('textTranslate') }}</UiButton>
       </template>
@@ -141,12 +145,14 @@ import DictionaryStatus from './DictionaryStatus.vue'
 import { usePopupScene } from './video-popup-scene'
 import ModelPageStatusCard from './PageStatusCard.vue'
 import ModelTranslationControls from './TranslationControls.vue'
+import ModelTranslationLanguages from './TranslationLanguages.vue'
 import { PAGE_STATE_MESSAGE, usePopup } from './usePopup'
 import { provideTranslationControls } from './useTranslationControls'
 
 const translationSupported = import.meta.env.BROWSER !== 'firefox' && !isFirefoxBuild()
 const PageStatusCard = import.meta.env.BROWSER === 'firefox' ? undefined : ModelPageStatusCard
 const TranslationControls = import.meta.env.BROWSER === 'firefox' ? undefined : ModelTranslationControls
+const TranslationLanguages = import.meta.env.BROWSER === 'firefox' ? undefined : ModelTranslationLanguages
 const VideoControls = import.meta.env.BROWSER === 'firefox' ? undefined : defineAsyncComponent(() => import('../../components/video-controls.vue'))
 const initialCyber = typeof document !== 'undefined' && document.documentElement.dataset.style === 'cyber'
 

@@ -117,11 +117,12 @@
           <p id="wt-input-translation-hint" class="ui-hint">{{ t('wtInputTranslationHint') }}</p>
           <div class="ui-panel-section wt-input-settings" :class="{ 'is-inactive': !cfg.inputTranslationEnabled }" data-test="wt-input-subpanel">
             <div class="wt-language-pair">
-              <label v-for="f in inputLangFields" :key="f.id" class="wt-field">
+              <component :is="f.picker ? 'div' : 'label'" v-for="f in inputLangFields" :key="f.id" class="wt-field">
                 <span :id="`${f.id}-label`" class="ui-label">{{ t(f.label) }}</span>
-                <UiSelect :model-value="f.value" :disabled="!ready || saving" :options="f.options" :aria-labelledby="`${f.id}-label`" :aria-describedby="`${f.id}-hint`" :data-test="f.id" @update:model-value="f.onChange" />
+                <UiLanguagePicker v-if="f.picker" :model-value="f.value as LanguageCode" :label="t(f.label)" :disabled="!ready || saving" :data-test="f.id" @update:model-value="f.onChange" />
+                <UiSelect v-else :model-value="f.value" :disabled="!ready || saving" :options="f.options" :aria-labelledby="`${f.id}-label`" :aria-describedby="`${f.id}-hint`" :data-test="f.id" @update:model-value="f.onChange" />
                 <span :id="`${f.id}-hint`" class="ui-hint">{{ t(f.hint) }}</span>
-              </label>
+              </component>
             </div>
             <p v-if="cfg.inputSourceLanguage !== 'auto' && cfg.inputSourceLanguage === cfg.inputTargetLanguage" class="ui-hint is-danger" role="status" data-test="wt-input-same-language-hint">{{ t('wtInputSameLanguageHint') }}</p>
             <div class="wt-language-pair">
@@ -152,11 +153,12 @@
       <div class="ui-group">
         <h3 class="ui-subtitle">{{ t('wtGroupPageTranslation') }}</h3>
         <div v-for="(pair, pi) in generalPairs" :key="pi" class="wt-language-pair">
-          <label v-for="f in pair" :key="f.test" class="wt-field">
+          <component :is="f.picker ? 'div' : 'label'" v-for="f in pair" :key="f.test" class="wt-field">
             <span :id="`${f.test}-label`" class="ui-label">{{ t(f.label) }}</span>
-            <UiSelect :model-value="f.value" :disabled="!ready || saving" :options="f.options" :aria-labelledby="`${f.test}-label`" :aria-describedby="`${f.test}-hint`" :data-test="f.test" @update:model-value="f.onChange" />
+            <UiLanguagePicker v-if="f.picker" :model-value="f.value as LanguageCode" :label="t(f.label)" :disabled="!ready || saving" :data-test="f.test" @update:model-value="f.onChange" />
+            <UiSelect v-else :model-value="f.value" :disabled="!ready || saving" :options="f.options" :aria-labelledby="`${f.test}-label`" :aria-describedby="`${f.test}-hint`" :data-test="f.test" @update:model-value="f.onChange" />
             <span :id="`${f.test}-hint`" class="ui-hint">{{ t(f.hint) }}</span>
-          </label>
+          </component>
         </div>
       </div>
 
@@ -223,6 +225,8 @@ import { EXCLUDED_LIMIT_ERROR, normalizeExcludedHost } from '../../translation/p
 import { isTemperature, normalizeCustomHeaders, normalizeRequestParams, requestOptionsKey, type ApiType, type JsonObject } from '../../translation/request-options'
 import { validateApiKey } from '../../translation/secrets'
 import { SITE_SCOPE_INVALID_ERROR, SITE_SCOPE_LIMIT_ERROR, type SiteScopeMode } from '../../translation/site-scope'
+import UiLanguagePicker from '../../components/ui/UiLanguagePicker.vue'
+import type { LanguageCode } from '../../translation/language-catalog'
 import { TARGET_LANGUAGE_NATIVE_LABEL, TARGET_LANGUAGES, type SourceLanguage, type TargetLanguage } from '../../translation/target-language'
 import { openTextTranslationWindow } from '../../translation/text-window'
 import ConnectionStatus from './ConnectionStatus.vue'
@@ -322,17 +326,17 @@ const modeOptions = computed(() => [{ value: 'off', label: t('wtModeOff') }, { v
 const scopeModeOptions = computed(() => [{ value: 'all', label: t('wtScopeAll') }, { value: 'include', label: t('wtScopeInclude') }, { value: 'exclude', label: t('wtScopeExclude') }])
 
 const inputLangFields = computed(() => [
-  { id: 'wt-input-source-language', label: 'wtInputSourceLanguage' as MessageKey, hint: 'wtInputSourceLanguageHint' as MessageKey, value: cfg.value.inputSourceLanguage, options: sourceLanguageOptions.value, onChange: (v: string) => updateField({ inputSourceLanguage: v as SourceLanguage }, v !== cfg.value.inputSourceLanguage) },
-  { id: 'wt-input-target-language', label: 'wtInputTargetLanguage' as MessageKey, hint: 'wtInputTargetLanguageHint' as MessageKey, value: cfg.value.inputTargetLanguage, options: languageOptions.value, onChange: (v: string) => updateField({ inputTargetLanguage: v as TargetLanguage }, v !== cfg.value.inputTargetLanguage) },
+  { picker: false, id: 'wt-input-source-language', label: 'wtInputSourceLanguage' as MessageKey, hint: 'wtInputSourceLanguageHint' as MessageKey, value: cfg.value.inputSourceLanguage, options: sourceLanguageOptions.value, onChange: (v: string) => updateField({ inputSourceLanguage: v as SourceLanguage }, v !== cfg.value.inputSourceLanguage) },
+  { picker: true, id: 'wt-input-target-language', label: 'wtInputTargetLanguage' as MessageKey, hint: 'wtInputTargetLanguageHint' as MessageKey, value: cfg.value.inputTargetLanguage, options: languageOptions.value, onChange: (v: string) => updateField({ inputTargetLanguage: v as TargetLanguage }, v !== cfg.value.inputTargetLanguage) },
 ])
 const generalPairs = computed(() => [
   [
-    { test: 'wt-assist-mode', label: 'wtAssistMode' as MessageKey, hint: (assistMode.value === 'toolbar' ? 'wtToolbarHint' : assistMode.value === 'smart' ? 'wtSmartInlineHint' : 'wtAssistModeHint') as MessageKey, value: assistMode.value, options: modeOptions.value, onChange: (v: string) => void changeAssistMode(v as AssistMode) },
-    { test: 'wt-page-limit', label: 'wtPageLimit' as MessageKey, hint: 'wtPageLimitHint' as MessageKey, value: String(cfg.value.pageCharLimit), options: pageLimitOptions.value, onChange: (v: string) => { const n = Number(v); void updateField({ pageCharLimit: n }, n !== cfg.value.pageCharLimit && isPageCharLimit(n)) } },
+    { picker: false, test: 'wt-assist-mode', label: 'wtAssistMode' as MessageKey, hint: (assistMode.value === 'toolbar' ? 'wtToolbarHint' : assistMode.value === 'smart' ? 'wtSmartInlineHint' : 'wtAssistModeHint') as MessageKey, value: assistMode.value, options: modeOptions.value, onChange: (v: string) => void changeAssistMode(v as AssistMode) },
+    { picker: false, test: 'wt-page-limit', label: 'wtPageLimit' as MessageKey, hint: 'wtPageLimitHint' as MessageKey, value: String(cfg.value.pageCharLimit), options: pageLimitOptions.value, onChange: (v: string) => { const n = Number(v); void updateField({ pageCharLimit: n }, n !== cfg.value.pageCharLimit && isPageCharLimit(n)) } },
   ],
   [
-    { test: 'wt-source-language', label: 'wtSourceLanguage' as MessageKey, hint: 'wtSourceLanguageHint' as MessageKey, value: cfg.value.sourceLanguage, options: sourceLanguageOptions.value, onChange: (v: string) => void updateField({ sourceLanguage: v as SourceLanguage }, v !== cfg.value.sourceLanguage) },
-    { test: 'wt-target-language', label: 'wtTargetLanguage' as MessageKey, hint: 'wtTargetLanguageHint' as MessageKey, value: cfg.value.targetLanguage, options: languageOptions.value, onChange: (v: string) => void updateField({ targetLanguage: v as TargetLanguage }, v !== cfg.value.targetLanguage) },
+    { picker: false, test: 'wt-source-language', label: 'wtSourceLanguage' as MessageKey, hint: 'wtSourceLanguageHint' as MessageKey, value: cfg.value.sourceLanguage, options: sourceLanguageOptions.value, onChange: (v: string) => void updateField({ sourceLanguage: v as SourceLanguage }, v !== cfg.value.sourceLanguage) },
+    { picker: true, test: 'wt-target-language', label: 'wtTargetLanguage' as MessageKey, hint: 'wtTargetLanguageHint' as MessageKey, value: cfg.value.targetLanguage, options: languageOptions.value, onChange: (v: string) => void updateField({ targetLanguage: v as TargetLanguage }, v !== cfg.value.targetLanguage) },
   ],
 ])
 interface SiteGroup {

@@ -22,9 +22,9 @@ const PROMPT_PARTS = {
   },
   "languages": {
     "english": ["en"],
-    "inflected": ["de", "es", "fr", "it", "pl", "pt", "ru", "tr"],
-    "arabicIndic": ["ar", "hi"],
-    "seAsian": ["vi", "th", "id"],
+    "inflected": ["de", "es", "fr", "it", "pl", "pt", "ru", "tr", "nl", "uk", "sv", "cs", "el", "ro", "hu", "fi"],
+    "arabicIndic": ["ar", "hi", "he", "fa"],
+    "seAsian": ["vi", "th", "id", "ms", "tl"],
     "cjk": ["zh-CN", "zh-TW", "ja", "ko"]
   }
 } as const
