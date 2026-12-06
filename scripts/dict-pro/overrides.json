@@ -982,7 +982,7 @@
       },
       "Yield": {
         "zh-TW": "殖利率",
-        "de": "Ertragszins",
+        "de": "Rendite",
         "pt": "Rendimento",
         "it": "Rendimento"
       },
@@ -1035,7 +1035,8 @@
       "Yield": {
         "zh-TW": "殖利率",
         "vi": "Lợi suất",
-        "ru": "Доходность"
+        "ru": "Доходность",
+        "fr": "Rendement"
       },
       "Earnings": {
         "zh-TW": "獲利"
@@ -1963,6 +1964,12 @@
       },
       "View Build Logs": {
         "zh-TW": "檢視建置記錄檔"
+      },
+      "Build Logs": {
+        "zh-TW": "建置記錄"
+      },
+      "Runtime Logs": {
+        "zh-TW": "執行階段記錄"
       }
     },
     "supabase": {
@@ -1984,6 +1991,13 @@
       },
       "Changelog": {
         "zh-TW": "變更記錄"
+      },
+      "Audit Logs": {
+        "zh-TW": "稽核記錄"
+      },
+      "Logs Explorer": {
+        "zh-TW": "記錄探索器",
+        "th": "ตัวสำรวจบันทึก"
       }
     },
     "figma": {
@@ -2125,7 +2139,8 @@
       },
       "Virtual Contest": {
         "ar": "المسابقة الافتراضية",
-        "id": "Kontes Virtual"
+        "id": "Kontes Virtual",
+        "th": "การแข่งขันเสมือนจริง"
       },
       "Algorithms": {
         "id": "Algoritma"
@@ -2337,7 +2352,7 @@
         "ru": "Препринт"
       },
       "Abstract": {
-        "ja": "要旨",
+        "ja": "概要",
         "ko": "초록"
       },
       "Withdrawn": {
@@ -3220,7 +3235,8 @@
         "th": "การเชื่อมโยง"
       },
       "Ignore Files": {
-        "id": "Abaikan File"
+        "id": "Abaikan File",
+        "th": "ไฟล์ที่ละเว้น"
       },
       "Ignore files": {
         "id": "Abaikan File"
@@ -3346,7 +3362,8 @@
     "medium": {
       "Medium Membership": {
         "id": "Keanggotaan Medium",
-        "ar": "عضوية Medium"
+        "ar": "عضوية Medium",
+        "th": "สมาชิก Medium"
       },
       "More from Medium": {
         "id": "Lebih Banyak dari Medium",

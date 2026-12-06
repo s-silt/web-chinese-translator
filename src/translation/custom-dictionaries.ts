@@ -164,12 +164,43 @@ export function sanitizeCustomDictionaries(value: unknown): CustomDictionary[] {
 
 const MD_TABLE_DIVIDER = /^\|(?:\s*:?-+:?\s*\|)+\s*$/
 const MD_TABLE_ROW = /^\|([^|]*)\|([^|]*)\|$/
-const ENTRY_SPACED_OP = /\s(?:=>|->|=|＝|→|：)\s/
-const ENTRY_RIGHT_SPACED_OP = /(?:=>|->|=|＝|→|：)(?=\s)/
-const ENTRY_LEFT_SPACED_OP = /(?<=\s)(?:=>|->|=|＝|→|：)/
-const ENTRY_OPERATOR = /=>|->|=|＝|→|：/
+const MD_HEADER_WORDS: ReadonlySet<string> = new Set([
+  'source', 'target', 'term', 'translation', 'original', 'translated', 'key', 'value', 'en', 'zh',
+  'english', 'chinese', '原文', '译文', '譯文', '源词', '源詞', '目标', '目標', '术语', '術語', '英文', '中文',
+])
+const ENTRY_SPACED_OP = /\s(?:=>|->|=|＝|→|：)\s(?!=\s)/
+const ENTRY_HALF_SPACED = /(?:=>|->|＝|→|：)(?=\s)(?!\s*=\s)|(?<=\s)(?:=>|->|＝|→|：)(?!\s*=\s)|(?<!=)=(?=\s)|(?<=\s)=(?!=)/
+const ENTRY_OPERATOR = /=>|->|＝|→|：|(?<!=)=(?!=)/
 
-function parseSingleEntryLine(line: string, trimmed: string): { source: string; target: string } | 'skip' | undefined {
+function isMarkdownHeaderBeforeDivider(lines: readonly string[], index: number, mdMatch: RegExpExecArray): boolean {
+  const findNextNonEmpty = (from: number): string | undefined => {
+    for (let i = from; i < lines.length; i += 1) {
+      const t = lines[i]!.trim()
+      if (t !== '') return t
+    }
+    return undefined
+  }
+  let dividerIndex = -1
+  for (let i = index + 1; i < lines.length; i += 1) {
+    const t = lines[i]!.trim()
+    if (t === '') continue
+    if (MD_TABLE_DIVIDER.test(t)) dividerIndex = i
+    break
+  }
+  if (dividerIndex === -1) return false
+  const afterDivider = findNextNonEmpty(dividerIndex + 1)
+  if (afterDivider !== undefined && MD_TABLE_ROW.test(afterDivider)) return true
+  const c1 = mdMatch[1]!.trim().toLowerCase()
+  const c2 = mdMatch[2]!.trim().toLowerCase()
+  return MD_HEADER_WORDS.has(c1) && MD_HEADER_WORDS.has(c2)
+}
+
+function parseSingleEntryLine(
+  line: string,
+  trimmed: string,
+  lines?: readonly string[],
+  index?: number,
+): { source: string; target: string } | 'skip' | undefined {
   if (trimmed === '' || MD_TABLE_DIVIDER.test(trimmed)) return 'skip'
   const cells = line.split('\t')
   if (cells.length === 2) {
@@ -180,9 +211,6 @@ function parseSingleEntryLine(line: string, trimmed: string): { source: string; 
   }
   if (cells.length > 2) {
     return /^#(?:\s|$)/.test(cells[0]!.trim()) ? 'skip' : undefined
-  }
-  if (/^#(?:\s|$)/.test(trimmed) || (trimmed.startsWith('#') && !ENTRY_OPERATOR.test(trimmed))) {
-    return 'skip'
   }
   if (trimmed.startsWith('["')) {
     try {
@@ -195,14 +223,19 @@ function parseSingleEntryLine(line: string, trimmed: string): { source: string; 
     }
     return undefined
   }
+  if (/^#(?:\s|$)/.test(trimmed) || (trimmed.startsWith('#') && !ENTRY_OPERATOR.test(trimmed))) {
+    return 'skip'
+  }
   const md = MD_TABLE_ROW.exec(trimmed)
   if (md !== null) {
+    if (lines !== undefined && index !== undefined && isMarkdownHeaderBeforeDivider(lines, index, md)) {
+      return 'skip'
+    }
     return { source: md[1]!.trim(), target: md[2]!.trim() }
   }
   const match =
     ENTRY_SPACED_OP.exec(line) ??
-    ENTRY_RIGHT_SPACED_OP.exec(line) ??
-    ENTRY_LEFT_SPACED_OP.exec(line) ??
+    ENTRY_HALF_SPACED.exec(line) ??
     ENTRY_OPERATOR.exec(line)
   if (match === null) return undefined
   return {
@@ -211,7 +244,7 @@ function parseSingleEntryLine(line: string, trimmed: string): { source: string; 
   }
 }
 
-/** 解析词条行（支持 =、= 两侧无空格、->、=>、全角 ＝/：/→、TSV 两列、Markdown 表格行）；空行/注释/表头分隔行忽略，非法行进 invalid。 */
+/** 解析词条行（支持 =、= 两侧无空格、->、=>、全角 ＝/：/→、TSV 两列、Markdown 表格行）；空行/注释/表头及分隔行忽略，非法行进 invalid。 */
 export function parseEntryLines(text: string): {
   entries: Record<string, string>
   invalid: string[]
@@ -223,7 +256,7 @@ export function parseEntryLines(text: string): {
   const lines = text.split(/\r?\n/)
   for (let index = 0; index < lines.length; index += 1) {
     const line = lines[index]!
-    const parsed = parseSingleEntryLine(line, line.trim())
+    const parsed = parseSingleEntryLine(line, line.trim(), lines, index)
     if (parsed === 'skip') continue
     if (
       parsed === undefined ||
@@ -254,7 +287,21 @@ export function stripInvalidEntryLines(text: string): string {
 export function serializeEntryLines(entries: Readonly<Record<string, string>>): string {
   const oneLine = (value: string): string => value.replace(/[\r\n]+/g, ' ').trim()
   return Object.entries(entries)
-    .map(([source, target]) => `${oneLine(source)} = ${oneLine(target)}`)
+    .map(([rawSource, rawTarget]) => {
+      const source = oneLine(rawSource)
+      const target = oneLine(rawTarget)
+      const plain = `${source} = ${target}`
+      const roundTrip = parseEntryLines(plain)
+      if (
+        roundTrip.invalid.length === 0 &&
+        Object.keys(roundTrip.entries).length === 1 &&
+        roundTrip.entries[source] === target &&
+        JSON.stringify(plain) === `"${plain}"`
+      ) {
+        return plain
+      }
+      return JSON.stringify([source, target])
+    })
     .join('\n')
 }
 
@@ -457,7 +504,7 @@ export function parseDictionaryJson(text: string, fallbackName?: string): Custom
   if (!isRecord(parsed)) return undefined
   const hasEntriesField = isRecord(parsed.entries) || Array.isArray(parsed.entries)
   const { hosts, hasHostField } = extractHostsFlexible(parsed, hasEntriesField)
-  if (hasHostField || typeof parsed.label === 'string' || hasEntriesField) {
+  if (hasHostField || hasEntriesField) {
     let rawEntries: unknown = parsed.entries
     if (!hasEntriesField) {
       const copy: Record<string, unknown> = {}

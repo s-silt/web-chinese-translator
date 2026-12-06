@@ -183,9 +183,31 @@ type GlossaryImport =
   | { ok: false; reason: 'invalid'; line: number }
   | { ok: false; reason: 'empty' | 'limit' }
 
-const glossarySeparator = /=>|->|=|＝|→|：|,/
+const glossarySeparator = /=>|->|(?<!=)=(?!=)|＝|→|：|,/
 const glossaryDividerRow = /^\|(?:\s*:?-+:?\s*\|)+\s*$/
 const glossaryTableRow = /^\|([^|]*)\|([^|]*)\|$/
+const glossaryHeaderWords: ReadonlySet<string> = new Set([
+  'source', 'target', 'term', 'translation', 'original', 'translated', 'key', 'value', 'en', 'zh',
+  'english', 'chinese', '原文', '译文', '譯文', '源词', '源詞', '目标', '目標', '术语', '術語', '英文', '中文',
+])
+
+function isGlossaryHeaderBeforeDivider(lines: readonly string[], index: number, md: RegExpExecArray): boolean {
+  let dividerIndex = -1
+  for (let i = index + 1; i < lines.length; i += 1) {
+    const t = lines[i]!.trim()
+    if (!t) continue
+    if (glossaryDividerRow.test(t)) dividerIndex = i
+    break
+  }
+  if (dividerIndex === -1) return false
+  for (let i = dividerIndex + 1; i < lines.length; i += 1) {
+    const t = lines[i]!.trim()
+    if (!t) continue
+    if (glossaryTableRow.test(t)) return true
+    break
+  }
+  return glossaryHeaderWords.has(md[1]!.trim().toLowerCase()) && glossaryHeaderWords.has(md[2]!.trim().toLowerCase())
+}
 
 function parseGlossaryLine(line: string): PromptGlossaryEntry | undefined {
   if (line.startsWith('["')) {
@@ -201,8 +223,11 @@ function parseGlossaryLine(line: string): PromptGlossaryEntry | undefined {
   if (md) {
     return { source: md[1]!.trim(), target: md[2]!.trim() }
   }
-  // The first operator followed by whitespace separates fields; later operators belong to the translation.
-  const match = /(?:=>|->|=|＝|→|：)(?=\s)/.exec(line) ?? glossarySeparator.exec(line)
+  // Spaced operators take precedence (ignoring trailing arrow before ` = `), then half-spaced, then any separator.
+  const match =
+    /\s(?:=>|->|=|＝|→|：)\s(?!=\s)/.exec(line) ??
+    /(?:=>|->|(?<!=)=(?!=)|＝|→|：)(?=\s)(?!\s*=\s)/.exec(line) ??
+    glossarySeparator.exec(line)
   if (!match) return undefined
   return { source: line.slice(0, match.index).trim(), target: line.slice(match.index + match[0].length).trim() }
 }
@@ -210,7 +235,8 @@ function parseGlossaryLine(line: string): PromptGlossaryEntry | undefined {
 /** Reject the entire import on a bad row so the user can correct the original draft. */
 export function parseGlossaryBulkText(raw: string): GlossaryImport {
   const entries = new Map<string, PromptGlossaryEntry>()
-  for (const [index, line] of raw.split(/\r\n?|\n/).entries()) {
+  const lines = raw.split(/\r\n?|\n/)
+  for (const [index, line] of lines.entries()) {
     const trimmedLine = line.trim()
     if (!trimmedLine || glossaryDividerRow.test(trimmedLine)) continue
     // Spreadsheet rows have exactly two cells. Split before trimming so a missing cell stays visible.
@@ -220,10 +246,12 @@ export function parseGlossaryBulkText(raw: string): GlossaryImport {
     if (cells.length === 2) {
       // A spaced operator before the tab is an explicit separator, as in "release =<tab>发行版".
       entry = { source: first.replace(/\s+(?:=>|->|=|＝|→|：)$/, ''), target: cells[1]!.trim() }
-    } else if (/^#(?:\s|$)/.test(first)) {
+    } else if (/^#(?:\s|$)/.test(first) && !first.startsWith('["')) {
       continue
     } else if (cells.length === 1) {
       if (first.startsWith('#') && !glossarySeparator.test(first)) continue
+      const md = glossaryTableRow.exec(first)
+      if (md && isGlossaryHeaderBeforeDivider(lines, index, md)) continue
       entry = parseGlossaryLine(first)
     }
     if (!entry || !entry.source || !entry.target ||
@@ -241,12 +269,12 @@ export function parseGlossaryBulkText(raw: string): GlossaryImport {
 export function formatGlossaryBulkText(entries: readonly PromptGlossaryEntry[]): string {
   return entries.map(({ source, target }) => {
     const row = `${source} = ${target}`
-    // Escape characters that cannot travel literally through every platform's text clipboard.
+    const check = parseGlossaryBulkText(row)
     if (
-      source.startsWith('#') ||
-      source.startsWith('["') ||
-      source.startsWith('|') ||
-      glossarySeparator.test(source) ||
+      !check.ok ||
+      check.entries.length !== 1 ||
+      check.entries[0]?.source !== source ||
+      check.entries[0]?.target !== target ||
       JSON.stringify(row) !== `"${row}"`
     ) {
       return JSON.stringify([source, target])

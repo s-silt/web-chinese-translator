@@ -44,9 +44,45 @@ describe('parseEntryLines / serializeEntryLines', () => {
     expect(invalid).toHaveLength(3)
   })
 
-  it('序列化往返一致', () => {
-    const entries = { Settings: '设置', Cancel: '取消' }
-    expect(parseEntryLines(serializeEntryLines(entries)).entries).toEqual(entries)
+  it('序列化往返一致（含尾部箭头、井号开头、JSON 数组字面量、内嵌操作符与扁平元字段名）', () => {
+    const entries = {
+      Settings: '设置',
+      Cancel: '取消',
+      'Next →': '下一步 →',
+      'Learn more ->': '了解更多',
+      'Continue =>': '继续',
+      '# of results': '结果数',
+      '#': '井号',
+      '["a","b"]': '数组字面量',
+      'a ＝ b': '甲等于乙',
+      'Score = 1': '得分 = 1',
+      '| pipe |': '管道',
+    }
+    const serialized = serializeEntryLines(entries)
+    const parsedBack = parseEntryLines(serialized)
+    expect(parsedBack.invalid).toEqual([])
+    expect(parsedBack.entries).toEqual(entries)
+
+    // 扁平词条对象中 label / host 若不构成包装结构，保留为普通词条（m1）
+    expect(parseDictionaryJson('{"label":"标签","host":"主机","Settings":"设置"}')).toEqual({
+      label: '',
+      hosts: [],
+      entries: { label: '标签', host: '主机', Settings: '设置' },
+    })
+
+    // 多行 Markdown 表格自动跳过表头行与分隔行，且 x == y 拒绝误拆（m2 / m3）
+    const mdAndOps = parseEntryLines([
+      '| 原文 | 译文 |',
+      '| --- | --- |',
+      '| Hydrate | 水合 |',
+      'Note： x = y',
+      'x == y',
+    ].join('\n'))
+    expect(mdAndOps.entries).toEqual({
+      Hydrate: '水合',
+      'Note： x': 'y',
+    })
+    expect(mdAndOps.invalid).toEqual(['x == y'])
   })
 })
 

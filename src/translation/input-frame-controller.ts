@@ -191,6 +191,7 @@ function createInputFrameInstance(): PageTranslationController {
       }
     },
     used(code) {
+      if (!inputTranslationOn()) return
       saveLanguageUse(code)
     },
   }

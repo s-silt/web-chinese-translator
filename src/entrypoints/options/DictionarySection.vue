@@ -78,7 +78,7 @@
         <UiButton :disabled="!ready || busy || editing !== undefined" data-test="wt-dict-new" @click="startNew">
           {{ t('wtDictionaryNew') }}
         </UiButton>
-        <UiButton :disabled="!ready || busy" data-test="wt-dict-import" @click="chooseImport">
+        <UiButton :disabled="!ready || busy || editing !== undefined" data-test="wt-dict-import" @click="chooseImport">
           {{ t('wtDictionaryImport') }}
         </UiButton>
         <input ref="fileInput" type="file" accept=".json,application/json" hidden data-test="wt-dict-file" @change="onImportPicked" />

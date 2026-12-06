@@ -432,6 +432,7 @@ export function useCustomDictionaries(): UseCustomDictionaries {
   }
 
   async function importFile(file: Blob & { readonly name?: string }): Promise<boolean> {
+    if (editing.value !== undefined) return false
     const seq = ++importSeq
     const snap = {
       editing: editing.value,

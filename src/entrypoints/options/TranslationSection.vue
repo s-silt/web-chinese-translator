@@ -54,13 +54,13 @@
           @paste="onBaseUrlPaste"
         />
         <span
-          v-if="baseUrlAutofixTail !== ''"
+          v-if="baseUrlAutofixTail !== '' || baseUrlQuotesStripped"
           id="wt-baseurl-autofix-hint"
           class="ui-hint wt-baseurl-autofix-hint"
           role="status"
           data-test="wt-baseurl-autofix-hint"
         >
-          {{ baseUrlAutofixTail === '"' ? t('wtBaseUrlQuotesAutofixHint') : t('wtBaseUrlAutofixHint', { tail: baseUrlAutofixTail }) }}
+          {{ baseUrlAutofixTail !== '' ? t('wtBaseUrlAutofixHint', { tail: baseUrlAutofixTail }) : t('wtBaseUrlQuotesAutofixHint') }}
         </span>
         <span v-if="endpointPreview !== ''" id="wt-endpoint-preview" class="wt-endpoint-preview" data-test="wt-endpoint-preview">{{ t('wtEndpointPreview') }}: {{ endpointPreview }}</span>
         <span id="wt-base-url-hint" class="ui-hint">{{ t('wtBaseUrlHint') }}</span>
@@ -350,8 +350,12 @@ const showZeroKeyGuide = computed(() => {
   return ready.value && persistedBase === '' && (baseUrl.value.trim() === '' || (keyState.value === 'none' && apiKey.value.trim() === ''))
 })
 
+const baseUrlQuotesStripped = ref(false)
+let baseUrlPasteTimer: ReturnType<typeof setTimeout> | undefined
+
 function onBaseUrlRawInput(): void {
   baseUrlAutofixTail.value = ''
+  baseUrlQuotesStripped.value = false
 }
 
 function normalizeBaseUrlDraft(): string {
@@ -359,16 +363,20 @@ function normalizeBaseUrlDraft(): string {
   const fixed = normalizeBaseUrlInput(raw)
   if (fixed.url !== '' && normalizeBaseUrl(fixed.url) !== '' && fixed.url !== raw) {
     baseUrl.value = fixed.url
-    if (fixed.strippedTail !== undefined) baseUrlAutofixTail.value = fixed.strippedTail
+    baseUrlAutofixTail.value = fixed.strippedTail ?? ''
+    baseUrlQuotesStripped.value = fixed.strippedTail === undefined && fixed.quotesStripped === true
   } else if (raw.trim() === '') {
     baseUrlAutofixTail.value = ''
+    baseUrlQuotesStripped.value = false
   }
   return baseUrl.value
 }
 
 function onBaseUrlPaste(): void {
-  setTimeout(() => {
-    normalizeBaseUrlDraft()
+  if (baseUrlPasteTimer !== undefined) clearTimeout(baseUrlPasteTimer)
+  baseUrlPasteTimer = setTimeout(() => {
+    baseUrlPasteTimer = undefined
+    if (!disposed) normalizeBaseUrlDraft()
   }, 0)
 }
 const requestParamsPlaceholder = computed(() => apiType.value === 'responses' ? '{\n  "reasoning": {\n    "effort": "medium"\n  }\n}' : '{\n  "reasoning_effort": "medium"\n}')
@@ -764,7 +772,7 @@ async function grantEndpointAccess(): Promise<void> {
 }
 function prepareProfile(profile: ModelProfile): void {
   if (!ready.value || saving.value || testing.value || connectionDirty.value) { setStatus(t('wtProfileFinishDraft'), true); return }
-  profileDraft.value = profile; baseUrl.value = profile.baseUrl; baseUrlAutofixTail.value = ''; model.value = profile.model; apiType.value = profile.apiType
+  profileDraft.value = profile; baseUrl.value = profile.baseUrl; baseUrlAutofixTail.value = ''; baseUrlQuotesStripped.value = false; model.value = profile.model; apiType.value = profile.apiType
   temperatureDraft.value = profile.temperature === null ? '' : String(profile.temperature); requestParamsDraft.value = ''
   customHeadersDraft.value = headersState.value === 'none' ? '' : '{}'
   if (customHeadersDraft.value && advancedDetails.value) advancedDetails.value.open = true
@@ -784,7 +792,7 @@ onMounted(() => {
   void load(); void loadShortcuts(); void refreshFloatingAccess()
   document.addEventListener('visibilitychange', refreshShortcuts); window.addEventListener('focus', refreshShortcuts)
 })
-onBeforeUnmount(() => { disposed = true; unwatchConfig?.(); cancelModelLookup(); floatingEpoch += 1; endpointEpoch += 1; connEpoch += 1; document.removeEventListener('visibilitychange', refreshShortcuts); window.removeEventListener('focus', refreshShortcuts) })
+onBeforeUnmount(() => { disposed = true; if (baseUrlPasteTimer !== undefined) { clearTimeout(baseUrlPasteTimer); baseUrlPasteTimer = undefined } unwatchConfig?.(); cancelModelLookup(); floatingEpoch += 1; endpointEpoch += 1; connEpoch += 1; document.removeEventListener('visibilitychange', refreshShortcuts); window.removeEventListener('focus', refreshShortcuts) })
 </script>
 
 <style scoped>

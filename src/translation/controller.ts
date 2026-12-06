@@ -59,7 +59,6 @@ import { DEFAULT_INPUT_REPLACE_KEY } from './input-hotkey'
 import { createInputTranslation, type InputTranslationOptions, type InputTranslationWatcher } from './input-translation'
 import { createDocumentInputTranslation, type DocumentInputWatcher } from './document-input'
 import type { DocumentEditorRequest, DocumentEditorResult } from './document-editor'
-import { startInputFrameTranslation, type PageTranslationController } from './input-frame-controller'
 import { DEFAULT_SURFACE_PREFERENCES, type SurfacePreferences } from './ui-surface'
 
 const SINGLETON_KEY = Symbol.for('webTranslate.instance')
@@ -78,10 +77,10 @@ function isExtensionContextValid(): boolean {
   }
 }
 
-export type Instance = PageTranslationController
-
-export interface StartPageTranslationOptions {
-  readonly inputOnly?: boolean
+export interface Instance {
+  dispose(): void
+  refresh(): void
+  healthy(): boolean
 }
 
 /** 收藏生词时的原句：当前选区所在块里含该词的那一句 */
@@ -1628,11 +1627,7 @@ function createInstance(): Instance {
   }
 }
 
-export async function startPageTranslation(options: StartPageTranslationOptions = {}): Promise<void> {
-  if (options.inputOnly === true) {
-    await startInputFrameTranslation()
-    return
-  }
+export async function startPageTranslation(): Promise<void> {
   if (window.top !== window) {
     return
   }

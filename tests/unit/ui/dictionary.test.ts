@@ -157,6 +157,7 @@ describe('DictionarySection', () => {
     await flushPromises()
     await wrapper.get('[data-test="wt-dict-new"]').trigger('click')
     await flushPromises()
+    expect(wrapper.get('[data-test="wt-dict-import"]').attributes('disabled')).toBeDefined()
     await wrapper.get('[data-test="wt-dict-entries"]').setValue('Settings = 设置\nbroken line\n= empty')
     await wrapper.get('[data-test="wt-dict-save"]').trigger('submit')
     await flushPromises()

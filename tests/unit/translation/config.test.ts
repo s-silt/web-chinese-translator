@@ -60,30 +60,43 @@ describe('normalizeBaseUrl', () => {
 })
 
 describe('normalizeBaseUrlInput', () => {
-  it('剥离常见端点尾巴与多余引号，保留合法根路径与非法原草稿', () => {
+  it('剥离带版本前缀的常见端点尾巴与多余引号，保留无 /v1 的根路径端点与 Azure /models 服务路径', () => {
     expect(normalizeBaseUrlInput(' "https://api.openai.com/v1/chat/completions" ')).toEqual({
       url: 'https://api.openai.com/v1',
       strippedTail: '/chat/completions',
+      quotesStripped: true,
     })
+    // 根路径 /chat/completions 不剥离，避免 completionUrl(origin) 误插入 /v1（M2）
     expect(normalizeBaseUrlInput('https://api.deepseek.com/chat/completions/')).toEqual({
-      url: 'https://api.deepseek.com',
-      strippedTail: '/chat/completions',
+      url: 'https://api.deepseek.com/chat/completions',
+    })
+    expect(completionUrl(normalizeBaseUrlInput('https://api.deepseek.com/chat/completions/').url)).toBe(
+      'https://api.deepseek.com/chat/completions',
+    )
+    // Azure AI Inference /models 服务前缀不误剥
+    expect(normalizeBaseUrlInput('https://x.services.ai.azure.com/models')).toEqual({
+      url: 'https://x.services.ai.azure.com/models',
+    })
+    // /v1/models 列表端点自动还原为 /v1
+    expect(normalizeBaseUrlInput('https://api.openai.com/v1/models')).toEqual({
+      url: 'https://api.openai.com/v1',
+      strippedTail: '/models',
     })
     expect(normalizeBaseUrlInput('https://api.anthropic.com/v1/messages')).toEqual({
       url: 'https://api.anthropic.com/v1',
       strippedTail: '/messages',
     })
     expect(normalizeBaseUrlInput('https://api.anthropic.com/messages')).toEqual({
-      url: 'https://api.anthropic.com',
-      strippedTail: '/messages',
+      url: 'https://api.anthropic.com/messages',
     })
     expect(normalizeBaseUrlInput('`https://api.openai.com/v1/responses`')).toEqual({
       url: 'https://api.openai.com/v1',
       strippedTail: '/responses',
+      quotesStripped: true,
     })
     expect(normalizeBaseUrlInput('“https://api.openai.com/v1”')).toEqual({
       url: 'https://api.openai.com/v1',
-      strippedTail: '"',
+      quotesStripped: true,
     })
     expect(normalizeBaseUrlInput('https://api.openai.com/v1')).toEqual({
       url: 'https://api.openai.com/v1',

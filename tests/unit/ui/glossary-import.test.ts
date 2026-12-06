@@ -117,9 +117,11 @@ describe('批量导入术语', () => {
       await input.setValue([
         '| 原文 | 译文 |',
         '| :--- | ---: |',
+        '| Hydrate | 水合 |',
         'A=B',
         'Ｃ＝Ｄ',
         'Key：Value',
+        'Note： x = y',
         'Arrow→箭头',
         'TabA\tTabB',
       ].join('\n'))
@@ -127,10 +129,11 @@ describe('批量导入术语', () => {
       await flushPromises()
       expect(save).toHaveBeenCalledOnce()
       expect(save.mock.calls[0]?.[0].patch.promptGlossary).toEqual([
-        { source: '原文', target: '译文' },
+        { source: 'Hydrate', target: '水合' },
         { source: 'A', target: 'B' },
         { source: 'Ｃ', target: 'Ｄ' },
         { source: 'Key', target: 'Value' },
+        { source: 'Note： x', target: 'y' },
         { source: 'Arrow', target: '箭头' },
         { source: 'TabA', target: 'TabB' },
       ])

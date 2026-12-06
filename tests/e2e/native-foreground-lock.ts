@@ -1,5 +1,5 @@
 import { AsyncLocalStorage } from 'node:async_hooks'
-import { closeSync, openSync, readFileSync, statSync, unlinkSync, writeFileSync } from 'node:fs'
+import { closeSync, linkSync, openSync, readFileSync, renameSync, statSync, unlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
@@ -29,12 +29,42 @@ function isProcessAlive(pid: number): boolean {
   }
 }
 
+function evictVerifiedStaleLock(lockPath: string, expectedRaw: string, expectedMtimeMs: number): void {
+  const claimPath = `${lockPath}.stale.${process.pid}.${Date.now()}.${Math.random().toString(36).slice(2)}`
+  try {
+    renameSync(lockPath, claimPath)
+  } catch {
+    return
+  }
+  try {
+    const claimedRaw = readFileSync(claimPath, 'utf8').trim()
+    const claimedStat = statSync(claimPath)
+    const sameSnapshot =
+      claimedRaw === expectedRaw &&
+      (expectedRaw !== '' || Math.abs(claimedStat.mtimeMs - expectedMtimeMs) < 50)
+    if (!sameSnapshot) {
+      // 若并发窗口内误移走了其他进程刚创建的新锁，立即原子硬链接恢复原位
+      try {
+        linkSync(claimPath, lockPath)
+      } catch {
+        /* 原位已有更新锁，安全丢弃临时硬链接 */
+      }
+    }
+  } finally {
+    try {
+      unlinkSync(claimPath)
+    } catch {
+      /* 已被移除 */
+    }
+  }
+}
+
 function tryCleanStaleNativeLock(lockPath: string, now: number, staleMs: number): void {
   try {
     const stat = statSync(lockPath)
     const raw = readFileSync(lockPath, 'utf8').trim()
     if (raw === '') {
-      if (now - stat.mtimeMs > 2_000) unlinkSync(lockPath)
+      if (now - stat.mtimeMs > 2_000) evictVerifiedStaleLock(lockPath, '', stat.mtimeMs)
       return
     }
     const parsed = JSON.parse(raw) as NativeLockMetadata
@@ -43,14 +73,15 @@ function tryCleanStaleNativeLock(lockPath: string, now: number, staleMs: number)
     const expired = now - createdAt > staleMs
     const deadOwner = typeof parsed.pid === 'number' && !isProcessAlive(parsed.pid)
     if (expired || deadOwner) {
-      unlinkSync(lockPath)
+      evictVerifiedStaleLock(lockPath, raw, stat.mtimeMs)
     }
   } catch (error) {
     const code = (error as NodeJS.ErrnoException)?.code
     if (code === 'ENOENT' || code === 'EPERM' || code === 'EACCES' || code === 'EBUSY') return
     try {
       const stat = statSync(lockPath)
-      if (now - stat.mtimeMs > 2_000) unlinkSync(lockPath)
+      const raw = readFileSync(lockPath, 'utf8').trim()
+      if (now - stat.mtimeMs > 2_000) evictVerifiedStaleLock(lockPath, raw, stat.mtimeMs)
     } catch {
       /* 锁文件已被其他进程清理或仍在写入 */
     }

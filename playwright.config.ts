@@ -25,13 +25,6 @@ const OFFLINE_SERIAL_SPECS: readonly string[] = [
 
 const liveEnabled = Boolean(process.env.E2E_LIVE && process.env.E2E_LIVE !== '0')
 const parallelWorkers = Math.max(1, Number(process.env.PW_WORKERS) || 4)
-const specArgs = process.argv.filter((arg) => !arg.startsWith('-') && /\.spec\.ts(?:$|:)/.test(arg))
-const onlySerialSpecsRequested =
-  specArgs.length > 0 &&
-  specArgs.every((arg) => {
-    const normalized = arg.replaceAll('\\', '/').split(':')[0]!
-    return OFFLINE_SERIAL_SPECS.some((serial) => normalized === serial || normalized.endsWith(`/${serial}`))
-  })
 
 /**
  * 端到端测试：加载构建产物 .output/chrome-mv3（先 bun run build）。
@@ -63,7 +56,6 @@ export default defineConfig({
     {
       name: 'offline-serial',
       workers: 1,
-      ...(onlySerialSpecsRequested ? {} : { dependencies: ['offline'] }),
       testMatch: [...OFFLINE_SERIAL_SPECS],
     },
     {
