@@ -1877,7 +1877,7 @@ describe('直接替换', () => {
     watcher.dispose()
   })
 
-  it('自动检测下字形像目标语言的草稿（无重音法语 → 英语、简体 → 繁体）：自动翻译跳过，内部主动调用仍遵循写入守卫', async () => {
+  it('无重音法语和简繁共用字保留为候选，自动替换写回原输入', async () => {
     const input = document.createElement('textarea')
     document.body.append(input)
     let target: 'en' | 'zh-TW' = 'en'
@@ -1892,10 +1892,6 @@ describe('直接替换', () => {
     input.value = 'Bonjour le monde'
     trustedInput(input)
     await vi.advanceTimersByTimeAsync(1000)
-    expect(translate).not.toHaveBeenCalled()
-    expect(watcher.translateAndReplace()).toBe(true)
-    await Promise.resolve()
-    await Promise.resolve()
     expect(translate).toHaveBeenCalledTimes(1)
     expect(input.value).toBe('T:Bonjour le monde')
 
@@ -1903,10 +1899,6 @@ describe('直接替换', () => {
     input.value = '你好'
     trustedInput(input)
     await vi.advanceTimersByTimeAsync(1000)
-    expect(translate).toHaveBeenCalledTimes(1)
-    expect(watcher.translateAndReplace()).toBe(true)
-    await Promise.resolve()
-    await Promise.resolve()
     expect(translate).toHaveBeenCalledTimes(2)
     expect(input.value).toBe('T:你好')
     watcher.dispose()

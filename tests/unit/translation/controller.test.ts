@@ -124,6 +124,26 @@ async function settle(ms = 600): Promise<void> {
   await Promise.resolve()
 }
 
+it('重复配置回执不重扫同一文档，导航取消后仍翻译新页', async () => {
+  document.body.innerHTML = '<p>Read the first page.</p>'
+  const walker = vi.spyOn(document, 'createTreeWalker')
+  const bodyScans = () => walker.mock.calls.filter(([root, show]) => root === document.body && show === NodeFilter.SHOW_ALL).length
+  await startPageTranslation()
+  await settle(1500)
+  const initial = bodyScans()
+  expect(initial).toBeGreaterThan(0)
+  expect(document.querySelector('p')!.textContent).toBe('译文')
+  expect(await triggerMessage({ type: 'wt:refresh' })).toEqual({ ok: true })
+  await settle(500)
+  expect(bodyScans()).toBe(initial)
+  vi.stubGlobal('location', new URL('https://app.devin.ai/work/next'))
+  document.body.innerHTML = '<p>Read the second page.</p>'
+  window.dispatchEvent(new Event('popstate'))
+  await settle(1500)
+  expect(bodyScans()).toBeGreaterThan(initial)
+  expect(document.querySelector('p')!.textContent).toBe('译文')
+})
+
 describe('双语对照外观', () => {
   it('普通文本和嵌套开放根的富文本沿用当前外观，重绘只触及自有译文', async () => {
     const config = { ...CONFIG, displayMode: 'bilingual' as const, bilingualStyle: 'highlight' as const }
@@ -2324,9 +2344,10 @@ describe('输入翻译生命周期联动', () => {
       floatingButtonEnabled: true,
     })
 
-    // 顶层调用 inputOnly 被拒绝；顶层正常实例忽略 wt:stop-input-frame 与 wt:refresh-input-frame
+    // 顶层调用 startInputFrameTranslation 被拒绝；顶层正常实例忽略 wt:stop-input-frame 与 wt:refresh-input-frame
+    const { startInputFrameTranslation } = await import('../../../src/translation/input-frame-controller')
     vi.stubGlobal('location', new URL('https://www.youtube.com/live_chat?v=fixture'))
-    await startPageTranslation({ inputOnly: true })
+    await startInputFrameTranslation()
     await settle(50)
     expect((globalThis as Record<symbol, unknown>)[SINGLETON_KEY]).toBeUndefined()
 
@@ -2355,7 +2376,7 @@ describe('输入翻译生命周期联动', () => {
         value: { location: { href: 'https://www.youtube.com/watch?v=fixture' } },
       })
       document.body.innerHTML = '<nav><button id="btn">Settings</button></nav><p id="p">English sentence.</p><textarea id="chat"></textarea>'
-      await startPageTranslation({ inputOnly: true })
+      await startInputFrameTranslation()
       await settle(200)
 
       // DOM 固定词典与自动翻译均不启动
@@ -2721,5 +2742,128 @@ describe('自动文档编辑器翻译接线', () => {
     const calls = vi.mocked(sendTranslationMessage).mock.calls.map(([message]) => message)
     expect(calls.some(m => m.type === 'wt:document-input')).toBe(true)
     expect(calls.some(m => m.type === 'wt:translate')).toBe(false)
+  })
+})
+
+describe('站点阅读语言与难词微注预算回归', () => {
+  it('仅切换或清除本站阅读语言时（不改全局 config），还原整页旧译文并作废点播字幕重新翻译', async () => {
+    const { sendTranslationMessage } = await import('../../../src/translation/client')
+    const { forgetSite, getLanguagePreferences, languagePreferencesItem, DEFAULT_LANGUAGE_PREFERENCES, recordLanguageUse, resolveReadingLanguage } =
+      await import('../../../src/translation/language-preferences')
+    await languagePreferencesItem.setValue(DEFAULT_LANGUAGE_PREFERENCES)
+    const pageUrl = 'https://example.org/watch'
+    ;(window as unknown as { happyDOM?: { setURL(url: string): void } }).happyDOM?.setURL(pageUrl)
+    vi.stubGlobal('location', new URL(pageUrl))
+    await translationConfigItem.setValue({
+      ...CONFIG,
+      autoOrigins: ['https://example.org'],
+      videoSubtitleEnabled: true,
+    })
+
+    document.body.innerHTML = '<p id="article-line">Read the full article carefully.</p>'
+    const video = document.createElement('video')
+    const mockCue = { startTime: 0, endTime: 8, text: 'First video line.' }
+    const mockTrack = {
+      kind: 'subtitles',
+      language: 'en',
+      mode: 'showing',
+      cues: [mockCue],
+      activeCues: [mockCue],
+      addEventListener() {},
+      removeEventListener() {},
+    }
+    const mockTrackList = Object.assign([mockTrack], { addEventListener() {}, removeEventListener() {} })
+    Object.defineProperties(video, {
+      currentTime: { get: () => 0.5 },
+      paused: { get: () => false },
+      ended: { get: () => false },
+      seeking: { get: () => false },
+      playbackRate: { get: () => 1 },
+      textTracks: { get: () => mockTrackList },
+      addTextTrack: {
+        value: () => ({ kind: 'subtitles', mode: 'disabled', cues: [], addCue() {}, removeCue() {}, addEventListener() {}, removeEventListener() {} }),
+      },
+    })
+    vi.spyOn(video, 'getBoundingClientRect').mockReturnValue(new DOMRect(5, 5, 320, 180))
+    document.body.append(video)
+
+    const videoLanguages: string[] = []
+    vi.mocked(sendTranslationMessage).mockImplementation((async (message: { type: string; captions?: boolean; texts?: string[] }) => {
+      const prefs = await getLanguagePreferences()
+      const readingLanguage = resolveReadingLanguage('zh-CN', prefs, 'example.org')
+      if (message.type === 'wt:page-modes') {
+        return {
+          ok: true,
+          modes: { enabled: true, fixed: false, auto: true, selection: true, smart: false, readingLanguage },
+        }
+      }
+      if (message.type === 'wt:translate') {
+        if (message.captions === true) videoLanguages.push(readingLanguage)
+        return { ok: true, texts: (message.texts ?? []).map((text) => `[${readingLanguage}]:${text}`) }
+      }
+      return { ok: true }
+    }) as never)
+
+    await startPageTranslation()
+    await settle(1200)
+    expect(await triggerMessage({ type: 'wt:media-view', url: pageUrl, action: 'toggle', enabled: true })).toMatchObject({ ok: true })
+    await settle(800)
+
+    expect(document.querySelector('#article-line')!.textContent).toBe('[zh-CN]:Read the full article carefully.')
+    expect(videoLanguages).toEqual(['zh-CN'])
+
+    await recordLanguageUse('ja', { host: 'example.org', slot: 'reading' })
+    await settle(1500)
+    expect(document.querySelector('#article-line')!.textContent).toBe('[ja]:Read the full article carefully.')
+    expect(videoLanguages).toEqual(['zh-CN', 'ja'])
+
+    await forgetSite('example.org')
+    await settle(1500)
+    expect(document.querySelector('#article-line')!.textContent).toBe('[zh-CN]:Read the full article carefully.')
+    expect(videoLanguages).toEqual(['zh-CN', 'ja', 'zh-CN'])
+    await languagePreferencesItem.setValue(DEFAULT_LANGUAGE_PREFERENCES)
+  })
+
+  it('关闭视频字幕（videoSubtitleEnabled: false）时，难词微注仍通过自动翻译预算正常发起请求', async () => {
+    const { learningSettingsItem, DEFAULT_LEARNING_SETTINGS } = await import('../../../src/translation/learning-settings')
+    class MockHighlight {
+      readonly ranges: unknown[]
+      constructor(...ranges: unknown[]) { this.ranges = ranges }
+    }
+    vi.stubGlobal('Highlight', MockHighlight)
+    vi.stubGlobal('StaticRange', class {
+      constructor(init: object) { Object.assign(this, init) }
+    })
+    vi.stubGlobal('CSS', { highlights: new Map() })
+    vi.stubGlobal('IntersectionObserver', class {
+      private readonly cb: (entries: Array<{ isIntersecting: boolean; target: Element }>) => void
+      constructor(cb: (entries: Array<{ isIntersecting: boolean; target: Element }>) => void) { this.cb = cb }
+      observe(el: Element) { this.cb([{ isIntersecting: true, target: el }]) }
+      unobserve() {}
+      disconnect() {}
+    })
+
+    const glossRequests: unknown[] = []
+    fakeBrowser.runtime.onMessage.addListener((raw, _sender, sendResponse) => {
+      if (typeof raw === 'object' && raw !== null && (raw as { type?: string }).type === 'wt:learn-gloss') {
+        glossRequests.push(raw)
+        sendResponse({ ok: true, glosses: [[{ term: 'empirical', gloss: '经验的' }]] })
+        return true
+      }
+      return undefined
+    })
+
+    await translationConfigItem.setValue({ ...CONFIG, videoSubtitleEnabled: false })
+    await learningSettingsItem.setValue({ ...DEFAULT_LEARNING_SETTINGS, gloss: 'advanced' })
+    document.body.innerHTML =
+      '<p>The committee reconsidered the anomalous empirical telemetry before publishing the comprehensive synthesis report.</p>'
+
+    try {
+      await startPageTranslation()
+      await settle(1200)
+      expect(glossRequests.length).toBeGreaterThan(0)
+    } finally {
+      await learningSettingsItem.setValue(DEFAULT_LEARNING_SETTINGS)
+    }
   })
 })

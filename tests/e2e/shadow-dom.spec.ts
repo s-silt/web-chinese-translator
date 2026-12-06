@@ -24,7 +24,8 @@ test('已连接宿主仅改自定义属性时发现延迟的开放 Shadow DOM，
   const ungranted = 'https://shadow-fixture.test'
   const requests: Array<{ texts: string[]; body: string }> = []
   const body = `<!doctype html><meta charset="utf-8"><div id="first"></div><div id="other"></div><div id="closed"></div>
-    <nav id="noise" style="display:grid;grid-template-columns:repeat(16,1fr)">${'<p style="margin:0">已有中文。</p>'.repeat(64)}</nav>
+    <nav id="noise" style="display:grid;grid-template-columns:repeat(16,1fr)">${'<p style="margin:0">已有简体中文。</p>'.repeat(64)}</nav>
+    <p id="ambiguous">已有繁體中文。</p>
     <p id="signal">Initial scan complete.</p>`
   await context.route('https://**/*', async route => {
     const url = new URL(route.request().url())
@@ -246,7 +247,8 @@ test('已连接宿主仅改自定义属性时发现延迟的开放 Shadow DOM，
   expect(perf.control.observers).toBeGreaterThan(0)
   // 后续阳性页面与嵌套根均已完成翻译，此时一并核对防抖后才送达的模型输入。
   expect(requests.flatMap(request => request.texts).sort()).toEqual([
-    'Initial scan complete.', 'Positive read and request control.',
+    // Traditional Chinese characters must still be sent to the model when targeting zh-CN.
+    '已有繁體中文。', 'Initial scan complete.', 'Positive read and request control.',
     'Boundary control initialized.', 'Boundary control shadow text.',
     'Delayed outer text.', 'Other custom attribute text.',
     'Nested delayed text.', 'New character data.',

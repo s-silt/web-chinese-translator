@@ -103,7 +103,17 @@ export function watchPageLifecycle(options: {
   const observer = new MutationObserver(() => {
     check()
   })
-  observer.observe(document.documentElement, { childList: true, subtree: true })
+  function observeVisiblePage(): void {
+    observer.disconnect()
+    if (document.hidden) {
+      clearTimeout(trustedTimer)
+    } else {
+      check()
+      observer.observe(document.documentElement, { childList: true, subtree: true })
+    }
+  }
+  observeVisiblePage()
+  document.addEventListener('visibilitychange', observeVisiblePage)
 
   return () => {
     disposed = true
@@ -116,6 +126,7 @@ export function watchPageLifecycle(options: {
     window.removeEventListener('keyup', onTrusted, true)
     navigation?.removeEventListener('navigatesuccess', check)
     navigation?.removeEventListener('currententrychange', check)
+    document.removeEventListener('visibilitychange', observeVisiblePage)
     observer.disconnect()
   }
 }

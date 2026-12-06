@@ -14,6 +14,9 @@ import {
 import type { CustomEntries, Settings } from '../../src/shared/settings'
 import { inspectClosedShadowPage, installClosedShadowInspection } from './closed-shadow'
 import { OWNED_CAPTION_ACTIVATION_SCRIPT } from './native-activation'
+import { NATIVE_FOREGROUND_LOCK_PATH, withNativeForegroundLock } from './native-foreground-lock'
+
+export { NATIVE_FOREGROUND_LOCK_PATH, withNativeForegroundLock }
 
 /** 被测扩展目录：默认构建产物 .output/chrome-mv3（bun run build）；E2E_EXTENSION 可指向其他解压目录 */
 export const EXTENSION_PATH = resolve(
@@ -521,29 +524,30 @@ export async function sendOwnedBrowserAltShortcut(
   if (process.platform !== 'win32') {
     return { sent: false, reason: `当前平台 (${process.platform}) 不支持 Windows 原生快捷键注入` }
   }
-  const pageTitle = await page.title()
-  if (pageTitle === '') return { sent: false, reason: 'Missing target window title' }
-  const titleBase64 = Buffer.from(pageTitle, 'utf8').toString('base64')
-  const ownedPid = await getOwnedBrowserPid(page.context())
-  const vkCode = key.charCodeAt(0)
+  return withNativeForegroundLock(async () => {
+    const pageTitle = await page.title()
+    if (pageTitle === '') return { sent: false, reason: 'Missing target window title' }
+    const titleBase64 = Buffer.from(pageTitle, 'utf8').toString('base64')
+    const ownedPid = await getOwnedBrowserPid(page.context())
+    const vkCode = key.charCodeAt(0)
 
-  const methods: ReadonlyArray<{ readonly name: string; readonly sendBody: string }> = [
-    {
-      name: 'SendInput',
-      sendBody: `
+    const methods: ReadonlyArray<{ readonly name: string; readonly sendBody: string }> = [
+      {
+        name: 'SendInput',
+        sendBody: `
 $count=[Win32Shortcut]::SendAltKey(${vkCode})
 if ($count -ne 4) {
   Write-Output "SENDINPUT_REJECTED:$count events; error=$([Win32Shortcut]::SendError); keyup=$([Win32Shortcut]::Released)/$([Win32Shortcut]::ReleaseExpected); keyupError=$([Win32Shortcut]::ReleaseError)"
   exit 0
 }
 `,
-    },
-  ]
+      },
+    ]
 
-  const reasons: string[] = []
-  for (const method of methods) {
-    await page.bringToFront()
-    const script = `
+    const reasons: string[] = []
+    for (const method of methods) {
+      await page.bringToFront()
+      const script = `
 $ErrorActionPreference = 'Stop'
 [Console]::OutputEncoding = [System.Text.UTF8Encoding]::new($false)
 Add-Type @"
@@ -663,42 +667,44 @@ if ($afterFg -ne $hwnd -or $afterFgPid -ne $targetPid) {
 }
 Write-Output 'SENT'
 `
-    try {
-      const out = execFileSync('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', script], {
-        encoding: 'utf8',
-        timeout: 25_000,
-        windowsHide: true,
-      }).trim()
-      if (!out.endsWith('SENT')) {
-        reasons.push(`${method.name}: ${out}`)
-        continue
-      }
-      if (verifyEffect === undefined) {
-        return { sent: true, method: method.name }
-      }
-      const deadline = Date.now() + 3_500
-      while (Date.now() < deadline) {
-        if (await verifyEffect()) {
+      try {
+        const out = execFileSync('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', script], {
+          encoding: 'utf8',
+          timeout: 25_000,
+          windowsHide: true,
+        }).trim()
+        if (!out.endsWith('SENT')) {
+          reasons.push(`${method.name}: ${out}`)
+          continue
+        }
+        if (verifyEffect === undefined) {
           return { sent: true, method: method.name }
         }
-        await new Promise((r) => setTimeout(r, 150))
+        const deadline = Date.now() + 3_500
+        while (Date.now() < deadline) {
+          if (await verifyEffect()) {
+            return { sent: true, method: method.name }
+          }
+          await new Promise((r) => setTimeout(r, 150))
+        }
+        reasons.push(`${method.name}: 已发送但未触发扩展命令响应`)
+        return { sent: false, reason: reasons.join('; ') }
+      } catch (error) {
+        reasons.push(`${method.name}: ${error instanceof Error ? error.message : String(error)}`)
       }
-      reasons.push(`${method.name}: 已发送但未触发扩展命令响应`)
-      return { sent: false, reason: reasons.join('; ') }
-    } catch (error) {
-      reasons.push(`${method.name}: ${error instanceof Error ? error.message : String(error)}`)
     }
-  }
-  return { sent: false, reason: reasons.join('; ') }
+    return { sent: false, reason: reasons.join('; ') }
+  })
 }
 
 export async function invokeOwnedContextMenu(page: Page, title: string): Promise<void> {
   if (process.platform !== 'win32') {
     throw new Error(`当前平台 (${process.platform}) 不支持 Windows 原生右键菜单调用`)
   }
-  const ownedPid = await getOwnedBrowserPid(page.context())
-  const quotedTitle = title.replaceAll("'", "''")
-  const script = `
+  return withNativeForegroundLock(async () => {
+    const ownedPid = await getOwnedBrowserPid(page.context())
+    const quotedTitle = title.replaceAll("'", "''")
+    const script = `
 $ErrorActionPreference = 'Stop'
 Add-Type -AssemblyName UIAutomationClient
 Add-Type -AssemblyName UIAutomationTypes
@@ -711,18 +717,19 @@ $invoke = $item.GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pat
 $invoke.Invoke()
 Write-Output 'OWNED_MENU_ITEM_INVOKED'
 `
-  const result = execFileSync('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', script], {
-    encoding: 'utf8',
-    timeout: 25000,
-    windowsHide: true,
-  }).trim()
-  if (!result.endsWith('OWNED_MENU_ITEM_INVOKED')) {
-    throw new Error(`Native context menu item not invoked: ${result}`)
-  }
+    const result = execFileSync('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', script], {
+      encoding: 'utf8',
+      timeout: 25000,
+      windowsHide: true,
+    }).trim()
+    if (!result.endsWith('OWNED_MENU_ITEM_INVOKED')) {
+      throw new Error(`Native context menu item not invoked: ${result}`)
+    }
+  })
 }
 
 export function invokeOwnedSelectionMenu(page: Page): Promise<void> {
-  return invokeOwnedContextMenu(page, 'WT_MULTILINE_PROBE')
+  return withNativeForegroundLock(() => invokeOwnedContextMenu(page, 'WT_MULTILINE_PROBE'))
 }
 
 /** Windows/Linux 下原生主机权限弹窗：只点本测试浏览器进程的按钮 */
@@ -734,16 +741,18 @@ export async function acceptOwnedPermission(page: Page, origins: string[]): Prom
       }
       return chrome.permissions.contains({ origins: patterns })
     }, origins)
-  if (await hasPermission() || (process.platform !== 'win32' && process.platform !== 'linux')) return
-  const browser = page.context().browser()
-  if (browser === null) throw new Error('Missing fixture browser')
-  const session = await browser.newBrowserCDPSession()
-  const { processInfo } = await session.send('SystemInfo.getProcessInfo')
-  await session.detach()
-  const ownedPid = processInfo.find((entry) => entry.type === 'browser')?.id
-  if (ownedPid === undefined || !Number.isInteger(ownedPid)) throw new Error('Missing fixture process')
-  if (process.platform === 'linux') {
-    const script = `
+  if ((await hasPermission()) || (process.platform !== 'win32' && process.platform !== 'linux')) return
+  await withNativeForegroundLock(async () => {
+    if (await hasPermission()) return
+    const browser = page.context().browser()
+    if (browser === null) throw new Error('Missing fixture browser')
+    const session = await browser.newBrowserCDPSession()
+    const { processInfo } = await session.send('SystemInfo.getProcessInfo')
+    await session.detach()
+    const ownedPid = processInfo.find((entry) => entry.type === 'browser')?.id
+    if (ownedPid === undefined || !Number.isInteger(ownedPid)) throw new Error('Missing fixture process')
+    if (process.platform === 'linux') {
+      const script = `
 import sys
 import time
 from collections import deque
@@ -787,12 +796,12 @@ while time.monotonic() < deadline:
     time.sleep(0.1)
 raise RuntimeError(f'No native permission button in owned browser {pid}; buttons={sorted(buttons)}')
 `
-    execFileSync('/usr/bin/python3', ['-c', script, String(ownedPid)], { encoding: 'utf8', timeout: 12_000 })
-    // 点下「允许」到 permissions.contains 生效之间，CI 机器上偶尔超过 5 秒
-    await expect.poll(hasPermission, { timeout: 15_000 }).toBe(true)
-    return
-  }
-  const script = `
+      execFileSync('/usr/bin/python3', ['-c', script, String(ownedPid)], { encoding: 'utf8', timeout: 12_000 })
+      // 点下「允许」到 permissions.contains 生效之间，CI 机器上偶尔超过 5 秒
+      await expect.poll(hasPermission, { timeout: 15_000 }).toBe(true)
+      return
+    }
+    const script = `
 [Console]::OutputEncoding = [System.Text.UTF8Encoding]::new($false)
 Add-Type -AssemblyName UIAutomationClient
 Add-Type -AssemblyName UIAutomationTypes
@@ -817,9 +826,10 @@ foreach ($window in $windows) {
 }
 throw ('No native permission button in owned browser: ' + (($names | Select-Object -Unique) -join ', '))
 `
-  execFileSync('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', script], {
-    encoding: 'utf8',
-    timeout: 15000,
-    windowsHide: true,
+    execFileSync('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', script], {
+      encoding: 'utf8',
+      timeout: 15000,
+      windowsHide: true,
+    })
   })
 }

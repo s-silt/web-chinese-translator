@@ -163,9 +163,10 @@ function collectTranslationTokens(dir: string, out: Set<string>, watch?: (file: 
   }
 }
 
-function loadI18nMessages(srcDir: string, watch?: (file: string) => void): Record<string, Record<string, string>> {
+function loadI18nMessages(srcDir: string, browser: string, watch?: (file: string) => void): Record<string, Record<string, string>> {
   const built = esbuild.buildSync({
     entryPoints: [resolve(srcDir, 'i18n/index.ts')],
+    define: { 'import.meta.env': JSON.stringify({ BROWSER: browser }) },
     bundle: true,
     write: false,
     metafile: true,
@@ -187,9 +188,10 @@ function loadI18nMessages(srcDir: string, watch?: (file: string) => void): Recor
 function pickI18nSubset(
   srcDir: string,
   scanDirs: readonly string[],
+  browser: string,
   watch?: (file: string) => void,
 ): Record<string, Record<string, string>> {
-  const messages = loadI18nMessages(srcDir, watch)
+  const messages = loadI18nMessages(srcDir, browser, watch)
   const tokens = new Set<string>()
   for (const sub of scanDirs) collectTranslationTokens(resolve(srcDir, sub), tokens, watch)
   const keys = Object.keys(messages.en!).filter((k) => tokens.has(k))
@@ -202,8 +204,8 @@ function pickI18nSubset(
   return subset
 }
 
-function packSurfaceI18n(srcDir: string, watch?: (file: string) => void): string {
-  const subset = pickI18nSubset(srcDir, ['translation'], watch)
+function packSurfaceI18n(srcDir: string, browser: string, watch?: (file: string) => void): string {
+  const subset = pickI18nSubset(srcDir, ['translation'], browser, watch)
   return [
     `const SURFACE_MESSAGES = ${JSON.stringify(subset)}`,
     `const PARAM_RE = /\\{(\\w+)\\}/g`,
@@ -217,8 +219,8 @@ function packSurfaceI18n(srcDir: string, watch?: (file: string) => void): string
   ].join('\n')
 }
 
-function packLiteI18n(srcDir: string, watch?: (file: string) => void): string {
-  const subset = pickI18nSubset(srcDir, ['entrypoints/popup', 'entrypoints/translate', 'components', 'shared'], watch)
+function packLiteI18n(srcDir: string, browser: string, watch?: (file: string) => void): string {
+  const subset = pickI18nSubset(srcDir, ['entrypoints/popup', 'entrypoints/translate', 'components', 'shared'], browser, watch)
   return `export const MESSAGES = ${JSON.stringify(subset)}\n`
 }
 
@@ -437,7 +439,7 @@ export function packTwBundle(twIndexFile: string, watch?: (file: string) => void
 }
 
 /** Vite 插件：改写 dir（词典目录 src/locales）下各模块的词条表与 surface/lite i18n；代码已由 Vite 转成 JS，用插件上下文的 parse 解析 */
-export function packTablesPlugin(dir: string): Plugin {
+export function packTablesPlugin(dir: string, browser = 'chrome'): Plugin {
   const twIndex = resolve(dir, 'zh-TW/index.ts')
   const surfaceFile = resolve(dir, '../i18n/surface.ts')
   const liteFile = resolve(dir, '../i18n/lite.ts')
@@ -449,8 +451,8 @@ export function packTablesPlugin(dir: string): Plugin {
       handler(code, id) {
         const file = id.split('?', 1)[0]!
         const watch = (dep: string) => this.addWatchFile(dep)
-        if (resolve(file) === surfaceFile) return { code: packSurfaceI18n(srcDir, watch), map: null }
-        if (resolve(file) === liteFile) return { code: packLiteI18n(srcDir, watch), map: null }
+        if (resolve(file) === surfaceFile) return { code: packSurfaceI18n(srcDir, browser, watch), map: null }
+        if (resolve(file) === liteFile) return { code: packLiteI18n(srcDir, browser, watch), map: null }
         if (resolve(file) === twIndex) return { code: packTwBundle(twIndex, watch), map: null }
         if (!isInside(file, dir) || !TABLE_KEY_RE.test(code)) return null
         return packTables(code, this.parse(code), file) ?? null

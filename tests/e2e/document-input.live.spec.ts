@@ -67,8 +67,8 @@ async function showOptionsSection(options: Page, section: 'general' | 'model'): 
 
 async function saveModelConfig(options: Page, apiUrl: string): Promise<void> {
   await showOptionsSection(options, 'model')
-  await options.getByPlaceholder(/api\.example\.com|v1/).fill(apiUrl)
-  await options.locator('input[type="password"]').fill(MODEL_KEY)
+  await options.locator('input[aria-labelledby="wt-base-url-label"]').fill(apiUrl)
+  await options.locator('input[aria-labelledby="wt-api-key-label"]').fill(MODEL_KEY)
   await options.locator('[data-test="wt-model-input"]').fill('mock-model')
   await options.locator('[data-test="wt-save"]').click()
   await acceptOwnedPermission(options, ['http://127.0.0.1/*'])

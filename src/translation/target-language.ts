@@ -1,40 +1,33 @@
-export type TargetLanguage = 'zh-CN' | 'zh-TW' | 'en' | 'ja' | 'ko' | 'es' | 'fr' | 'de' | 'pt'
+import { hanVariantCounts } from '../shared/s2tw'
+import { LANGUAGE_CATALOG, LANGUAGE_CODES, isLanguageCode, type LanguageCode } from './language-catalog'
+import { detectLanguage, isConfidentlyLanguage } from './language-detect'
+
+export type TargetLanguage = LanguageCode
 
 export type SourceLanguage = 'auto' | TargetLanguage
 
-export const TARGET_LANGUAGES: readonly TargetLanguage[] = ['zh-CN', 'zh-TW', 'en', 'ja', 'ko', 'es', 'fr', 'de', 'pt']
+export const TARGET_LANGUAGES: readonly TargetLanguage[] = LANGUAGE_CODES
 
 export function isTargetLanguage(value: unknown): value is TargetLanguage {
-  return typeof value === 'string' && (TARGET_LANGUAGES as readonly string[]).includes(value)
+  return isLanguageCode(value)
 }
 
 export function isSourceLanguage(value: unknown): value is SourceLanguage {
   return value === 'auto' || isTargetLanguage(value)
 }
 
-export const TARGET_LANGUAGE_NATIVE_LABEL: Readonly<Record<TargetLanguage, string>> = {
-  'zh-CN': '简体中文',
-  'zh-TW': '繁體中文',
-  en: 'English',
-  ja: '日本語',
-  ko: '한국어',
-  es: 'Español',
-  fr: 'Français',
-  de: 'Deutsch',
-  pt: 'Português',
+export function detectTargetLanguage(text: string): TargetLanguage | undefined {
+  const detected = detectLanguage(text)
+  return detected.margin > 0 ? detected.language : undefined
 }
 
-export const TARGET_LANGUAGE_PROMPT_NAME: Readonly<Record<TargetLanguage, string>> = {
-  'zh-CN': 'Simplified Chinese',
-  'zh-TW': 'Traditional Chinese (Taiwan)',
-  en: 'English',
-  ja: 'Japanese',
-  ko: 'Korean',
-  es: 'Spanish',
-  fr: 'French',
-  de: 'German',
-  pt: 'Portuguese',
-}
+export const TARGET_LANGUAGE_NATIVE_LABEL: Readonly<Record<TargetLanguage, string>> = Object.fromEntries(
+  LANGUAGE_CODES.map((code) => [code, LANGUAGE_CATALOG[code].autonym]),
+) as Record<TargetLanguage, string>
+
+export const TARGET_LANGUAGE_PROMPT_NAME: Readonly<Record<TargetLanguage, string>> = Object.fromEntries(
+  LANGUAGE_CODES.map((code) => [code, LANGUAGE_CATALOG[code].promptName]),
+) as Record<TargetLanguage, string>
 
 export function sourceLanguageInstruction(source: SourceLanguage = 'auto'): string {
   if (source === 'auto') return ''
@@ -44,43 +37,73 @@ export function sourceLanguageInstruction(source: SourceLanguage = 'auto'): stri
 const HAN = /\p{Script=Han}/u
 const KANA = /[\u3040-\u30ff\u31f0-\u31ff\uff66-\uff9f]/
 const HANGUL = /[\uac00-\ud7af\u1100-\u11ff\ua960-\ua97f]/
+const THREE_WORDS = /\p{L}\S*(?:\s+\S*\p{L}){2}/u
+const NON_LATIN_LETTER = /(?=\p{L})\P{Script=Latin}/u
 const NON_ASCII_LETTER = /(?=\p{L})[^ -~]/u
+const SCRIPT_OF: Readonly<Partial<Record<TargetLanguage, RegExp>>> = {
+  th: /\p{Script=Thai}/u,
+  hi: /\p{Script=Devanagari}/u,
+  el: /\p{Script=Greek}/u,
+  he: /\p{Script=Hebrew}/u,
+  ar: /\p{Script=Arabic}/u,
+  fa: /\p{Script=Arabic}/u,
+  ru: /\p{Script=Cyrillic}/u,
+  uk: /\p{Script=Cyrillic}/u,
+}
 
-/** 文本是否已经像目标语言：zh-* → 含汉字且不含日语假名；ja → 含假名；ko → 含谚文；en → 全部字符都是 ASCII 且不含 CJK/谚文/假名。 */
+/**
+ * 文本是否已经像目标语言：
+ * - 中日韩、泰、印地、希腊、希伯来按本族文字（zh-TW 须含繁体专属字且无简体专属字，简繁共用短词保持候选）；
+ * - 近亲组（俄/乌、印尼/马来、西/意、阿/波）须领先对侧近亲 KIN_MARGIN 分，否则保守视为不像（交给模型处理）；
+ * - 拉丁字母语言须经判别器确认且具备至少 3 词或高置信分差（≥6），证据不足的 1–2 词短语保持候选。
+ */
 export function looksLikeTargetLanguage(text: string, language: TargetLanguage): boolean {
   const trimmed = text.trim()
   if (trimmed === '') return false
   switch (language) {
     case 'zh-CN':
-    case 'zh-TW':
-      return HAN.test(trimmed) && !KANA.test(trimmed)
+    case 'zh-TW': {
+      if (!HAN.test(trimmed) || KANA.test(trimmed)) return false
+      const { simplified, traditional } = hanVariantCounts(trimmed)
+      return language === 'zh-CN' ? traditional === 0 : simplified === 0 && traditional > 0
+    }
     case 'ja':
       return KANA.test(trimmed)
     case 'ko':
       return HANGUL.test(trimmed)
-    case 'en':
-      return !NON_ASCII_LETTER.test(trimmed) && !HAN.test(trimmed) && !KANA.test(trimmed) && !HANGUL.test(trimmed)
-    case 'es':
-    case 'fr':
-    case 'de':
-    case 'pt':
-      return false
   }
+  const script = SCRIPT_OF[language]
+  if (script !== undefined) {
+    if (!script.test(trimmed)) return false
+    if (language === 'th' || language === 'hi' || language === 'el' || language === 'he') return true
+    const detected = detectLanguage(trimmed)
+    return isConfidentlyLanguage(detected, language)
+  }
+  if (NON_LATIN_LETTER.test(trimmed)) return false
+  const detected = detectLanguage(trimmed)
+  if (isConfidentlyLanguage(detected, language) && (THREE_WORDS.test(trimmed) || detected.margin >= 6)) return true
+  return language === 'en' && detected.language === undefined && !NON_ASCII_LETTER.test(trimmed) && THREE_WORDS.test(trimmed)
 }
 
 /** 分段拼接时相邻处是否不留空格。 */
 export function joinsWithoutSpaces(language: TargetLanguage): boolean {
-  return language === 'zh-CN' || language === 'zh-TW' || language === 'ja'
+  return LANGUAGE_CATALOG[language].tight
 }
 
 const MAX_INPUT_DRAFT_LENGTH = 6000
-const HAN_SCRIPT = /\p{Script=Han}/u
-const LATIN_SCRIPT = /\p{Script=Latin}/u
 const LETTER_CHAR = /\p{L}/u
+const SOURCE_SCRIPT: Readonly<Partial<Record<TargetLanguage, RegExp>>> = {
+  'zh-CN': HAN,
+  'zh-TW': HAN,
+  ja: /[\u3040-\u30ff\u31f0-\u31ff\uff66-\uff9f\p{Script=Han}]/u,
+  ko: HANGUL,
+  ...SCRIPT_OF,
+}
+const LATIN_SCRIPT = /\p{Script=Latin}/u
 
 /**
  * 输入框草稿是否适合发起输入翻译。
- * 自动检测只凭字形判断，分不清无重音法语与英语、简体与繁体，所以自动预览遇到「像目标语言」的草稿就跳过；
+ * 自动检测时草稿「像目标语言」就跳过；拉丁字母与近亲语言靠判别器区分，分不清时仍交给模型。
  * 用户手动触发（manual）时不做这一步，交给模型处理。
  */
 export function isCandidateDraft(
@@ -96,19 +119,5 @@ export function isCandidateDraft(
     return manual || !looksLikeTargetLanguage(trimmed, target)
   }
   if (source === target) return false
-  switch (source) {
-    case 'zh-CN':
-    case 'zh-TW':
-      return HAN_SCRIPT.test(trimmed)
-    case 'ja':
-      return KANA.test(trimmed) || HAN_SCRIPT.test(trimmed)
-    case 'ko':
-      return HANGUL.test(trimmed)
-    case 'en':
-    case 'es':
-    case 'fr':
-    case 'de':
-    case 'pt':
-      return LATIN_SCRIPT.test(trimmed)
-  }
+  return (SOURCE_SCRIPT[source] ?? LATIN_SCRIPT).test(trimmed)
 }

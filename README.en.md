@@ -5,8 +5,8 @@
 <p align="center"><a href="README.md">简体中文</a> · English</p>
 
 <p align="center">
-  Translate webpages and drafts with your own model endpoint<br>
-  <sub>Read translations in place, replace drafts in the same field, and use offline UI dictionaries for GitHub and popular sites.</sub>
+  Translate webpages, drafts, and live captions with your own model endpoint<br>
+  <sub>Supports 30-language mutual translation, optional language-learning tools, and offline UI dictionaries for GitHub and 101 popular sites.</sub>
 </p>
 
 <p align="center">
@@ -19,14 +19,15 @@
 ![Translate after a typing pause and restore the original](docs/demos/en-US/01-input.gif)
 
 [View all demos and screenshots](docs/DEMOS.en.md)
-Input translation replaces drafts after a typing pause by default. Choose manual mode to translate only when you press the shortcut. After replacement, choose Restore original or press Alt+Z to recover the draft from local memory. Video subtitle translation has been removed.
+Input translation replaces drafts after a typing pause by default. Choose manual mode to translate only when you press the shortcut. After replacement, choose Restore original or press Alt+Z to recover the draft from local memory.
 
 | Core Capability | Description |
 | --- | --- |
-| **Webpage translation** | Connect an OpenAI- or Anthropic-compatible endpoint for full-page or per-site automatic translation. Replace the original text or show a translation below it with a subtle border, highlight, or underline. Hold Alt and hover to translate one paragraph |
-| **Reading & input** | Selection translation and definitions, multilingual draft translation for chat input fields and web search boxes |
-| **Offline UI dictionaries** | Menus and buttons on 26 popular site groups (Cursor, Claude, Vercel, Linear, etc.) and GitHub are replaced locally without calling a model |
-| **Translation settings** | Exclude sites, choose where the extension runs, set a per-page character limit, and select model profiles and translation styles. Input drafts use the main endpoint by default. To send drafts to the selected profile, enable “Also use this profile for input translation” in Translation tools. Bulk-import or copy glossary terms, or export a settings backup without credentials |
+| **Video and live captions** | Videos display captions inside the player. Live streams show the last complete line above the current draft. In meetings, X Spaces, Discord voice calls, and podcasts, expand the bilingual transcript and copy it as Markdown. Supported browsers can show captions in an always-on-top window. For tabs without readable captions, start tab audio interpretation from the Chrome or Edge popup and choose a transcription endpoint in Settings. |
+| **Webpage translation** | Connect an OpenAI- or Anthropic-compatible endpoint for full-page or per-site automatic translation across 30 languages (including RTL and space-free scripts). Replace the original text or show a translation below it with a subtle border, highlight, or underline. Hold Alt and hover to translate one paragraph |
+| **Reading, input & learning** | Selection translation and definitions, multilingual draft translation for chat input fields and web search boxes, plus optional blur-to-reveal masks, single-cue A-B replay, inline vocabulary glosses, mixed-draft writing tips, and a local vocabulary vault (Anki / Markdown export) |
+| **Offline UI dictionaries** | Menus and buttons on 101 popular sites across 14 languages (on-demand host access for 74 newly added sites; Cursor, Claude, Notion, YouTube, TradingView, arXiv, etc., spanning development, research, finance, design, productivity, commerce, and media) and GitHub are replaced locally without calling a model |
+| **Translation settings** | Exclude sites, choose where the extension runs, set a per-page character limit, and select model profiles and translation styles. Input drafts use the main endpoint by default. To send drafts to the selected profile, enable “Also use this profile for input translation” in Translation tools. Lenient multi-format glossary and JSON dictionary import, plus credential-free settings backup export |
 
 To import glossary terms, enter `source = target` or `source -> target` on each line, or paste two spreadsheet columns. When a tab aligns the translation, a trailing space-separated `=`, `->`, or `=>` marks the end of the source. Blank lines and headers with three or more columns starting with `# ` are skipped. For a literal trailing operator, use a pair such as `["release =", "发行版"]`. **Copy glossary** preserves these characters automatically.
 
@@ -69,9 +70,13 @@ In-place replacement is currently unsupported in Word for the web and desktop Wo
 - **API Key is stored locally in plaintext.** Stored in the extension's IndexedDB, bound to the endpoint origin, and never synced with your browser account.
 - **Not processed.** Cross-origin iframes, closed Shadow DOMs, and image subtitles; the extension does not run in incognito windows.
 
+To interpret tab audio for the first time, select **Start interpreting** and accept the browser permission prompt. If the popup closes, click the toolbar icon again on the target tab to check its status. If the popup asks for a fresh tab, open the same page in a new tab when convenient and select **Start interpreting** there. You can keep an ongoing meeting in its original tab. When starting from Settings, follow the prompt to open the extension on the target tab.
+
 For permissions, data handling, and network requests, see the [Privacy Policy](docs/PRIVACY.en.md).
 
 ## Development
+
+**Self-hosted transcription.** Install `faster-whisper==1.2.1`, then run `python -B scripts/video-trans/colab-asr-server.py --device cuda` from the repository root. Use `http://127.0.0.1:8000/v1` and model `whisper-1` in the extension settings. The first run downloads the model. V5 tests cover the default English model. Pass `--model-dir <directory>` to use a local multilingual CTranslate2 model. The script lists the dependencies for Colab CUDA 13. For remote access, install `cloudflared`, set a random `ASR_BEARER_TOKEN` of at least 32 characters, and add `--tunnel`. Enter the tunnel URL and its transcription key in the extension.
 
 ```bash
 bun install

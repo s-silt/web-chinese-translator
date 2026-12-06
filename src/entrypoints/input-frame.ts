@@ -1,10 +1,10 @@
 import { defineUnlistedScript } from 'wxt/utils/define-unlisted-script'
-import { isFirefoxBuild } from '../shared/extension'
-import { startPageTranslation } from '../translation/controller'
 import { currentInputFrameTopUrl } from '../translation/input-frame'
+import { startInputFrameTranslation } from '../translation/input-frame-controller'
 
-export default defineUnlistedScript(() => {
-  if (!isFirefoxBuild() && currentInputFrameTopUrl() !== undefined) {
-    void startPageTranslation({ inputOnly: true })
-  }
+export default defineUnlistedScript({
+  exclude: ['firefox'],
+  main() {
+    if (currentInputFrameTopUrl() !== undefined) void startInputFrameTranslation()
+  },
 })

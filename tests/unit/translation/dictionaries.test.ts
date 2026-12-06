@@ -3,6 +3,7 @@ import { describe, expect, it, vi } from 'vitest'
 import {
   BUILTIN_DICTIONARY_META,
   DICTIONARY_CATEGORIES,
+  DICTIONARY_LANGUAGES,
   dictionariesForHostname,
   fixedTranslationWith,
   hostMatchPattern,
@@ -11,7 +12,7 @@ import {
   MAX_FIXED_ENTRIES,
 } from '../../../src/translation/dictionaries/index'
 import { createBuiltinLoader, mergeFixedEntries, type DictionaryLoader } from '../../../src/translation/dictionaries/entries'
-import type { TargetLanguage } from '../../../src/translation/target-language'
+import { TARGET_LANGUAGES } from '../../../src/translation/target-language'
 
 /** 测试用本地文件 loader：读 public/dictionaries/<lang>/<id>.json，不经网络。 */
 const readLocalFixture: DictionaryLoader = async (id, language) => {
@@ -20,7 +21,19 @@ const readLocalFixture: DictionaryLoader = async (id, language) => {
 }
 
 const DEVIN = BUILTIN_DICTIONARY_META.find((d) => d.id === 'devin')!
-const LANGS: TargetLanguage[] = ['zh-CN', 'zh-TW', 'ja', 'ko']
+const LANGS = DICTIONARY_LANGUAGES
+/** 原有 27 站的安装期权限：升级不得新增（Chrome 会因新增权限停用扩展并提示） */
+const INSTALL_PATTERNS = [
+  'https://*.aistudio.google.com/*', 'https://*.app.netlify.com/*', 'https://*.askubuntu.com/*', 'https://*.bolt.new/*',
+  'https://*.claude.ai/*', 'https://*.colab.research.google.com/*', 'https://*.console.anthropic.com/*',
+  'https://*.cursor.com/*', 'https://*.dashboard.render.com/*', 'https://*.dev.to/*', 'https://*.devin.ai/*',
+  'https://*.figma.com/*', 'https://*.hub.docker.com/*', 'https://*.huggingface.co/*', 'https://*.kaggle.com/*',
+  'https://*.leetcode.com/*', 'https://*.linear.app/*', 'https://*.lovable.dev/*', 'https://*.medium.com/*',
+  'https://*.news.ycombinator.com/*', 'https://*.npmjs.com/*', 'https://*.openrouter.ai/*',
+  'https://*.producthunt.com/*', 'https://*.quora.com/*', 'https://*.railway.com/*', 'https://*.replit.com/*',
+  'https://*.serverfault.com/*', 'https://*.stackexchange.com/*', 'https://*.supabase.com/*',
+  'https://*.superuser.com/*', 'https://*.vercel.com/*',
+]
 
 describe('BUILTIN_DICTIONARY_META', () => {
   it('id 唯一、hosts 规范化小写、patterns 覆盖两站', () => {
@@ -35,6 +48,32 @@ describe('BUILTIN_DICTIONARY_META', () => {
     const patterns = builtinHostPatterns()
     expect(patterns).toContain('https://*.devin.ai/*')
     expect(patterns).toContain('https://*.cursor.com/*')
+  })
+
+  it('安装期权限精确等于原 27 站；新增站点全部按需授权', () => {
+    expect(builtinHostPatterns()).toEqual(INSTALL_PATTERNS)
+    const installed = BUILTIN_DICTIONARY_META.filter((d) => d.optionalHost !== true)
+    expect(installed).toHaveLength(27)
+    const optional = BUILTIN_DICTIONARY_META.filter((d) => d.optionalHost === true)
+    expect(optional.length).toBeGreaterThanOrEqual(60)
+    for (const meta of optional) {
+      for (const host of meta.hosts) expect(INSTALL_PATTERNS, meta.id).not.toContain(hostMatchPattern(host))
+    }
+  })
+
+  it('词典语言锁定 14 大主力语言，且全部属于 30 种目标语言；其余 16 语种内置表自动返回空表', async () => {
+    expect(TARGET_LANGUAGES).toHaveLength(30)
+    expect(DICTIONARY_LANGUAGES).toEqual([
+      'zh-CN', 'zh-TW', 'ja', 'ko', 'es', 'fr', 'de', 'pt', 'ru', 'it', 'ar', 'vi', 'th', 'id',
+    ])
+    for (const lang of DICTIONARY_LANGUAGES) expect(TARGET_LANGUAGES).toContain(lang)
+    expect(DICTIONARY_LANGUAGES).not.toContain('en')
+    const spy = vi.fn(readLocalFixture)
+    const loader = createBuiltinLoader(spy)
+    for (const modelOnlyLang of ['nl', 'pl', 'tr', 'fa', 'he', 'hi'] as const) {
+      expect(await mergeFixedEntries(['devin', 'tradingview'], [], modelOnlyLang, loader)).toEqual({})
+    }
+    expect(spy).not.toHaveBeenCalled()
   })
 })
 
@@ -53,10 +92,42 @@ describe('dictionariesForHostname / hostMatchPattern', () => {
   it('按主机名选出词典、生成权限 pattern', () => {
     expect(dictionariesForHostname(BUILTIN_DICTIONARY_META, 'app.devin.ai')).toEqual([DEVIN])
     expect(dictionariesForHostname(BUILTIN_DICTIONARY_META, 'github.com')).toEqual([])
+    expect(dictionariesForHostname(BUILTIN_DICTIONARY_META, 'APP.DEVIN.AI')).toEqual([DEVIN])
+    expect(dictionariesForHostname(BUILTIN_DICTIONARY_META, 'devin.ai.evil.example')).toEqual([])
+    expect(dictionariesForHostname(BUILTIN_DICTIONARY_META, 'notdevin.ai')).toEqual([])
+    expect(dictionariesForHostname(BUILTIN_DICTIONARY_META, '')).toEqual([])
     expect(hostMatchPattern('devin.ai')).toBe('https://*.devin.ai/*')
   })
 
-  it('退役域名不再默认匹配/授权；AI Studio 与六新域正确匹配；用户应用域无匹配', () => {
+  it('后缀匹配与逐项比对结果一致，顺序随输入数组', () => {
+    const hosts = BUILTIN_DICTIONARY_META.flatMap((d) => d.hosts.flatMap((h) => [h, `www.${h}`, `a.b.${h}`, `${h}.cn`, `x${h}`]))
+    for (const host of hosts) {
+      expect(dictionariesForHostname(BUILTIN_DICTIONARY_META, host), host)
+        .toEqual(BUILTIN_DICTIONARY_META.filter((d) => matchesHost(d.hosts, host)))
+    }
+    const nested = [
+      { id: 'outer', hosts: ['example.com'] },
+      { id: 'inner', hosts: ['app.example.com', 'example.com'] },
+    ]
+    expect(dictionariesForHostname(nested, 'x.app.example.com').map((d) => d.id)).toEqual(['outer', 'inner'])
+    const custom = [{ id: 'custom', hosts: ['tools.example.org'] }]
+    expect(dictionariesForHostname(custom, 'tools.example.org')).toEqual(custom)
+  })
+
+  it('单次查找与词典数量无关：百站规模平均 < 0.005 ms', () => {
+    const many = Array.from({ length: 1000 }, (_, i) => ({ hosts: [`site${i}.example.com`] }))
+    const probes = ['a.b.c.site500.example.com', 'www.youtube.com', 'scholar.google.com', 'unknown.example.net']
+    for (let i = 0; i < 2000; i++) dictionariesForHostname(many, probes[i % 4]!)
+    const rounds = 20000
+    const started = performance.now()
+    for (let i = 0; i < rounds; i++) {
+      dictionariesForHostname(many, probes[i % 4]!)
+      dictionariesForHostname(BUILTIN_DICTIONARY_META, probes[i % 4]!)
+    }
+    expect((performance.now() - started) / (rounds * 2)).toBeLessThan(0.005)
+  })
+
+  it('退役域名不在安装期权限；按需站点匹配新增域名；用户托管子域与敏感站点永不匹配', () => {
     const patterns = new Set(builtinHostPatterns())
     const retiredHosts = [
       'gitlab.com',
@@ -80,8 +151,32 @@ describe('dictionariesForHostname / hostMatchPattern', () => {
       'stackoverflow.com',
     ]
     for (const host of retiredHosts) {
-      expect(dictionariesForHostname(BUILTIN_DICTIONARY_META, host), host).toEqual([])
       expect(patterns.has(hostMatchPattern(host)), host).toBe(false)
+    }
+    const optionalHosts: ReadonlyArray<readonly [string, string]> = [
+      ['gitlab.com', 'gitlab'],
+      ['pypi.org', 'pypi'],
+      ['dash.cloudflare.com', 'cloudflare'],
+      ['www.notion.so', 'notion'],
+      ['app.slack.com', 'slack'],
+      ['chatgpt.com', 'chatgpt'],
+      ['platform.openai.com', 'chatgpt'],
+      ['www.perplexity.ai', 'perplexity'],
+      ['x.com', 'x'],
+      ['www.reddit.com', 'reddit'],
+      ['discord.com', 'discord'],
+      ['www.youtube.com', 'youtube'],
+      ['scholar.google.com', 'googlescholar'],
+      ['finance.yahoo.com', 'yahoofinance'],
+      ['meet.google.com', 'meet'],
+      ['en.wikipedia.org', 'wikipedia'],
+    ]
+    for (const [host, expectedId] of optionalHosts) {
+      expect(dictionariesForHostname(BUILTIN_DICTIONARY_META, host).map((d) => d.id), host).toEqual([expectedId])
+      expect(patterns.has(hostMatchPattern(host)), host).toBe(false)
+    }
+    for (const host of ['notion.site', 'demo.notion.site', 'twitter.com', 'threads.net', 'gemini.google.com', 'stackoverflow.com', 'de.wikipedia.org', 'mail.yahoo.com']) {
+      expect(dictionariesForHostname(BUILTIN_DICTIONARY_META, host), host).toEqual([])
     }
 
     const activeHosts: ReadonlyArray<readonly [string, string]> = [
@@ -109,15 +204,24 @@ describe('dictionariesForHostname / hostMatchPattern', () => {
       'app.onrender.com',
       'railway.app',
       'up.railway.app',
+      'vercel.app',
+      'my-app.vercel.app',
       'bolt.host',
       'lovable.app',
       'colab.research.google.com.example.org',
       'colab.googleusercontent.com',
+      'abc-dot-colab.googleusercontent.com',
     ]
     for (const host of userAppHosts) {
       expect(dictionariesForHostname(BUILTIN_DICTIONARY_META, host), host).toEqual([])
       expect(patterns.has(hostMatchPattern(host)), host).toBe(false)
     }
+    // 即使词典（含自定义词典）覆盖了它们，用户托管子域与邮箱、银行站点也不匹配
+    const broad = [{ hosts: ['vercel.app', 'netlify.app', 'google.com', 'yahoo.com', 'chase.com', 'example.com'] }]
+    for (const host of ['x.vercel.app', 'x.netlify.app', 'mail.google.com', 'accounts.google.com', 'mail.yahoo.com', 'secure.chase.com', 'bank.example.com', 'my-bank.example.com', 'webmail.example.com']) {
+      expect(dictionariesForHostname(broad, host), host).toEqual([])
+    }
+    expect(dictionariesForHostname(broad, 'tools.example.com')).toEqual(broad)
   })
 })
 
@@ -167,22 +271,8 @@ describe('mergeFixedEntries', () => {
     expect(spy).not.toHaveBeenCalledWith('nonexistent', 'zh-CN')
   })
 
-  it('退休 13 id 无自定义词典时 loader 完全不调用；自定义词典覆盖仍有效', async () => {
-    const retiredIds = [
-      'gitlab',
-      'pypi',
-      'cloudflare',
-      'notion',
-      'jira',
-      'slack',
-      'chatgpt',
-      'perplexity',
-      'x',
-      'reddit',
-      'linkedin',
-      'threads',
-      'discord',
-    ]
+  it('退役 id（未恢复为内置词典）无自定义词典时 loader 完全不调用；自定义词典覆盖仍有效', async () => {
+    const retiredIds = ['jira', 'linkedin', 'threads', 'twitter']
     const spy = vi.fn(readLocalFixture)
     expect(await mergeFixedEntries(retiredIds, [], 'zh-CN', spy)).toEqual({})
     expect(spy).not.toHaveBeenCalled()
@@ -201,7 +291,7 @@ describe('mergeFixedEntries', () => {
 })
 
 describe('built-in dictionary assets', () => {
-  it('元数据与四语言资产目录集合一致；category 合法、id 唯一非空；逐站 4 语键集合与 zh-CN 一致、键非空、值有界限', () => {
+  it('元数据与各语言资产目录集合一致；category 合法、id 唯一非空；逐站各语言键集合与 zh-CN 一致、键非空、值有界限', () => {
     const ids = BUILTIN_DICTIONARY_META.map((d) => d.id)
     expect(ids.length).toBeGreaterThan(0)
     expect(new Set(ids).size).toBe(ids.length)
@@ -210,6 +300,7 @@ describe('built-in dictionary assets', () => {
       expect(DICTIONARY_CATEGORIES).toContain(meta.category)
     }
 
+    expect(readdirSync('public/dictionaries').sort()).toEqual([...LANGS].sort())
     const expectedAssetIds = [...ids, 'common'].sort()
     for (const lang of LANGS) {
       const actualIds = readdirSync(`public/dictionaries/${lang}`)
@@ -219,20 +310,17 @@ describe('built-in dictionary assets', () => {
       expect(actualIds, lang).toEqual(expectedAssetIds)
     }
 
-    for (const meta of BUILTIN_DICTIONARY_META) {
+    for (const meta of [...BUILTIN_DICTIONARY_META, { id: 'common' }]) {
       const zhCN = JSON.parse(readFileSync(`public/dictionaries/zh-CN/${meta.id}.json`, 'utf8')) as Record<string, string>
       const expectedKeys = Object.keys(zhCN).sort()
       expect(expectedKeys.length).toBeGreaterThan(0)
       for (const lang of LANGS) {
         const table = JSON.parse(readFileSync(`public/dictionaries/${lang}/${meta.id}.json`, 'utf8')) as Record<string, string>
         expect(Object.keys(table).sort(), `${meta.id}/${lang}`).toEqual(expectedKeys)
-        for (const [key, value] of Object.entries(table)) {
-          expect(key.trim()).not.toBe('')
-          expect(key.length).toBeLessThanOrEqual(200)
-          expect(typeof value).toBe('string')
-          expect(value.trim()).not.toBe('')
-          expect(value.length).toBeLessThanOrEqual(400)
-        }
+        const invalid = Object.entries(table).filter(([key, value]) =>
+          ['__proto__', 'prototype', 'constructor'].includes(key) || key.trim() === '' || key.length > 200 ||
+          typeof value !== 'string' || value.trim() === '' || value !== value.trim() || value.length > 400)
+        expect(invalid, `${meta.id}/${lang}`).toEqual([])
       }
     }
   })
@@ -260,12 +348,30 @@ describe('built-in dictionary assets', () => {
     expect(custom['Analyze']).toBe('自定义分析')
   })
 
-  it('Claude 元数据存在且限定官方域名，ChatGPT 已移除', () => {
+  it('Claude 限定官方域名；ChatGPT 改为按需站点并限定官方域名', () => {
     const chatgpt = BUILTIN_DICTIONARY_META.find((d) => d.id === 'chatgpt')
     const claude = BUILTIN_DICTIONARY_META.find((d) => d.id === 'claude')
-    expect(chatgpt).toBeUndefined()
+    expect(chatgpt?.hosts).toEqual(['chatgpt.com', 'platform.openai.com'])
+    expect(chatgpt?.optionalHost).toBe(true)
     expect(claude).toBeDefined()
     expect(claude!.hosts).toEqual(expect.arrayContaining(['claude.ai', 'console.anthropic.com']))
+  })
+
+  it('金融、音视频与协作站点行业多义术语在 14 语种静态词典中精确纠偏', async () => {
+    expect((await readLocalFixture('tradingview', 'de'))['Candles']).toBe('Kerzen')
+    expect((await readLocalFixture('tradingview', 'de'))['Bars']).toBe('Balken')
+    expect((await readLocalFixture('tradingview', 'es'))['Candles']).toBe('Velas')
+    expect((await readLocalFixture('tradingview', 'fr'))['Candles']).toBe('Bougies')
+    expect((await readLocalFixture('tradingview', 'ja'))['Candles']).toBe('ローソク足')
+    expect((await readLocalFixture('tradingview', 'ja'))['Heikin Ashi']).toBe('平均足')
+    expect((await readLocalFixture('tradingview', 'vi'))['Options']).toBe('Quyền chọn')
+    expect((await readLocalFixture('tradingview', 'ru'))['Options']).toBe('Опционы')
+    expect((await readLocalFixture('yahoofinance', 'ar'))['Futures']).toBe('العقود الآجلة')
+    expect((await readLocalFixture('fred', 'fr'))['Volume']).toBe('Volume')
+    expect((await readLocalFixture('x', 'ja'))['Spaces']).toBe('スペース')
+    expect((await readLocalFixture('x', 'ja'))['Volume']).toBe('音量')
+    expect((await readLocalFixture('meet', 'vi'))['Host']).toBe('Người tổ chức')
+    expect((await readLocalFixture('webflow', 'vi'))['Hosting']).toBe('Lưu trữ web')
   })
 })
 

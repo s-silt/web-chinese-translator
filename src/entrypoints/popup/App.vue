@@ -52,24 +52,57 @@
       </div>
     </header>
 
-    <PageStatusCard v-if="translationSupported" class="popup-section" />
+    <section v-if="translationSupported && media" class="popup-section popup-card media-primary" :data-scene="media.scene" aria-labelledby="popup-media-title">
+      <h2 id="popup-media-title" class="ui-subtitle">{{ t(media.scene === 'meeting' ? 'popupSceneMeeting' : media.scene === 'live' ? 'popupSceneLive' : 'popupSceneVod') }}</h2>
+      <VideoControls
+        :key="[media.scene, media.tabId, media.url, media.documentId].join('|')" :media="media" :refresh-scene="sceneReader?.refresh"
+        :master-enabled="settingsReady && settings.enabled"
+      />
+    </section>
+    <PageStatusCard v-else-if="translationSupported" class="popup-section" :scene="sceneReady ? pageScene : undefined" :data-scene="sceneReady ? pageScene : undefined" :inert="!sceneReady" :aria-busy="!sceneReady">
+      <DictionaryStatus
+        v-if="sceneReady && primaryDictionary" :github-state="state" :github-page="true" :dict-enabled="false"
+        @authorize="authorize" @reload="reloadTab">
+        <UiButton v-if="pageScene === 'github'" size="sm" data-test="wt-open-github-settings" @click="openOptionsAt('#github-title')">{{ t('navGithub') }}</UiButton>
+      </DictionaryStatus>
+    </PageStatusCard>
+    <VideoControls v-if="sceneReady && audible && !media" class="popup-section" :master-enabled="settingsReady && settings.enabled" />
 
-    <section v-if="translationSupported" class="popup-text-entry">
+    <section v-if="sceneReady && !media" class="popup-text-entry">
       <UiButton size="sm" data-test="wt-open-translate" @click="openTranslateWindow">{{ t('textTranslate') }}</UiButton>
       <p class="ui-hint">{{ t('textTranslateEntryHint') }}</p>
     </section>
 
     <TranslationControls
+      v-if="translationSupported"
       class="popup-section"
       :github-state="state"
-      :github-page="tab !== undefined"
+      :github-page="pageScene === 'github'"
+      :primary-dictionary="primaryDictionary"
+      :primary-audio="!sceneReady || !!media || audible"
       @authorize="authorize"
       @reload="reloadTab"
-    />
+    >
+      <template v-if="!media" #before-more>
+        <TranslationLanguages />
+      </template>
+      <template v-if="media">
+        <TranslationLanguages class="popup-section" />
+        <PageStatusCard class="popup-section" />
+        <UiButton size="sm" data-test="wt-open-translate" @click="openTranslateWindow">{{ t('textTranslate') }}</UiButton>
+      </template>
+    </TranslationControls>
+    <section v-else-if="!translationSupported" class="popup-section github-state" data-scene="github" data-github-dictionary :aria-label="t('wtGithubDictionary')">
+      <span>{{ t('wtGithubDictionary') }}</span>
+      <UiBadge dot live data-github-status :tone="state === 'translated' ? 'success' : state === 'unauthorized' ? 'danger' : state === 'not-ready' ? 'attention' : 'neutral'" data-test="state">{{ t(PAGE_STATE_MESSAGE[state]) }}</UiBadge>
+      <UiButton v-if="state === 'not-ready'" size="sm" data-github-action="reload" @click="reloadTab">{{ t('reload') }}</UiButton>
+      <UiButton v-if="state === 'unauthorized'" variant="primary" size="sm" data-github-action="authorize" @click="authorize">{{ t('authorize') }}</UiButton>
+      <p class="ui-hint">{{ t('wtOfflineHint') }}</p>
+    </section>
 
     <footer class="popup-footer">
       <template v-if="translationSupported">
-        <UiButton variant="invisible" size="sm" data-test="wt-open-site-settings" @click="openOptionsAt('#wt-dictionary-title')">
+        <UiButton variant="invisible" size="sm" data-test="wt-open-site-settings" @click="openOptionsAt('#wt-site-settings-title')">
           {{ t('wtOpenSiteSettings') }}
         </UiButton>
         <UiButton variant="invisible" size="sm" data-test="wt-open-model-settings" @click="openOptionsAt('#wt-title')">
@@ -101,18 +134,26 @@
 </template>
 
 <script setup lang="ts">
-import { computed } from 'vue'
+import { computed, defineAsyncComponent } from 'vue'
 import ToastHost from '../../components/ToastHost.vue'
 import UiButton from '../../components/ui/UiButton.vue'
+import UiBadge from '../../components/ui/UiBadge.vue'
 import UiSwitch from '../../components/ui/UiSwitch.vue'
 import { THEME_MESSAGE, useI18n, useUiPreferencesSync } from '../../components/ui-preferences'
 import { isFirefoxBuild } from '../../shared/extension'
-import PageStatusCard from './PageStatusCard.vue'
-import TranslationControls from './TranslationControls.vue'
-import { usePopup } from './usePopup'
+import DictionaryStatus from './DictionaryStatus.vue'
+import { usePopupScene } from './video-popup-scene'
+import ModelPageStatusCard from './PageStatusCard.vue'
+import ModelTranslationControls from './TranslationControls.vue'
+import ModelTranslationLanguages from './TranslationLanguages.vue'
+import { PAGE_STATE_MESSAGE, usePopup } from './usePopup'
 import { provideTranslationControls } from './useTranslationControls'
 
-const translationSupported = !isFirefoxBuild()
+const translationSupported = import.meta.env.BROWSER !== 'firefox' && !isFirefoxBuild()
+const PageStatusCard = import.meta.env.BROWSER === 'firefox' ? undefined : ModelPageStatusCard
+const TranslationControls = import.meta.env.BROWSER === 'firefox' ? undefined : ModelTranslationControls
+const TranslationLanguages = import.meta.env.BROWSER === 'firefox' ? undefined : ModelTranslationLanguages
+const VideoControls = import.meta.env.BROWSER === 'firefox' ? undefined : defineAsyncComponent(() => import('../../components/video-controls.vue'))
 const initialCyber = typeof document !== 'undefined' && document.documentElement.dataset.style === 'cyber'
 
 /** 扩展图标（public/ 下的文件）。用绑定而非静态属性：模板里静态的绝对路径会被编译成模块导入 */
@@ -120,7 +161,8 @@ const LOGO_URL = '/icon/48.png'
 
 useUiPreferencesSync()
 const { t } = useI18n()
-const translation = provideTranslationControls()
+const translation = import.meta.env.BROWSER === 'firefox' || !translationSupported ? undefined : provideTranslationControls()
+const sceneReader = import.meta.env.BROWSER === 'firefox' || !translationSupported ? undefined : usePopupScene()
 
 const {
   version,
@@ -135,29 +177,62 @@ const {
   openOptions,
 } = usePopup()
 
+const sceneReady = computed(() => sceneReader?.ready.value === true)
+const media = computed(() => {
+  const value = sceneReader?.current.value
+  return value && (value.scene === 'vod' || value.scene === 'live' || value.scene === 'meeting') ? value : undefined
+})
+const pageScene = computed(() => {
+  const detected = sceneReader?.current.value
+  if (detected?.scene === 'github') return 'github'
+  if (detected?.url) return 'article'
+  return tab.value ? 'github' : 'article'
+})
+const primaryDictionary = computed(() => !media.value && (
+  pageScene.value === 'github' || (!sceneReader?.current.value?.url && state.value === 'unauthorized')
+))
+const audible = computed(() => translation?.audible.value === true)
 const themeLabel = computed(() => t('appearanceCurrent', { mode: t(THEME_MESSAGE[settings.value.theme]) }))
 
 function openOptionsAt(hash: string): void {
-  void translation.openOptionsAt(hash)
+  void translation?.openOptionsAt(hash)
 }
 
 function openTranslateWindow(): void {
-  void translation.openTranslateWindow()
+  void translation?.openTranslateWindow()
 }
 </script>
 
 <style scoped>
+.github-state { display: flex; flex-wrap: wrap; align-items: center; gap: 8px }
+.github-state .ui-hint { flex-basis: 100% }
+.media-primary {
+  background: var(--gcn-card-bg);
+  border: 1px solid var(--gcn-card-border);
+  border-radius: var(--gcn-card-radius);
+}
+.popup { overflow-wrap: anywhere; }
+.popup :deep(.ui-button:not(.ui-button-icon)) {
+  min-width: 0;
+  max-width: 100%;
+  height: auto;
+  min-height: var(--gcn-control-sm);
+  white-space: normal;
+}
 /*
  * 宽度：中文界面下语言标签（4 字）与下拉（最小 180px）同一行，英文界面下拉换到标签下方。
- * 不设高度上限、不做内层滚动：内容低于弹出页上限 600px；超出时（页面缩放、最小字号）整页滚动。
- * Chromium 不随窗口收窄：自适应尺寸时先在很窄的窗口里排版，收窄后内容变高、超出上限，
- * 量出的宽度带上了滚动条；内容恢复 360px 后滚动条消失，宽度不变，右侧留下一条空白。
- * 计算弹窗固有宽度时保留 360px；视口确定后铺满可用宽度，包括纵向滚动条占位后的窄窗口。
+ * Chromium 根据文档固有宽度调整工具栏。展开后超过 600px 的内容在面板内滚动，
+ * 以免浏览器把新增滚动条算入弹窗宽度，导致外框跳动。
  */
+:global(html[data-toolbar-popup]) {
+  width: 360px;
+}
 .popup {
   width: 360px;
   min-width: 100%;
   max-width: 100%;
+  max-height: 600px;
+  overflow-y: auto;
 }
 
 @media (pointer: fine) {

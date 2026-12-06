@@ -1,8 +1,10 @@
 import { attachBilingualBlock, inlineTranslationText, isBilingualElement, removeBilingualNode, updateBilingualVariant } from './bilingual'
+import { acquireBlockDirection, setTranslationDirection } from './text-direction'
 import { inlineUnitFor, isInlineUnitCurrent, parseInlineResult } from './inline-units'
 import type { BilingualStyle, TranslationDisplayMode } from './preferences-extra'
 import { isReadableElement } from './reading-context'
 import { isExcludedElement } from './sites'
+import { postUiTask, visitUiItems } from './live-task-scheduler'
 
 const HOVER_BLOCK_SELECTOR = 'p, li, blockquote, h1, h2, h3, h4, h5, h6, td, th, dd, dt, figcaption'
 const HOVER_STYLE_ATTR = 'data-wt-hover-style'
@@ -38,6 +40,7 @@ export interface HoverTranslator {
 }
 
 interface HoverRecord {
+  readonly releaseDirection?: () => void
   readonly changes?: readonly { node: Text; original: string; applied: string }[]
   readonly sourceNodes?: readonly { node: Text; data: string }[]
   readonly bilingualEl?: HTMLElement
@@ -117,7 +120,9 @@ export function createHoverTranslator(options: HoverTranslatorOptions): HoverTra
   let timer: ReturnType<typeof setTimeout> | undefined
   let lastTarget: HTMLElement | undefined
   let suppressedTarget: HTMLElement | undefined
-  let hoverEpoch = 0
+  let previewTask: AbortController | undefined
+  let styleTask: AbortController | undefined
+  let pendingStyle: BilingualStyle | undefined
   let navHref = typeof location === 'undefined' ? '' : location.href
   let navEpoch = 0
   let ownedStyle: HTMLStyleElement | undefined
@@ -153,6 +158,11 @@ export function createHoverTranslator(options: HoverTranslatorOptions): HoverTra
   }
 
   let mutationObserver: MutationObserver | undefined
+  function disconnectIdleObserver(): void {
+    if (translated.size || activeRequests.size) return
+    mutationObserver?.disconnect()
+    mutationObserver = undefined
+  }
   const isBilingualMutation = (rec: MutationRecord): boolean => {
     const nodes = [...rec.addedNodes, ...rec.removedNodes]
     return nodes.length > 0 && nodes.every((n) => isBilingualElement(n))
@@ -203,10 +213,7 @@ export function createHoverTranslator(options: HoverTranslatorOptions): HoverTra
       }
     }
     for (const el of dropElements) restoreElement(el)
-    if (translated.size === 0 && activeRequests.size === 0 && lastTarget === undefined) {
-      mutationObserver?.disconnect()
-      mutationObserver = undefined
-    }
+    disconnectIdleObserver()
   }
   const ensureObserver = (): void => {
     if (disposed || mutationObserver !== undefined || typeof MutationObserver !== 'function' || typeof document === 'undefined') {
@@ -220,6 +227,7 @@ export function createHoverTranslator(options: HoverTranslatorOptions): HoverTra
     const rec = translated.get(el)
     if (!rec) return
     translated.delete(el)
+    rec.releaseDirection?.()
     for (const { node } of rec.sourceNodes ?? []) {
       if (bilingualNodes.get(node)?.element === el) bilingualNodes.delete(node)
     }
@@ -243,7 +251,7 @@ export function createHoverTranslator(options: HoverTranslatorOptions): HoverTra
   }
 
   async function translateBlock(el: HTMLElement, startedNavEpoch: number): Promise<void> {
-    if (disposed || !options.isEnabled() || !el.isConnected || el.getRootNode() !== document || translated.has(el)) return
+    if (disposed || document.hidden || !options.isEnabled() || !el.isConnected || el.getRootNode() !== document || translated.has(el)) return
     if (syncNavEpoch() !== startedNavEpoch) return
     const snapshot = paragraphSource(el, options.isPageTranslated, (n) => nodeRecords.has(n))
     if (!snapshot) return
@@ -256,10 +264,10 @@ export function createHoverTranslator(options: HoverTranslatorOptions): HoverTra
     activeRequests.set(el, request)
     restoreMarker(el, 'data-wt-hover-preview', markerPriors)
     setMarker(el, 'data-wt-hover-loading', markerPriors)
-    try {
-      const result = await options.translateText(source.trim(), request.controller.signal)
+    const applyResult = (result: string | undefined): void => {
       if (
         disposed ||
+        document.hidden ||
         request.controller.signal.aborted ||
         activeRequests.get(el) !== request ||
         syncNavEpoch() !== startedNavEpoch ||
@@ -291,6 +299,7 @@ export function createHoverTranslator(options: HoverTranslatorOptions): HoverTra
           internalDomMutation = false
         }
         if (!bilingualEl) return
+        setTranslationDirection(bilingualEl)
         for (const { node, data } of sourceNodes) bilingualNodes.set(node, { element: el, data })
         translated.set(el, { bilingualEl, sourceNodes })
       } else {
@@ -306,9 +315,21 @@ export function createHoverTranslator(options: HoverTranslatorOptions): HoverTra
           change.node.data = change.applied
         }
         mutationObserver?.takeRecords()
-        translated.set(el, { changes })
+        translated.set(el, {
+          changes,
+          releaseDirection: acquireBlockDirection(
+            el,
+            changes.map(change => change.node),
+            undefined,
+            changes.map(change => change.original).join(' '),
+          ),
+        })
       }
       setMarker(el, 'data-wt-hover-translated', markerPriors)
+    }
+    try {
+      const result = await options.translateText(source.trim(), request.controller.signal)
+      await postUiTask(() => applyResult(result), request.controller.signal)
     } catch (error) {
       if (!request.controller.signal.aborted && !isAbortError(error)) {
         // Consume unexpected request error silently without surfacing an unhandled rejection
@@ -318,6 +339,7 @@ export function createHoverTranslator(options: HoverTranslatorOptions): HoverTra
         activeRequests.delete(el)
         restoreMarker(el, 'data-wt-hover-loading', markerPriors)
       }
+      disconnectIdleObserver()
     }
   }
 
@@ -327,10 +349,12 @@ export function createHoverTranslator(options: HoverTranslatorOptions): HoverTra
       req.controller.abort()
     }
     activeRequests.clear()
+    disconnectIdleObserver()
   }
 
   function clearPreview(abortRequests = true): void {
-    hoverEpoch += 1
+    previewTask?.abort()
+    previewTask = undefined
     clearTimeout(timer)
     timer = undefined
     if (lastTarget !== undefined) {
@@ -344,7 +368,7 @@ export function createHoverTranslator(options: HoverTranslatorOptions): HoverTra
   }
 
   function onMouseMove(event: MouseEvent): void {
-    if (!event.isTrusted) return
+    if (!event.isTrusted || document.hidden) return
     const nav = syncNavEpoch()
     if (!event.altKey) {
       clearPreview(false)
@@ -356,16 +380,23 @@ export function createHoverTranslator(options: HoverTranslatorOptions): HoverTra
     if (block === lastTarget || (block !== undefined && block === suppressedTarget)) return
     clearPreview(false)
     if (!block || translated.has(block) || activeRequests.has(block)) return
-    if (!paragraphSource(block, options.isPageTranslated, (n) => nodeRecords.has(n))) return
     lastTarget = block
-    acquireStyle()
-    ensureObserver()
-    setMarker(block, 'data-wt-hover-preview', markerPriors)
-    const epoch = hoverEpoch
-    timer = setTimeout(() => {
-      timer = undefined
-      if (epoch === hoverEpoch) void translateBlock(block, nav)
-    }, HOVER_DELAY_MS)
+    const { signal } = previewTask = new AbortController()
+    const due = Date.now() + HOVER_DELAY_MS
+    const onError = (error: unknown): void => { if (!signal.aborted) throw error }
+    void postUiTask(() => {
+      if (signal.aborted || document.hidden || !options.isEnabled() || !block.isConnected ||
+          !paragraphSource(block, options.isPageTranslated, (n) => nodeRecords.has(n))) {
+        if (!signal.aborted) clearPreview(false)
+        return
+      }
+      acquireStyle()
+      setMarker(block, 'data-wt-hover-preview', markerPriors)
+      timer = setTimeout(() => {
+        timer = undefined
+        void postUiTask(() => translateBlock(block, nav), signal).catch(onError)
+      }, Math.max(0, due - Date.now()))
+    }, signal).catch(onError)
   }
 
   function onClick(event: MouseEvent): void {
@@ -382,6 +413,9 @@ export function createHoverTranslator(options: HoverTranslatorOptions): HoverTra
 
   function restoreAll(): void {
     clearPreview(true)
+    styleTask?.abort()
+    styleTask = undefined
+    pendingStyle = undefined
     if (mutationObserver) processMutationRecords(mutationObserver.takeRecords())
     for (const el of [...translated.keys()]) {
       restoreElement(el)
@@ -395,6 +429,27 @@ export function createHoverTranslator(options: HoverTranslatorOptions): HoverTra
     clearPreview(false)
   }
 
+  function onVisibility(): void {
+    if (document.hidden) {
+      clearPreview(true)
+      styleTask?.abort()
+      styleTask = undefined
+    } else if (pendingStyle) setBilingualStyle(pendingStyle)
+  }
+
+  function setBilingualStyle(style: BilingualStyle): void {
+    styleTask?.abort()
+    pendingStyle = style
+    if (disposed || document.hidden || !translated.size) return
+    const task = styleTask = new AbortController()
+    visitUiItems(translated.values(), ({ bilingualEl }) => {
+      if (bilingualEl) updateBilingualVariant(bilingualEl, style)
+    }, () => {
+      pendingStyle = undefined
+      styleTask = undefined
+    }, task.signal)
+  }
+
   function dispose(): void {
     disposed = true
     restoreAll()
@@ -402,6 +457,7 @@ export function createHoverTranslator(options: HoverTranslatorOptions): HoverTra
     document.removeEventListener('click', onClick, true)
     document.removeEventListener('keyup', onKeyUp, true)
     document.removeEventListener('mouseleave', onDeactivate)
+    document.removeEventListener('visibilitychange', onVisibility)
     window.removeEventListener('blur', onDeactivate)
   }
 
@@ -415,16 +471,13 @@ export function createHoverTranslator(options: HoverTranslatorOptions): HoverTra
   document.addEventListener('click', onClick, true)
   document.addEventListener('keyup', onKeyUp, true)
   document.addEventListener('mouseleave', onDeactivate)
+  document.addEventListener('visibilitychange', onVisibility)
   window.addEventListener('blur', onDeactivate)
 
   return {
     restoreAll,
     hasTranslated: () => translated.size > 0,
     dispose,
-    setBilingualStyle(style) {
-      for (const { bilingualEl } of translated.values()) {
-        if (bilingualEl) updateBilingualVariant(bilingualEl, style)
-      }
-    },
+    setBilingualStyle,
   }
 }

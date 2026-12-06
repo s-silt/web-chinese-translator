@@ -1,6 +1,7 @@
 import { builtinHostPatterns } from './src/translation/dictionaries/index'
 import { createHash } from 'node:crypto'
-import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs'
+import { existsSync, readdirSync, readFileSync, rmSync, statSync } from 'node:fs'
+import { join } from 'node:path'
 import { defineConfig } from 'wxt'
 import { packTablesPlugin } from './scripts/pack-tables'
 import { stripVueStaticContentPlugin, VUE_COMPILER_OPTIONS } from './scripts/strip-vue-static-content'
@@ -52,7 +53,19 @@ function sourceFiles(path: string): string[] {
   const stat = statSync(absolute)
   if (stat.isFile()) return [path]
   if (!stat.isDirectory()) return []
-  return readdirSync(absolute).flatMap((name) => sourceFiles(`${path}/${name}`))
+  return walkDirectory(path, absolute)
+}
+
+function walkDirectory(prefix: string, absoluteDir: string): string[] {
+  const files: string[] = []
+  for (const entry of readdirSync(absoluteDir, { withFileTypes: true })) {
+    const rel = `${prefix}/${entry.name}`
+    if (excludedFromSources(rel)) continue
+    if (entry.isFile()) files.push(rel)
+    else if (entry.isDirectory()) files.push(...walkDirectory(rel, `${absoluteDir}/${entry.name}`))
+    else if (entry.isSymbolicLink()) files.push(...sourceFiles(rel))
+  }
+  return files
 }
 
 /**
@@ -77,13 +90,13 @@ export default defineConfig({
   modules: ['@wxt-dev/module-vue'],
   // 模板不生成字符串化的静态片段，Vue 运行时插入它们的 innerHTML 代码随之去掉（见 scripts/strip-vue-static-content.ts）
   vue: { vite: { template: { compilerOptions: VUE_COMPILER_OPTIONS } } },
-  vite: () => {
+  vite: ({ browser }) => {
     buildId ??= process.env.GCN_BUILD_ID || computeBuildId()
     return {
       define: { __GCN_BUILD_ID__: JSON.stringify(buildId) },
       plugins: [
         // 词典的 static / scoped 表改写成字符串，缩短词典脚本在 document_start 的编译与执行（见 scripts/pack-tables.ts）
-        packTablesPlugin(`${ROOT}/src/locales`),
+        packTablesPlugin(`${ROOT}/src/locales`, browser),
         stripVueStaticContentPlugin(),
       ],
     }
@@ -102,6 +115,7 @@ export default defineConfig({
       browser === 'firefox'
           ? ['storage', 'scripting']
         : ['storage', 'scripting', 'activeTab', 'contextMenus', 'alarms'],
+    ...(browser === 'firefox' ? {} : { optional_permissions: ['tabCapture', 'offscreen'] }),
     host_permissions:
       browser === 'firefox' ? [...GITHUB_ORIGINS] : [...GITHUB_ORIGINS, ...builtinHostPatterns()],
     optional_host_permissions: browser === 'firefox' ? [] : ['https://*/*', 'http://*/*'],
@@ -143,6 +157,21 @@ export default defineConfig({
         }
       : {}),
   }),
+  hooks: {
+    'build:publicAssets': (wxt, files) => {
+      if (wxt.config.browser !== 'firefox') return
+      for (let i = files.length - 1; i >= 0; i -= 1) {
+        if (/^dictionaries[\\/]/.test(files[i]!.relativeDest)) files.splice(i, 1)
+      }
+    },
+    'build:done': (wxt, output) => {
+      if (wxt.config.browser !== 'firefox') return
+      for (let i = output.publicAssets.length - 1; i >= 0; i -= 1) {
+        if (/^dictionaries[\\/]/.test(output.publicAssets[i]!.fileName)) output.publicAssets.splice(i, 1)
+      }
+      rmSync(join(wxt.config.outDir, 'dictionaries'), { recursive: true, force: true })
+    },
+  },
   zip: {
     includeSources: SOURCES,
   },

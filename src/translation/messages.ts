@@ -1,4 +1,5 @@
 import { isGitHubPageState, type GitHubPageAction, type GitHubPageState } from '../shared/messages'
+import type { MediaAction, MediaStatus } from './live-media'
 import {
   isBilingualStyle,
   isDisplayMode,
@@ -7,6 +8,8 @@ import {
   isInputTriggerMode,
   normalizeInputTriggerHotkey,
   isModelList,
+  isModelId,
+  normalizeBaseUrl,
   isModelProfileList,
   isPageCharLimit,
   isPromptGlossaryList,
@@ -49,6 +52,7 @@ export const TRANSLATION_PERMISSION_REMOVED_ERROR = '翻译所需的访问权限
 export const NOTHING_TO_TOGGLE_ERROR = '本页没有可切换的翻译'
 
 export interface PageModes {
+  readonly video?: boolean
   readonly enabled: boolean
   readonly hover?: boolean
   readonly fixed: boolean
@@ -57,21 +61,34 @@ export interface PageModes {
   readonly smart: boolean
   readonly floating?: boolean
   readonly input?: boolean
+  readonly readingLanguage?: TargetLanguage
   /** fixed === true 时页面可立即用于词典替换的完整词条表（含 COMMON_UI 底表）。 */
   readonly fixedEntries?: Readonly<Record<string, string>>
 }
 
 export type PageAction = 'restore' | 'resume' | 'retry-failed'
+export type { MediaAction } from './live-media'
+export type MediaScene = 'github' | 'article' | 'vod' | 'live' | 'meeting'
+export interface MediaState extends MediaStatus {
+  scene: MediaScene
+}
+export interface MediaActionResult { gestureRequired?: boolean; markdown?: string }
 
 export type TranslationMessage =
+  | { type: 'wt:media-scene' }
+  | { type: 'wt:media-action'; action: MediaAction; tabId: number; url: string; documentId: string; enabled?: boolean }
   | { type: 'wt:get-config' }
   | { type: 'wt:page-modes' }
+  | { type: 'wt:video-track' }
+  | { type: 'wt:video-page-audio'; action: 'status' | 'stop' }
+  | { type: 'wt:video-audio'; action: 'status' | 'prepare' | 'cancel' | 'start' | 'stop'; tabId?: number; url?: string; requestId?: string; viewId?: string }
   | {
       type: 'wt:save-config'
       patch: TranslationConfigPatch
       expectedGlossary?: TranslationConfig['promptGlossary']
       expectedInputProfile?: { id: string; baseUrl: string }
       apiKey?: string
+      asrApiKey?: string
       customHeaders?: Readonly<Record<string, string>>
       expectedConnection?: { baseUrl: string; model: string; requestOptionsKey?: string }
     }
@@ -88,6 +105,7 @@ export type TranslationMessage =
   | {
       type: 'wt:translate'
       mode: 'selection' | 'auto' | 'input' | 'hover'
+      captions?: true
       texts: string[]
       requestId?: string
       page?: PageContext
@@ -146,6 +164,10 @@ export type CustomHeadersState = 'none' | 'ready' | 'different-origin' | 'unavai
 export type TranslationFailure = { ok: false; error: string; code?: FailureCode; retryAfterMs?: number }
 
 interface ReplyFields {
+  active?: boolean
+  tabId?: number
+  url?: string
+  track?: string | null
   texts?: string[]
   models?: string[]
   /** 其中由缓存提供、未花费接口额度的字符数。 */
@@ -177,6 +199,11 @@ interface ConfigPayload {
 }
 
 interface TranslationPayloads {
+  'wt:media-scene': MediaState & { tabId?: number; url?: string; documentId?: string }
+  'wt:media-action': MediaActionResult
+  'wt:video-page-audio': { active: boolean }
+  'wt:video-audio': { active: boolean; tabId?: number; url?: string; problem?: 'overload' | 'service' | 'gesture' | 'fresh-tab' }
+  'wt:video-track': { track: string | null }
   'wt:get-config': ConfigPayload
   'wt:save-config': ConfigPayload
   'wt:set-site-auto': ConfigPayload
@@ -213,11 +240,13 @@ export type TranslationReply<T extends TranslationMessage['type'] = TranslationM
   | TranslationFailure
 
 export type ContentTranslationMessage =
+  | { type: 'wt:video-audio-feed'; active: boolean; url: string; text?: string; problem?: 'overload' | 'service' }
   | { type: 'wt:show-selection'; text: string; error?: string; manualSelectionId?: string }
   | { type: 'wt:page-action'; action: PageAction; url?: string }
   | { type: 'wt:refresh' }
   | { type: 'wt:stop' }
   | { type: 'wt:status' }
+  | { type: 'wt:media-view'; url: string; action?: MediaAction; enabled?: boolean }
   | { type: 'wt:read-selection' }
   | { type: 'wt:refresh-input-frame' }
   | { type: 'wt:stop-input-frame' }
@@ -253,6 +282,8 @@ export interface PageTranslationStatus {
 }
 
 interface ContentPayloads {
+  'wt:video-audio-feed': AckPayload
+  'wt:media-view': MediaState & MediaActionResult
   'wt:show-selection': AckPayload
   'wt:page-action': AckPayload
   'wt:refresh': AckPayload
@@ -310,6 +341,9 @@ function isValidCustomHeaders(value: unknown): boolean {
 
 const PATCH_KEYS = new Set([
   'baseUrl',
+  'videoSubtitleEnabled',
+  'asrBaseUrl',
+  'asrModel',
   'model',
   'apiType',
   'temperature',
@@ -378,6 +412,11 @@ function isSaveConfig(value: unknown): boolean {
     if (patch[key] !== undefined && typeof patch[key] !== 'boolean') return false
   }
   if (!isOptionalApiKey(value.apiKey)) return false
+  if (!isOptionalApiKey(value.asrApiKey) || (value.asrApiKey !== undefined && patch.asrBaseUrl === undefined)) return false
+  if (patch.videoSubtitleEnabled !== undefined && typeof patch.videoSubtitleEnabled !== 'boolean') return false
+  if (patch.asrBaseUrl !== undefined && patch.asrBaseUrl !== '' &&
+    (typeof patch.asrBaseUrl !== 'string' || !normalizeBaseUrl(patch.asrBaseUrl))) return false
+  if (patch.asrModel !== undefined && patch.asrModel !== '' && !isModelId(patch.asrModel)) return false
   if (value.expectedGlossary !== undefined && (patch.promptGlossary === undefined || !isPromptGlossaryList(value.expectedGlossary))) return false
   if (value.expectedInputProfile !== undefined) {
     const profile = value.expectedInputProfile
@@ -441,6 +480,8 @@ function isInputTexts(value: unknown): value is string[] {
 }
 
 function isTranslateMessage(value: Record<string, unknown>): boolean {
+  if (value.captions !== undefined && (value.captions !== true || value.mode !== 'auto' ||
+    !isPageId(value.pageId) || !isRequestId(value.requestId) || value.page !== undefined)) return false
   if (value.mode === 'hover') {
     return Object.keys(value).every((key) => HOVER_TRANSLATE_KEYS.has(key)) &&
       isRequestId(value.requestId) && isPageId(value.pageId) &&
@@ -501,9 +542,43 @@ function isOptionalPageTarget(value: Record<string, unknown>): boolean {
   return docUrl.length > 0 && docUrl.length <= 8192 && /^https?:\/\//.test(docUrl)
 }
 
+function isMediaAction(value: unknown): value is MediaAction {
+  return value === 'toggle' || value === 'pip' || value === 'transcript' || value === 'export' ||
+    value === 'bilingual' || value === 'font-increase' || value === 'font-decrease'
+}
+
+function isMediaState(value: Record<string, unknown>): boolean {
+  return (value.scene === 'github' || value.scene === 'article' || value.scene === 'vod' ||
+    value.scene === 'live' || value.scene === 'meeting') && typeof value.enabled === 'boolean' &&
+    typeof value.pip === 'boolean' && typeof value.transcript === 'boolean'
+}
+
+function isMediaResult(value: Record<string, unknown>, action: MediaAction | undefined): boolean {
+  return (value.gestureRequired === undefined || (action === 'pip' && typeof value.gestureRequired === 'boolean')) &&
+    (value.markdown === undefined || (action === 'export' && typeof value.markdown === 'string' && value.markdown.length <= 8_000_000))
+}
+
 export function isTranslationMessage(value: unknown): value is TranslationMessage {
   if (!isRecord(value) || typeof value.type !== 'string' || !value.type.startsWith('wt:')) return false
   switch (value.type) {
+    case 'wt:media-scene':
+      return Object.keys(value).length === 1
+    case 'wt:media-action':
+      return Object.keys(value).every(k => ['type','action','tabId','url','documentId','enabled'].includes(k)) &&
+        isMediaAction(value.action) && isAudioTarget(value) && isRequestId(value.documentId) &&
+        (value.enabled === undefined || (value.action === 'toggle' && typeof value.enabled === 'boolean'))
+    case 'wt:video-track':
+      return Object.keys(value).length === 1
+    case 'wt:video-page-audio':
+      return Object.keys(value).length === 2 && (value.action === 'status' || value.action === 'stop')
+    case 'wt:video-audio':
+      if (!Object.keys(value).every(key => ['type', 'action', 'tabId', 'url','requestId','viewId'].includes(key))) return false
+      if (value.viewId !== undefined && !isRequestId(value.viewId)) return false
+      if (value.requestId !== undefined && (!isRequestId(value.requestId) ||
+        !['start','prepare','cancel'].includes(String(value.action)))) return false
+      if ((value.action === 'prepare' || value.action === 'cancel') && !isRequestId(value.requestId)) return false
+      return (value.action === 'status' || value.action === 'prepare' || value.action === 'cancel' || value.action === 'start' || value.action === 'stop') &&
+        (value.action === 'status' && value.tabId === undefined && value.url === undefined || isAudioTarget(value))
     case 'wt:get-config':
     case 'wt:page-modes':
     case 'wt:clear-key':
@@ -625,15 +700,30 @@ function isOptionalHttpUrl(value: unknown): boolean {
   }
 }
 
+function isAudioTarget(value: Record<string, unknown>): boolean {
+  return typeof value.tabId === 'number' && Number.isSafeInteger(value.tabId) && value.tabId >= 0 &&
+    typeof value.url === 'string' && isOptionalHttpUrl(value.url)
+}
+
 export function isContentTranslationMessage(value: unknown): value is ContentTranslationMessage {
   if (!isRecord(value) || typeof value.type !== 'string' || !value.type.startsWith('wt:')) return false
   switch (value.type) {
+    case 'wt:media-view':
+      return Object.keys(value).every(k => k === 'type' || k === 'action' || k === 'url' || k === 'enabled') &&
+        typeof value.url === 'string' && isOptionalHttpUrl(value.url) &&
+        (value.action === undefined || isMediaAction(value.action)) &&
+        (value.enabled === undefined || (value.action === 'toggle' && typeof value.enabled === 'boolean'))
     case 'wt:show-selection':
       return (
         isBoundedString(value.text, 6000) &&
         isOptionalBoundedString(value.error, 500) &&
         (value.manualSelectionId === undefined || isRequestId(value.manualSelectionId))
       )
+    case 'wt:video-audio-feed':
+      return Object.keys(value).every(key => ['type', 'url', 'active', 'text','problem'].includes(key)) &&
+        (value.problem === undefined || (!value.active && (value.problem === 'overload' || value.problem === 'service'))) &&
+        typeof value.url === 'string' && isOptionalHttpUrl(value.url) && typeof value.active === 'boolean' &&
+        (value.text === undefined || (value.active && isBoundedString(value.text, 1500) && value.text.trim() !== ''))
     case 'wt:page-action':
       return isPageAction(value.action) && isOptionalHttpUrl(value.url)
     case 'wt:refresh':
@@ -698,6 +788,9 @@ export function isConfigShape(value: unknown): value is TranslationConfig {
     typeof value.proactiveAssistEnabled === 'boolean' &&
     typeof value.floatingButtonEnabled === 'boolean' &&
     typeof value.autoInteractionEnabled === 'boolean' &&
+    typeof value.videoSubtitleEnabled === 'boolean' &&
+    typeof value.asrBaseUrl === 'string' && (value.asrBaseUrl === '' || normalizeBaseUrl(value.asrBaseUrl) === value.asrBaseUrl) &&
+    (value.asrModel === '' || isModelId(value.asrModel)) &&
     typeof value.inputTranslationEnabled === 'boolean' &&
     isTargetLanguage(value.inputTargetLanguage) &&
     isSourceLanguage(value.inputSourceLanguage) &&
@@ -736,9 +829,11 @@ function isModes(value: unknown): value is PageModes {
     typeof value.auto === 'boolean' &&
     typeof value.selection === 'boolean' &&
     typeof value.smart === 'boolean' &&
+    (value.video === undefined || typeof value.video === 'boolean') &&
     (value.floating === undefined || typeof value.floating === 'boolean') &&
     (value.hover === undefined || typeof value.hover === 'boolean') &&
     (value.input === undefined || typeof value.input === 'boolean') &&
+    (value.readingLanguage === undefined || isTargetLanguage(value.readingLanguage)) &&
     (value.fixedEntries === undefined ||
       (isRecord(value.fixedEntries) &&
         Object.keys(value.fixedEntries).length <= MAX_FIXED_ENTRIES &&
@@ -800,6 +895,21 @@ export function isTranslationReply(value: unknown, message?: TranslationMessage)
   }
   if (message === undefined) return true
   switch (message.type) {
+    case 'wt:media-scene':
+      return isMediaState(value) && isOptionalPageTarget(value) &&
+        (value.tabId === undefined ? value.documentId === undefined : isRequestId(value.documentId)) &&
+        Object.keys(value).every(key => ['ok','scene','enabled','pip','transcript','tabId','url','documentId'].includes(key))
+    case 'wt:media-action':
+      return isMediaResult(value, message.action) && Object.keys(value).every(key =>
+        key === 'ok' || key === 'gestureRequired' || key === 'markdown')
+    case 'wt:video-page-audio':
+      return typeof value.active === 'boolean' && Object.keys(value).length === 2
+    case 'wt:video-audio':
+      return (value.problem === undefined || ['overload','service','gesture','fresh-tab'].includes(String(value.problem))) &&
+        typeof value.active === 'boolean' && (isAudioTarget(value) ||
+        (!value.active && value.tabId === undefined && value.url === undefined))
+    case 'wt:video-track':
+      return value.track === null || (typeof value.track === 'string' && value.track.length <= 8192)
     case 'wt:get-config':
     case 'wt:save-config':
     case 'wt:set-site-auto':
@@ -884,6 +994,8 @@ export function isContentTranslationReply(
   if (!isRecord(value) || typeof value.ok !== 'boolean') return false
   if (!value.ok) return typeof value.error === 'string'
   if (message?.type === 'wt:status') return isPageTranslationStatus(value.status)
+  if (message?.type === 'wt:media-view') return isMediaState(value) && isMediaResult(value, message.action) &&
+    Object.keys(value).every(key => ['ok','scene','enabled','pip','transcript','gestureRequired','markdown'].includes(key))
   if (message?.type === 'wt:read-selection') return typeof value.text === 'string'
   return (
     (value.status === undefined || isPageTranslationStatus(value.status)) &&

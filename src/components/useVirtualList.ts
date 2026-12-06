@@ -1,9 +1,7 @@
 import { computed, ref, shallowRef, toValue, watch, type ComputedRef, type MaybeRefOrGetter, type Ref } from 'vue'
 
-/** 渲染项：数据行，或连续若干未渲染行的占位（高度 = 行数 × 行高） */
-export type VirtualItem<T> =
-  | { readonly kind: 'row'; readonly index: number; readonly data: T }
-  | { readonly kind: 'gap'; readonly key: symbol; readonly height: number }
+import { virtualItems, virtualRange, type VirtualWindowItem, type VirtualRange } from './virtual-window'
+export type VirtualItem<T> = VirtualWindowItem<T>
 
 export interface VirtualListOptions<T> {
   /** 全部数据 */
@@ -27,11 +25,6 @@ export interface VirtualList<T> {
   pin(index: number): void
 }
 
-interface Range {
-  readonly start: number
-  readonly end: number
-}
-
 /** 焦点所在的行：获得焦点时的序号与数据的键 */
 interface FocusedRow {
   readonly index: number
@@ -39,16 +32,6 @@ interface FocusedRow {
 }
 
 const DEFAULT_OVERSCAN = 6
-
-/**
- * 占位的 key：首个渲染行之前、末个渲染行之后，以及焦点行在范围之前 / 之后时它与范围之间。
- * 焦点行两侧的占位分开取键：焦点行从范围一侧跳到另一侧时，复用的节点前后顺序不变，
- * 焦点行不被移动（移动 DOM 节点会让其中的输入框失去焦点）
- */
-const GAP_BEFORE = Symbol('before')
-const GAP_AFTER_PIN = Symbol('after-pin')
-const GAP_BEFORE_PIN = Symbol('before-pin')
-const GAP_AFTER = Symbol('after')
 
 /** 行高差不到半像素不更新：避免占位高度随舍入来回变 */
 const MEASURE_TOLERANCE = 0.5
@@ -71,15 +54,9 @@ export function useVirtualList<T>(options: VirtualListOptions<T>): VirtualList<T
   const keyOf = (item: T, index: number): unknown => (options.keyOf ? options.keyOf(item) : index)
 
   // 范围不变时返回原对象：不触发重算，滚动不让父组件重渲染
-  const range = computed<Range>((previous) => {
-    const count = toValue(options.source).length
-    const height = rowHeight.value
-    const visible = Math.ceil((viewportHeight.value || window.innerHeight) / height) + 1
-    // 数据变少、滚动位置还没收回时按末尾一屏算
-    const first = Math.min(Math.floor(scrollTop.value / height), Math.max(0, count - visible))
-    const start = Math.max(0, first - overscan)
-    const end = Math.min(count, first + visible + overscan)
-    return previous?.start === start && previous.end === end ? previous : { start, end }
+  const range = computed<VirtualRange>((previous) => {
+    const next = virtualRange(toValue(options.source).length,scrollTop.value,viewportHeight.value || window.innerHeight,rowHeight.value,overscan)
+    return previous?.start === next.start && previous.end === next.end ? previous : next
   })
 
   /** 焦点行的当前序号：数据变动后按键重新查找，找不到（已删除）时不保留 */
@@ -98,37 +75,7 @@ export function useVirtualList<T>(options: VirtualListOptions<T>): VirtualList<T
     if (focused.value !== undefined && index === undefined) focused.value = undefined
   })
 
-  /** 要渲染的序号（升序）：范围内的行；焦点行在范围外时加上它与相邻的行 */
-  const indexes = computed(() => {
-    const count = toValue(options.source).length
-    const { start, end } = range.value
-    const inRange = Array.from({ length: end - start }, (_, offset) => start + offset)
-    const pin = pinned.value
-    if (pin === undefined || (pin >= start && pin < end)) return inRange
-    const near = [pin - 1, pin, pin + 1].filter(
-      (index) => index >= 0 && index < count && (index < start || index >= end),
-    )
-    return pin < start ? [...near, ...inRange] : [...inRange, ...near]
-  })
-
-  const items = computed(() => {
-    const source = toValue(options.source)
-    const pin = pinned.value
-    // 中间的占位只有一处：焦点行与范围之间
-    const middle = pin !== undefined && pin < range.value.start ? GAP_AFTER_PIN : GAP_BEFORE_PIN
-    const result: VirtualItem<T>[] = []
-    const gap = (key: symbol, rows: number): void => {
-      result.push({ kind: 'gap', key, height: rows * rowHeight.value })
-    }
-    let next = 0
-    for (const index of indexes.value) {
-      if (index > next) gap(next === 0 ? GAP_BEFORE : middle, index - next)
-      result.push({ kind: 'row', index, data: source[index]! })
-      next = index + 1
-    }
-    if (source.length > next) gap(GAP_AFTER, source.length - next)
-    return result
-  })
+  const items = computed(() => virtualItems(toValue(options.source),range.value,rowHeight.value,pinned.value))
 
   function measure(element: HTMLElement): void {
     viewportHeight.value = element.clientHeight

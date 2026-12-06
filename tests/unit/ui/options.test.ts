@@ -3,8 +3,12 @@ import { nextTick } from 'vue'
 import { fakeBrowser } from 'wxt/testing/fake-browser'
 import { clearToasts } from '../../../src/components/toast'
 import zhCN from '../../../src/i18n/zh-CN'
+import { MESSAGES } from '../../../src/i18n'
 import { EXPORT_FILE_NAME } from '../../../src/shared/custom-entries'
 import { REPOSITORY_URL } from '../../../src/shared/extension'
+import { DEFAULT_TRANSLATION_CONFIG } from '../../../src/translation/config'
+import { isTranslationMessage } from '../../../src/translation/messages'
+import { emptyUsageStats } from '../../../src/translation/usage-stats'
 import {
   customEntriesItem,
   getCustomEntries,
@@ -93,15 +97,39 @@ describe.skipIf(!App)('设置页组件', () => {
   })
 
   describe('布局', () => {
-    it('默认常用设置；分区保留单实例及原有控件', async () => {
+    beforeEach(() => {
+      vi.spyOn(fakeBrowser.runtime, 'sendMessage').mockImplementation(async (message: unknown) => {
+        if (!isTranslationMessage(message)) return undefined
+        switch (message.type) {
+          case 'wt:get-config':
+            return { ok: true, config: DEFAULT_TRANSLATION_CONFIG, keyState: 'none', hasKey: false }
+          case 'wt:video-audio':
+            if (message.action === 'status') return { ok: true, active: false }
+            break
+          case 'wt:get-usage-stats':
+            return { ok: true, usageStats: emptyUsageStats() }
+          case 'wt:get-cache-stats':
+            return { ok: true, cacheStats: { entries: 0, approxBytes: 0, expired: 0, hosts: [] } }
+        }
+        return undefined
+      })
+    })
+
+    it('默认显示网页与输入翻译，五个流程保留原有控件', async () => {
       const wrapper = await render()
       expect(wrapper.get('h1').text()).toBe('网页汉化助手')
-      expect(headings(wrapper)).toEqual(['基础界面词库', '常用设置', 'GitHub 规则', '排除路径（GitHub）', '自定义词条（GitHub）', '外观', '关于'])
+      expect(headings(wrapper)).toEqual([zhCN.optFlowDictionary, zhCN.optFlowWeb, zhCN.wtStyleLabel, 'GitHub 规则',
+        '排除路径（GitHub）', '自定义词条（GitHub）', zhCN.optFlowAppearance, zhCN.wtLearnSection, '关于'])
+      expect(wrapper.findAll('.options-nav-group').at(0)?.findAll('a').map(link => link.text())).toEqual([
+        zhCN.optFlowAppearance, zhCN.optFlowWeb, zhCN.optFlowVideo, zhCN.wtLearnSection, zhCN.optFlowProfiles, zhCN.optFlowDictionary,
+      ])
       expect(wrapper.get('[data-test="wt-general-view"]').isVisible()).toBe(true)
       expect(wrapper.get('[data-test="wt-model-view"]').isVisible()).toBe(false)
       expect(wrapper.get('[data-test="wt-sites-view"]').isVisible()).toBe(false)
-      expect(wrapper.findAll('[role="switch"]')).toHaveLength(32)
+      expect(wrapper.findAll('[role="switch"]')).toHaveLength(110)
+      expect(wrapper.get('[data-test="wt-hover-translate"] [role="switch"]').attributes('aria-checked')).toBe('false')
       expect(wrapper.find('[data-test="wt-video-subtitles-toggle"]').exists()).toBe(false)
+      expect(wrapper.find('[data-test="wt-video-captions"]').exists()).toBe(false)
       expect(wrapper.get('[data-test="wt-input-translation-toggle"] [role="switch"]').attributes('aria-checked')).toBe('false')
       expect(wrapper.get('[data-test="wt-dict-devin"]').find('[role="switch"]').exists()).toBe(true)
       expect(wrapper.get('[data-test="wt-dict-cursor"]').find('[role="switch"]').exists()).toBe(true)
@@ -111,7 +139,9 @@ describe.skipIf(!App)('设置页组件', () => {
       expect(wrapper.find('[data-test="wt-page-limit"]').exists()).toBe(true)
       expect(wrapper.findAll('[data-test="wt-input-trigger-mode"]')).toHaveLength(1)
       expect(wrapper.find('[data-test="wt-input-trigger-hotkey"]').exists()).toBe(false)
-      expect(wrapper.findAll('[role="combobox"]')).toHaveLength(15)
+      expect(wrapper.findAll('[role="combobox"]')).toHaveLength(16)
+      expect(wrapper.get('[data-test="wt-display-mode"]').isVisible()).toBe(true)
+      expect(wrapper.get('[data-test="wt-style-select"]').isVisible()).toBe(true)
       expect(wrapper.find('[data-test="wt-assist-mode"]').exists()).toBe(true)
       expect(wrapper.find('[data-test="wt-shortcuts"]').exists()).toBe(true)
       expect(wrapper.text()).toContain('已开启的停输自动替换不受影响')
@@ -139,16 +169,29 @@ describe.skipIf(!App)('设置页组件', () => {
     })
 
     it.each([
-      ['en', 'Web Chinese Translator', ['Built-in UI glossary', 'General settings', 'GitHub rules', 'Excluded paths (GitHub)', 'Custom entries (GitHub)', 'Appearance', 'About'], 'Upstream (github-chinese)'],
-      ['zh-TW', '網頁漢化助手', ['基礎介面詞庫', '常用設定', 'GitHub 規則', '排除路徑（GitHub）', '自訂詞條（GitHub）', '外觀', '關於'], 'GitHub 漢化上游'],
+      ['en', 'Web Chinese Translator', ['GitHub rules', 'Excluded paths (GitHub)', 'Custom entries (GitHub)'], 'Upstream (github-chinese)'],
+      ['zh-TW', '網頁漢化助手', ['GitHub 規則', '排除路徑（GitHub）', '自訂詞條（GitHub）'], 'GitHub 漢化上游'],
     ] as const)('界面语言随设置（如在弹出页修改）切换：%s', async (uiLanguage, title, sections, repository) => {
       const wrapper = await render()
       await updateSettings({ uiLanguage })
       await settle()
       expect(wrapper.get('h1').text()).toBe(title)
-      expect(headings(wrapper)).toEqual(sections)
+      const labels = MESSAGES[uiLanguage]
+      expect(headings(wrapper)).toEqual([labels.optFlowDictionary, labels.optFlowWeb, labels.wtStyleLabel,
+        ...sections, labels.optFlowAppearance, labels.wtLearnSection, labels.about])
       expect(wrapper.get('dt').text()).toBe(repository)
       expect(document.documentElement.lang).toBe(uiLanguage)
+    })
+
+    it.each([
+      ['ja', ['言語と外観', 'ウェブページと入力テキストの翻訳', '動画・ライブ配信・音声同時通訳', '語学学習', 'モデルと音声認識の接続先プロファイル', '辞書と用語集']],
+      ['ko', ['언어 및 화면 설정', '웹페이지 및 입력 텍스트 번역', '동영상, 실시간 방송 및 음성 동시통역', '언어 학습', '모델 및 음성 인식 엔드포인트 프로필', '사전 및 용어집']],
+    ] as const)('%s 界面的六个流程使用本地化导航名称', async (uiLanguage, labels) => {
+      await settingsItem.setValue({ ...ZH_SETTINGS, uiLanguage })
+      const wrapper = await render()
+      const nav = wrapper.get(`nav[aria-label="${MESSAGES[uiLanguage].navSections}"]`)
+      expect(nav.findAll('a').map(link => link.text())).toEqual(labels)
+      expect(nav.get('[aria-current="page"]').text()).toBe(labels[1])
     })
 
     it('外观随设置', async () => {
@@ -160,26 +203,32 @@ describe.skipIf(!App)('设置页组件', () => {
       expect(document.documentElement.dataset.theme).toBe('light')
     })
 
-    it('导航与hash只切换显示，保持唯一TranslationSection实例', async () => {
+    it('切换流程后显示对应控件，保持唯一 TranslationSection 实例', async () => {
       const wrapper = await render()
       const element = wrapper.getComponent({ name: 'TranslationSection' }).element
       expect(wrapper.get('[data-test="nav-wt-general-title"]').attributes('aria-current')).toBe('page')
       expect(wrapper.get('[data-test="wt-general-view"]').isVisible()).toBe(true)
       await wrapper.get('[data-test="nav-wt-title"]').trigger('click')
       await settle()
+      await vi.dynamicImportSettled()
       expect(window.location.hash).toBe('#wt-title')
+      expect(wrapper.get('input[type="password"][data-test="wt-video-asr-key"]').isVisible()).toBe(true)
+      expect(wrapper.get('[data-test="wt-profile-name-input"]').isVisible()).toBe(true)
       expect(wrapper.get('[data-test="wt-model-view"]').isVisible()).toBe(true)
       expect(wrapper.get('[data-test="wt-general-view"]').isVisible()).toBe(false)
       await wrapper.get('[data-test="nav-wt-dictionary-title"]').trigger('click')
       await settle()
       expect(wrapper.get('[data-test="wt-sites-view"]').isVisible()).toBe(true)
       expect(wrapper.get('section[aria-labelledby="wt-dictionary-title"]').isVisible()).toBe(true)
+      expect(wrapper.get('[data-test="wt-glossary-source"]').isVisible()).toBe(true)
+      expect(wrapper.get('[data-test="wt-video-asr-key"]').isVisible()).toBe(false)
       window.location.hash = '#appearance-title'
       window.dispatchEvent(new HashChangeEvent('hashchange'))
       await settle()
       expect(wrapper.get('[data-test="nav-appearance-title"]').attributes('aria-current')).toBe('page')
       expect(wrapper.get('.wt-settings-sections').isVisible()).toBe(false)
       expect(wrapper.get('section[aria-labelledby="appearance-title"]').isVisible()).toBe(true)
+      expect(wrapper.get('[data-test="ui-language"]').isVisible()).toBe(true)
       expect(wrapper.findAllComponents({ name: 'TranslationSection' })).toHaveLength(1)
       expect(wrapper.getComponent({ name: 'TranslationSection' }).element).toBe(element)
     })
@@ -194,6 +243,29 @@ describe.skipIf(!App)('设置页组件', () => {
       await settle()
       expect(wrapper.get('[data-test="wt-general-view"]').isVisible()).toBe(true)
       expect(wrapper.get('[data-test="nav-wt-general-title"]').attributes('aria-current')).toBe('page')
+    })
+
+    it.each([
+      ['wt-general-title', 'wt-general-title', '[data-test="wt-page-limit"]'],
+      ['wt-video-title', 'wt-video-title', '[data-test="wt-video-captions"] [role="switch"]'],
+      ['wt-title', 'wt-title', '[data-test="wt-model-input"]'],
+      ['wt-dictionary-title', 'wt-dictionary-title', '[data-test="wt-dict-colab"] [role="switch"]'],
+      ['wt-site-settings-title', 'wt-dictionary-title', '[data-test="wt-site-scope-mode"]'],
+      ['wt-tools-title', 'wt-tools-title', '[data-test="wt-backup-export"]'],
+    ])('#%s 直接聚焦对应分区并显示可操作的控件', async (anchor, nav, selector) => {
+      window.history.replaceState(null, '', `#${anchor}`)
+      const wrapper = await render()
+      await vi.dynamicImportSettled()
+      await settle()
+      expect(wrapper.findAll('nav a[aria-current="page"]')).toHaveLength(1)
+      expect(wrapper.get('nav a[aria-current="page"]').attributes('href')).toBe(`#${nav}`)
+      const target = wrapper.get(`#${anchor}`)
+      expect(document.activeElement).toBe(target.element)
+      const control = wrapper.get(selector)
+      expect(target.element.closest('section')?.contains(control.element)).toBe(true)
+      expect(control.element.matches('input, button, select, textarea')).toBe(true)
+      expect(control.isVisible()).toBe(true)
+      expect(control.element.matches(':disabled')).toBe(false)
     })
 
     it.each([

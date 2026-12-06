@@ -29,6 +29,7 @@
         "fast-check": "^4.11.0",
         "globals": "^17.14.0",
         "happy-dom": "^21.0.4",
+        "jszip": "3.10.2",
         "lexical": "0.53.0",
         "magic-string": "^1.4.5",
         "prettier": "^3.9.10",

@@ -1,6 +1,7 @@
 import { closePersistentContext } from './persistent-context'
 import { execFileSync } from 'node:child_process'
 import { chromium, expect, test } from '@playwright/test'
+import { withNativeForegroundLock } from './fixtures'
 import { OWNED_CAPTION_ACTIVATION_SCRIPT } from './native-activation'
 
 test('原生窗口激活：拒绝错误 PID、无效窗口及非标题栏，正常单击仅激活所属窗口', async () => {
@@ -40,15 +41,18 @@ $afterRejected=[OwnedCaptionActivation]::GetForegroundWindow().ToInt64()
 $positive=Invoke-OwnedCaptionActivation -TargetPid ${targetPid} -TargetHwnd $target.ToInt64()
 [pscustomobject]@{target=$target.ToInt64();before=$before;afterRejected=$afterRejected;wrongPid=$wrongPid;invalidWindow=$invalidWindow;nonCaptionEvents=$nonCaption;positive=$positive}|ConvertTo-Json -Depth 5 -Compress
 `
-    const result = JSON.parse(execFileSync('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', script], {
-      encoding: 'utf8', timeout: 25_000, windowsHide: true,
-    })) as {
-      target: number; before: number; afterRejected: number
-      wrongPid: { visibleOwnedCaption: boolean; mouseEventsSent: number }
-      invalidWindow: { visibleOwnedCaption: boolean; mouseEventsSent: number }
-      nonCaptionEvents: number
-      positive: { visibleOwnedCaption: boolean; mouseEventsSent: number; foregroundAfter: number }
-    }
+    const result = await withNativeForegroundLock(async () => {
+      await page.bringToFront()
+      return JSON.parse(execFileSync('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', script], {
+        encoding: 'utf8', timeout: 25_000, windowsHide: true,
+      })) as {
+        target: number; before: number; afterRejected: number
+        wrongPid: { visibleOwnedCaption: boolean; mouseEventsSent: number }
+        invalidWindow: { visibleOwnedCaption: boolean; mouseEventsSent: number }
+        nonCaptionEvents: number
+        positive: { visibleOwnedCaption: boolean; mouseEventsSent: number; foregroundAfter: number }
+      }
+    })
     await test.info().attach('native-activation-results', { body: Buffer.from(JSON.stringify(result)), contentType: 'application/json' })
     expect(result.wrongPid).toMatchObject({ visibleOwnedCaption: false, mouseEventsSent: 0 })
     expect(result.invalidWindow).toMatchObject({ visibleOwnedCaption: false, mouseEventsSent: 0 })

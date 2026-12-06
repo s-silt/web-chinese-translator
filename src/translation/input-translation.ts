@@ -49,6 +49,8 @@ import {
 } from './ui-surface'
 
 export { isCandidateDraft } from './target-language'
+import { createInputLearningExtras, INPUT_LEARNING_CSS, type InputLearningHooks } from './learning-input-coach'
+import type { UiLanguage } from '../shared/locale'
 
 export interface InputTranslationWatcher extends LiveTranslationWatcher {
   translateAndReplace(): boolean
@@ -64,6 +66,9 @@ export interface InputTranslationOptions extends Omit<LiveTranslationOptions, 't
   readonly autoPreview?: () => boolean
   readonly sourceLanguage?: () => SourceLanguage
   readonly targetLanguage?: () => TargetLanguage
+  /** 语言学习：胶囊条、楼层语境与写作点拨 */
+  readonly learning?: InputLearningHooks
+  readonly uiLanguage?: () => UiLanguage
   readonly replaceKey?: () => string
   readonly replaceMode?: () => InputReplaceMode
   readonly autoReplaceDelayMs?: () => number
@@ -682,7 +687,7 @@ export function createInputTranslation(options: InputTranslationOptions): InputT
     | undefined
 
   const { host, shadow, style } = createShadowHost(
-    INPUT_POPOVER_CSS,
+    `${INPUT_POPOVER_CSS}${INPUT_LEARNING_CSS}`,
     options.appearance?.() ?? DEFAULT_SURFACE_PREFERENCES,
   )
 
@@ -746,15 +751,20 @@ export function createInputTranslation(options: InputTranslationOptions): InputT
     opt.textContent = TARGET_LANGUAGE_NATIVE_LABEL[lang]
     langSelect.append(opt)
   }
-  langSelect.addEventListener('change', (event) => {
-    if (disposed || !event.isTrusted || replacementBusy || !backupState || !activeField) return
-    const next = langSelect.value
-    if (!isTargetLanguage(next) || next === backupState.language || backupState.field !== activeField) return
+  function switchLanguage(next: TargetLanguage): void {
+    if (disposed || replacementBusy || !backupState || !activeField) return
+    if (next === backupState.language || backupState.field !== activeField) return
     activeField.focus({ preventScroll: true })
     if (focusedField() !== activeField || !isCurrentEditable(activeField) || readFieldValue(activeField) !== backupState.inserted) return
     if (next === options.sourceLanguage?.()) restoreOriginal()
     else startTranslationForField(activeField, true, next)
+  }
+  langSelect.addEventListener('change', (event) => {
+    if (!event.isTrusted || !isTargetLanguage(langSelect.value)) return
+    options.learning?.used(langSelect.value)
+    switchLanguage(langSelect.value)
   })
+  const learningExtras = options.learning === undefined ? undefined : createInputLearningExtras(options.learning, options.t, switchLanguage)
 
   const autoHintNode = document.createElement('span')
   autoHintNode.className = 'auto-hint'
@@ -907,6 +917,7 @@ export function createInputTranslation(options: InputTranslationOptions): InputT
       statusNode.textContent = ''
       statusNode.className = 'status'
       actions.textContent = ''
+      learningExtras?.clear()
       host.style.setProperty('display', 'none', 'important')
     }
     if (disposed) {
@@ -919,6 +930,7 @@ export function createInputTranslation(options: InputTranslationOptions): InputT
     statusNode.textContent = ''
     statusNode.className = 'status'
     actions.textContent = ''
+    learningExtras?.clear()
   }
 
   function releasePendingManagedToken(): void {
@@ -981,6 +993,7 @@ export function createInputTranslation(options: InputTranslationOptions): InputT
     statusNode.className = 'status'
     statusNode.textContent = options.t('wtPanelLoading')
     actions.textContent = ''
+    learningExtras?.clear()
     showPopover()
   }
 
@@ -1001,6 +1014,14 @@ export function createInputTranslation(options: InputTranslationOptions): InputT
     actions.append(restoreButton)
     if (backupState) langSelect.value = backupState.language
     actions.append(langSelect)
+    const state = backupState
+    if (learningExtras !== undefined && state !== undefined) {
+      popover.append(learningExtras.element)
+      learningExtras.render(
+        { field: state.field, original: state.original, inserted: state.inserted, language: state.language, uiLanguage: options.uiLanguage?.() ?? 'en' },
+        () => backupState === state && host.isConnected,
+      )
+    }
     showPopover()
   }
 
@@ -1010,6 +1031,7 @@ export function createInputTranslation(options: InputTranslationOptions): InputT
     statusNode.className = 'status is-error'
     statusNode.textContent = message
     actions.textContent = ''
+    learningExtras?.clear()
     if (backupState && activeField === backupState.field && readFieldValue(activeField) === backupState.inserted) {
       langSelect.value = backupState.language
       actions.append(restoreButton, langSelect)

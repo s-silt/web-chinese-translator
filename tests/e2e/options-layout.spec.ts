@@ -11,7 +11,7 @@ test('跨来源档案在模型页打开独立草稿，放弃后保留原连接',
   await expect(page).toHaveURL(/options\.html#wt-title$/)
   const model = page.locator('[data-test="wt-model-input"]')
   await expect(model).toHaveValue('target-model')
-  await expect(page.locator('input[type="password"]')).toHaveValue('')
+  await expect(page.locator('input[aria-labelledby="wt-api-key-label"]')).toHaveValue('')
   await page.locator('[data-test="wt-discard-draft"]').click()
   await expect(model).toHaveValue('original-model')
 })
@@ -166,8 +166,8 @@ test('模型设置在各外观与宽窄视口下正常布局，保存按钮可�
         expect(main!.x).toBeGreaterThanOrEqual(side!.x + side!.width)
         expect(main!.width).toBeGreaterThan(500)
       }
-      await page.getByPlaceholder(/api\.example\.com|v1/).fill('https://api.example.com/v1')
-      await page.locator('input[type="password"]').fill('sk-e2e-fake')
+      await page.locator('input[aria-labelledby="wt-base-url-label"]').fill('https://api.example.com/v1')
+      await page.locator('input[aria-labelledby="wt-api-key-label"]').fill('sk-e2e-fake')
       await page.locator('[data-test="wt-model-input"]').fill('mock-model')
       const save = page.locator('[data-test="wt-save"]')
       await expect(save).toBeEnabled()
@@ -237,15 +237,15 @@ test('英文长文案、200% 缩放与窄窗明暗主题下区分未填模型、
     await page.screenshot({ path: test.info().outputPath(`options-unauthorized-en-${theme}-360.png`) })
 
     // 3) 保存校验失败保留全部草稿，不以纯颜色报错，且不暴露 API Key
-    await page.getByPlaceholder(/api\.example\.com|v1/).fill('http://insecure-non-loopback.example/v1')
-    await page.locator('input[type="password"]').fill(secret)
+    await page.locator('input[aria-labelledby="wt-base-url-label"]').fill('http://insecure-non-loopback.example/v1')
+    await page.locator('input[aria-labelledby="wt-api-key-label"]').fill(secret)
     await page.locator('[data-test="wt-model-input"]').fill('draft-model-keep')
     const save = page.locator('[data-test="wt-save"]')
     await save.scrollIntoViewIfNeeded()
     await save.click()
     await expect(page.locator('[role="alert"], [role="status"]').filter({ hasText: /invalid|value|Enter/i }).first()).toBeVisible()
-    await expect(page.getByPlaceholder(/api\.example\.com|v1/)).toHaveValue('http://insecure-non-loopback.example/v1')
-    await expect(page.locator('input[type="password"]')).toHaveValue(secret)
+    await expect(page.locator('input[aria-labelledby="wt-base-url-label"]')).toHaveValue('http://insecure-non-loopback.example/v1')
+    await expect(page.locator('input[aria-labelledby="wt-api-key-label"]')).toHaveValue(secret)
     await expect(page.locator('[data-test="wt-model-input"]')).toHaveValue('draft-model-keep')
     expect(await page.locator('body').innerText()).not.toContain(secret)
 
@@ -253,7 +253,7 @@ test('英文长文案、200% 缩放与窄窗明暗主题下区分未填模型、
     const badge = page.locator('[data-test="wt-draft-badge"]')
     await discard.click()
     await expect(page.locator('[data-test="wt-model-input"]')).toHaveValue('gpt-4o-mini')
-    await expect(page.locator('input[type="password"]')).toHaveValue('')
+    await expect(page.locator('input[aria-labelledby="wt-api-key-label"]')).toHaveValue('')
     await expect(page.locator('.wt-status-error')).toHaveCount(0)
     await expect(badge).toHaveCount(0)
 

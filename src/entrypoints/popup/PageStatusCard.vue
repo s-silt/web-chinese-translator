@@ -1,6 +1,7 @@
 <template>
   <section class="popup-card" aria-labelledby="wt-popup-title">
-    <h2 id="wt-popup-title" class="sr-only">{{ t('wtPageTitle') }}</h2>
+    <h2 id="wt-popup-title" :class="scene ? 'ui-subtitle' : 'sr-only'">{{ t(scene === 'github' ? 'popupSceneGithub' : scene === 'article' ? 'popupSceneArticle' : 'wtPageTitle') }}</h2>
+    <slot />
     <div class="popup-card-head">
       <span class="popup-card-host" :title="host || origin">{{ host || origin }}</span>
       <UiBadge :tone="sensitive ? 'attention' : wtStateTone(state)" dot live data-test="wt-page-state">
@@ -115,6 +116,7 @@ import {
   WT_STATE_MESSAGE,
 } from './useTranslationControls'
 
+defineProps<{ scene?: 'github' | 'article' }>()
 const { t, language } = useI18n()
 const {
   origin,

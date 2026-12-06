@@ -1,0 +1,3489 @@
+{
+  "_note": "人工复核 GPU 译文后的修正，由 apply.ts 落盘时套用。fixes：逐站逐词定下译文（二元组为 [zh-CN, zh-TW]，对象为按 14 语种代码精确覆盖）；drop：各语言一起删除的词条；dropHarvested：不收公开页采集词的站点（多为文章、API 标识符等内容）；zhTWReplace：新生成的繁体译文按序替换的用语（依 docs/GLOSSARY.zh-TW.md 与台湾通行说法）。",
+  "dropHarvested": [
+    "wikipedia",
+    "pkggodev"
+  ],
+  "drop": {
+    "fred": [
+      "Exchange"
+    ]
+  },
+  "zhTWReplace": [
+    [
+      "倉庫",
+      "儲存庫"
+    ],
+    [
+      "包註冊表",
+      "套件登錄庫"
+    ],
+    [
+      "容器註冊表",
+      "容器登錄庫"
+    ],
+    [
+      "新建立",
+      "新增"
+    ],
+    [
+      "新建",
+      "新增"
+    ],
+    [
+      "流水線",
+      "管線"
+    ],
+    [
+      "播客",
+      "Podcast"
+    ],
+    [
+      "充值",
+      "儲值"
+    ],
+    [
+      "提現",
+      "提領"
+    ],
+    [
+      "打開",
+      "開啟"
+    ],
+    [
+      "導航",
+      "導覽"
+    ],
+    [
+      "發佈",
+      "發布"
+    ]
+  ],
+  "fixes": {
+    "x": {
+      "Spaces": {
+        "zh-CN": "语音空间",
+        "zh-TW": "語音空間",
+        "ja": "スペース",
+        "ko": "스페이스",
+        "th": "ห้องพูดคุย",
+        "id": "Ruangan",
+        "ru": "Пространства"
+      },
+      "Create your Space": {
+        "zh-CN": "创建你的语音空间",
+        "zh-TW": "建立你的語音空間",
+        "de": "Space erstellen",
+        "ja": "スペースを作成"
+      },
+      "Start your Space": {
+        "zh-CN": "开启你的语音空间",
+        "zh-TW": "開啟你的語音空間",
+        "de": "Space starten",
+        "ja": "スペースを開始"
+      },
+      "Schedule Space": {
+        "zh-CN": "预约语音空间",
+        "zh-TW": "預約語音空間",
+        "ja": "スペースをスケジュール"
+      },
+      "Join this Space": {
+        "zh-CN": "加入此语音空间",
+        "zh-TW": "加入此語音空間",
+        "de": "Diesem Space beitreten",
+        "fr": "Rejoindre cet espace",
+        "ja": "このスペースに参加"
+      },
+      "End Space": {
+        "zh-CN": "结束语音空间",
+        "zh-TW": "結束語音空間",
+        "de": "Space beenden",
+        "ja": "スペースを終了"
+      },
+      "Record Space": {
+        "zh-CN": "录制语音空间",
+        "zh-TW": "錄製語音空間",
+        "id": "Rekam Space",
+        "ja": "スペースを録音"
+      },
+      "Space ended": {
+        "zh-CN": "语音空间已结束",
+        "zh-TW": "語音空間已結束",
+        "ja": "スペースは終了しました"
+      },
+      "Co-host": {
+        "de": "Co-Host",
+        "ru": "Соведущий",
+        "vi": "Đồng chủ trì",
+        "ar": "المضيف المشترك",
+        "id": "Penyelenggara Bersama",
+        "zh-CN": "联合主播",
+        "ja": "共同ホスト",
+        "ko": "공동 호스트",
+        "es": "Coadjunto",
+        "pt": "Co-anfitrião",
+        "it": "Coanfitrione"
+      },
+      "Volume": {
+        "ja": "音量",
+        "vi": "Âm lượng",
+        "ar": "حجم الصوت",
+        "th": "ระดับเสียง"
+      },
+      "Speakers": [
+        "发言人",
+        "發言者"
+      ],
+      "Speaker": [
+        "发言人",
+        "發言者"
+      ],
+      "Remove speaker": [
+        "移除发言人",
+        "移除發言者"
+      ],
+      "Post": [
+        "发帖",
+        "發文"
+      ],
+      "Highlight on your profile": [
+        "在个人资料中精选",
+        "在個人檔案中精選"
+      ],
+      "Unmute": {
+        "ar": "إلغاء السكت",
+        "th": "เปิดเสียง",
+        "id": "Buka Tutup",
+        "vi": "Mở tiếng",
+        "fr": "Désactiver le mute",
+        "de": "Entstummen",
+        "ko": "음소거 해제",
+        "pt": "Desmutar",
+        "ru": "Снять заглушку"
+      },
+      "Mute": {
+        "ar": "سكت",
+        "id": "Tutup",
+        "vi": "Tắt tiếng",
+        "fr": "Muet",
+        "ko": "음소거",
+        "ru": "Заглушить"
+      },
+      "Host": {
+        "id": "Pengatur",
+        "vi": "Chủ trì",
+        "zh-CN": "主播"
+      },
+      "Grok": {
+        "ja": "理解する"
+      }
+    },
+    "perplexity": {
+      "Spaces": {
+        "zh-CN": "空间",
+        "zh-TW": "空間",
+        "ja": "スペース",
+        "ar": "المجالات",
+        "th": "พื้นที่",
+        "id": "Ruangan",
+        "vi": "Không gian",
+        "ko": "공간",
+        "ru": "Пространства"
+      },
+      "Create a Space": [
+        "创建空间",
+        "建立空間"
+      ],
+      "New Space": {
+        "zh-CN": "新建空间",
+        "zh-TW": "新增空間",
+        "id": "Ruangan Baru"
+      },
+      "Space instructions": [
+        "空间说明",
+        "空間說明"
+      ],
+      "Threads in this Space": {
+        "zh-CN": "此空间中的对话",
+        "zh-TW": "此空間中的對話",
+        "it": "Thread in questo Space",
+        "th": "เธรดใน Space นี้",
+        "vi": "Cuộc trò chuyện trong Space này"
+      },
+      "Add to Space": {
+        "ja": "スペースに追加"
+      },
+      "Remove from Space": {
+        "ja": "スペースから削除"
+      },
+      "Threads": [
+        "对话",
+        "對話"
+      ],
+      "New Thread": {
+        "zh-CN": "新对话",
+        "zh-TW": "新對話",
+        "it": "Nuova discussione"
+      },
+      "Labs": {
+        "ar": "المختبرات",
+        "vi": "Thực hành"
+      },
+      "Rewrite": {
+        "th": "รีไรท์"
+      },
+      "Archive": {
+        "th": "สำรอง"
+      },
+      "Chats": {
+        "vi": "Trò chuyện"
+      },
+      "Discover": {
+        "ja": "発見"
+      }
+    },
+    "discord": {
+      "Deafen": [
+        "关闭声音",
+        "拒聽"
+      ],
+      "Undeafen": [
+        "开启声音",
+        "取消拒聽"
+      ],
+      "Boost": [
+        "助力",
+        "加成"
+      ],
+      "Server Boost": {
+        "zh-CN": "服务器助力",
+        "zh-TW": "伺服器加成",
+        "vi": "Nâng cấp Server"
+      },
+      "Volume": {
+        "vi": "Âm lượng",
+        "ar": "حجم الصوت"
+      },
+      "Mute": {
+        "ar": "سكت",
+        "fr": "Muet",
+        "pt": "Silenciar",
+        "ru": "Заглушить"
+      },
+      "Unmute": {
+        "ar": "إلغاء السكت",
+        "th": "เปิดเสียง",
+        "vi": "Bỏ Tắt Âm",
+        "fr": "Désilencer",
+        "de": "Entstummen",
+        "zh-CN": "取消静音",
+        "ko": "음소거 해제",
+        "pt": "Desmutar",
+        "ru": "Снять заглушку",
+        "it": "Smuta"
+      },
+      "Stage": {
+        "ar": "المنصة",
+        "vi": "Sân khấu",
+        "fr": "Scène",
+        "zh-CN": "直播间",
+        "ru": "Сцена"
+      },
+      "Live": {
+        "ko": "라이브"
+      },
+      "Entertainment": {
+        "ko": "엔터테인먼트"
+      },
+      "Audience": {
+        "it": "Pubblico"
+      }
+    },
+    "twitch": {
+      "Host": {
+        "zh-CN": "转播",
+        "zh-TW": "轉播",
+        "es": "Alojar",
+        "fr": "Héberger",
+        "id": "Host",
+        "ru": "Ретрансляция",
+        "vi": "Chuyển tiếp kênh"
+      },
+      "Hosting": {
+        "zh-CN": "转播中",
+        "zh-TW": "轉播中",
+        "ar": "جارٍ الاستضافة",
+        "de": "Hostet",
+        "es": "Alojando",
+        "it": "In hosting",
+        "pt": "Hospedando",
+        "vi": "Đang chuyển tiếp"
+      },
+      "Volume": {
+        "vi": "Âm lượng",
+        "ar": "حجم الصوت"
+      },
+      "Cheer": {
+        "zh-CN": "喝彩",
+        "zh-TW": "加油",
+        "ja": "応援"
+      },
+      "Drops": {
+        "zh-CN": "掉宝",
+        "zh-TW": "掉寶",
+        "ko": "드롭"
+      },
+      "Mute": {
+        "ar": "سكت",
+        "id": "Nonaktifkan",
+        "fr": "Muet",
+        "ru": "Выключить звук"
+      },
+      "Unmute": {
+        "ar": "إلغاء السكت",
+        "th": "เปิดเสียง",
+        "id": "Aktifkan",
+        "vi": "Mở tiếng",
+        "fr": "Activer le son",
+        "ja": "ミュート解除",
+        "es": "Activar sonido",
+        "ru": "Снять заглушку",
+        "it": "Smuta"
+      },
+      "Inventory": {
+        "th": "สินค้าคงคลัง",
+        "vi": "Kho hàng"
+      },
+      "Clip": {
+        "id": "Potongan",
+        "fr": "Extraire un extrait",
+        "pt": "Clipping"
+      },
+      "Esports": {
+        "vi": "Trò chơi điện tử chuyên nghiệp"
+      },
+      "Chat": {
+        "vi": "Trò chuyện"
+      },
+      "Go Live": {
+        "vi": "Bắt đầu phát trực tiếp"
+      },
+      "Subscriptions": {
+        "vi": "Đăng ký"
+      },
+      "Wallet": {
+        "vi": "Ví"
+      },
+      "Followers": {
+        "vi": "Người theo dõi"
+      },
+      "Live": {
+        "ko": "라이브"
+      },
+      "Offline": {
+        "ko": "오프라인"
+      },
+      "Raid": {
+        "ko": "레이드"
+      },
+      "Hype Train": {
+        "it": "Treno dell'Entusiasmo"
+      }
+    },
+    "reddit": {
+      "Best": [
+        "最佳",
+        "最佳"
+      ],
+      "Hot": {
+        "zh-CN": "热门",
+        "zh-TW": "熱門",
+        "ja": "人気",
+        "ko": "인기"
+      },
+      "Top": {
+        "zh-CN": "最高票",
+        "zh-TW": "最高票",
+        "ja": "人気",
+        "ko": "인기"
+      },
+      "Rising": [
+        "飙升",
+        "竄升"
+      ],
+      "Cake day": [
+        "注册纪念日",
+        "註冊紀念日"
+      ],
+      "Crosspost": [
+        "转帖",
+        "轉貼"
+      ],
+      "Volume": {
+        "vi": "Âm lượng",
+        "th": "ระดับเสียง"
+      },
+      "Press": {
+        "ar": "الأخبار"
+      },
+      "Mute": {
+        "ar": "إيقاف الصوت"
+      },
+      "Unmute": {
+        "ar": "تفعيل الصوت",
+        "th": "เปิดเสียง",
+        "id": "Batal Tangguhkan",
+        "vi": "Bật tiếng",
+        "fr": "Activer son",
+        "de": "Stummschaltung Beenden",
+        "ja": "ミュート解除",
+        "es": "Desactivar silencio",
+        "ru": "Размутить",
+        "it": "Rimuovi il muto"
+      },
+      "Poll": {
+        "th": "การสำรวจความคิดเห็น"
+      },
+      "Spoiler": {
+        "ko": "스포일러"
+      },
+      "Controversial": {
+        "ja": "議論の的"
+      }
+    },
+    "sentry": {
+      "Regressed": [
+        "已回归",
+        "已復發"
+      ],
+      "Unresolve": [
+        "取消解决",
+        "取消解決"
+      ],
+      "Escalating": {
+        "zh-CN": "加剧中",
+        "zh-TW": "加劇中",
+        "ja": "エスカレーション"
+      },
+      "Until escalating": [
+        "直到加剧",
+        "直到加劇"
+      ],
+      "Spike Protection": [
+        "突增保护",
+        "突增保護"
+      ],
+      "Uptime": {
+        "ar": "متانة التشغيل",
+        "th": "เวลาทำงานต่อเนื่อง"
+      },
+      "Labs": {
+        "ar": "المختبرات",
+        "ja": "ラボ"
+      },
+      "Insights": {
+        "th": "ข้อมูลเชิงลึก"
+      },
+      "Archived": {
+        "th": "คลัง"
+      },
+      "Archive": {
+        "th": "คลัง"
+      },
+      "Breadcrumbs": {
+        "vi": "Dấu mốc"
+      },
+      "Span": {
+        "vi": "Khoảng thời gian"
+      },
+      "Sandbox": {
+        "vi": "Hộp cát"
+      },
+      "Syntax": {
+        "de": "Syntax enthält chinesische Zeichen; enthält nicht-lateinischen Text"
+      },
+      "Issues": {
+        "ko": "이슈",
+        "es": "Incidentes",
+        "ru": "Проблемы"
+      },
+      "Environment": {
+        "es": "Entorno"
+      },
+      "Explore": {
+        "ru": "Обзор"
+      },
+      "Profiling": {
+        "it": "Profili"
+      }
+    },
+    "notion": {
+      "Callout": [
+        "标注",
+        "標註"
+      ],
+      "Toggle list": [
+        "折叠列表",
+        "摺疊清單"
+      ],
+      "Rollup": {
+        "ar": "ملخص"
+      },
+      "Timeline": {
+        "ar": "خط الزمن",
+        "vi": "Thời gian trục",
+        "es": "Línea de tiempo",
+        "pt": "Linha do tempo",
+        "ru": "ЛентаВремени"
+      },
+      "Teamspaces": {
+        "vi": "Khu vực làm việc nhóm"
+      },
+      "Recents": {
+        "vi": "Mới nhất",
+        "ja": "最近の"
+      },
+      "English (UK)": {
+        "de": "enthält chinesische Zeichen; enthält nicht-lateinischen Textsystem"
+      },
+      "Finder": {
+        "ja": "検索"
+      },
+      "Archive": {
+        "ko": "보관함"
+      }
+    },
+    "coingecko": {
+      "Fully Diluted Valuation": [
+        "完全稀释估值",
+        "完全稀釋估值"
+      ],
+      "Futures": {
+        "ar": "العقود الآجلة",
+        "de": "Terminkontrakte",
+        "fr": "Contrats à terme",
+        "ko": "선물"
+      },
+      "Volume": {
+        "ja": "取引量",
+        "th": "ปริมาณการซื้อขาย",
+        "vi": "Khối lượng giao dịch"
+      },
+      "24h Volume": {
+        "ja": "24時間取引量",
+        "vi": "Khối lượng 24 giờ",
+        "fr": "volume 24h"
+      },
+      "Volume %": {
+        "vi": "% Khối lượng"
+      },
+      "Spread": {
+        "ar": "فرق السعر",
+        "th": "สเปรด",
+        "vi": "Khoảng cách",
+        "es": "Diferencial"
+      },
+      "Yield": {
+        "ar": "معدل العائد",
+        "id": "Imbal Hasil",
+        "fr": "Rendement",
+        "pt": "Rendimento"
+      },
+      "Cryptocurrencies": {
+        "vi": "Tiền điện tử"
+      },
+      "Derivatives": {
+        "vi": "Dựng"
+      },
+      "EPS": {
+        "ar": "الربح للسهم الواحد"
+      },
+      "ETFs": {
+        "ar": "صناديق الاستثمار المتداولة ETFs",
+        "zh-TW": "交易所交易基金",
+        "zh-CN": "交易所交易基金 ETF",
+        "es": "Fondos de Índice ETF"
+      },
+      "Spot": {
+        "vi": "Giao dịch Spot"
+      }
+    },
+    "coinmarketcap": {
+      "Futures": {
+        "ar": "العقود الآجلة",
+        "de": "Terminkontrakte",
+        "ko": "선물",
+        "vi": "Hợp đồng tương lai",
+        "fr": "Contrats à terme"
+      },
+      "Volume (24h)": {
+        "vi": "Khối lượng (24 giờ)"
+      },
+      "Volume/Market cap (24h)": {
+        "vi": "Khối lượng/Vốn hóa thị trường (24 giờ)"
+      },
+      "Spread": {
+        "ar": "فرق السعر",
+        "vi": "Khoảng cách",
+        "es": "Diferencial"
+      },
+      "Customize": {
+        "ar": "تخصيص"
+      },
+      "Explorers": {
+        "th": "ผู้สำรวจ"
+      },
+      "ETFs": {
+        "th": "กองทุนแลกเปลี่ยน ETF",
+        "ar": "صناديق الاستثمار المتداولة ETF",
+        "zh-CN": "交易所交易基金 ETF",
+        "es": "Fondos de Índice ETF",
+        "pt": "Fundos de Investimento Negociados em Bolsa"
+      },
+      "Yield": {
+        "id": "Imbal Hasil",
+        "vi": "Lợi suất",
+        "fr": "Rendement",
+        "de": "Rendite",
+        "es": "Rendimiento",
+        "pt": "Rendimento",
+        "ru": "Доходность",
+        "it": "Rendimento"
+      },
+      "Cryptocurrencies": {
+        "vi": "Tiền điện tử"
+      },
+      "Crypto": {
+        "vi": "Tiền điện tử",
+        "ja": "暗号資産情報：価格、時価総額、取引量、流通供給量、ランキング"
+      },
+      "Token Unlocks": {
+        "de": "Token Freisetzung"
+      },
+      "EPS": {
+        "ar": "الربح للسهم الواحد"
+      },
+      "Spot": {
+        "vi": "Giao dịch"
+      },
+      "Indices": {
+        "ja": "指標"
+      }
+    },
+    "crunchbase": {
+      "Futures": {
+        "ar": "العقود الآجلة",
+        "de": "Terminkontrakte",
+        "fr": "Contrats à terme",
+        "id": "Kontrak Berjangka",
+        "pt": "Futuros",
+        "vi": "Hợp đồng tương lai"
+      },
+      "Avg. volume": {
+        "vi": "Khối lượng trung bình"
+      },
+      "Events": {
+        "ar": "الأحداث"
+      },
+      "Hubs": {
+        "ar": "مراكز"
+      },
+      "Pre-Seed": {
+        "ar": "الاستثمار المبكر"
+      },
+      "Volume": {
+        "ar": "حجم",
+        "vi": "Khối lượng"
+      },
+      "EPS": {
+        "ar": "الربح للسهم الواحد",
+        "es": "Ganancia por Acción"
+      },
+      "Yield": {
+        "ar": "العائد",
+        "vi": "Lợi suất",
+        "de": "Ertrag",
+        "es": "Rendimiento",
+        "pt": "Rendimento"
+      },
+      "Spread": {
+        "ar": "الفرق",
+        "th": "สเปรด",
+        "vi": "Khoảng cách",
+        "ko": "스프레드"
+      },
+      "Bonds": {
+        "vi": "Công cụ nợ"
+      },
+      "Indices": {
+        "vi": "Chỉ số",
+        "ja": "指標"
+      },
+      "Commodities": {
+        "vi": "Hàng hóa"
+      },
+      "Gainers": {
+        "vi": "Cổ phiếu tăng"
+      },
+      "Losers": {
+        "vi": "Cổ phiếu giảm"
+      },
+      "Trending": {
+        "vi": "Xu hướng",
+        "pt": "Em alta"
+      },
+      "Sector": {
+        "vi": "Ngành"
+      },
+      "Industry": {
+        "vi": "Lĩnh vực"
+      },
+      "Exchange": {
+        "vi": "Sàn giao dịch"
+      },
+      "Industries": {
+        "de": "Branchen"
+      },
+      "Net income": {
+        "pt": "Lucro líquido"
+      },
+      "Historical data": {
+        "pt": "Dados históricos"
+      },
+      "Analyst ratings": {
+        "pt": "Avaliações de analistas"
+      },
+      "Price target": {
+        "pt": "Alvo de preço"
+      },
+      "Most active": {
+        "pt": "Mais ativos"
+      }
+    },
+    "fred": {
+      "Bar": {
+        "ar": "مخطط أعمدة",
+        "de": "Balkendiagramm",
+        "id": "Diagram batang",
+        "it": "Grafico a barre",
+        "ko": "막대 차트",
+        "ru": "Гистограмма"
+      },
+      "Futures": {
+        "ar": "العقود الآجلة",
+        "de": "Terminkontrakte",
+        "ru": "Фьючерсы",
+        "fr": "Contrats à terme"
+      },
+      "Volume": {
+        "fr": "Volume",
+        "ar": "حجم"
+      },
+      "Citation": {
+        "ar": "المصدر",
+        "vi": "Trích dẫn",
+        "pt": "Citação",
+        "ru": "Цитирование"
+      },
+      "Yield": {
+        "ar": "العائد",
+        "id": "Imbal Hasil",
+        "fr": "Rendement",
+        "pt": "Rendimento"
+      },
+      "Spread": {
+        "ar": "الفرق",
+        "id": "Selisih",
+        "vi": "Khoảng cách",
+        "ko": "스프레드",
+        "es": "Diferencial"
+      },
+      "Crypto": {
+        "ar": "العملات الرقمية"
+      },
+      "STL Fed Home Page": {
+        "id": "Halaman Utama STL Fed"
+      },
+      "ETFs": {
+        "ar": "صناديق الاستثمار المتداولة ETFs",
+        "zh-TW": "交易所交易基金",
+        "zh-CN": "交易所交易基金 ETF"
+      },
+      "Indices": {
+        "ja": "指標"
+      },
+      "52-week range": {
+        "es": "Rango de 52 semanas"
+      },
+      "YTD": {
+        "ru": "Год к дата"
+      }
+    },
+    "seekingalpha": {
+      "Options": {
+        "ar": "عقود الخيارات",
+        "fr": "Options",
+        "id": "Opsi"
+      },
+      "Futures": {
+        "de": "Terminkontrakte",
+        "it": "Futures",
+        "fr": "contrats à terme"
+      },
+      "Volume": {
+        "fr": "Volume",
+        "vi": "Khối lượng giao dịch",
+        "th": "ปริมาณ",
+        "de": "Handelsvolumen"
+      },
+      "Avg. volume": {
+        "vi": "Khối lượng trung bình"
+      },
+      "Dividend Yield": {
+        "ar": "نسبة الأرباح",
+        "zh-TW": "股息殖利率",
+        "fr": "rendement du dividende",
+        "de": "Dividendenrendite",
+        "pt": "Rendimento do Dividendo",
+        "it": "Rendimento sui dividendi"
+      },
+      "Short Interest": {
+        "ar": "ال.short_interest",
+        "zh-TW": "空單比例",
+        "vi": "Sở thích bán ngắn hạn",
+        "fr": "intérêt à court terme",
+        "de": "Kurzfristige Position",
+        "ja": "ショート関心",
+        "ko": "숏 이자율",
+        "ru": "Процент коротких позиций",
+        "it": "Posizioni a vendita"
+      },
+      "Long": {
+        "ar": "طويل",
+        "th": "ซื้อระยะยาว",
+        "id": "Panjang",
+        "vi": "Sở thích mua dài hạn",
+        "de": "Langfristige Position",
+        "pt": "Longo Prazo",
+        "it": "Apri posizione lunga"
+      },
+      "Short": {
+        "ar": "قصير",
+        "id": "Pendek",
+        "vi": "Sở thích mua ngắn hạn",
+        "de": "Kurzfristige Position",
+        "pt": "Curto Prazo",
+        "it": "Posizione corta"
+      },
+      "IPO News": {
+        "ar": "أخبار الاكتتاب الأولي"
+      },
+      "Spread": {
+        "th": "สเปรด",
+        "id": "Selisih Harga",
+        "zh-TW": "價差",
+        "vi": "Chênh lệch",
+        "ko": "스프레드"
+      },
+      "ETFs": {
+        "th": "กองทุนรวม ETF",
+        "zh-CN": "交易所交易基金 ETF"
+      },
+      "Yield": {
+        "id": "Imbal Hasil",
+        "vi": "Lợi suất",
+        "de": "Ertragsrendite",
+        "pt": "Rendimento",
+        "ru": "Доходность",
+        "fr": "Rendement"
+      },
+      "Emerging Markets ETFs": {
+        "de": "Emerging-Markets-ETFs"
+      },
+      "Transcripts": {
+        "ja": "議事録"
+      },
+      "Bullish": {
+        "ja": "買い煽り"
+      },
+      "Bearish": {
+        "ja": "売り煽り"
+      },
+      "Commodities": {
+        "es": "Materias primas",
+        "it": "Materie prime"
+      },
+      "Budget & DOGE News": {
+        "it": "Budget & Notizie DOGE"
+      },
+      "YTD": {
+        "ja": "年初以来の"
+      }
+    },
+    "tradingview": {
+      "Watchlist": [
+        "观察列表",
+        "觀察清單"
+      ],
+      "Candles": {
+        "ar": "الشموع",
+        "de": "Kerzen",
+        "es": "Velas",
+        "fr": "Bougies",
+        "id": "Candlestick",
+        "it": "Candele",
+        "ja": "ローソク足",
+        "pt": "Velas",
+        "zh-CN": "K 线图",
+        "ko": "캔들 차트"
+      },
+      "Bars": {
+        "ar": "الأعمدة",
+        "de": "Balken",
+        "fr": "Barres",
+        "it": "Barre",
+        "ja": "バー",
+        "ko": "막대 차트"
+      },
+      "Heikin Ashi": {
+        "zh-CN": "平均 K 线",
+        "zh-TW": "平均 K 線",
+        "es": "Heikin Ashi",
+        "ja": "平均足",
+        "ko": "하이킨 아시"
+      },
+      "Options": {
+        "ar": "عقود الخيارات",
+        "ru": "Опционы",
+        "vi": "Quyền chọn"
+      },
+      "Futures": {
+        "ar": "العقود الآجلة",
+        "de": "Terminkontrakte"
+      },
+      "Volume": {
+        "fr": "Volume",
+        "th": "ปริมาณ"
+      },
+      "Avg. volume": {
+        "vi": "Khối lượng trung bình"
+      },
+      "Replay": [
+        "行情回放",
+        "行情回放"
+      ],
+      "Minds": {
+        "zh-CN": "观点",
+        "zh-TW": "觀點",
+        "vi": "Ý kiến"
+      },
+      "Spread": {
+        "th": "สเปรด",
+        "ar": "فرق السعر"
+      },
+      "Yield": {
+        "zh-TW": "殖利率",
+        "de": "Rendite",
+        "pt": "Rendimento",
+        "it": "Rendimento"
+      },
+      "Crypto": {
+        "vi": "Tiền điện tử"
+      },
+      "ETFs": {
+        "zh-CN": "交易所交易基金 ETF",
+        "ar": "صناديق الاستثمار المتداولة",
+        "zh-TW": "交易所交易基金"
+      },
+      "Line": {
+        "ja": "線"
+      },
+      "Area": {
+        "ja": "エリア"
+      }
+    },
+    "yahoofinance": {
+      "Options": {
+        "ar": "عقود الخيارات",
+        "ru": "Опционы",
+        "vi": "Quyền chọn",
+        "th": "ออปชั่น"
+      },
+      "Futures": {
+        "ar": "العقود الآجلة",
+        "de": "Terminkontrakte",
+        "es": "Futuros",
+        "fr": "Contrats à terme",
+        "vi": "Hợp đồng tương lai"
+      },
+      "Volume": {
+        "fr": "Volume",
+        "vi": "Khối lượng giao dịch",
+        "th": "ปริมาณ"
+      },
+      "Avg. Volume": {
+        "vi": "Khối lượng trung bình"
+      },
+      "Avg. volume": {
+        "zh-TW": "平均成交量",
+        "vi": "Khối lượng trung bình"
+      },
+      "Spread": {
+        "ar": "الفرق السعري",
+        "th": "สเปรด",
+        "zh-TW": "價差"
+      },
+      "Yield": {
+        "zh-TW": "殖利率",
+        "vi": "Lợi suất",
+        "ru": "Доходность",
+        "fr": "Rendement",
+        "de": "Rendite"
+      },
+      "Earnings": {
+        "zh-TW": "獲利"
+      },
+      "EPS": {
+        "zh-CN": "每股收益 EPS",
+        "ko": "주당순이익"
+      },
+      "Bid": {
+        "ja": "売値"
+      },
+      "Ask": {
+        "ja": "買値"
+      },
+      "Max": {
+        "ja": "最大"
+      },
+      "EPS (TTM)": {
+        "es": "Beneficio por Acción Diluido (TTM)",
+        "ja": "EPS（直近12カ月）"
+      },
+      "ETFs": {
+        "ar": "صناديق الاستثمار المتداولة ETFs",
+        "zh-TW": "交易所交易基金",
+        "zh-CN": "交易所交易基金 ETFs"
+      }
+    },
+    "ahrefs": {
+      "Search volume": {
+        "ja": "検索ボリューム"
+      },
+      "Domain": {
+        "ar": "الدومين"
+      },
+      "Backlinks": {
+        "th": "ลิงก์ย้อนกลับ"
+      },
+      "Inventory": {
+        "th": "สินค้าคงคลัง"
+      },
+      "SERP features": {
+        "fr": "Caractéristiques des SERP"
+      },
+      "Dofollow": {
+        "ko": "도팔로우",
+        "ar": "دوفولو",
+        "th": "ดูตามอิ่ม",
+        "zh-CN": "外链类型",
+        "ru": "Дофоллоу"
+      },
+      "Nofollow": {
+        "ko": "노팔로우",
+        "ar": "بدون اتباع"
+      },
+      "Clicks": {
+        "es": "Clics"
+      },
+      "Audience": {
+        "es": "Auditorio"
+      }
+    },
+    "semrush": {
+      "Search Volume": {
+        "vi": "Lượng tìm kiếm"
+      },
+      "Desktop": {
+        "ar": "سطح المكتب"
+      },
+      "Audience": {
+        "zh-TW": "觀眾",
+        "es": "Auditorio"
+      },
+      "CPC (USD)": {
+        "vi": "Giá thầu CPC (USD)"
+      },
+      "Top Pages": {
+        "ru": "Ведущие страницы"
+      }
+    },
+    "stripe": {
+      "Gross volume": {
+        "ar": "إجمالي حجم المعاملات",
+        "fr": "Volume brut",
+        "vi": "Tổng khối lượng giao dịch"
+      },
+      "Net volume": {
+        "es": "Volumen neto",
+        "vi": "Khối lượng giao dịch ròng"
+      },
+      "Churn rate": {
+        "th": "อัตราการหลุด"
+      }
+    },
+    "youtube": {
+      "Volume": {
+        "vi": "Âm lượng",
+        "ar": "حجم الصوت"
+      },
+      "Stable Volume": {
+        "vi": "Âm lượng ổn định"
+      },
+      "Clip": {
+        "ar": "قطعة",
+        "pt": "Clipping"
+      },
+      "Mute": {
+        "ar": "إيقاف الصوت",
+        "id": "Nonaktifkan Suara",
+        "pt": "Silenciar",
+        "ru": "Выключить звук",
+        "it": "Metti in muta"
+      },
+      "Unmute": {
+        "ar": "تفعيل الصوت",
+        "id": "Aktifkan Suara",
+        "vi": "Mở tiếng",
+        "fr": "Activer le son",
+        "es": "Activar sonido",
+        "ru": "Включить звук",
+        "it": "Sblocca il suono"
+      }
+    },
+    "coursera": {
+      "Volume": {
+        "vi": "Âm lượng",
+        "ko": "음량"
+      },
+      "Mute": {
+        "ar": "إيقاف الصوت",
+        "id": "Tutup Suara",
+        "ko": "음소거",
+        "pt": "Silenciar",
+        "ru": "Заглушить"
+      },
+      "Unmute": {
+        "ar": "تفعيل الصوت",
+        "id": "Buka Suara",
+        "fr": "Activer son",
+        "de": "Stummschaltung Beenden",
+        "ko": "음소거 해제",
+        "es": "Desactivar silencio",
+        "it": "Smuta"
+      },
+      "Audit": {
+        "ja": "履修"
+      },
+      "Mark as completed": {
+        "it": "Segna come completato"
+      }
+    },
+    "edx": {
+      "Volume": {
+        "de": "Lautstärke",
+        "vi": "Âm lượng"
+      },
+      "Mute": {
+        "ar": "إيقاف الصوت",
+        "fr": "Muet",
+        "pt": "Silenciar",
+        "ru": "Заглушить"
+      },
+      "Unmute": {
+        "ar": "تفعيل الصوت",
+        "th": "เปิดเสียง",
+        "id": "Buka Suara",
+        "zh-TW": "取消靜音",
+        "fr": "Activer son",
+        "de": "Stummschaltung Beenden",
+        "es": "Desactivar silencio",
+        "pt": "Desmutar",
+        "ru": "Размутить",
+        "it": "Smuta"
+      },
+      "Boot Camps": {
+        "vi": "Lớp huấn luyện nhanh",
+        "de": "Bootcamps"
+      },
+      "Video Transcript": {
+        "de": "Video Transkript"
+      },
+      "Master's in Data Science": {
+        "ja": "データサイエンス修士"
+      },
+      "Syllabus": {
+        "it": "Programma"
+      },
+      "Master's in Business Administration": {
+        "ja": "ビジネス管理学修士"
+      }
+    },
+    "goodreads": {
+      "Volume": {
+        "ja": "音量",
+        "de": "Auflage"
+      },
+      "Mute": {
+        "ar": "إسكات",
+        "id": "Nonaktifkan Suara",
+        "vi": "Tắt tiếng",
+        "fr": "Muter",
+        "ko": "알림 끄기",
+        "ru": "Заглушить"
+      },
+      "Unmute": {
+        "ar": "إلغاء الإسكات",
+        "id": "Aktifkan Suara",
+        "vi": "Bật tiếng",
+        "fr": "Démuter",
+        "de": "Entstummen",
+        "ko": "알림 켜기",
+        "ru": "Включить звук",
+        "it": "Rimuovi il muto"
+      },
+      "Edition": {
+        "th": "ฉบับ"
+      },
+      "Spoiler": {
+        "th": "เนื้อหาที่เปิดเผยเนื้อเรื่อง"
+      }
+    },
+    "khanacademy": {
+      "Volume": {
+        "vi": "Âm lượng"
+      },
+      "Mute": {
+        "ar": "إيقاف الصوت",
+        "ru": "Заглушить"
+      },
+      "Unmute": {
+        "ar": "تفعيل الصوت",
+        "zh-TW": "取消靜音",
+        "vi": "Bật tiếng",
+        "de": "Stummschaltung Beenden",
+        "ja": "ミュート解除",
+        "pt": "Desmutar",
+        "it": "Rimuovi il muto"
+      },
+      "Streak": {
+        "th": "ช่วงต่อเนื่อง"
+      },
+      "Article": {
+        "ko": "기사"
+      }
+    },
+    "substack": {
+      "Volume": {
+        "de": "Lautstärke",
+        "ja": "音量",
+        "vi": "Âm lượng"
+      },
+      "Listen": {
+        "ar": "استماع"
+      },
+      "Unmute": {
+        "ar": "إلغاء إيقاف الصوت",
+        "id": "Aktifkan Suara",
+        "vi": "Bật tiếng",
+        "fr": "Activer son",
+        "de": "Stummschaltung Beenden",
+        "ko": "알림 켜기"
+      },
+      "Mute": {
+        "id": "Nonaktifkan Suara",
+        "ko": "알림 끄기"
+      },
+      "Bestseller": {
+        "vi": "Bán chạy nhất"
+      },
+      "Pledges": {
+        "ja": "寄付"
+      },
+      "Audience": {
+        "pt": "Audiência"
+      },
+      "Podcast feed": {
+        "zh-TW": "Podcast 節目清單"
+      }
+    },
+    "udemy": {
+      "Volume": {
+        "vi": "Âm lượng"
+      },
+      "Mute": {
+        "ar": "إيقاف الصوت",
+        "de": "Stummschalten",
+        "ko": "음소거",
+        "it": "Muta"
+      },
+      "Unmute": {
+        "ar": "تفعيل الصوت",
+        "vi": "Bật tiếng",
+        "de": "Stummschaltung Beenden",
+        "pt": "Desmutar",
+        "it": "Smuta"
+      },
+      "Subtitles": {
+        "vi": "Nội dung phụ"
+      },
+      "Affiliate": {
+        "vi": "Đối tác liên kết"
+      },
+      "Hot & New": {
+        "ko": "인기 신규"
+      }
+    },
+    "vimeo": {
+      "Volume": {
+        "vi": "Âm lượng",
+        "ar": "حجم الصوت",
+        "th": "ระดับเสียง"
+      },
+      "Mute": {
+        "ar": "سكت",
+        "fr": "Muet",
+        "ko": "음소거",
+        "ru": "Заглушить",
+        "it": "Muta"
+      },
+      "Unmute": {
+        "ar": "إلغاء السكت",
+        "id": "Buka Tangguhkan",
+        "fr": "Désactiver le mute",
+        "ja": "ミュート解除",
+        "ko": "음소거 해제",
+        "es": "Activar sonido",
+        "ru": "Снять заглушку",
+        "it": "Smuta"
+      },
+      "Engagement": {
+        "es": "Interacción"
+      }
+    },
+    "wikipedia": {
+      "Volume": {
+        "de": "Lautstärke",
+        "vi": "Âm lượng"
+      },
+      "Automatic": {
+        "ar": "تلقائي"
+      },
+      "Disclaimers": {
+        "ar": "إعفاءات المسؤولية",
+        "ko": "면책 조항"
+      },
+      "Unmute": {
+        "th": "เปิดเสียง",
+        "id": "Aktifkan Suara",
+        "zh-TW": "取消靜音",
+        "vi": "Bật tiếng",
+        "fr": "Démuter",
+        "de": "Entstummen",
+        "ko": "알림 켜기",
+        "es": "Activar sonido",
+        "ru": "Включить звук"
+      },
+      "Mute": {
+        "id": "Nonaktifkan Suara",
+        "fr": "Muter",
+        "ko": "알림 끄기"
+      },
+      "Talk": {
+        "vi": "Trả lời"
+      }
+    },
+    "meet": {
+      "Host": {
+        "vi": "Người tổ chức",
+        "zh-TW": "會議主持人",
+        "de": "Veranstalter",
+        "zh-CN": "会议主持人",
+        "ru": "Организатор",
+        "it": "Organizzatore"
+      },
+      "Host controls": {
+        "ar": "عناصر تحكم المضيف",
+        "it": "Controlli dell'organizzatore",
+        "vi": "Bộ điều khiển của người tổ chức"
+      },
+      "Host management": {
+        "ar": "إدارة المضيف",
+        "it": "Gestione dell'organizzatore",
+        "vi": "Quản lý của người tổ chức"
+      },
+      "Co-host": {
+        "ar": "مضيف مشارك",
+        "it": "Co-organizzatore",
+        "ru": "Соорганизатор",
+        "vi": "Người đồng tổ chức",
+        "th": "ผู้ดำเนินรายการร่วม",
+        "id": "Penyelenggara Bersama",
+        "zh-TW": "共同會議主持人",
+        "ko": "공동호스트",
+        "es": "Coadjunto"
+      },
+      "Add co-host": {
+        "ar": "إضافة مضيف مشارك",
+        "es": "Agregar coanfitrión",
+        "it": "Aggiungi co-organizzatore",
+        "ru": "Добавить соорганизатора",
+        "vi": "Thêm người đồng tổ chức"
+      },
+      "Volume": {
+        "vi": "Âm lượng"
+      },
+      "Unmute": {
+        "ar": "إلغاء السكت",
+        "zh-TW": "解除靜音",
+        "vi": "Bỏ im lặng",
+        "fr": "Désactiver le mute",
+        "de": "Entstummen",
+        "ja": "ミュート解除",
+        "ko": "음소거 해제",
+        "pt": "Desmutar",
+        "ru": "Снять заглушку",
+        "it": "Smuta"
+      },
+      "Whiteboarding": {
+        "id": "Papan Putih",
+        "es": "Pizarra digital"
+      },
+      "Mute": {
+        "id": "Tutup",
+        "vi": "Im lặng",
+        "ko": "음소거",
+        "ru": "Заглушить"
+      },
+      "A window": {
+        "fr": "Une fenêtre",
+        "de": "Fenster"
+      }
+    },
+    "zoom": {
+      "Co-host": {
+        "it": "Co-organizzatore",
+        "pt": "Coanfitrião",
+        "vi": "Đồng chủ trì",
+        "ar": "مساعد المضيف",
+        "th": "ผู้ดำเนินรายการร่วม",
+        "zh-TW": "副會議主持人",
+        "ja": "共同ホスト",
+        "ko": "공동호스트",
+        "es": "Coadjunto"
+      },
+      "Make Host": {
+        "de": "Zum Host machen",
+        "it": "Assegna ruolo di organizzatore"
+      },
+      "Make Co-host": {
+        "pt": "Tornar coanfitrião"
+      },
+      "Claim Host": {
+        "de": "Host-Rolle übernehmen"
+      },
+      "Volume": {
+        "vi": "Âm lượng",
+        "th": "ระดับเสียง"
+      },
+      "Mute": {
+        "ar": "إيقاف الصوت",
+        "id": "Tangguhkan",
+        "ko": "음소거",
+        "ru": "Заглушить"
+      },
+      "Unmute": {
+        "ar": "تفعيل الصوت",
+        "id": "Batal Tangguhkan",
+        "fr": "Désactiver le mute",
+        "de": "Entstummen",
+        "ja": "ミュート解除",
+        "ru": "Размутить",
+        "it": "Smuta"
+      },
+      "Host": {
+        "th": "เจ้าภาพ",
+        "id": "Penghost",
+        "zh-TW": "會議主持人",
+        "fr": "Animateur",
+        "zh-CN": "会议主持人"
+      },
+      "Chat": {
+        "vi": "Trò chuyện"
+      },
+      "Host Tools": {
+        "de": "Veranstalterwerkzeuge"
+      }
+    },
+    "webflow": {
+      "Hosting": {
+        "es": "Alojamiento",
+        "id": "Hosting",
+        "vi": "Lưu trữ web"
+      },
+      "Block": {
+        "ar": "كتلة"
+      },
+      "Relative": {
+        "ar": "م יחסי"
+      },
+      "Fixed": {
+        "ar": "ثابت"
+      },
+      "Margin": {
+        "th": "ระยะขอบ",
+        "zh-TW": "外邊距",
+        "vi": "Khoảng cách bên ngoài",
+        "fr": "Marge",
+        "ko": "외부 여백",
+        "ru": "Поля",
+        "it": "Margine"
+      },
+      "Ecommerce": {
+        "ja": "ECサイト"
+      },
+      "Padding": {
+        "es": "Relleno"
+      },
+      "Absolute": {
+        "th": "สัมบูรณ์"
+      }
+    },
+    "kaggle": {
+      "Host a Competition": {
+        "id": "Selenggarakan Kompetisi"
+      },
+      "Playground": {
+        "ar": "ملعب",
+        "th": "สนามเด็กเล่น",
+        "vi": "KhuVuiChoi"
+      },
+      "Bookmarks": {
+        "th": "บุ๊กมาร์ก"
+      },
+      "Timeline": {
+        "th": "เส้นเวลา",
+        "id": "Jalur Waktu",
+        "vi": "Thời gian",
+        "es": "Línea de Tiempo",
+        "pt": "Linha do tempo"
+      },
+      "Usability": {
+        "th": "ความสะดวกในการใช้งาน"
+      },
+      "Metadata": {
+        "vi": "Thông tin Metadata"
+      }
+    },
+    "clickup": {
+      "Spaces": {
+        "ar": "المساحات",
+        "th": "พื้นที่ทำงาน",
+        "vi": "Khu vực",
+        "de": "Räume"
+      },
+      "Space": {
+        "ar": "المساحة",
+        "th": "พื้นที่ทำงาน",
+        "vi": "Khu vực",
+        "de": "Raum"
+      },
+      "Create Space": {
+        "ar": "إنشاء مساحة"
+      },
+      "Clips": {
+        "ar": "القطع الصوتية",
+        "id": "Potongan",
+        "vi": "Phần nhỏ",
+        "de": "Ausschnitte",
+        "zh-CN": "片段",
+        "pt": "Clipes",
+        "ru": "Фрагменты"
+      },
+      "Timeline": {
+        "ar": "خط الزمن",
+        "th": "ไทม์ไลน์",
+        "es": "Línea de tiempo",
+        "pt": "Linha do tempo",
+        "ru": "ЛентаВремени"
+      },
+      "Press": {
+        "ar": "انشر"
+      },
+      "Inbox": {
+        "th": "กล่องจดหมาย"
+      },
+      "Mind Map": {
+        "id": "Peta Pikiran"
+      }
+    },
+    "huggingface": {
+      "Duplicate this Space": {
+        "vi": "Nhân bản Space này"
+      },
+      "Licenses": {
+        "ar": "الترخيص"
+      },
+      "Public": {
+        "ar": "عَلَني"
+      },
+      "Pricing": {
+        "fr": "Tarification"
+      },
+      "Create newOrganization": {
+        "ar": "إنشاء newOrganization جديد"
+      }
+    },
+    "cloudflare": {
+      "Workers & Pages": [
+        "Workers 和 Pages",
+        "Workers 和 Pages"
+      ],
+      "Under Attack Mode": [
+        "“正遭受攻击”模式",
+        "「正遭受攻擊」模式"
+      ],
+      "Pages": {
+        "th": "หน้า"
+      },
+      "Stream": {
+        "zh-TW": "串流",
+        "vi": "Phát trực tiếp",
+        "ru": "Поток"
+      },
+      "Environments": {
+        "vi": "Các môi trường",
+        "ko": "환경"
+      },
+      "Purge Cache": {
+        "de": "Cache Leeren"
+      },
+      "Triggers": {
+        "es": "Disparadores",
+        "pt": "Disparadores",
+        "it": "Trigger"
+      }
+    },
+    "gitlab": {
+      "Issues": {
+        "zh-CN": "议题",
+        "zh-TW": "議題",
+        "de": "Probleme",
+        "ja": "問題",
+        "ko": "이슈",
+        "es": "Incidentes",
+        "ru": "Проблемы",
+        "it": "Problemi",
+        "ar": "المشاكل"
+      },
+      "Epics": [
+        "史诗",
+        "史詩"
+      ],
+      "Issue boards": [
+        "议题看板",
+        "議題看板"
+      ],
+      "New issue": [
+        "新建议题",
+        "新增議題"
+      ],
+      "Close issue": [
+        "关闭议题",
+        "關閉議題"
+      ],
+      "Reopen issue": [
+        "重新打开议题",
+        "重新開啟議題"
+      ],
+      "Repository": [
+        "存储库",
+        "儲存庫"
+      ],
+      "Repository graph": [
+        "存储库图",
+        "儲存庫圖表"
+      ],
+      "Pipelines": [
+        "流水线",
+        "管線"
+      ],
+      "Merge requests": {
+        "zh-CN": "合并请求",
+        "zh-TW": "合併請求",
+        "de": "Zusammenführen Anfragen"
+      },
+      "Branches": {
+        "ar": "الفروع",
+        "th": "กิ่ง"
+      },
+      "Artifacts": {
+        "ar": "النتائج",
+        "zh-TW": "構建輸出",
+        "vi": "Tài liệu đầu ra",
+        "de": "Erzeugnisse",
+        "ja": "アーティファクト",
+        "ko": "아티팩트",
+        "pt": "Artefatos",
+        "ru": "Артефакты",
+        "it": "Articoli"
+      },
+      "Versions": {
+        "th": "เวอร์ชัน"
+      },
+      "Insights": {
+        "th": "ข้อมูลเชิงลึก"
+      },
+      "GitLab Intelligence": {
+        "id": "Intelektual GitLab",
+        "vi": "Trí tuệ GitLab",
+        "es": "Inteligencia de GitLab"
+      },
+      "Breadcrumb": {
+        "zh-TW": "麵包屑導覽"
+      },
+      "AI Catalog": {
+        "vi": "Thư mục AI"
+      },
+      "GitLab Pages": {
+        "vi": "Trang web GitLab"
+      },
+      "Your work": {
+        "fr": "Votre travail"
+      },
+      "Environments": {
+        "fr": "Environnements"
+      },
+      "Terraform modules": {
+        "fr": "Modules Terraform"
+      },
+      "Milestone": {
+        "ja": "マイルストーン"
+      },
+      "Milestones": {
+        "ko": "마일스톤"
+      },
+      "Protected branches": {
+        "ko": "보호된 브랜치"
+      },
+      "GitLab community forum": {
+        "it": "Forum della comunità GitLab"
+      },
+      "GitLab documentation": {
+        "it": "Documentazione GitLab"
+      }
+    },
+    "miro": {
+      "Frames": {
+        "zh-CN": "画框",
+        "zh-TW": "畫框",
+        "ar": "الإطارات"
+      },
+      "Boards": {
+        "ru": "Доски"
+      }
+    },
+    "common": {
+      "Appearance": {
+        "ar": "العرض",
+        "th": "การปรับแต่ง"
+      },
+      "Collapse all": {
+        "ar": "طي الكل",
+        "th": "ยุบหมด",
+        "id": "Tarik Semua"
+      },
+      "Advanced settings": {
+        "th": "การตั้งค่าขั้นสูง",
+        "id": "Pengaturan Lanjutan"
+      },
+      "Theme": {
+        "vi": "Giao diện"
+      },
+      "Community": {
+        "vi": "Cộng đồng"
+      },
+      "Quick start": {
+        "fr": "Démarrage rapide"
+      },
+      "Quick Start": {
+        "de": "Schnellstart"
+      },
+      "Audit Log": {
+        "zh-TW": "稽核記錄檔"
+      },
+      "Logs": {
+        "zh-TW": "記錄檔"
+      }
+    },
+    "devin": {
+      "Timeline": {
+        "ar": "خط الزمن",
+        "vi": "Thời gian thực",
+        "de": "Zeitleiste",
+        "es": "Línea de Tiempo",
+        "pt": "Linha do tempo",
+        "ru": "Хронология"
+      },
+      "Edit Knowledge": {
+        "id": "Edit Pengetahuan"
+      },
+      "Initializing": {
+        "id": "Memulai"
+      },
+      "Integrations": {
+        "id": "Integrasi"
+      },
+      "Invite Member": {
+        "id": "Undang Anggota"
+      },
+      "Invite Members": {
+        "id": "Undang Anggota"
+      },
+      "Machine Setup": {
+        "id": "Pengaturan Mesin"
+      },
+      "My Sessions": {
+        "id": "Sesi Saya"
+      },
+      "New Knowledge": {
+        "id": "Pengetahuan Baru"
+      },
+      "New Schedule": {
+        "id": "Jadwal Baru"
+      },
+      "New Secret": {
+        "id": "Rahasia Baru"
+      },
+      "New Session": {
+        "id": "Sesi Baru"
+      },
+      "Repository Setup": {
+        "id": "Pengaturan Repositori",
+        "de": "Depotkonfiguration"
+      },
+      "Secrets": {
+        "es": "Secretos"
+      },
+      "Repositories": {
+        "vi": "Kho lưu trữ"
+      },
+      "Knowledge": {
+        "fr": "Connaissances"
+      },
+      "Ultra effort": {
+        "fr": "Effort ultime"
+      },
+      "Audit Logs": {
+        "zh-TW": "稽核記錄檔"
+      },
+      "Changelog": {
+        "zh-TW": "變更記錄"
+      }
+    },
+    "stackoverflow": {
+      "Popular": {
+        "ar": "شائع"
+      },
+      "Add an ignored tag": {
+        "th": "เพิ่มแท็กที่ไม่สนใจ",
+        "id": "Tambahkan Tag yang Diabaikan"
+      },
+      "Ignored Tags": {
+        "th": "แท็กที่ไม่สนใจ",
+        "id": "Tag yang Diabaikan"
+      }
+    },
+    "npm": {
+      "Issues": {
+        "ar": "القضايا",
+        "vi": "Vấn đề"
+      },
+      "Documentation": {
+        "vi": "Tài liệu"
+      }
+    },
+    "vercel": {
+      "Build Command": {
+        "ar": "أوامر البناء",
+        "th": "คำสั่งสร้าง"
+      },
+      "Development Command": {
+        "ar": "أوامر التطوير",
+        "th": "คำสั่งพัฒนา"
+      },
+      "Domains": {
+        "ar": "المواقع",
+        "th": "โดเมน"
+      },
+      "Install Command": {
+        "ar": "أوامر التثبيت",
+        "th": "คำสั่งติดตั้ง"
+      },
+      "Ready": {
+        "ar": "جاهز"
+      },
+      "Valid Configuration": {
+        "ar": "تكوين صالح",
+        "th": "การกำหนดค่าที่ถูกต้อง"
+      },
+      "Enterprise": {
+        "ar": "الشركة"
+      },
+      "Passport": {
+        "ar": "الجواز"
+      },
+      "Integrations": {
+        "th": "การผสานรวม"
+      },
+      "Analytics": {
+        "zh-TW": "分析"
+      },
+      "Audiences": {
+        "zh-TW": "目標群體"
+      },
+      "Instant Rollback": {
+        "de": "Sofort-Rollback"
+      },
+      "Source": {
+        "de": "Quelle"
+      },
+      "Vercel Plugin": {
+        "es": "Plugin Vercel"
+      },
+      "Changelog": {
+        "zh-TW": "變更記錄"
+      },
+      "View Build Logs": {
+        "zh-TW": "檢視建置記錄檔"
+      },
+      "Build Logs": {
+        "zh-TW": "建置記錄"
+      },
+      "Runtime Logs": {
+        "zh-TW": "執行階段記錄"
+      }
+    },
+    "supabase": {
+      "Auth Hooks": {
+        "ar": "-hooks للتحقق من الصحة",
+        "de": "Auth-Hooks"
+      },
+      "Branching": {
+        "ar": "فرع"
+      },
+      "Triggers": {
+        "fr": "Déclencheurs",
+        "es": "Desencadenantes",
+        "pt": "Disparadores",
+        "it": "Trigger"
+      },
+      "Primary": {
+        "ar": "المفتاح الأساسي"
+      },
+      "Changelog": {
+        "zh-TW": "變更記錄"
+      },
+      "Audit Logs": {
+        "zh-TW": "稽核記錄"
+      },
+      "Logs Explorer": {
+        "zh-TW": "記錄探索器",
+        "th": "ตัวสำรวจบันทึก"
+      }
+    },
+    "figma": {
+      "Arrow": {
+        "ar": "سهم",
+        "vi": "Mũi tên"
+      },
+      "Push changes to main component": {
+        "id": "Push Perubahan ke Komponen Utama"
+      },
+      "Account settings": {
+        "vi": "Cài đặt tài khoản"
+      },
+      "Add comment": {
+        "vi": "Thêm bình luận"
+      },
+      "Add variant": {
+        "vi": "Thêm biến thể"
+      },
+      "All projects": {
+        "vi": "Tất cả dự án"
+      },
+      "Assets": {
+        "vi": "Tài sản"
+      },
+      "Auto layout": {
+        "vi": "Bố trí tự động"
+      },
+      "Background blur": {
+        "vi": "Phông nền mờ"
+      },
+      "Bring forward": {
+        "vi": "Đưa lên trước"
+      },
+      "Bring to front": {
+        "vi": "Đưa lên đầu"
+      },
+      "Constraints": {
+        "vi": "Kiểm soát"
+      },
+      "Copy as": {
+        "vi": "Sao chép dưới dạng"
+      },
+      "Copy properties": {
+        "vi": "Sao chép thuộc tính"
+      },
+      "Create component": {
+        "vi": "Tạo thành phần"
+      },
+      "Create component set": {
+        "vi": "Tạo bộ thành phần"
+      },
+      "Create new team": {
+        "vi": "Tạo nhóm mới"
+      },
+      "Design": {
+        "vi": "Thiết kế"
+      },
+      "Design file": {
+        "vi": "Tệp thiết kế"
+      },
+      "Detach instance": {
+        "vi": "Ngắt liên kết bản sao"
+      },
+      "Diamond": {
+        "vi": "Kim cương"
+      },
+      "Drafts": {
+        "vi": "Bản nháp"
+      },
+      "Drop shadow": {
+        "vi": "Hình bóng"
+      },
+      "Duplicate": {
+        "vi": "Nhân bản"
+      },
+      "Effects": {
+        "vi": "Hiệu ứng"
+      },
+      "Ellipse": {
+        "vi": "Elip"
+      },
+      "Exclude selection": {
+        "vi": "Loại bỏ lựa chọn"
+      },
+      "Explore community": {
+        "vi": "Khám phá cộng đồng"
+      },
+      "Zoom in": {
+        "vi": "Phóng to",
+        "it": "Ingrandisci"
+      },
+      "Zoom to 100%": {
+        "it": "Ingrandisci al 100%"
+      },
+      "Zoom to selection": {
+        "it": "Ingrandisci selezione"
+      }
+    },
+    "colab": {
+      "Secrets": {
+        "ar": "أسرار",
+        "th": "ตัวแปรลับ",
+        "de": "Geheimnisse",
+        "pt": "Segredos"
+      },
+      "Mount Google Drive": {
+        "id": "Mount Drive"
+      },
+      "Restart runtime": {
+        "id": "Mulai Ulang Runtime"
+      },
+      "TPU": {
+        "fr": "Unité de traitement tensoriel",
+        "ja": "テンソルプロセッシングユニット",
+        "ru": "Тензорный процессор"
+      },
+      "left pane": {
+        "de": "Linke Leiste"
+      },
+      "Expand comments": {
+        "pt": "Expandir comentários"
+      },
+      "Expand sections": {
+        "pt": "Expandir seções"
+      },
+      "GPU RAM": {
+        "pt": "RAM da GPU",
+        "it": "RAM GPU"
+      },
+      "L4 GPU": {
+        "pt": "GPU L4"
+      }
+    },
+    "leetcode": {
+      "Attempted": {
+        "ar": "تم المحاولة",
+        "id": "Dicoba"
+      },
+      "Virtual Contest": {
+        "ar": "المسابقة الافتراضية",
+        "id": "Kontes Virtual",
+        "th": "การแข่งขันเสมือนจริง"
+      },
+      "Algorithms": {
+        "id": "Algoritma"
+      },
+      "Input": {
+        "id": "Masukan",
+        "de": "Eingabe"
+      },
+      "Stdout": {
+        "vi": "ĐầuRaTiêu Chuẩn"
+      },
+      "Todo": {
+        "vi": "DanhSáchCôngViệc"
+      }
+    },
+    "replit": {
+      "Public": {
+        "ar": "عامة",
+        "id": "Publik"
+      },
+      "Secrets": {
+        "ar": "الأسرار",
+        "th": "ตัวแปรลับ",
+        "vi": "Bí mật"
+      },
+      "Autoscale": {
+        "zh-TW": "自動調整規模"
+      }
+    },
+    "claude": {
+      "Normal": {
+        "ar": "عادي"
+      },
+      "Appearance": {
+        "th": "การปรากฏ"
+      },
+      "Logs": {
+        "vi": "Nhật ký"
+      },
+      "Console": {
+        "vi": "Hộp công cụ"
+      },
+      "Examples": {
+        "fr": "Exemples",
+        "de": "Beispiele"
+      }
+    },
+    "producthunt": {
+      "Events": {
+        "ar": "أحداث"
+      },
+      "Embed": {
+        "id": "Sisipkan"
+      },
+      "Changelog": {
+        "zh-TW": "更新記錄"
+      }
+    },
+    "quora": {
+      "Edit credential": {
+        "ar": "تعديل الاعتماد",
+        "th": "แก้ไขข้อมูลยืนยัน",
+        "id": "Edit Kredensial"
+      },
+      "Mute": {
+        "ar": "إيقاف الإزعاج",
+        "id": "Nonaktifkan",
+        "vi": "Im",
+        "fr": "Muter",
+        "ru": "Отключить"
+      },
+      "Monetization": {
+        "th": "การสร้างรายได้",
+        "id": "Monetisasi"
+      },
+      "Search Quora": {
+        "th": "ค้นหา Quora",
+        "ar": "بحث على Quora"
+      },
+      "Spaces": {
+        "th": "ชุมชน",
+        "de": "Themen"
+      },
+      "Suggest edits": {
+        "vi": "Đề xuất chỉnh sửa"
+      }
+    },
+    "bolt": {
+      "Secrets": {
+        "ar": "السراريد",
+        "th": "ตัวแปรลับ",
+        "id": "Rahasia",
+        "vi": "Biến mật",
+        "es": "Claves Secretas"
+      },
+      "Import repository": {
+        "it": "Importa repository"
+      }
+    },
+    "lovable": {
+      "Secrets": {
+        "ar": "السراريد",
+        "id": "Rahasia",
+        "vi": "Biến mật",
+        "es": "Claves Secretas",
+        "ru": "Секреты"
+      },
+      "Integrations": {
+        "th": "การรวม"
+      }
+    },
+    "netlify": {
+      "Build command": {
+        "ar": "أوامر البناء",
+        "th": "คำสั่งสร้าง",
+        "id": "Perintah Build",
+        "pt": "Comando de Build"
+      },
+      "Clear cache and deploy site": {
+        "ar": "مسح التخزين المؤقت ونشر الموقع",
+        "th": "เคลียร์แคชและเผยแพร่เว็บไซต์",
+        "id": "Hapus Cache dan Deploy Situs"
+      },
+      "Deploy settings": {
+        "pt": "Configurações de Deploy"
+      },
+      "Production deploys": {
+        "pt": "Deploys de Produção"
+      },
+      "Deploy previews": {
+        "pt": "Pré-visualizações de Deploy"
+      },
+      "Branch deploys": {
+        "pt": "Deploys de Branch"
+      },
+      "Deploy log": {
+        "pt": "Log de Deploy",
+        "zh-TW": "部署記錄檔"
+      },
+      "Deploy summary": {
+        "pt": "Resumo do Deploy"
+      },
+      "Build settings": {
+        "pt": "Configurações de Build"
+      },
+      "Publish directory": {
+        "pt": "Diretório de Publicação"
+      },
+      "Environment variables": {
+        "pt": "Variáveis de Ambiente"
+      },
+      "Domain management": {
+        "pt": "Gerenciamento de Domínios"
+      },
+      "Custom domains": {
+        "pt": "Domínios Personalizados"
+      },
+      "Serverless functions": {
+        "pt": "Funções Serverless"
+      },
+      "Site configuration": {
+        "pt": "Configuração do Site"
+      },
+      "Project configuration": {
+        "pt": "Configuração do Projeto"
+      },
+      "Team settings": {
+        "pt": "Configurações da Equipe"
+      },
+      "Build hooks": {
+        "pt": "Ganchos de Build"
+      }
+    },
+    "render": {
+      "Clear build cache & deploy": {
+        "ar": "مسح ذاكرة التخزين المؤقت للبناء ونشر",
+        "th": "เคลียร์แคชการสร้างและเผยแพร่",
+        "id": "Hapus Cache Build & Deploy"
+      },
+      "Build Command": {
+        "ar": "أوامر البناء",
+        "th": "คำสั่งสร้าง",
+        "id": "Perintah Build"
+      },
+      "Suspend Service": {
+        "fr": "Suspendre le service"
+      },
+      "Private Services": {
+        "zh-TW": "私人服務"
+      }
+    },
+    "arxiv": {
+      "Citations": {
+        "ar": "الاقتباسات",
+        "id": "Pengutipan"
+      },
+      "Cited by": {
+        "ar": "استشهد به",
+        "th": "ถูกอ้างถึงโดย",
+        "zh-TW": "被引用次數",
+        "ru": "Цитируется"
+      },
+      "Preprint": {
+        "ar": "نص أولي",
+        "vi": "Bản thảo trước in",
+        "fr": "Prépublication",
+        "ko": "프리프린트",
+        "pt": "Pré-impressão",
+        "ru": "Препринт"
+      },
+      "Abstract": {
+        "ja": "概要",
+        "ko": "초록"
+      },
+      "Withdrawn": {
+        "ko": "-철회됨-"
+      }
+    },
+    "googlescholar": {
+      "Cited by": {
+        "ar": "استشهد به",
+        "th": "ถูกอ้างถึงโดย",
+        "id": "Dikutip Oleh",
+        "de": "Zitiert von",
+        "ko": "참조",
+        "pt": "Citado por"
+      },
+      "Preprint": {
+        "ar": "نص أولي",
+        "th": "พรีพิมพ์",
+        "vi": "Bản thảo trước in",
+        "fr": "Prépublication",
+        "ru": "Препринт"
+      },
+      "Collections": {
+        "th": "คอลเลกชัน"
+      },
+      "Citations": {
+        "th": "การอ้างอิง",
+        "id": "Pengutipan",
+        "zh-TW": "引用次數",
+        "zh-CN": "引用次数"
+      },
+      "Affiliation": {
+        "zh-TW": "從屬機構"
+      }
+    },
+    "semanticscholar": {
+      "Cited by": {
+        "ar": "اقتبس منه",
+        "th": "ถูกอ้างถึงโดย",
+        "ko": "참조",
+        "ru": "Цитируется"
+      },
+      "Preprint": {
+        "ar": "النص المسبق",
+        "th": "พรีพิมพ์",
+        "vi": "Bản thảo trước in",
+        "fr": "Prépublication",
+        "ko": "프리프린트",
+        "pt": "Pré-impressão",
+        "ru": "Препринт"
+      },
+      "Citations": {
+        "th": "การอ้างอิง",
+        "id": "Pengutipan",
+        "zh-TW": "引用次數",
+        "zh-CN": "引用次数"
+      },
+      "Highlights": {
+        "zh-TW": "亮點"
+      }
+    },
+    "pubmed": {
+      "Cited by": {
+        "ar": "اقتبس منه",
+        "th": "ถูกอ้างอิงโดย",
+        "zh-TW": "被引用次數",
+        "ko": "참조",
+        "ru": "Цитируется",
+        "it": "Citato da"
+      },
+      "Citations": {
+        "ar": "الاقتباسات",
+        "th": "การอ้างอิง",
+        "id": "Cita-cita",
+        "de": "Zitiert von"
+      },
+      "Preprint": {
+        "ar": "النص المسبق",
+        "vi": "Bản thảo trước in",
+        "fr": "Prépublication",
+        "de": "Vorabdruck",
+        "ko": "프리프린트",
+        "ru": "Препринт"
+      },
+      "Clipboard": {
+        "th": "คลิปบอร์ด",
+        "vi": "Hộp nhớ tạm"
+      },
+      "Abstract": {
+        "th": "บทคัดย่อ",
+        "ja": "概要"
+      },
+      "Affiliation": {
+        "zh-TW": "從屬機構"
+      },
+      "Article attribute": {
+        "ja": "論文の属性"
+      },
+      "Since": {
+        "ko": "이래서"
+      }
+    },
+    "researchgate": {
+      "Citations": {
+        "ar": "الاقتباسات",
+        "id": "Cita-cita",
+        "pt": "Citações"
+      },
+      "Preprint": {
+        "ar": "النص المسبق",
+        "vi": "Bản thảo trước in",
+        "fr": "Prépublication",
+        "pt": "Pré-impresso"
+      },
+      "Cited by": {
+        "ar": "اقتبس منه",
+        "id": "Dikutip Oleh",
+        "ko": "참조"
+      },
+      "Abstract": {
+        "th": "บทคัดย่อ"
+      },
+      "Affiliations": {
+        "zh-TW": "機構"
+      },
+      "Feed": {
+        "vi": "Dòng tin"
+      }
+    },
+    "overleaf": {
+      "Italic": {
+        "ar": "مائل"
+      },
+      "Citations": {
+        "ar": "الاقتباسات",
+        "th": "การอ้างอิง",
+        "id": "Cita-cita",
+        "zh-CN": "引用次数",
+        "ko": "인용",
+        "ru": "Цитирования"
+      },
+      "Cited by": {
+        "ar": "اقتبس منه",
+        "id": "Dikutip Oleh",
+        "zh-CN": "被引用次数",
+        "ko": "참조 문헌",
+        "pt": "Citado por",
+        "ru": "Цитируется"
+      },
+      "Preprint": {
+        "ar": "النص المسبق",
+        "de": "Vorabdruck",
+        "ko": "프리프린트",
+        "pt": "Pré-impresso",
+        "ru": "Препринт"
+      },
+      "Abstract": {
+        "th": "บทคัดย่อ",
+        "ru": "Аннотация"
+      },
+      "Rich Text": {
+        "id": "Teks Kaya"
+      },
+      "Affiliation": {
+        "zh-TW": "機構"
+      },
+      "Chat": {
+        "vi": "Trò chuyện"
+      },
+      "Bibliographies": {
+        "ja": "書誌情報"
+      }
+    },
+    "connectedpapers": {
+      "Citations": {
+        "ar": "الاقتباسات",
+        "id": "Cita-cita"
+      },
+      "Abstract": {
+        "ar": "ملخص"
+      },
+      "Cited by": {
+        "ar": "تم الاقتباس منه",
+        "id": "Dikutip Oleh",
+        "ko": "참조 문헌",
+        "ru": "Цитируется"
+      },
+      "Preprint": {
+        "ar": "النص المسبق",
+        "th": "พรีพิมพ์",
+        "vi": "Bản thảo trước in",
+        "ko": "프리프린트",
+        "pt": "Pré-impresso"
+      },
+      "Pricing": {
+        "zh-TW": "價格",
+        "fr": "Tarification"
+      },
+      "Affiliation": {
+        "zh-TW": "機構"
+      },
+      "Publications": {
+        "ja": "出版物"
+      }
+    },
+    "orcid": {
+      "Peer review": {
+        "ar": "مراجعة النظراء",
+        "th": "การรีวิวจากเพื่อน",
+        "id": "Peer Review",
+        "de": "Peer Review",
+        "ko": "동료평가",
+        "ru": "Рецензирование"
+      },
+      "Citations": {
+        "ar": "الاقتباسات",
+        "th": "การอ้างอิง",
+        "de": "Zitierungen",
+        "zh-CN": "引用",
+        "ko": "인용 횟수",
+        "pt": "Citações"
+      },
+      "Cited by": {
+        "ar": "استشهد به",
+        "zh-TW": "被引用",
+        "de": "Zitiert_von",
+        "zh-CN": "被引用",
+        "ko": "참조한 논문",
+        "pt": "Citado por",
+        "ru": "Цитируется",
+        "it": "Citato da"
+      },
+      "Preprint": {
+        "ar": "المقروئيات المبكرة"
+      },
+      "Affiliation": {
+        "zh-TW": "機構"
+      },
+      "Abstract": {
+        "it": "Riassunto"
+      }
+    },
+    "behance": {
+      "Streams": {
+        "ar": "التدفقات",
+        "id": "Aliran",
+        "zh-TW": "串流",
+        "vi": "Luồng",
+        "zh-CN": "直播流",
+        "es": "Flujos",
+        "ru": "Потоки"
+      },
+      "Hire": {
+        "ar": "توظيف"
+      },
+      "Primary Navigation Desktop Menu": {
+        "de": "Hauptnavigation Desktop Menü",
+        "fr": "Menu de navigation principal"
+      },
+      "Primary Navigation Mobile Menu": {
+        "de": "Hauptnavigation Mobil Menü"
+      },
+      "For You": {
+        "ja": "あなたにおすすめ"
+      },
+      "Explore": {
+        "ja": "探検"
+      },
+      "Following": {
+        "ja": "フォロー中"
+      },
+      "Discover": {
+        "ja": "発見"
+      },
+      "Appreciated": {
+        "ru": "Понравилось"
+      }
+    },
+    "framer": {
+      "Tablet": {
+        "ar": "اللوحة"
+      },
+      "Relative": {
+        "ar": "م יחסי"
+      },
+      "Absolute": {
+        "ar": "مطلق"
+      },
+      "Alignment": {
+        "ar": "محاذاة",
+        "ja": "配置"
+      },
+      "Styles": {
+        "ar": "الأنماط"
+      },
+      "Domains": {
+        "ar": "النطاقات"
+      },
+      "Collections": {
+        "th": "คอลเลกชัน"
+      }
+    },
+    "spline": {
+      "Cone": {
+        "ar": "مخروط"
+      },
+      "Pause": {
+        "th": "หยุด"
+      },
+      "Keyframe": {
+        "id": "Kunci Kerangka",
+        "fr": "Image clé",
+        "de": "Schlüsselbild",
+        "es": "Punto clave",
+        "pt": "Chave-quadro",
+        "ru": "КлючевойКадр",
+        "it": "Punti chiave"
+      },
+      "Transparency": {
+        "vi": "Độ trong suốt"
+      },
+      "Zoom to fit": {
+        "fr": "Ajuster l'échelle"
+      },
+      "Timeline": {
+        "ko": "타임라인",
+        "pt": "Linha do tempo",
+        "ru": "ЛентаВремени",
+        "it": "Linea del tempo"
+      },
+      "Easing": {
+        "ko": "이징"
+      }
+    },
+    "unsplash": {
+      "Assets": {
+        "ar": "المكونات"
+      },
+      "Collections": {
+        "th": "คอลเลกชัน"
+      },
+      "Wallpapers": {
+        "zh-TW": "桌布",
+        "ko": "화면 배경"
+      },
+      "3D Renders": {
+        "fr": "Rendus 3D"
+      },
+      "Architecture & Interior": {
+        "fr": "Architecture et intérieur"
+      },
+      "Textures & Patterns": {
+        "fr": "Textures et motifs"
+      },
+      "Street Photography": {
+        "fr": "Photographie de rue"
+      },
+      "Fashion & Beauty": {
+        "fr": "Mode et beauté"
+      },
+      "Business & Work": {
+        "fr": "Affaires et travail"
+      },
+      "Food & Drink": {
+        "fr": "Nourriture et boissons"
+      },
+      "Relevance": {
+        "ja": "関連性"
+      },
+      "Landscape": {
+        "ko": "풍경"
+      },
+      "Portrait": {
+        "ko": "포트레이트"
+      },
+      "Redo": {
+        "ru": "Повторить"
+      },
+      "Photos": {
+        "ja": "フォト"
+      },
+      "Search photos": {
+        "ja": "写真を検索"
+      }
+    },
+    "elevenlabs": {
+      "Cantonese": {
+        "ar": "الكانتونية"
+      },
+      "Studio": {
+        "th": "สตูดิโอ"
+      },
+      "Central Kurdish": {
+        "th": "คูร์ดกลาง",
+        "ar": "الكردية المعاصرة",
+        "zh-CN": "库尔德语 中西部",
+        "es": "Kurdo Central",
+        "pt": "Curdo Central"
+      },
+      "Text to Speech": {
+        "id": "Teks ke Suara"
+      },
+      "English": {
+        "vi": "Tiếng Anh"
+      },
+      "Azerbaijani": {
+        "vi": "Azerbaijan"
+      },
+      "Belarusian": {
+        "vi": "Belarus"
+      },
+      "Bosnian": {
+        "vi": "Bosnia"
+      },
+      "Bulgarian": {
+        "vi": "Bulgaria"
+      },
+      "Chinese": {
+        "vi": "Tiếng Trung",
+        "de": "Chinesisch"
+      },
+      "Croatian": {
+        "vi": "Croatia"
+      },
+      "Zoom out": {
+        "fr": "Zoom arrière"
+      },
+      "Mandarin Chinese": {
+        "de": "Mandarin Chinesisch"
+      },
+      "Cebuano": {
+        "ko": "세부아노"
+      },
+      "Danish": {
+        "ko": "덴마크어"
+      },
+      "Fulah": {
+        "ko": "풀라어"
+      }
+    },
+    "runway": {
+      "Keyframe": {
+        "ar": "مفتاح إطار",
+        "fr": "Image clé",
+        "de": "Schlüsselbild",
+        "es": "Punto clave",
+        "ru": "КлючевойКадр",
+        "it": "Punto chiave"
+      },
+      "Keyframes": {
+        "ar": "مفاتيح الإطار",
+        "fr": "Images clés",
+        "de": "Schlüsselbilder",
+        "es": "Puntos clave",
+        "it": "Punti chiave"
+      },
+      "Render": {
+        "ar": "إعادة التحويل",
+        "th": "เรนเดอร์",
+        "vi": "Xuất hình",
+        "fr": "Rendre",
+        "de": "Rendern",
+        "ru": "Рендер",
+        "it": "Rendi"
+      },
+      "Pan": {
+        "th": "หมุนซ้ายขวา"
+      },
+      "Timeline": {
+        "id": "Lini Waktu",
+        "vi": "Thời gian trục",
+        "fr": "Ligne de temps",
+        "es": "Línea de tiempo",
+        "ru": "ЛентаВремени",
+        "it": "linea del tempo"
+      },
+      "Zoom out": {
+        "fr": "Zoom arrière"
+      },
+      "Redo": {
+        "ru": "Повторить"
+      },
+      "Tilt": {
+        "th": "การเอียง"
+      },
+      "Roll": {
+        "th": "หมุน"
+      }
+    },
+    "suno": {
+      "Popular": {
+        "ar": "شائع"
+      },
+      "Zoom out": {
+        "fr": "Zoom arrière"
+      },
+      "Liked songs": {
+        "de": "Lieblingssongs"
+      }
+    },
+    "airtable": {
+      "Bases": {
+        "ar": "القواعد"
+      },
+      "Rollup": {
+        "ar": "التجميع"
+      },
+      "Timeline": {
+        "ar": "خط الزمن",
+        "vi": "Thời gian biểu",
+        "es": "Línea de tiempo",
+        "ru": "ЛентаВремени"
+      },
+      "Interfaces": {
+        "th": "อินเทอร์เฟซผู้ใช้"
+      },
+      "Link to another record": {
+        "pt": "Link para outro registro"
+      }
+    },
+    "asana": {
+      "Timeline": {
+        "ar": "خط الزمن",
+        "th": "ไทม์ไลน์",
+        "id": "Lini Waktu",
+        "vi": "Thời gian biểu",
+        "zh-CN": "时间轴",
+        "es": "Línea de tiempo",
+        "pt": "Linha do tempo",
+        "ru": "ЛентаВремени"
+      }
+    },
+    "trello": {
+      "Timeline": {
+        "ar": "خط الزمن",
+        "id": "Lini Waktu",
+        "vi": "Thời gian biểu",
+        "zh-CN": "时间轴",
+        "es": "Línea de tiempo",
+        "pt": "Linha do tempo",
+        "ru": "ЛентаВремени"
+      },
+      "Mirror": {
+        "ar": "مرآة",
+        "th": "กระจกเงา"
+      }
+    },
+    "monday": {
+      "Timeline": {
+        "ar": "خط الزمن",
+        "id": "Lini Waktu",
+        "ko": "타임라인",
+        "es": "Línea de tiempo",
+        "pt": "Linha do tempo",
+        "ru": "Лента событий"
+      },
+      "Gallery": {
+        "ar": "معرض"
+      },
+      "Mirror": {
+        "th": "กระจกเงา"
+      },
+      "Archive": {
+        "th": "คลังเก็บ"
+      },
+      "Collapse all groups": {
+        "it": "Comprimi tutti i gruppi"
+      }
+    },
+    "coda": {
+      "Packs": {
+        "ar": "مجموعات"
+      },
+      "Timeline": {
+        "ar": "خط الزمن",
+        "pt": "Linha do tempo",
+        "ru": "Лента событий"
+      }
+    },
+    "calendly": {
+      "Timeline": {
+        "ar": "خط الزمن",
+        "th": "ไทม์ไลน์",
+        "vi": "Trục thời gian",
+        "ko": "타임라인",
+        "ru": "Лента событий"
+      },
+      "Routing": {
+        "id": "Penyortiran"
+      },
+      "To do": {
+        "ja": "未処理"
+      },
+      "Overdue": {
+        "ja": "期限切れ"
+      },
+      "Today": {
+        "ja": "今日"
+      },
+      "Collective": {
+        "ko": "공동체"
+      },
+      "Scheduling": {
+        "es": "Programación"
+      }
+    },
+    "loom": {
+      "Window": {
+        "ar": "النافذة"
+      },
+      "Timeline": {
+        "ar": "خط الزمن",
+        "th": "ไทม์ไลน์",
+        "id": "Lini Waktu",
+        "vi": "Trục thời gian",
+        "ko": "타임라인",
+        "pt": "Linha do tempo",
+        "it": "Linea del tempo"
+      },
+      "Education": {
+        "ar": "التعليم"
+      },
+      "Transcript": {
+        "th": "บทสรุป"
+      },
+      "Explore our blog": {
+        "id": "Lihat blog kami"
+      },
+      "Spaces": {
+        "zh-TW": "儲存空間",
+        "vi": "Khu vực"
+      },
+      "Mac Screen Recorder": {
+        "vi": "Phần mềm ghi màn hình Mac"
+      },
+      "Pricing": {
+        "fr": "Tarification"
+      }
+    },
+    "typeform": {
+      "Timeline": {
+        "ar": "خط الزمن",
+        "th": "ไทม์ไลน์",
+        "id": "Lini Waktu",
+        "vi": "Trục thời gian",
+        "zh-CN": "时间轴",
+        "es": "Línea de tiempo",
+        "ru": "Лента событий"
+      },
+      "Insights": {
+        "th": "ข้อมูลเชิงลึก"
+      },
+      "Branching": {
+        "th": "การแยกทาง"
+      },
+      "Logic": {
+        "vi": "Luật"
+      },
+      "About us": {
+        "ja": "私たちについて"
+      },
+      "Import questions": {
+        "it": "Importa domande"
+      },
+      "Healthcare": {
+        "ja": "医療サービス"
+      }
+    },
+    "slack": {
+      "Timeline": {
+        "ar": "خط الزمن",
+        "id": "Lini Waktu",
+        "vi": "Trục thời gian",
+        "ko": "타임라인",
+        "pt": "Linha do tempo"
+      },
+      "Canvases": {
+        "th": "กระดาน"
+      },
+      "Clips": {
+        "vi": "Clip",
+        "fr": "Extraits",
+        "de": "Ausschnitte",
+        "pt": "Clipes"
+      },
+      "Pause notifications": {
+        "fr": "Mettre en pause les notifications"
+      },
+      "Upcoming": {
+        "ru": "Предстоящие"
+      }
+    },
+    "shopify": {
+      "Margin": {
+        "ar": "هامش الربح",
+        "vi": "Lợi nhuận%",
+        "fr": "Marge",
+        "ko": "마진",
+        "es": "Margen",
+        "pt": "Margem"
+      },
+      "Inventory": {
+        "th": "สินค้าคงคลัง"
+      },
+      "Pricing": {
+        "fr": "Tarification"
+      },
+      "Audience": {
+        "es": "Auditorio"
+      }
+    },
+    "hubspot": {
+      "Emails": {
+        "ar": "الرسائل الإلكترونية"
+      },
+      "Traffic": {
+        "ar": "الزائرين",
+        "vi": "Lưu lượng truy cập"
+      },
+      "Inventory": {
+        "th": "สินค้าคงคลัง"
+      },
+      "Sequences": {
+        "vi": "Dãy công việc"
+      },
+      "Workflows": {
+        "vi": "Workflow"
+      },
+      "Forms": {
+        "vi": "Biểu mẫu"
+      },
+      "Snippets": {
+        "ar": "شذرات"
+      },
+      "Playbooks": {
+        "th": "คู่มือปฏิบัติการ"
+      }
+    },
+    "mailchimp": {
+      "Campaigns": {
+        "ar": "الحملات",
+        "th": "แคมเปญ"
+      },
+      "Unsubscribed": {
+        "de": "Abbestellen"
+      },
+      "Archived": {
+        "ko": "보관함"
+      },
+      "Audience": {
+        "es": "Auditorio"
+      },
+      "Clicks": {
+        "es": "Clics"
+      },
+      "Audience name": {
+        "it": "Nome dell'audience"
+      },
+      "Customer Journeys": {
+        "it": "Percorsi clienti"
+      }
+    },
+    "searchconsole": {
+      "Payouts": {
+        "ar": "الدفعات"
+      },
+      "Total": {
+        "th": "รวม"
+      },
+      "Audience": {
+        "zh-TW": "觀眾",
+        "es": "Auditorio"
+      },
+      "Breadcrumbs": {
+        "vi": "Dây chuyềnBreadcrumb"
+      },
+      "Traffic": {
+        "vi": "Lưu lượng truy cập"
+      },
+      "Pricing": {
+        "fr": "Tarification"
+      },
+      "Poor": {
+        "ja": "低い"
+      },
+      "Discovered - currently not indexed": {
+        "ja": "発見済み - 現在インデックス化されていません"
+      }
+    },
+    "chatgpt": {
+      "Dictate": {
+        "ar": "التلاوة"
+      },
+      "Photos": {
+        "ar": "الصور"
+      },
+      "Playground": {
+        "vi": "Sân chơi"
+      },
+      "Camera": {
+        "vi": "Máy ảnh"
+      }
+    },
+    "pypi": {
+      "Environment": {
+        "ar": "بيئة"
+      },
+      "Sponsors": {
+        "vi": "Nhà tài trợ"
+      },
+      "Issues": {
+        "ko": "이슈",
+        "es": "Incidentes"
+      },
+      "Provides-Extra": {
+        "es": "Proporciona extra"
+      }
+    },
+    "jsr": {
+      "Properties": {
+        "ar": "الخصائص"
+      },
+      "Archive": {
+        "th": "คลัง"
+      },
+      "Enums": {
+        "th": "ชนิดข้อมูล"
+      },
+      "Stable": {
+        "vi": "Ổn định"
+      },
+      "Entrypoints": {
+        "vi": "Điểm vào"
+      }
+    },
+    "postman": {
+      "Params": {
+        "ar": "المعلمات"
+      },
+      "Raw": {
+        "th": "ข้อมูลดิบ"
+      },
+      "Beautify": {
+        "zh-TW": "美化",
+        "ko": "정리하기"
+      },
+      "Repository": {
+        "zh-TW": "儲存庫"
+      },
+      "Environments": {
+        "vi": "Các môi trường"
+      },
+      "Pretty": {
+        "ko": "정리하기"
+      }
+    },
+    "grafana": {
+      "Plugins": {
+        "ar": "الإضافات"
+      },
+      "Reset filters": {
+        "pt": "Resetar filtros"
+      },
+      "Explore": {
+        "ru": "Исследовать"
+      },
+      "Environment": {
+        "it": "Ambiente"
+      },
+      "Aceiot svg panel": {
+        "it": "Pannello Aceiot SVG"
+      }
+    },
+    "cursor": {
+      "Forum": {
+        "th": "ฟอรัม",
+        "vi": "Diễn đàn"
+      },
+      "Integrations": {
+        "th": "การเชื่อมโยง"
+      },
+      "Ignore Files": {
+        "id": "Abaikan File",
+        "th": "ไฟล์ที่ละเว้น"
+      },
+      "Ignore files": {
+        "id": "Abaikan File"
+      },
+      "Documentation": {
+        "vi": "Tài liệu"
+      },
+      "Workshops": {
+        "vi": "Hội thảo",
+        "ru": "Воркшопы",
+        "it": "Corso"
+      },
+      "Brand": {
+        "vi": "Thương hiệu"
+      },
+      "Evals": {
+        "vi": "Đánh giá"
+      },
+      "Changelog": {
+        "zh-TW": "變更記錄"
+      }
+    },
+    "dockerhub": {
+      "Repositories": {
+        "th": "คลังเก็บ"
+      },
+      "OS/Arch": {
+        "vi": "Hệ điều hành/Kiểu máy"
+      },
+      "Pricing": {
+        "fr": "Tarification"
+      }
+    },
+    "openrouter": {
+      "Absolute": {
+        "th": "ค่าสัมบูรณ์"
+      },
+      "Pricing": {
+        "fr": "Tarification"
+      },
+      "Information": {
+        "de": "Informationen"
+      }
+    },
+    "railway": {
+      "Agents": {
+        "th": "เอเจนท์"
+      },
+      "Careers": {
+        "ko": "채용",
+        "zh-CN": "职业机会"
+      },
+      "Cookies": {
+        "ru": "Куки"
+      },
+      "Private Networking": {
+        "zh-TW": "私人網路"
+      },
+      "Build Logs": {
+        "zh-TW": "建置記錄檔"
+      },
+      "Deploy Logs": {
+        "zh-TW": "部署記錄檔"
+      }
+    },
+    "midjourney": {
+      "Landscape": {
+        "th": "ทิวทัศน์"
+      },
+      "Pan": {
+        "th": "พาโนรามา",
+        "ko": "패닝"
+      },
+      "Collections": {
+        "th": "คอลเลกชัน"
+      },
+      "Rank Images": {
+        "id": "Peringkat Gambar"
+      },
+      "Zoom out": {
+        "fr": "Zoom arrière"
+      },
+      "Top": {
+        "de": "Oben"
+      },
+      "Imagine": {
+        "ja": "想像"
+      },
+      "Hot": {
+        "ko": "인기"
+      },
+      "Redo": {
+        "ru": "Повторить"
+      },
+      "Raw": {
+        "ja": "元画像"
+      }
+    },
+    "lemonsqueezy": {
+      "Inventory": {
+        "th": "สินค้าคงคลัง"
+      },
+      "Traffic": {
+        "vi": "Lưu lượng truy cập"
+      }
+    },
+    "crates": {
+      "Edition": {
+        "th": "ชุด",
+        "ko": "에디션"
+      },
+      "Repository": {
+        "zh-TW": "儲存庫"
+      },
+      "Lib.rs": {
+        "zh-CN": "库.rs"
+      },
+      "Docs.rs": {
+        "ar": "مستندات.rs",
+        "th": "เอกสาร.rs"
+      }
+    },
+    "medium": {
+      "Medium Membership": {
+        "id": "Keanggotaan Medium",
+        "ar": "عضوية Medium",
+        "th": "สมาชิก Medium"
+      },
+      "More from Medium": {
+        "id": "Lebih Banyak dari Medium",
+        "ar": "المزيد من Medium"
+      },
+      "Recommended from Medium": {
+        "id": "Disarankan dari Medium",
+        "ar": "الموصى به من Medium"
+      }
+    },
+    "gemini": {
+      "Draft 1": {
+        "id": "Draf 1"
+      },
+      "Draft 2": {
+        "id": "Draf 2"
+      },
+      "Draft 3": {
+        "id": "Draf 3"
+      },
+      "Grounding with Google Search": {
+        "fr": "Ancrage avec Google Search"
+      },
+      "Pricing": {
+        "fr": "Tarification"
+      },
+      "Chat prompt": {
+        "it": "Prompt di chat"
+      }
+    },
+    "hackernews": {
+      "dead": {
+        "zh-TW": "失效"
+      },
+      "showdead": {
+        "zh-TW": "顯示失效內容"
+      },
+      "showdead:": {
+        "zh-TW": "顯示失效內容："
+      },
+      "bestcomments": {
+        "vi": "NhậnXétTốtNhất"
+      },
+      "discuss": {
+        "vi": "TranhLuận"
+      }
+    },
+    "linear": {
+      "Issues": {
+        "vi": "Các vấn đề",
+        "ru": "Задачи"
+      },
+      "Import / Export": {
+        "fr": "Importation / Exportation"
+      },
+      "Issue": {
+        "es": "Incidente",
+        "ru": "Задача"
+      },
+      "Timeline": {
+        "es": "Línea de Tiempo",
+        "pt": "Linha do tempo",
+        "ru": "Лента событий"
+      },
+      "Backlog": {
+        "th": "กล่องงาน"
+      }
+    },
+    "devto": {
+      "Forem Shop": {
+        "vi": "CửaHàngForem"
+      },
+      "Podcasts": {
+        "vi": "Podcast"
+      },
+      "Videos": {
+        "vi": "Video"
+      },
+      "Feed": {
+        "zh-TW": "動態"
+      }
+    },
+    "gumroad": {
+      "Traffic": {
+        "vi": "Lưu lượng truy cập"
+      },
+      "Wishlist": {
+        "ja": "お気に入りリスト"
+      }
+    },
+    "v0": {
+      "Tablet": {
+        "vi": "Máy tính bảng"
+      },
+      "Terminal": {
+        "vi": "Hình thức"
+      }
+    },
+    "virustotal": {
+      "File": {
+        "vi": "Tập tin"
+      },
+      "Hunting": {
+        "es": "Caza"
+      }
+    },
+    "pkggodev": {
+      "Retracted": {
+        "ko": "철회됨"
+      }
+    },
+    "dribbble": {
+      "Inspiration": {
+        "es": "Inspiración"
+      },
+      "Liked": {
+        "es": "Me gustó"
+      }
+    }
+  }
+}

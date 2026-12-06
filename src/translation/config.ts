@@ -11,7 +11,7 @@ import {
   type JsonObject,
   type RequestOptions,
 } from './request-options'
-import { isSiteScopeMode, type SiteScopeMode } from './site-scope'
+import { siteScopeFields, type SiteScopeMode } from './site-scope'
 import {
   INPUT_AUTO_REPLACE_DELAY_DEFAULT,
   isInputAutoReplaceDelay,
@@ -71,6 +71,9 @@ export {
 } from './input-replace-mode'
 
 export interface TranslationConfig {
+  readonly videoSubtitleEnabled: boolean
+  readonly asrBaseUrl: string
+  readonly asrModel: string
   readonly baseUrl: string
   readonly model: string
   readonly apiType: ApiType
@@ -108,6 +111,8 @@ export interface TranslationConfig {
   readonly hoverTranslateEnabled: boolean
   readonly inputTriggerMode: InputTriggerMode
   readonly inputTriggerHotkey: string
+  /** 仅运行时：输入翻译请求标记为 input，提示词按聊天语体书写；不存储 */
+  readonly scene?: 'input'
 }
 
 export function normalizeInputTriggerHotkey(value: unknown): string | undefined {
@@ -125,6 +130,9 @@ export function isPageCharLimit(value: unknown): value is number {
 }
 
 export const DEFAULT_TRANSLATION_CONFIG: TranslationConfig = {
+  videoSubtitleEnabled: true,
+  asrBaseUrl: '',
+  asrModel: '',
   baseUrl: '',
   model: '',
   apiType: 'chat-completions',
@@ -169,9 +177,9 @@ export type CompletionConfig = Pick<TranslationConfig, 'baseUrl' | 'model'> & Re
 
 export type TranslationModelConfig = CompletionConfig &
   Pick<TranslationConfig, 'targetLanguage'> &
-  Partial<Pick<TranslationConfig, 'sourceLanguage' | 'translationStyle' | 'promptGlossary'>>
+  Partial<Pick<TranslationConfig, 'sourceLanguage' | 'translationStyle' | 'promptGlossary' | 'scene'>>
 
-export const translationConfigItem = storage.defineItem<TranslationConfig>('local:translationConfig', {
+export const translationConfigItem = /* @__PURE__ */ storage.defineItem<TranslationConfig>('local:translationConfig', {
   fallback: DEFAULT_TRANSLATION_CONFIG,
 })
 
@@ -223,6 +231,71 @@ export function normalizeBaseUrl(value: string): string {
   return normalized
 }
 
+const ENDPOINT_SUFFIXES = [
+  '/chat/completions',
+  '/responses',
+  '/messages',
+  '/models',
+  '/embeddings',
+] as const
+
+export interface NormalizedBaseUrlInput {
+  readonly url: string
+  readonly strippedTail?: string
+  readonly quotesStripped?: boolean
+}
+
+/**
+ * 新手输入纠偏：剥离首尾多余引号与空白，以及带版本路径前缀（如 /v1/...）时误粘的完整端点尾巴。
+ * 根路径直连端点（如 https://api.x.com/chat/completions 或 Azure .../models）保持原样，避免 completionUrl 误补 /v1。
+ */
+export function normalizeBaseUrlInput(raw: string): NormalizedBaseUrlInput {
+  const trimmed = raw.trim()
+  if (trimmed === '') return { url: '' }
+  let unquoted = trimmed
+  let hadQuotes = false
+  while (
+    unquoted.length >= 2 &&
+    ((unquoted.startsWith('"') && unquoted.endsWith('"')) ||
+      (unquoted.startsWith("'") && unquoted.endsWith("'")) ||
+      (unquoted.startsWith('`') && unquoted.endsWith('`')) ||
+      (unquoted.startsWith('“') && unquoted.endsWith('”')) ||
+      (unquoted.startsWith('‘') && unquoted.endsWith('’')))
+  ) {
+    unquoted = unquoted.slice(1, -1).trim()
+    hadQuotes = true
+  }
+  const base = normalizeBaseUrl(unquoted)
+  if (base === '') return { url: trimmed }
+  const parsed = new URL(base)
+  const lowerPath = parsed.pathname.toLowerCase()
+  for (const suffix of ENDPOINT_SUFFIXES) {
+    if (!lowerPath.endsWith(suffix)) continue
+    const actualTail = parsed.pathname.slice(parsed.pathname.length - suffix.length)
+    const prefixPath = parsed.pathname.slice(0, parsed.pathname.length - suffix.length).replace(/\/+$/, '')
+    // 根路径下剥离会导致 completionUrl(origin) 额外插入 /v1；仅在存在非空前缀路径时考虑剥离
+    if (prefixPath === '') break
+    // /models 与 /embeddings 仅在紧跟版本段（如 /v1、/v4）时剥离，保留 Azure AI /models 等真实服务前缀
+    if ((suffix === '/models' || suffix === '/embeddings') && !/\/v\d+(?:beta\d*)?$/i.test(prefixPath)) {
+      break
+    }
+    const candidate = parsed.origin + prefixPath
+    if (
+      (suffix === '/chat/completions' || suffix === '/responses') &&
+      completionUrl(candidate, suffix === '/responses' ? 'responses' : 'chat-completions') !==
+        completionUrl(base, suffix === '/responses' ? 'responses' : 'chat-completions')
+    ) {
+      break
+    }
+    return {
+      url: candidate,
+      strippedTail: actualTail,
+      ...(hadQuotes ? { quotesStripped: true } : {}),
+    }
+  }
+  return hadQuotes ? { url: base, quotesStripped: true } : { url: base }
+}
+
 export function hostPermissionPattern(value: string): string {
   const url = new URL(value)
   return `${url.protocol}//${url.hostname}/*`
@@ -235,6 +308,16 @@ export function completionUrl(value: string, apiType: ApiType = 'chat-completion
   if (base.endsWith('/chat/completions')) return base.slice(0, -'/chat/completions'.length) + suffix
   if (base.endsWith('/responses')) return base.slice(0, -'/responses'.length) + suffix
   return new URL(base).pathname === '/' ? `${base}/v1${suffix}` : `${base}${suffix}`
+}
+
+/** Accept a service root, its versioned base, or the configured completion/transcription endpoint. */
+export function transcriptionUrl(value: string): string {
+  const base = normalizeBaseUrl(value)
+  if (!base) return ''
+  const suffix = '/audio/transcriptions'
+  if (base.endsWith(suffix)) return base
+  const root = base.replace(/\/(?:chat\/completions|responses)$/, '')
+  return new URL(root).pathname === '/' ? root + '/v1' + suffix : root + suffix
 }
 
 export const MAX_DISCOVERED_MODELS = 2000
@@ -347,11 +430,13 @@ export function sanitizeTranslationConfig(value: unknown): TranslationConfig {
     proactiveAssistEnabled: selectionOn && !toolbarOn && value.proactiveAssistEnabled === true,
     floatingButtonEnabled: value.floatingButtonEnabled !== false,
     autoInteractionEnabled: value.autoInteractionEnabled !== false,
+    videoSubtitleEnabled: value.videoSubtitleEnabled !== false,
+    asrBaseUrl: typeof value.asrBaseUrl === 'string' ? normalizeBaseUrl(value.asrBaseUrl) : '',
+    asrModel: isModelId(value.asrModel) ? value.asrModel : '',
     inputTranslationEnabled: value.inputTranslationEnabled === true && value.inputReplaceMode === 'auto',
     pageCharLimit: isPageCharLimit(value.pageCharLimit) ? value.pageCharLimit : DEFAULT_PAGE_CHAR_LIMIT,
     excludedHosts: sanitizeExcludedHosts(value.excludedHosts),
-    siteScopeMode: isSiteScopeMode(value.siteScopeMode) ? value.siteScopeMode : 'all',
-    siteScopeHosts: sanitizeExcludedHosts(value.siteScopeHosts),
+    ...siteScopeFields(value),
     displayMode: isDisplayMode(value.displayMode) ? value.displayMode : DEFAULT_DISPLAY_MODE,
     bilingualStyle: isBilingualStyle(value.bilingualStyle) ? value.bilingualStyle : DEFAULT_BILINGUAL_STYLE,
     translationStyle: isTranslationStyle(value.translationStyle) ? value.translationStyle : DEFAULT_TRANSLATION_STYLE,

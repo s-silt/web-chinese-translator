@@ -3,7 +3,7 @@
     "message": "Web Chinese Translator"
   },
   "extDescription": {
-    "message": "Localizes the GitHub UI into Chinese; optional selection and per-site auto translation via your own OpenAI-compatible endpoint"
+    "message": "Offline UI dictionaries for GitHub & 101 sites; 30-language page, draft, selection & video/live captions via your own API."
   },
   "extDescriptionFirefox": {
     "message": "Translate GitHub interfaces into Chinese with local dictionaries and custom rules."

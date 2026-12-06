@@ -3,7 +3,7 @@
     "message": "ウェブ翻訳アシスタント"
   },
   "extDescription": {
-    "message": "GitHub と対応サイトの UI をローカル辞書で翻訳。独自の OpenAI 互換 API による選択テキスト・ページ翻訳にも対応"
+    "message": "GitHub と 101 サイトの UI をローカル辞書で翻訳。独自 API で 30 言語のページ・選択・入力・動画やライブ字幕の翻訳にも対応"
   },
   "extDescriptionFirefox": {
     "message": "ローカル辞書とカスタムルールで GitHub の UI を中国語に翻訳します。"

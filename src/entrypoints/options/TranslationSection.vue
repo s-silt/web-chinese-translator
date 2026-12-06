@@ -1,7 +1,17 @@
 <template>
   <section class="section wt-settings-sections wt-settings-view" :aria-labelledby="sectionTitle">
-    <h2 :id="sectionTitle" class="section-title">{{ t(props.view === 'model' ? 'navModel' : props.view === 'sites' ? 'wtSiteSettings' : 'navGeneral') }}</h2>
+    <h2 :id="sectionTitle" class="section-title">{{ t(sectionLabel) }}</h2>
     <p v-show="props.view === 'all' || props.view === 'general'" class="ui-hint">{{ t('wtGeneralHint') }}</p>
+
+    <UiNotice
+      v-if="showZeroKeyGuide"
+      v-show="props.view === 'all' || props.view === 'general' || props.view === 'model'"
+      :title="t('wtZeroKeyGuideTitle')"
+      class="wt-zero-key-guide"
+      data-test="wt-zero-key-guide"
+    >
+      <p>{{ t('wtZeroKeyGuideBody', { count: builtinDictCount }) }}</p>
+    </UiNotice>
 
     <div v-show="props.view === 'all' || props.view === 'model'" class="wt-onboarding">
       <p class="ui-hint">{{ t('wtSetupSteps') }}</p>
@@ -31,7 +41,27 @@
     <div v-show="props.view === 'all' || props.view === 'model'" class="wt-fields" data-test="wt-model-view">
       <label class="wt-field">
         <span id="wt-base-url-label" class="ui-label">{{ t('wtBaseUrl') }}</span>
-        <UiInput ref="baseUrlInput" v-model="baseUrl" :disabled="!ready || saving || testing" placeholder="https://api.example.com/v1" aria-labelledby="wt-base-url-label" :aria-describedby="endpointPreview === '' ? 'wt-base-url-hint' : 'wt-endpoint-preview wt-base-url-hint'" />
+        <UiInput
+          ref="baseUrlInput"
+          v-model="baseUrl"
+          :disabled="!ready || saving || testing"
+          placeholder="https://api.example.com/v1"
+          aria-labelledby="wt-base-url-label"
+          :aria-describedby="endpointPreview === '' ? 'wt-base-url-hint' : 'wt-endpoint-preview wt-base-url-hint'"
+          @input="onBaseUrlRawInput"
+          @change="normalizeBaseUrlDraft"
+          @blur="normalizeBaseUrlDraft"
+          @paste="onBaseUrlPaste"
+        />
+        <span
+          v-if="baseUrlAutofixTail !== '' || baseUrlQuotesStripped"
+          id="wt-baseurl-autofix-hint"
+          class="ui-hint wt-baseurl-autofix-hint"
+          role="status"
+          data-test="wt-baseurl-autofix-hint"
+        >
+          {{ baseUrlAutofixTail !== '' ? t('wtBaseUrlAutofixHint', { tail: baseUrlAutofixTail }) : t('wtBaseUrlQuotesAutofixHint') }}
+        </span>
         <span v-if="endpointPreview !== ''" id="wt-endpoint-preview" class="wt-endpoint-preview" data-test="wt-endpoint-preview">{{ t('wtEndpointPreview') }}: {{ endpointPreview }}</span>
         <span id="wt-base-url-hint" class="ui-hint">{{ t('wtBaseUrlHint') }}</span>
       </label>
@@ -90,6 +120,16 @@
       </UiNotice>
     </div>
 
+    <VideoControls
+      v-if="ready && (props.view === 'all' || props.view === 'video')"
+      class="ui-panel" settings :view="props.view === 'video' ? 'video' : 'all'"
+      :initial-config="props.view === 'all' ? cfg : undefined" :disabled="saving"
+    />
+    <VideoControls
+      v-if="ready && endpointVisited && props.view !== 'all'" v-show="props.view === 'model'"
+      class="ui-panel" settings view="endpoint" :disabled="saving"
+    />
+
     <div v-show="props.view === 'all' || props.view === 'general'" class="wt-general-groups" data-test="wt-general-view">
       <div class="ui-group">
         <h3 class="ui-subtitle">{{ t('wtGroupFeatures') }}</h3>
@@ -107,11 +147,12 @@
           <p id="wt-input-translation-hint" class="ui-hint">{{ t('wtInputTranslationHint') }}</p>
           <div class="ui-panel-section wt-input-settings" :class="{ 'is-inactive': !cfg.inputTranslationEnabled }" data-test="wt-input-subpanel">
             <div class="wt-language-pair">
-              <label v-for="f in inputLangFields" :key="f.id" class="wt-field">
+              <component :is="f.picker ? 'div' : 'label'" v-for="f in inputLangFields" :key="f.id" class="wt-field">
                 <span :id="`${f.id}-label`" class="ui-label">{{ t(f.label) }}</span>
-                <UiSelect :model-value="f.value" :disabled="!ready || saving" :options="f.options" :aria-labelledby="`${f.id}-label`" :aria-describedby="`${f.id}-hint`" :data-test="f.id" @update:model-value="f.onChange" />
+                <UiLanguagePicker v-if="f.picker" :model-value="f.value as LanguageCode" :label="t(f.label)" :disabled="!ready || saving" :data-test="f.id" @update:model-value="f.onChange" />
+                <UiSelect v-else :model-value="f.value" :disabled="!ready || saving" :options="f.options" :aria-labelledby="`${f.id}-label`" :aria-describedby="`${f.id}-hint`" :data-test="f.id" @update:model-value="f.onChange" />
                 <span :id="`${f.id}-hint`" class="ui-hint">{{ t(f.hint) }}</span>
-              </label>
+              </component>
             </div>
             <p v-if="cfg.inputSourceLanguage !== 'auto' && cfg.inputSourceLanguage === cfg.inputTargetLanguage" class="ui-hint is-danger" role="status" data-test="wt-input-same-language-hint">{{ t('wtInputSameLanguageHint') }}</p>
             <div class="wt-language-pair">
@@ -142,11 +183,12 @@
       <div class="ui-group">
         <h3 class="ui-subtitle">{{ t('wtGroupPageTranslation') }}</h3>
         <div v-for="(pair, pi) in generalPairs" :key="pi" class="wt-language-pair">
-          <label v-for="f in pair" :key="f.test" class="wt-field">
+          <component :is="f.picker ? 'div' : 'label'" v-for="f in pair" :key="f.test" class="wt-field">
             <span :id="`${f.test}-label`" class="ui-label">{{ t(f.label) }}</span>
-            <UiSelect :model-value="f.value" :disabled="!ready || saving" :options="f.options" :aria-labelledby="`${f.test}-label`" :aria-describedby="`${f.test}-hint`" :data-test="f.test" @update:model-value="f.onChange" />
+            <UiLanguagePicker v-if="f.picker" :model-value="f.value as LanguageCode" :label="t(f.label)" :disabled="!ready || saving" :data-test="f.test" @update:model-value="f.onChange" />
+            <UiSelect v-else :model-value="f.value" :disabled="!ready || saving" :options="f.options" :aria-labelledby="`${f.test}-label`" :aria-describedby="`${f.test}-hint`" :data-test="f.test" @update:model-value="f.onChange" />
             <span :id="`${f.test}-hint`" class="ui-hint">{{ t(f.hint) }}</span>
-          </label>
+          </component>
         </div>
       </div>
 
@@ -189,7 +231,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, nextTick, onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue'
+import { computed, defineAsyncComponent, nextTick, onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue'
 import { browser } from 'wxt/browser'
 import { createToastSource } from '../../components/toast'
 import { useI18n } from '../../components/ui-preferences'
@@ -205,14 +247,17 @@ import { isFirefoxBuild } from '../../shared/extension'
 import {
   completionUrl, DEFAULT_TRANSLATION_CONFIG, hostPermissionPattern, INPUT_AUTO_REPLACE_DELAY_DEFAULT,
   INPUT_AUTO_REPLACE_DELAY_PRESETS, INPUT_TRIGGER_HOTKEY_PRESETS, isInputAutoReplaceDelay, isPageCharLimit,
-  normalizeBaseUrl, normalizeOrigin, PAGE_CHAR_LIMITS, type ModelProfile, type TranslationConfig,
+  normalizeBaseUrl, normalizeBaseUrlInput, normalizeOrigin, PAGE_CHAR_LIMITS, watchTranslationConfig, type ModelProfile, type TranslationConfig,
 } from '../../translation/config'
+import { BUILTIN_DICTIONARY_META } from '../../translation/dictionaries/index'
 import { createId } from '../../translation/id'
 import type { CustomHeadersState, KeyState, TranslationConfigPatch, TranslationReply } from '../../translation/messages'
 import { EXCLUDED_LIMIT_ERROR, normalizeExcludedHost } from '../../translation/page-policy'
 import { isTemperature, normalizeCustomHeaders, normalizeRequestParams, requestOptionsKey, type ApiType, type JsonObject } from '../../translation/request-options'
 import { validateApiKey } from '../../translation/secrets'
 import { SITE_SCOPE_INVALID_ERROR, SITE_SCOPE_LIMIT_ERROR, type SiteScopeMode } from '../../translation/site-scope'
+import UiLanguagePicker from '../../components/ui/UiLanguagePicker.vue'
+import type { LanguageCode } from '../../translation/language-catalog'
 import { TARGET_LANGUAGE_NATIVE_LABEL, TARGET_LANGUAGES, type SourceLanguage, type TargetLanguage } from '../../translation/target-language'
 import { openTextTranslationWindow } from '../../translation/text-window'
 import ConnectionStatus from './ConnectionStatus.vue'
@@ -220,8 +265,19 @@ import { connectionKindFromReply, type ConnectionKind } from './connection-statu
 import ModelInput from './ModelInput.vue'
 import ModelPresets from './ModelPresets.vue'
 
-const props = withDefaults(defineProps<{ view?: 'all' | 'general' | 'model' | 'sites' }>(), { view: 'all' })
-const sectionTitle = computed(() => props.view === 'model' ? 'wt-title' : props.view === 'sites' ? 'wt-site-settings-title' : 'wt-general-title')
+const props = withDefaults(defineProps<{ view?: 'all' | 'general' | 'model' | 'video' | 'sites' }>(), { view: 'all' })
+const emit = defineEmits<{ configLoaded: [config: TranslationConfig] }>()
+const VideoControls = import.meta.env.BROWSER === 'firefox' ? () => null : defineAsyncComponent(() => import('../../components/video-controls.vue'))
+const viewHeadings = {
+  all: ['wt-general-title', 'navGeneral'],
+  general: ['wt-general-title', 'optFlowWeb'],
+  model: ['wt-title', 'optFlowProfiles'],
+  video: ['wt-video-title', 'optFlowVideo'],
+  sites: ['wt-site-settings-title', 'wtSiteSettings'],
+} as const
+const sectionTitle = computed(() => viewHeadings[props.view][0])
+const sectionLabel = computed(() => viewHeadings[props.view][1])
+const endpointVisited = ref(props.view === 'model')
 const FLOATING_ORIGINS = ['http://*/*', 'https://*/*']
 type AssistMode = 'off' | 'toolbar' | 'selection' | 'smart'
 type InvalidField = 'temperature' | 'requestParams' | 'customHeaders' | null
@@ -229,6 +285,9 @@ const { t } = useI18n(), toast = createToastSource()
 
 let persistedBase = '', persistedModel = '', persistedApiType: ApiType = 'chat-completions', persistedTemperature = '', persistedParams = ''
 let persistedOptionsKey = requestOptionsKey(DEFAULT_TRANSLATION_CONFIG)
+let draftConnection: { baseUrl: string; model: string; requestOptionsKey: string } | undefined
+let unwatchConfig: (() => void) | undefined
+let storageRevision = 0, loadRevision = 0
 let floatingEpoch = 0, endpointEpoch = 0, connEpoch = 0, modelLookupId: string | undefined, disposed = false
 
 const cfg = shallowRef<TranslationConfig>(DEFAULT_TRANSLATION_CONFIG)
@@ -236,6 +295,8 @@ const ready = ref(false), saving = ref(false), testing = ref(false), allSitesGra
 const endpointAuthorized = ref(true), grantingEndpoint = ref(false), baseUrlInput = ref<{ focus(): void } | null>(null)
 const connection = ref<{ kind: ConnectionKind; latencyMs?: number; error?: string }>({ kind: 'unconfigured' })
 const baseUrl = ref(''), model = ref(''), apiType = ref<ApiType>('chat-completions'), apiKey = ref('')
+const baseUrlAutofixTail = ref('')
+const builtinDictCount = BUILTIN_DICTIONARY_META.length
 const temperatureDraft = ref(''), temperatureBadInput = ref(false), requestParamsDraft = ref(''), customHeadersDraft = ref('')
 const profileDraft = ref<ModelProfile>(), keyState = ref<KeyState>('none'), headersState = ref<CustomHeadersState>('none')
 const invalidField = ref<InvalidField>(null), advancedDetails = ref<HTMLDetailsElement | null>(null)
@@ -248,7 +309,10 @@ const modelChoices = ref<string[]>([]), fetchingModels = ref(false), modelsMessa
 
 const setStatus = (msg: string, err: boolean) => { statusMessage.value = msg; statusError.value = err }
 const clearInvalid = (f: Exclude<InvalidField, null>) => { if (invalidField.value === f) invalidField.value = null }
-watch(() => props.view, () => setStatus('', false))
+watch(() => props.view, (view) => {
+  if (view === 'model') endpointVisited.value = true
+  setStatus('', false)
+})
 
 function cancelModelLookup(): void {
   const id = modelLookupId; modelLookupId = undefined; fetchingModels.value = false
@@ -281,6 +345,40 @@ const testDisabledReason = computed<MessageKey | ''>(() => {
   return persistedBase && !endpointAuthorized.value ? 'wtConnUnauthorized' : 'wtNotConfigured'
 })
 const showTextTrial = computed(() => (props.view === 'all' || props.view === 'model') && connection.value.kind === 'ok' && !connectionDirty.value && !testing.value && !saving.value)
+const showZeroKeyGuide = computed(() => {
+  void persistedRevision.value
+  return ready.value && persistedBase === '' && (baseUrl.value.trim() === '' || (keyState.value === 'none' && apiKey.value.trim() === ''))
+})
+
+const baseUrlQuotesStripped = ref(false)
+let baseUrlPasteTimer: ReturnType<typeof setTimeout> | undefined
+
+function onBaseUrlRawInput(): void {
+  baseUrlAutofixTail.value = ''
+  baseUrlQuotesStripped.value = false
+}
+
+function normalizeBaseUrlDraft(): string {
+  const raw = baseUrl.value
+  const fixed = normalizeBaseUrlInput(raw)
+  if (fixed.url !== '' && normalizeBaseUrl(fixed.url) !== '' && fixed.url !== raw) {
+    baseUrl.value = fixed.url
+    baseUrlAutofixTail.value = fixed.strippedTail ?? ''
+    baseUrlQuotesStripped.value = fixed.strippedTail === undefined && fixed.quotesStripped === true
+  } else if (raw.trim() === '') {
+    baseUrlAutofixTail.value = ''
+    baseUrlQuotesStripped.value = false
+  }
+  return baseUrl.value
+}
+
+function onBaseUrlPaste(): void {
+  if (baseUrlPasteTimer !== undefined) clearTimeout(baseUrlPasteTimer)
+  baseUrlPasteTimer = setTimeout(() => {
+    baseUrlPasteTimer = undefined
+    if (!disposed) normalizeBaseUrlDraft()
+  }, 0)
+}
 const requestParamsPlaceholder = computed(() => apiType.value === 'responses' ? '{\n  "reasoning": {\n    "effort": "medium"\n  }\n}' : '{\n  "reasoning_effort": "medium"\n}')
 const customHeadersPlaceholder = '{\n  "X-Custom-Header": "value"\n}'
 
@@ -295,17 +393,17 @@ const modeOptions = computed(() => [{ value: 'off', label: t('wtModeOff') }, { v
 const scopeModeOptions = computed(() => [{ value: 'all', label: t('wtScopeAll') }, { value: 'include', label: t('wtScopeInclude') }, { value: 'exclude', label: t('wtScopeExclude') }])
 
 const inputLangFields = computed(() => [
-  { id: 'wt-input-source-language', label: 'wtInputSourceLanguage' as MessageKey, hint: 'wtInputSourceLanguageHint' as MessageKey, value: cfg.value.inputSourceLanguage, options: sourceLanguageOptions.value, onChange: (v: string) => updateField({ inputSourceLanguage: v as SourceLanguage }, v !== cfg.value.inputSourceLanguage) },
-  { id: 'wt-input-target-language', label: 'wtInputTargetLanguage' as MessageKey, hint: 'wtInputTargetLanguageHint' as MessageKey, value: cfg.value.inputTargetLanguage, options: languageOptions.value, onChange: (v: string) => updateField({ inputTargetLanguage: v as TargetLanguage }, v !== cfg.value.inputTargetLanguage) },
+  { picker: false, id: 'wt-input-source-language', label: 'wtInputSourceLanguage' as MessageKey, hint: 'wtInputSourceLanguageHint' as MessageKey, value: cfg.value.inputSourceLanguage, options: sourceLanguageOptions.value, onChange: (v: string) => updateField({ inputSourceLanguage: v as SourceLanguage }, v !== cfg.value.inputSourceLanguage) },
+  { picker: true, id: 'wt-input-target-language', label: 'wtInputTargetLanguage' as MessageKey, hint: 'wtInputTargetLanguageHint' as MessageKey, value: cfg.value.inputTargetLanguage, options: languageOptions.value, onChange: (v: string) => updateField({ inputTargetLanguage: v as TargetLanguage }, v !== cfg.value.inputTargetLanguage) },
 ])
 const generalPairs = computed(() => [
   [
-    { test: 'wt-assist-mode', label: 'wtAssistMode' as MessageKey, hint: (assistMode.value === 'toolbar' ? 'wtToolbarHint' : assistMode.value === 'smart' ? 'wtSmartInlineHint' : 'wtAssistModeHint') as MessageKey, value: assistMode.value, options: modeOptions.value, onChange: (v: string) => void changeAssistMode(v as AssistMode) },
-    { test: 'wt-page-limit', label: 'wtPageLimit' as MessageKey, hint: 'wtPageLimitHint' as MessageKey, value: String(cfg.value.pageCharLimit), options: pageLimitOptions.value, onChange: (v: string) => { const n = Number(v); void updateField({ pageCharLimit: n }, n !== cfg.value.pageCharLimit && isPageCharLimit(n)) } },
+    { picker: false, test: 'wt-assist-mode', label: 'wtAssistMode' as MessageKey, hint: (assistMode.value === 'toolbar' ? 'wtToolbarHint' : assistMode.value === 'smart' ? 'wtSmartInlineHint' : 'wtAssistModeHint') as MessageKey, value: assistMode.value, options: modeOptions.value, onChange: (v: string) => void changeAssistMode(v as AssistMode) },
+    { picker: false, test: 'wt-page-limit', label: 'wtPageLimit' as MessageKey, hint: 'wtPageLimitHint' as MessageKey, value: String(cfg.value.pageCharLimit), options: pageLimitOptions.value, onChange: (v: string) => { const n = Number(v); void updateField({ pageCharLimit: n }, n !== cfg.value.pageCharLimit && isPageCharLimit(n)) } },
   ],
   [
-    { test: 'wt-source-language', label: 'wtSourceLanguage' as MessageKey, hint: 'wtSourceLanguageHint' as MessageKey, value: cfg.value.sourceLanguage, options: sourceLanguageOptions.value, onChange: (v: string) => void updateField({ sourceLanguage: v as SourceLanguage }, v !== cfg.value.sourceLanguage) },
-    { test: 'wt-target-language', label: 'wtTargetLanguage' as MessageKey, hint: 'wtTargetLanguageHint' as MessageKey, value: cfg.value.targetLanguage, options: languageOptions.value, onChange: (v: string) => void updateField({ targetLanguage: v as TargetLanguage }, v !== cfg.value.targetLanguage) },
+    { picker: false, test: 'wt-source-language', label: 'wtSourceLanguage' as MessageKey, hint: 'wtSourceLanguageHint' as MessageKey, value: cfg.value.sourceLanguage, options: sourceLanguageOptions.value, onChange: (v: string) => void updateField({ sourceLanguage: v as SourceLanguage }, v !== cfg.value.sourceLanguage) },
+    { picker: true, test: 'wt-target-language', label: 'wtTargetLanguage' as MessageKey, hint: 'wtTargetLanguageHint' as MessageKey, value: cfg.value.targetLanguage, options: languageOptions.value, onChange: (v: string) => void updateField({ targetLanguage: v as TargetLanguage }, v !== cfg.value.targetLanguage) },
   ],
 ])
 interface SiteGroup {
@@ -376,16 +474,36 @@ function keepFocusedFieldVisible(event: FocusEvent): void {
 const keyStateOf = (r: TranslationReply): KeyState => !r.ok ? 'none' : r.keyState ?? (r.hasKey === true ? 'ready' : 'none')
 const persistedModeOf = (c: TranslationConfig): AssistMode => !c.selectionPopupEnabled ? 'off' : c.selectionToolbarEnabled ? 'toolbar' : c.proactiveAssistEnabled ? 'smart' : 'selection'
 
+function syncPreferences(config: TranslationConfig): void {
+  const previous = cfg.value
+  cfg.value = { ...config, inputTriggerMode: config.inputTriggerMode ?? DEFAULT_TRANSLATION_CONFIG.inputTriggerMode, inputTriggerHotkey: config.inputTriggerHotkey ?? DEFAULT_TRANSLATION_CONFIG.inputTriggerHotkey }
+  if (!saving.value || persistedModeOf(previous) !== persistedModeOf(config)) assistMode.value = persistedModeOf(config)
+  const previousDelay = previous.inputAutoReplaceDelayMs
+  if (previousDelay !== config.inputAutoReplaceDelayMs) {
+    const editing = customDelaySelected.value && customDelaySecondsDraft.value !== String(previousDelay / 1000)
+    if (!editing) {
+      customDelaySelected.value = !(INPUT_AUTO_REPLACE_DELAY_PRESETS as readonly number[]).includes(config.inputAutoReplaceDelayMs)
+      customDelaySecondsDraft.value = String(config.inputAutoReplaceDelayMs / 1000)
+    }
+  }
+  emit('configLoaded', cfg.value)
+}
+
 function applyConfig(config: TranslationConfig, state: KeyState, replaceDrafts = false, hdrState?: CustomHeadersState): void {
   const okKey = requestOptionsKey(config), changed = persistedBase !== config.baseUrl || persistedModel !== config.model || persistedOptionsKey !== okKey
+  if (changed && !replaceDrafts && connectionDirty.value) {
+    draftConnection ??= { baseUrl: persistedBase, model: persistedModel, requestOptionsKey: persistedOptionsKey }
+  }
   if (changed) { connEpoch++; setStatus('', false) }
   persistedBase = config.baseUrl; persistedModel = config.model; persistedApiType = config.apiType
   persistedTemperature = config.temperature === null ? '' : String(config.temperature)
   persistedParams = Object.keys(config.requestParams).length === 0 ? '' : JSON.stringify(config.requestParams, null, 2)
   persistedOptionsKey = okKey; persistedRevision.value += 1
   if (replaceDrafts) {
+    draftConnection = undefined
     profileDraft.value = undefined
     baseUrl.value = config.baseUrl; model.value = config.model; apiType.value = config.apiType
+    baseUrlAutofixTail.value = ''
     resetTempDraft(); requestParamsDraft.value = persistedParams; customHeadersDraft.value = ''; invalidField.value = null
   }
   if (changed || (!endpointAuthorized.value && Boolean(persistedBase && persistedModel)) || (connection.value.kind !== 'testing' && connection.value.kind !== 'ok')) {
@@ -393,21 +511,18 @@ function applyConfig(config: TranslationConfig, state: KeyState, replaceDrafts =
   }
   if (hdrState !== undefined) headersState.value = hdrState
   else if (replaceDrafts && !config.customHeadersRevision) headersState.value = 'none'
-  cfg.value = { ...config, inputTriggerMode: config.inputTriggerMode ?? DEFAULT_TRANSLATION_CONFIG.inputTriggerMode, inputTriggerHotkey: config.inputTriggerHotkey ?? DEFAULT_TRANSLATION_CONFIG.inputTriggerHotkey }
-  if (!(INPUT_AUTO_REPLACE_DELAY_PRESETS as readonly number[]).includes(config.inputAutoReplaceDelayMs)) {
-    customDelaySelected.value = true; customDelaySecondsDraft.value = String(config.inputAutoReplaceDelayMs / 1000)
-  } else if (replaceDrafts || !customDelaySelected.value) {
-    customDelaySelected.value = false; customDelaySecondsDraft.value = String(config.inputAutoReplaceDelayMs / 1000)
-  }
-  assistMode.value = persistedModeOf(config); keyState.value = state
+  keyState.value = state
+  syncPreferences(config)
 }
 
 async function load(preserveDraft = false): Promise<void> {
+  const read = ++loadRevision, storedAtStart = storageRevision
   const r = await send({ type: 'wt:get-config' })
-  if (disposed) return
+  if (disposed || read !== loadRevision) return
   if (!r.ok || !r.config) { setStatus(r.ok ? t('wtConfigFailed') : localizeBackgroundError(r.error, t), true); return }
   ready.value = true; endpointAuthorized.value = r.endpointAuthorized !== false
-  const st = keyStateOf(r); applyConfig(r.config, st, !preserveDraft || !connectionDirty.value, r.customHeadersState)
+  const st = keyStateOf(r)
+  applyConfig(storedAtStart === storageRevision ? r.config : cfg.value, st, !preserveDraft || !connectionDirty.value, r.customHeadersState)
   if (st === 'unavailable') setStatus(t('wtKeyUnavailable'), true)
   else if (r.customHeadersState === 'unavailable') setStatus(t('wtCustomHeadersUnavailable'), true)
 }
@@ -452,6 +567,7 @@ async function mutateHostList(kind: 'scope' | 'excluded', raw: string, add: bool
 async function fetchModels(): Promise<void> {
   if (!ready.value || saving.value || testing.value || fetchingModels.value) return
   clearInvalid('customHeaders')
+  normalizeBaseUrlDraft()
   const base = normalizeBaseUrl(baseUrl.value)
   if (!base) { modelChoices.value = []; modelsMessage.value = t('wtInvalidValue'); modelsError.value = true; return }
   let trimmedKey: string | undefined
@@ -482,7 +598,9 @@ function applyConnectionReply(r: TranslationReply<'wt:test'>, ms: number): void 
 }
 function discardDraft(): void {
   if (saving.value || testing.value || grantingEndpoint.value) return
+  draftConnection = undefined
   profileDraft.value = undefined; baseUrl.value = persistedBase; model.value = persistedModel; apiType.value = persistedApiType
+  baseUrlAutofixTail.value = ''
   apiKey.value = ''; customHeadersDraft.value = ''; resetTempDraft(); requestParamsDraft.value = persistedParams; invalidField.value = null; setStatus('', false)
 }
 function applyPreset(url: string): void {
@@ -490,7 +608,7 @@ function applyPreset(url: string): void {
   let sameOrig: boolean
   try { sameOrig = baseUrl.value.trim() !== '' && url !== '' && new URL(baseUrl.value.trim()).origin === new URL(url).origin } catch { sameOrig = false }
   if (!sameOrig) { apiKey.value = ''; customHeadersDraft.value = '' }
-  profileDraft.value = undefined; baseUrl.value = url; apiType.value = 'chat-completions'; if (url === '') void nextTick(() => baseUrlInput.value?.focus())
+  profileDraft.value = undefined; baseUrl.value = url; baseUrlAutofixTail.value = ''; apiType.value = 'chat-completions'; if (url === '') void nextTick(() => baseUrlInput.value?.focus())
 }
 async function testConnection(): Promise<void> {
   if (!ready.value || saving.value || testing.value || fetchingModels.value || connectionDirty.value || !persistedBase || !persistedModel) return
@@ -506,8 +624,9 @@ async function testConnection(): Promise<void> {
 async function saveAndConnect(): Promise<void> {
   if (!ready.value || saving.value || testing.value || fetchingModels.value) return
   setStatus('', false); modelsMessage.value = ''; modelsError.value = false; invalidField.value = null
+  normalizeBaseUrlDraft()
   const trimmed = baseUrl.value.trim(), advFail = (f: Exclude<InvalidField, null>, k: MessageKey) => { if (advancedDetails.value) advancedDetails.value.open = true; invalidField.value = f; setStatus(t(k), true) }
-  if (trimmed !== '' && normalizeBaseUrl(trimmed) === '') { setStatus(t('wtInvalidValue'), true); return }
+  if (trimmed !== '' && normalizeBaseUrl(trimmed) === '') { baseUrlAutofixTail.value = ''; setStatus(t('wtInvalidValue'), true); return }
   if (apiKey.value !== '' && !/^[\x21-\x7e]{1,512}$/.test(apiKey.value.trim())) { setStatus(t('wtKeyInvalid'), true); return }
   if (tempEl()?.validity.badInput) { advFail('temperature', 'wtTemperatureInvalid'); return }
   let parsedTemp: number | null = null
@@ -518,7 +637,7 @@ async function saveAndConnect(): Promise<void> {
   if (customHeadersDraft.value.trim() !== '') { try { parsedHeaders = normalizeCustomHeaders(JSON.parse(customHeadersDraft.value.trim())) } catch { advFail('customHeaders', 'wtCustomHeadersInvalid'); return } }
   const snapModel = model.value.trim(), snapType = apiType.value, snapKey = apiKey.value || undefined
   const snapProfile = profileDraft.value
-  const snapConn = { baseUrl: persistedBase, model: persistedModel, requestOptionsKey: persistedOptionsKey }
+  const snapConn = draftConnection ?? { baseUrl: persistedBase, model: persistedModel, requestOptionsKey: persistedOptionsKey }
   saving.value = true
   try {
     const epUrl = trimmed === '' ? '' : completionUrl(trimmed, snapType)
@@ -653,7 +772,7 @@ async function grantEndpointAccess(): Promise<void> {
 }
 function prepareProfile(profile: ModelProfile): void {
   if (!ready.value || saving.value || testing.value || connectionDirty.value) { setStatus(t('wtProfileFinishDraft'), true); return }
-  profileDraft.value = profile; baseUrl.value = profile.baseUrl; model.value = profile.model; apiType.value = profile.apiType
+  profileDraft.value = profile; baseUrl.value = profile.baseUrl; baseUrlAutofixTail.value = ''; baseUrlQuotesStripped.value = false; model.value = profile.model; apiType.value = profile.apiType
   temperatureDraft.value = profile.temperature === null ? '' : String(profile.temperature); requestParamsDraft.value = ''
   customHeadersDraft.value = headersState.value === 'none' ? '' : '{}'
   if (customHeadersDraft.value && advancedDetails.value) advancedDetails.value.open = true
@@ -662,8 +781,18 @@ function prepareProfile(profile: ModelProfile): void {
 defineExpose({ refreshSavedSettings: () => load(true), prepareProfile })
 
 function refreshShortcuts(): void { if (document.visibilityState === 'visible') { void loadShortcuts(); void refreshFloatingAccess(); void refreshEndpointAccess() } }
-onMounted(() => { void load(); void loadShortcuts(); void refreshFloatingAccess(); document.addEventListener('visibilitychange', refreshShortcuts); window.addEventListener('focus', refreshShortcuts) })
-onBeforeUnmount(() => { disposed = true; cancelModelLookup(); floatingEpoch += 1; endpointEpoch += 1; connEpoch += 1; document.removeEventListener('visibilitychange', refreshShortcuts); window.removeEventListener('focus', refreshShortcuts) })
+onMounted(() => {
+  unwatchConfig = watchTranslationConfig((next, previous) => {
+    storageRevision += 1
+    syncPreferences(next)
+    if (!ready.value || next.baseUrl !== previous.baseUrl || next.model !== previous.model || requestOptionsKey(next) !== requestOptionsKey(previous)) {
+      void load(true)
+    }
+  })
+  void load(); void loadShortcuts(); void refreshFloatingAccess()
+  document.addEventListener('visibilitychange', refreshShortcuts); window.addEventListener('focus', refreshShortcuts)
+})
+onBeforeUnmount(() => { disposed = true; if (baseUrlPasteTimer !== undefined) { clearTimeout(baseUrlPasteTimer); baseUrlPasteTimer = undefined } unwatchConfig?.(); cancelModelLookup(); floatingEpoch += 1; endpointEpoch += 1; connEpoch += 1; document.removeEventListener('visibilitychange', refreshShortcuts); window.removeEventListener('focus', refreshShortcuts) })
 </script>
 
 <style scoped>

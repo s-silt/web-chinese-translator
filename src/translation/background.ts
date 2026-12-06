@@ -1,5 +1,7 @@
 import { browser } from 'wxt/browser'
 import { reportBackgroundError } from './background-error'
+import { readPlayerTrackFromPage } from './player-source'
+import { createVideoBackground } from './video-background'
 import {
   abortTabRequests,
   assistScope,
@@ -65,7 +67,9 @@ import {
   normalizeOrigin,
   normalizeInputTriggerHotkey,
   sanitizeTranslationConfig,
+  transcriptionUrl,
   translationConfigItem,
+  updateTranslationConfig,
   watchTranslationConfig,
   type TranslationConfig,
 } from './config'
@@ -111,12 +115,16 @@ import {
   clearApiKey,
   credentialOrigin,
   readApiKey,
+  readAsrApiKey,
   readCustomHeaders,
   readStoredApiKey,
+  readStoredAsrApiKey,
   readStoredCustomHeaders,
   validateApiKey,
   writeApiKey,
+  writeAsrApiKey,
   writeStoredApiKey,
+  writeStoredAsrApiKey,
   writeStoredCustomHeaders,
   type BoundCustomHeaders,
 } from './secrets'
@@ -130,7 +138,8 @@ import {
   restoreAutomaticPause,
   scheduleModelTask,
 } from './scheduler'
-import { CompletionCancelledError, requestModelList, setCompletionUsageObserver } from './transport'
+import { getLanguagePreferences, resolveReadingLanguage } from './language-preferences'
+import { CompletionCancelledError, requestCompletion, requestModelList, setCompletionUsageObserver } from './transport'
 import { installTextStreamPort, streamTranslatedText, type TextStream } from './background-stream'
 import {
   installSiteScriptSync,
@@ -216,6 +225,53 @@ async function manualPageAllowed(sender: MessageSender): Promise<boolean> {
   if (pageModelPolicy(sender.url!) === 'selection-only') return false
   const grant = await getManualPageGrant(sender.tab!.id!, sender.documentId, sender.url!)
   return grant !== undefined && pageGrantCurrent(grant)
+}
+
+function videoPageAllowed(config: TranslationConfig, url: string): boolean {
+  return config.videoSubtitleEnabled && config.baseUrl !== '' && config.model !== '' &&
+    normalizeOrigin(url) !== '' && !isSensitivePage(url) &&
+    isSiteScopeAllowed(url, config) && !isExcludedSite(url, config.excludedHosts)
+}
+
+async function captionSourceAllowed(config: TranslationConfig, sender: MessageSender): Promise<boolean> {
+  if (!fromOurContent(sender) || sender.tab?.incognito || !videoPageAllowed(config, sender.url!)) return false
+  return (await getSettings()).enabled && await endpointAllowed(config.baseUrl) &&
+    (await originAllowed(normalizeOrigin(sender.url!)) || await manualPageAllowed(sender))
+}
+
+const videoBackground = /* @__PURE__ */ createVideoBackground({
+  readTopDocument,
+  async allowMedia(url) {
+    const [settings, config] = await Promise.all([getSettings(), getTranslationConfig()])
+    return settings.enabled && videoPageAllowed(config, url) && await originAllowed(normalizeOrigin(url))
+  },
+  getConfig: (url) => readConsistentModelState(async (config) => {
+    if (!videoPageAllowed(config, url) || !(await getSettings()).enabled) return undefined
+    const endpoint = transcriptionUrl(config.asrBaseUrl || config.baseUrl)
+    if (!endpoint || !await originAllowed(normalizeOrigin(url)) ||
+      !await endpointAllowed(config.baseUrl) || !await originAllowed(new URL(endpoint).origin)) return undefined
+    // Captions use the main model. Fail closed if its bound key or headers cannot be read.
+    const [primary, separate] = await Promise.all([
+      readApiKey(config.baseUrl), readAsrApiKey(endpoint),
+      config.customHeadersRevision ? readCustomHeaders(config.baseUrl, config.customHeadersRevision) : undefined,
+    ])
+    const apiKey = separate || (credentialOrigin(endpoint) === credentialOrigin(config.baseUrl) ? primary : '')
+    return { endpoint, model: config.asrModel || 'whisper-1', ...(apiKey ? { apiKey } : {}) }
+  }).catch(() => undefined),
+})
+
+const captionRequests = new WeakSet<TrackedRequest>()
+
+async function assertCaptionDispatch(snapshot: ModelSnapshot, signal: AbortSignal, sender: MessageSender): Promise<void> {
+  checkCurrent(snapshot, signal)
+  if (!fromOurContent(sender) || !sender.documentId) throw new TranslationError('无权访问')
+  const [current, top] = await Promise.all([modelSnapshot(), readTopDocument(sender.tab!.id!)])
+  if (top?.documentId !== sender.documentId || top.url !== sender.url) throw new CompletionCancelledError()
+  if (current.apiKey !== snapshot.apiKey || current.config.baseUrl !== snapshot.config.baseUrl ||
+    current.config.model !== snapshot.config.model ||
+    JSON.stringify(current.customHeaders) !== JSON.stringify(snapshot.customHeaders) ||
+    !await captionSourceAllowed(current.config, sender)) throw new TranslationError('当前页面未授权视频字幕')
+  checkCurrent(snapshot, signal)
 }
 
 const PAGE_CHANGED_ERROR = '页面已变化，请重新操作'
@@ -476,13 +532,21 @@ let invalidatedFor: string | undefined
  * 提示词与目标语言是代码常量，不在配置中，无需比较。被中止的自动请求收到 cancelled，由页面静默重发。
  */
 function invalidateForConfig(previous: TranslationConfig, next: TranslationConfig): void {
+  if (previous.videoSubtitleEnabled !== next.videoSubtitleEnabled ||
+    previous.asrBaseUrl !== next.asrBaseUrl || previous.asrModel !== next.asrModel ||
+    previous.baseUrl !== next.baseUrl || previous.model !== next.model || previous.apiType !== next.apiType ||
+    previous.customHeadersRevision !== next.customHeadersRevision ||
+    previous.siteScopeMode !== next.siteScopeMode || !sameList(previous.siteScopeHosts, next.siteScopeHosts) ||
+    !sameList(previous.excludedHosts, next.excludedHosts)) videoBackground.invalidate()
   if (translationOutputChanged(previous, next)) {
     invalidateModelState(invalidateModelWork)
     return
   }
   if (readingPolicyChanged(previous, next)) readingGeneration += 1
   for (const [key, request] of requests) {
-    if (
+    if (captionRequests.has(request)) {
+      if (videoPageAllowed(previous, request.url) === videoPageAllowed(next, request.url)) continue
+    } else if (
       !requestAffected(request, previous, next) &&
       (request.sourceUrl === undefined ||
         !requestAffected({ kind: request.kind, url: request.sourceUrl, recentSites: [] }, previous, next))
@@ -518,6 +582,7 @@ async function saveConfig(
 ): Promise<TranslationReply<ConfigMutationMessage['type']>> {
   const patch: TranslationConfigPatch = message.type === 'wt:save-config' ? message.patch : {}
   const apiKey = message.type === 'wt:save-config' ? message.apiKey : undefined
+  const asrApiKey = message.type === 'wt:save-config' ? message.asrApiKey : undefined
   const rawCustomHeaders = message.type === 'wt:save-config' ? message.customHeaders : undefined
   const expected = message.type === 'wt:save-config' ? message.expectedConnection : undefined
   const expectedGlossary = message.type === 'wt:save-config' ? message.expectedGlossary : undefined
@@ -567,6 +632,33 @@ async function saveConfig(
     const trimmedModel = typeof patch.model === 'string' ? patch.model.trim() : undefined
     const nextBase = trimmedBase === undefined ? previous.baseUrl : trimmedBase === '' ? '' : normalizeBaseUrl(trimmedBase)
     const nextModel = trimmedModel ?? previous.model
+    const asrBaseUrl = patch.asrBaseUrl === undefined ? previous.asrBaseUrl : normalizeBaseUrl(patch.asrBaseUrl)
+    const asrBase = asrBaseUrl || nextBase
+    if (patch.asrBaseUrl && !asrBaseUrl) {
+      reply = { ok: false, error: '语音识别接口地址无效' }
+      return
+    }
+    const settingAsrEndpoint = asrBaseUrl !== '' && asrBaseUrl !== previous.asrBaseUrl
+    if ((settingAsrEndpoint || asrApiKey) &&
+      (!transcriptionUrl(asrBase) || !await endpointAllowed(asrBase))) {
+      reply = { ok: false, error: '未授权访问语音识别接口地址' }
+      return
+    }
+    if (asrApiKey) {
+      try {
+        validateApiKey(asrApiKey)
+      } catch (error) {
+        reply = { ok: false, error: error instanceof Error ? error.message : '语音识别密钥格式无效' }
+        return
+      }
+    }
+    const changingAsrOrigin = patch.asrBaseUrl !== undefined &&
+      credentialOrigin(asrBase) !== credentialOrigin(previous.asrBaseUrl || previous.baseUrl)
+    const storedAsrKey = asrApiKey !== undefined || changingAsrOrigin ? await readStoredAsrApiKey() : undefined
+    if (asrApiKey === undefined && storedAsrKey && storedAsrKey.origin !== credentialOrigin(asrBase)) {
+      reply = { ok: false, error: '语音识别接口来源已改变，请重新输入或删除旧密钥' }
+      return
+    }
     const suppliedKey = typeof apiKey === 'string' && apiKey !== '' ? apiKey : undefined
     const hasNonEmptySuppliedHeaders = suppliedHeaders !== undefined && Object.keys(suppliedHeaders).length > 0
     const advancedPatch =
@@ -603,6 +695,10 @@ async function saveConfig(
       storedHeaders = await readStoredCustomHeaders()
     } catch {
       storedHeadersFailed = true
+    }
+    if (asrApiKey !== undefined && suppliedHeaders !== undefined && storedHeadersFailed) {
+      reply = { ok: false, error: '无法读取已保存的请求头' }
+      return
     }
     const connectionChanged = nextBase !== previous.baseUrl
     const nextOrigin = credentialOrigin(nextBase)
@@ -756,6 +852,9 @@ async function saveConfig(
     Object.assign(next, {
       baseUrl: nextBase,
       model: nextModel,
+      videoSubtitleEnabled: patch.videoSubtitleEnabled ?? previous.videoSubtitleEnabled,
+      asrBaseUrl,
+      asrModel: patch.asrModel ?? previous.asrModel,
       apiType: patch.apiType ?? previous.apiType,
       temperature: patch.temperature === undefined ? previous.temperature : patch.temperature,
       requestParams: normalizedRequestParams ?? previous.requestParams,
@@ -795,8 +894,10 @@ async function saveConfig(
       siteScopeMode: nextMode,
       siteScopeHosts: nextScopeHosts,
     })
+    if (suppliedKey !== undefined || asrApiKey !== undefined) videoBackground.invalidate()
     if (suppliedKey !== undefined) invalidateModelState(invalidateModelWork)
     let wroteKey = false
+    let wroteAsrKey = false
     let wroteHeaders = false
     try {
       if (suppliedKey !== undefined) {
@@ -807,9 +908,21 @@ async function saveConfig(
         await writeStoredCustomHeaders(nextStoredHeaders)
         wroteHeaders = true
       }
+      if (asrApiKey !== undefined) {
+        if (asrApiKey === '') await writeStoredAsrApiKey(undefined)
+        else await writeAsrApiKey(asrApiKey, asrBase)
+        wroteAsrKey = true
+      }
       await writeConfig(previous, next)
     } catch {
       let rollbackFailed = false
+      if (wroteAsrKey) {
+        try {
+          await writeStoredAsrApiKey(storedAsrKey)
+        } catch {
+          rollbackFailed = true
+        }
+      }
       if (wroteKey) {
         try {
           await writeStoredApiKey(stored)
@@ -1049,6 +1162,8 @@ async function handleTranslate(
   const key = `${scope}:${message.requestId ?? crypto.randomUUID()}`
   if (requests.has(key)) return { ok: false, error: '请求 ID 重复' }
   const controller = new TrackedRequest(message.mode, sender.url ?? '', pageSession)
+  const captions = message.mode === 'auto' && message.captions === true
+  if (captions) captionRequests.add(controller)
   const tabDocUrl = sender.tab?.url === undefined ? '' : documentFormOfBrowserUrl(sender.tab.url)
   if (fromOurInputFrame(sender)) controller.sourceUrl = tabDocUrl
   const failed = (error: unknown): TranslationFailure => {
@@ -1117,7 +1232,8 @@ async function handleTranslate(
       return { ok: false, error: '内容过长' }
     }
     try {
-      await assertDispatchAllowed(snapshot, controller.signal, {
+      if (captions) await assertCaptionDispatch(snapshot, controller.signal, sender)
+      else await assertDispatchAllowed(snapshot, controller.signal, {
         origin,
         pageSender: sender,
         hover: isHover,
@@ -1132,6 +1248,10 @@ async function handleTranslate(
     }
     const stillAllowed = async (snap: ModelSnapshot): Promise<boolean> => {
       try {
+        if (captions) {
+          await assertCaptionDispatch(snap, controller.signal, sender)
+          return true
+        }
         if (isHover || message.mode === 'auto') {
           const tabId = sender.tab!.id!
           if (isHover && sender.documentId) {
@@ -1181,7 +1301,7 @@ async function handleTranslate(
               sender.url ?? '',
               message.page,
               message.pageId ?? sender.documentId,
-              !isHover && config.proactiveAssistEnabled,
+              !captions && !isHover && config.proactiveAssistEnabled,
               sender.tab?.id ?? -1,
               config,
               message.mode === 'auto',
@@ -1192,15 +1312,21 @@ async function handleTranslate(
       throw new CompletionCancelledError()
     }
     controller.recentSites = context === undefined ? [] : context.recentPages.map((entry) => entry.site)
+    const resolvedReading = feature === undefined && origin !== ''
+      ? resolveReadingLanguage(snapshot.config.targetLanguage, await getLanguagePreferences(), new URL(origin).hostname)
+      : undefined
     const requestSnapshot: ModelSnapshot =
       feature === undefined
-        ? snapshot
+        ? resolvedReading === undefined || resolvedReading === snapshot.config.targetLanguage
+          ? snapshot
+          : { ...snapshot, config: { ...snapshot.config, targetLanguage: resolvedReading } }
         : {
             ...snapshot,
             config: {
               ...snapshot.config,
               sourceLanguage: snapshot.config.inputSourceLanguage,
               targetLanguage: message.inputTargetLanguage ?? snapshot.config.inputTargetLanguage,
+              scene: 'input',
             },
           }
     const queueMode = message.mode === 'auto' ? 'auto' : 'selection'
@@ -1217,6 +1343,7 @@ async function handleTranslate(
         (grant === undefined || !isSensitivePage(grant.source.url)),
     )
     checkCurrent(snapshot, controller.signal)
+    if (outcome.ok && captions) await assertCaptionDispatch(snapshot, controller.signal, sender)
     if (outcome.ok && ticketId !== undefined) {
       const finalGrant = await verifyManualTicket(sender, message.texts[0] ?? '', ticketId, key)
       checkCurrent(snapshot, controller.signal)
@@ -1740,6 +1867,31 @@ function verifiedRouteSender(
   )
 }
 
+async function readVideoTrack(sender: MessageSender): Promise<TranslationReply<'wt:video-track'>> {
+  const documentId = sender.documentId
+  const tabId = sender.tab?.id
+  const href = sender.url
+  if (!fromOurContent(sender) || !documentId || tabId === undefined || !href) return { ok: false, error: '无权访问' }
+  const page = new URL(href)
+  const supported = /^(?:www\.|m\.)?youtube\.com$/.test(page.hostname)
+    ? /^\/(?:watch$|shorts\/|live\/)/.test(page.pathname)
+    : /^(?:www\.|m\.)?bilibili\.com$/.test(page.hostname) && /^\/(?:video\/|bangumi\/play\/)/.test(page.pathname)
+  if (!supported || page.protocol !== 'https:' || page.port || isSensitivePage(href)) return { ok: true, track: null }
+  const allowed = () => readConsistentModelState((config) => captionSourceAllowed(config, sender))
+  if (!await allowed()) return { ok: true, track: null }
+  try {
+    const [entry] = await browser.scripting.executeScript({
+      target: { tabId, documentIds: [documentId] }, world: 'MAIN',
+      func: readPlayerTrackFromPage, args: [href],
+    })
+    const track = entry?.documentId === documentId && typeof entry.result === 'string' && entry.result.length <= 8192
+      ? entry.result : null
+    return { ok: true, track: track !== null && await allowed() ? track : null }
+  } catch {
+    return { ok: true, track: null }
+  }
+}
+
 async function dispatch(message: TranslationMessage, sender: MessageSender): Promise<TranslationReply> {
   if (sender.tab?.incognito === true) return { ok: false, error: '无痕窗口不启用模型功能' }
   // SPA 导航后，Chrome 可能保留内容脚本注入时的 sender.url；而文本片段链接会让 tab.url 带 #:~: 指令、location.href 隐去指令。
@@ -1758,6 +1910,16 @@ async function dispatch(message: TranslationMessage, sender: MessageSender): Pro
     }
   }
   switch (message.type) {
+    case 'wt:video-audio':
+      return videoBackground.dispatch(message, sender)
+    case 'wt:media-scene':
+    case 'wt:media-action':
+      return videoBackground.media(message, sender)
+    case 'wt:video-page-audio':
+      if (!fromOurContent(sender) || !sender.documentId) return { ok: false, error: '无权访问' }
+      return { ok: true, active: await videoBackground.pageAudio(message.action, sender) }
+    case 'wt:video-track':
+      return readVideoTrack(sender)
     case 'wt:get-config': {
       if (!fromExtensionPage(sender)) return { ok: false, error: '无权访问' }
       return readConsistentModelState(async (config) => {
@@ -1805,7 +1967,7 @@ async function dispatch(message: TranslationMessage, sender: MessageSender): Pro
         } satisfies TranslationReply<'wt:page-modes'>
       }
       if (!fromOurContent(sender)) return { ok: false, error: '无权访问' }
-      const [settings, config] = await Promise.all([getSettings(), getTranslationConfig()])
+      const [settings, config, prefs] = await Promise.all([getSettings(), getTranslationConfig(), getLanguagePreferences()])
       const origin = normalizeOrigin(sender.url ?? '')
       if (origin === '') return { ok: false, error: '站点地址无效' }
       const scopeAllowed = isSiteScopeAllowed(sender.url ?? '', config)
@@ -1813,17 +1975,17 @@ async function dispatch(message: TranslationMessage, sender: MessageSender): Pro
       const siteAuthorized = settings.enabled && scopeAllowed && await originAllowed(origin)
       const allowed = settings.enabled && (siteAuthorized || manualPage) && scopeAllowed
       const hostname = new URL(origin).hostname
+      const readingLanguage = resolveReadingLanguage(config.targetLanguage, prefs, hostname)
       const disabled = new Set(config.disabledDictionaries)
-      const custom = await getCustomDictionaries().catch(() => [])
-      const matchedBuiltin = dictionariesForHostname(
-        BUILTIN_DICTIONARY_META.filter((d) => !disabled.has(d.id)),
-        hostname,
-      )
+      const custom = allowed ? await getCustomDictionaries().catch(() => []) : []
+      const matchedBuiltin = allowed
+        ? dictionariesForHostname(BUILTIN_DICTIONARY_META, hostname).filter((d) => !disabled.has(d.id))
+        : []
       const matchedCustom = dictionariesForHostname(custom.filter((d) => d.enabled), hostname)
       const hasDictionary = matchedBuiltin.length > 0 || matchedCustom.length > 0
       // 未授权/未启用或无任何词典命中时不加载（不再 await merge）：本地替换只在需要时进行。
       const merged = allowed && hasDictionary
-        ? await mergeFixedEntries(matchedBuiltin.map((d) => d.id), matchedCustom, config.targetLanguage, undefined, new URL(sender.url!))
+        ? await mergeFixedEntries(matchedBuiltin.map((d) => d.id), matchedCustom, readingLanguage, undefined, new URL(sender.url!))
         : {}
       const fixed = allowed && hasDictionary && Object.keys(merged).length > 0
       const pageAllowed = allowed && !isExcludedSite(sender.url ?? '', config.excludedHosts)
@@ -1839,11 +2001,13 @@ async function dispatch(message: TranslationMessage, sender: MessageSender): Pro
           enabled: settings.enabled && scopeAllowed,
           fixed,
           auto,
+          ...(modelAllowed && config.videoSubtitleEnabled && await endpointAllowed(config.baseUrl) ? { video: true } : {}),
           selection,
           smart: selection && !config.selectionToolbarEnabled && config.proactiveAssistEnabled,
           floating: interactiveAllowed && config.floatingButtonEnabled,
           ...(modelAllowed && config.hoverTranslateEnabled ? { hover: true } : {}),
           input: interactiveAllowed && siteAuthorized && await inputModelAllowed(config),
+          ...(readingLanguage !== config.targetLanguage ? { readingLanguage } : {}),
           ...(fixed ? { fixedEntries: merged } : {}),
         },
       } satisfies TranslationReply<'wt:page-modes'>
@@ -1914,6 +2078,7 @@ async function dispatch(message: TranslationMessage, sender: MessageSender): Pro
     case 'wt:clear-key': {
       if (!fromExtensionPage(sender)) return { ok: false, error: '无权访问' }
       let cleared = false
+      videoBackground.invalidate()
       await serializeMutation(async () => {
         const current = await getTranslationConfig()
         await clearApiKey()
@@ -2589,8 +2754,49 @@ function installCommandListener(): void {
   }
 }
 
+/**
+ * 语言学习的一次模型调用：沿用页面翻译（scene='page'，须本站已开启自动翻译或手动翻译过）
+ * 或输入翻译（scene='input'）的全部放行检查，再以给定提示词请求一次补全。
+ */
+export async function learningCompletion(
+  sender: MessageSender,
+  scene: 'page' | 'input',
+  system: string,
+  user: string,
+  requestId?: string,
+): Promise<string> {
+  const url = sender.url ?? ''
+  if (sender.tab?.incognito === true || sender.tab?.id === undefined) throw new TranslationError('无权访问')
+  const key = `${assistScope(sender)}:${requestId ?? crypto.randomUUID()}`
+  if (requests.has(key)) throw new TranslationError('请求 ID 重复')
+  const controller = new TrackedRequest(scene === 'input' ? 'input' : 'auto', url)
+  requests.set(key, controller)
+  try {
+    const snapshot = await modelSnapshot(scene)
+    const origin = normalizeOrigin(url)
+    const policy: DispatchPolicy = scene === 'input'
+      ? { origin, pageSender: sender, feature: 'input', manualInput: true, sensitive: isSensitivePage(url) }
+      : { origin, pageSender: sender, auto: true, sensitive: isSensitivePage(url) }
+    await assertDispatchAllowed(snapshot, controller.signal, policy)
+    return await scheduleModelTask('automatic', async (signal) => {
+      await assertDispatchAllowed(snapshot, signal, policy)
+      return requestCompletion(modelRequestConfig(snapshot), system, user, snapshot.apiKey, signal)
+    }, controller.signal)
+  } finally {
+    if (requests.get(key) === controller) requests.delete(key)
+  }
+}
+
+export function saveInitialLanguageDefaults(patch: Pick<TranslationConfig, 'targetLanguage' | 'inputTargetLanguage'>): Promise<void> {
+  return serializeMutation(async () => {
+    if ((await browser.storage.local.get('translationConfig')).translationConfig !== undefined) return
+    await updateTranslationConfig(patch)
+  })
+}
+
 export function installTranslationBackground(): void {
   observedTabUrls.clear()
+  videoBackground.install()
   browser.runtime.onMessage.addListener((message: unknown, sender: MessageSender, sendResponse) => {
     if (!isTranslationMessage(message)) {
       if (typeof message === 'object' && message !== null && (message as { type?: unknown }).type === 'wt:save-config') {
@@ -2659,6 +2865,7 @@ export function installTranslationBackground(): void {
   try {
     if (typeof browser.permissions?.onRemoved?.addListener === 'function') {
       browser.permissions.onRemoved.addListener(() => {
+        videoBackground.invalidate()
         invalidateModelState(() => invalidateModelWork('permissions'))
         clearManualGrants()
         void clearManualPages().catch(reportError)
@@ -2681,6 +2888,7 @@ export function installTranslationBackground(): void {
   watchSettings((settings) => {
     syncMenuLanguage(settings.uiLanguage)
     if (!settings.enabled) {
+      videoBackground.invalidate()
       clearManualGrants()
       void clearManualPages().catch(reportError)
       invalidateModelState(invalidateModelWork)

@@ -16,7 +16,7 @@ Translate the page from the floating menu. Visible text continues to translate a
 
 ## Selected text
 
-Select a sentence to see a translation next to it. Video subtitle translation has been removed.
+Select a sentence to see a translation next to it.
 
 ![Selected text translation](demos/en-US/03-reading.gif)
 

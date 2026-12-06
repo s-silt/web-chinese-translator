@@ -115,6 +115,13 @@ export interface TextReplacement {
   readonly translated: string
 }
 
+/** Stage and restore new presentation state in the same transaction as the text. */
+interface ReplacementAppearance {
+  apply(node: Text): void
+  revert(node: Text): void
+  beforeFit?(changes: readonly TextReplacement[]): void
+}
+
 /** Valid only on the synchronous stack of a verified native beforetoggle(open). */
 export interface OpeningTextScope {
   readonly root: Element
@@ -241,22 +248,87 @@ export function openedTextsFit(changes: readonly TextReplacement[]): boolean {
 }
 
 /** 集中写入后检查原始基线；回退时也检查整批，避免后项挤坏前项。 */
-function commitReplacements(changes: readonly TextReplacement[], before = snapshotBatch(changes)): boolean {
+function commitReplacements(changes: readonly TextReplacement[], before = snapshotBatch(changes), appearance?: ReplacementAppearance): boolean {
+  let prepared = 0
   let ok = false
   try {
     for (const change of changes) change.node.data = change.translated
+    if (appearance) for (const change of changes) {
+      prepared++
+      appearance.apply(change.node)
+    }
+    appearance?.beforeFit?.(changes)
     ok = batchFits(before)
     return ok
   } finally {
-    if (!ok) for (const change of changes) change.node.data = change.source
+    if (!ok) {
+      while (prepared > 0) appearance!.revert(changes[--prepared]!.node)
+      for (const change of changes) change.node.data = change.source
+    }
   }
 }
 
-export function tryReplaceText(node: Text, source: string, translated: string): boolean {
+/** First pass for plain model text only. The UA lays out the entire batch once; the
+ * initial ResizeObserver delivery reads the resulting boxes before paint. A missing
+ * delivery never counts as a fit. The caller retries failures via the synchronous guard. */
+export function observeTextBatch(changes: readonly TextReplacement[], appearance: ReplacementAppearance,
+  signal: AbortSignal, current: () => boolean, settled: (result: 'accepted' | 'retry' | 'cancelled') => void,
+): (() => void) | undefined {
+  const root = document.documentElement
+  if (signal.aborted || !changes.length || !changes.every(canReplace)) return
+  const box = root.getBoundingClientRect()
+  if (box.width <= 0 || box.height <= 0) return
+  const before = snapshotBatch(changes)
+  let live = true, written = 0, prepared = 0
+  let frame: number | undefined
+  const finish = (result: 'accepted' | 'retry' | 'cancelled'): void => {
+    if (!live) return
+    live = false
+    observer.disconnect()
+    if (frame !== undefined) cancelAnimationFrame(frame)
+    signal.removeEventListener('abort', cancel)
+    if (result !== 'accepted') {
+      while (prepared > 0) appearance.revert(changes[--prepared]!.node)
+      for (let i = 0; i < written; i++) {
+        const change = changes[i]!
+        // The page may have edited or recycled a staged node since the write.
+        if (change.node.data === change.translated) change.node.data = change.source
+      }
+    }
+    settled(result)
+  }
+  const cancel = (): void => finish('cancelled')
+  const observer = new ResizeObserver(() => {
+    let fits = false
+    try {
+      fits = root === document.documentElement && current() &&
+        changes.every(change => change.node.data === change.translated) && batchFits(before)
+    } finally { finish(fits ? 'accepted' : 'retry') }
+  })
+  try {
+    signal.addEventListener('abort', cancel, { once: true })
+    observer.observe(root)
+    observer.observe(changes[0]!.node.parentElement!)
+    // Initial observation can be suppressed if the page removes/hides its boxes.
+    // Roll back instead of leaving unverified text installed or waiting indefinitely.
+    frame = requestAnimationFrame(() => { frame = requestAnimationFrame(() => finish('retry')) })
+    for (const change of changes) {
+      if (!live) break
+      written++
+      change.node.data = change.translated
+      if (!live) break
+      prepared++
+      appearance.apply(change.node)
+    }
+  } catch (error) { cancel(); throw error }
+  return live ? cancel : undefined
+}
+
+export function tryReplaceText(node: Text, source: string, translated: string, appearance?: ReplacementAppearance): boolean {
   const change = { node, source, translated }
   if (!canReplace(change)) return false
   const epoch = layoutEpoch
-  const ok = commitReplacements([change])
+  const ok = commitReplacements([change], undefined, appearance)
   if (!ok) rejected.set(node, { source, epoch })
   return ok
 }
@@ -271,7 +343,7 @@ export function tryReplaceTextUnit(changes: readonly TextReplacement[]): boolean
 }
 
 /** 调用方按时间片传入小批次；失败先全量还原，再逐项判断。重复 Text 只接受首个有效项。 */
-export function tryReplaceTexts(changes: readonly TextReplacement[], opening?: OpeningTextScope): boolean[] {
+export function tryReplaceTexts(changes: readonly TextReplacement[], opening?: OpeningTextScope, appearance?: ReplacementAppearance): boolean[] {
   const results = changes.map(() => false)
   const seen = new Set<Text>()
   const pending: { change: TextReplacement; index: number }[] = []
@@ -311,11 +383,12 @@ export function tryReplaceTexts(changes: readonly TextReplacement[], opening?: O
   }
   if (pending.length === 1) {
     const { change, index } = pending[0]!
-    results[index] = tryReplaceText(change.node, change.source, change.translated)
+    results[index] = tryReplaceText(change.node, change.source, change.translated, appearance)
     return results
   }
-  const before = snapshotBatch(pending.map((item) => item.change))
-  if (commitReplacements(pending.map((item) => item.change), before)) {
+  const batch = pending.map(item => item.change)
+  const before = snapshotBatch(batch)
+  if (commitReplacements(batch, before, appearance)) {
     for (const item of pending) results[item.index] = true
     return results
   }
@@ -326,7 +399,7 @@ export function tryReplaceTexts(changes: readonly TextReplacement[], opening?: O
     for (const item of pending) {
       const { change, index } = item
       if (!canReplace(change)) continue
-      if (commitReplacements([change], before)) {
+      if (commitReplacements([change], before, appearance)) {
         results[index] = true
         accepted.push(item)
       } else {
@@ -340,6 +413,7 @@ export function tryReplaceTexts(changes: readonly TextReplacement[], opening?: O
     // 异常或布局代次失效不能留下尚未被调用方登记的成功写入。
     if (!completed) for (const { change, index } of accepted) {
       change.node.data = change.source
+      appearance?.revert(change.node)
       results[index] = false
     }
   }

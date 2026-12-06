@@ -1,6 +1,8 @@
 import { createHash } from 'node:crypto'
-import { readFileSync } from 'node:fs'
-import type { ConfigEnv, UserManifest, UserManifestFn } from 'wxt'
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import type { BuildOutput, ConfigEnv, ResolvedPublicFile, UserManifest, UserManifestFn, Wxt } from 'wxt'
 
 // 只取配置对象，不加载 WXT
 vi.mock('wxt', () => ({ defineConfig: (config: unknown) => config }))
@@ -52,15 +54,15 @@ describe('构建标识（wxt.config.ts）', () => {
 
   it('同一份源码各次相同；目录逐个文件计入，不存在的路径跳过', async () => {
     const { computeBuildId } = await loadConfig()
-    const id = computeBuildId(['public'])
+    const id = computeBuildId(['public/_locales'])
     expect(id).toMatch(/^[0-9a-f]{12}$/)
-    expect(computeBuildId(['public', 'missing-directory'])).toBe(id)
-    expect(computeBuildId(['public', 'LICENSE'])).not.toBe(id)
+    expect(computeBuildId(['public/_locales', 'missing-directory'])).toBe(id)
+    expect(computeBuildId(['public/_locales', 'LICENSE'])).not.toBe(id)
   })
 
   it('与当前目录无关：按 wxt.config.ts 所在目录（项目根目录）读取', async () => {
     const { computeBuildId } = await loadConfig()
-    const sources = ['public', 'LICENSE', 'tsconfig.json']
+    const sources = ['public/_locales', 'LICENSE', 'tsconfig.json']
     const id = computeBuildId(sources)
     const cwd = process.cwd()
     process.chdir(`${cwd}/public`)
@@ -122,6 +124,62 @@ describe('清单权限', () => {
         description: '__MSG_cmdTranslateSelection__',
       })
       expect(manifest.commands?.['translate-input']).toBeUndefined()
+    }
+  })
+})
+
+describe('Firefox 构建剔除静态网页词典', () => {
+  it('SOURCES 仍完整保留 public 以保证 AMO 源码包构建标识一致', async () => {
+    const { SOURCES, excludedFromSources } = await loadConfig()
+    expect(SOURCES).toContain('public')
+    expect(excludedFromSources('public/dictionaries/zh-CN/common.json')).toBe(false)
+  })
+
+  it.each(['chrome', 'edge', 'firefox'])('%s：仅 Firefox 过滤并清理输出目录中的 dictionaries/', async (browser) => {
+    const { default: config } = await loadConfig()
+    const tempOut = mkdtempSync(join(tmpdir(), `wct-build-id-${browser}-`))
+    try {
+      const dictDir = join(tempOut, 'dictionaries', 'zh-CN')
+      mkdirSync(dictDir, { recursive: true })
+      writeFileSync(join(dictDir, 'common.json'), '{"Settings":"设置"}', 'utf8')
+      writeFileSync(join(tempOut, 'cyber-hud.svg'), '<svg/>', 'utf8')
+
+      const files: ResolvedPublicFile[] = [
+        { absoluteSrc: '/p/_locales/en/messages.json', relativeDest: '_locales/en/messages.json' },
+        { absoluteSrc: '/p/dictionaries/zh-CN/common.json', relativeDest: 'dictionaries/zh-CN/common.json' },
+        { absoluteSrc: '/p/dictionaries/ja/github.json', relativeDest: 'dictionaries\\ja\\github.json' },
+        { absoluteSrc: '/p/icon/48.png', relativeDest: 'icon/48.png' },
+      ]
+      const output: BuildOutput = {
+        manifest: {} as BuildOutput['manifest'],
+        publicAssets: [
+          { type: 'asset', fileName: '_locales/en/messages.json' },
+          { type: 'asset', fileName: 'dictionaries/zh-CN/common.json' },
+          { type: 'asset', fileName: 'dictionaries\\ja\\github.json' },
+        ],
+        steps: [],
+      }
+      const wxtStub = { config: { browser, outDir: tempOut } } as unknown as Wxt
+      const hooks = config.hooks as {
+        'build:publicAssets'?: (wxt: Wxt, files: ResolvedPublicFile[]) => void | Promise<void>
+        'build:done'?: (wxt: Wxt, output: Readonly<BuildOutput>) => void | Promise<void>
+      }
+
+      await hooks['build:publicAssets']!(wxtStub, files)
+      await hooks['build:done']!(wxtStub, output)
+
+      if (browser === 'firefox') {
+        expect(files.map((item) => item.relativeDest)).toEqual(['_locales/en/messages.json', 'icon/48.png'])
+        expect(output.publicAssets.map((item) => item.fileName)).toEqual(['_locales/en/messages.json'])
+        expect(existsSync(join(tempOut, 'dictionaries'))).toBe(false)
+        expect(existsSync(join(tempOut, 'cyber-hud.svg'))).toBe(true)
+      } else {
+        expect(files).toHaveLength(4)
+        expect(output.publicAssets).toHaveLength(3)
+        expect(existsSync(join(tempOut, 'dictionaries', 'zh-CN', 'common.json'))).toBe(true)
+      }
+    } finally {
+      rmSync(tempOut, { recursive: true, force: true })
     }
   })
 })

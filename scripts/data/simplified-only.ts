@@ -11,7 +11,7 @@ export const SIMPLIFIED_ONLY_CHARS = new Set(
 )
 
 /** 繁体中也通行的词：其中的字不算简体字 */
-const TRADITIONAL_WORDS: readonly string[] = [
+export const TRADITIONAL_WORDS: readonly string[] = [
   '里程', '公里', '英里', '鄰里', '里長', '云云', '人云亦云', '風采', '神采', '文采', '占卜', '占星', '皇后', '王后', '太后',
   // 音译专名（CLDR 繁中地区、语言、时区名）里的「里」
   '馬德里', '里斯本', '里加', '德里', '斯里', '千里達', '模里西斯', '玻里尼西亞', '史瓦希里', '克里', '卡努里',

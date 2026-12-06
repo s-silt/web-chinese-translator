@@ -14,6 +14,7 @@ import { fakeBrowser } from 'wxt/testing/fake-browser'
 import { translationConfigItem, DEFAULT_TRANSLATION_CONFIG } from '../../../src/translation/config'
 import { settingsItem, DEFAULT_SETTINGS } from '../../../src/shared/settings'
 import { fakeContentScripts } from '../shared/fake-scripting'
+import { builtinHostPatterns } from '../../../src/translation/dictionaries/index'
 
 const CONFIG = {
   ...DEFAULT_TRANSLATION_CONFIG,
@@ -286,18 +287,29 @@ describe('siteScriptMatches', () => {
   })
 })
 
-describe('siteScriptMatches 26 组站点元数据', () => {
-  it('新增站点默认匹配，退休站点不再默认匹配', async () => {
-    const matches = await siteScriptMatches({
+describe('siteScriptMatches 内置站点元数据', () => {
+  it('原有站点按安装授权匹配；按需站点在获得授权（含「所有网站」）后才匹配', async () => {
+    const config = {
       ...CONFIG, disabledDictionaries: [], targetLanguage: 'zh-CN',
       selectionPopupEnabled: false, autoOrigins: [],
-    } as never)
+    } as never
+    const installed = new Set(builtinHostPatterns())
+    vi.mocked(fakeBrowser.permissions.contains).mockImplementation(
+      async (perm) => (perm.origins ?? []).every((o) => installed.has(o)),
+    )
+    const matches = await siteScriptMatches(config)
     for (const pattern of [
       'https://*.openrouter.ai/*', 'https://*.bolt.new/*', 'https://*.lovable.dev/*',
       'https://*.app.netlify.com/*', 'https://*.railway.com/*', 'https://*.dashboard.render.com/*',
     ]) expect(matches).toContain(pattern)
     for (const pattern of ['https://*.gitlab.com/*', 'https://*.reddit.com/*', 'https://*.discord.com/*']) {
       expect(matches).not.toContain(pattern)
+    }
+
+    vi.mocked(fakeBrowser.permissions.contains).mockImplementation(async () => true)
+    const all = await siteScriptMatches(config)
+    for (const pattern of ['https://*.gitlab.com/*', 'https://*.reddit.com/*', 'https://*.discord.com/*', 'https://*.openrouter.ai/*']) {
+      expect(all).toContain(pattern)
     }
   })
 

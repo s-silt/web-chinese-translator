@@ -45,3 +45,18 @@ export function s2tw(text: string): string {
   for (let i = last; i < text.length; i++) out += CHAR_MAP.get(text[i]!) ?? text[i]!
   return out
 }
+
+let traditionalOnly: Set<string> | undefined
+
+/** 简繁判别：有独立繁体字形的简体字数，与只出现在繁体里的字数 */
+export function hanVariantCounts(text: string): { simplified: number; traditional: number } {
+  traditionalOnly ??= new Set([...CHAR_MAP.values()].filter((ch) => !CHAR_MAP.has(ch)))
+  let simplified = 0
+  let traditional = 0
+  for (const ch of text) {
+    const mapped = CHAR_MAP.get(ch)
+    if (mapped !== undefined && mapped !== ch) simplified += 1
+    else if (traditionalOnly.has(ch)) traditional += 1
+  }
+  return { simplified, traditional }
+}

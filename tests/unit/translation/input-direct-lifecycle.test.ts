@@ -86,7 +86,7 @@ function fixture(kind: 'plain' | 'document') {
 }
 
 describe.each(['plain', 'document'] as const)('automatic direct input lifecycle: %s', kind => {
-  it.each(['', 'Already English', '1 2 3'])('ignores non-candidate drafts without a visible error: %j', async value => {
+  it.each(['', 'This is the original English text', '1 2 3'])('ignores non-candidate drafts without a visible error: %j', async value => {
     const f = fixture(kind)
     f.type(value)
     await vi.advanceTimersByTimeAsync(1000)
@@ -94,6 +94,12 @@ describe.each(['plain', 'document'] as const)('automatic direct input lifecycle:
     const host = document.querySelector<HTMLElement>('[data-wt-root]')
     expect(host === null || host.style.display === 'none').toBe(true)
     expect(f.read()).toBe(value)
+  })
+  it.each(['Already English', 'Translated draft'])('keeps a short phrase with insufficient language evidence eligible: %j', async value => {
+    const f = fixture(kind)
+    f.type(value)
+    await vi.advanceTimersByTimeAsync(1000)
+    expect(f.translate).toHaveBeenCalledTimes(1)
   })
   it.each(['', '   '])('ends loading without replacing when the model returns an empty translation: %j', async output => {
     const f = fixture(kind)
@@ -148,14 +154,16 @@ describe.each(['plain', 'document'] as const)('automatic direct input lifecycle:
 
   it('invalidates the previous restore record when trusted editing returns to the same inserted text', async () => {
     const f = fixture(kind)
+    const inserted = 'This is the translated draft'
+    f.output(inserted)
     f.type('编辑前的中文')
     await vi.advanceTimersByTimeAsync(700)
     const oldRestore = panel()?.querySelector<HTMLButtonElement>('[data-action="restore"]')
     expect(oldRestore).toBeTruthy()
-    f.type('Translated draft')
+    f.type(inserted)
     trusted(oldRestore!, new MouseEvent('click', { bubbles: true, composed: true }))
     await vi.advanceTimersByTimeAsync(1000)
-    expect(f.read()).toBe('Translated draft')
+    expect(f.read()).toBe(inserted)
     expect(f.translate).toHaveBeenCalledTimes(1)
   })
 

@@ -18,6 +18,18 @@ const INSPECT_CAP = 200
 const TIME_CAP_MS = 8
 
 export function isReadableElement(element: Element, text?: Text): boolean {
+  return readable(element, text, false)
+}
+
+/** A nonempty viewport intersection proves the element has a CSS box. Do not measure
+ * its fragments again, or check readable styles on every distant article paragraph. */
+export function isReadableInViewport(element: Element): boolean {
+  const rect = element.getBoundingClientRect()
+  return rect.bottom > 0 && rect.top < window.innerHeight && rect.right > 0 && rect.left < window.innerWidth &&
+    readable(element, undefined, true)
+}
+
+function readable(element: Element, text: Text | undefined, knownBox: boolean): boolean {
   if (isExcludedElement(element)) return false
   if (element instanceof HTMLElement && element.isContentEditable) return false
   const root = element.getRootNode()
@@ -48,7 +60,7 @@ export function isReadableElement(element: Element, text?: Text): boolean {
     const rect = range.getBoundingClientRect()
     return rect.width > 0 && rect.height > 0
   }
-  return element.getClientRects().length > 0
+  return knownBox || element.getClientRects().length > 0
 }
 
 function parentOf(node: Node): Element | null {
@@ -145,27 +157,30 @@ export function collectPageContext(): PageContext {
   const started = performance.now()
   let inspected = 0
   let h1Count = 0
-  const filter = (node: Node): number => {
-    if (++inspected > INSPECT_CAP || performance.now() - started >= TIME_CAP_MS) return NodeFilter.FILTER_ACCEPT
-    const parent = parentOf(node)
-    if (parent === null || !isReadableElement(parent)) return NodeFilter.FILTER_REJECT
-    return NodeFilter.FILTER_ACCEPT
-  }
   const body = document.body
-  if (body !== null && isReadableElement(body)) {
-    const walker = document.createTreeWalker(body, NodeFilter.SHOW_ELEMENT, filter)
-    let node = walker.nextNode()
-    while (node !== null && inspected <= INSPECT_CAP && performance.now() - started < TIME_CAP_MS) {
-      if (node instanceof Element && node.tagName === 'H1') {
-        h1Count += 1
-        const text = readVisibleContext(node, HEADING_MAX).trim()
-        if (text !== '') {
-          heading = text.slice(0, HEADING_MAX)
-          break
-        }
-        if (h1Count >= 8) break
+  if (body) {
+    // Keep the node/time budget even when there is no heading. Only a candidate's
+    // ancestors need layout checks; unrelated paragraphs don't supply any context.
+    const walker = document.createTreeWalker(body, NodeFilter.SHOW_ELEMENT, node => {
+      if (++inspected >= INSPECT_CAP || performance.now() - started >= TIME_CAP_MS) return NodeFilter.FILTER_ACCEPT
+      const el = node as Element
+      return el.hasAttribute('hidden') || el.getAttribute('aria-hidden') === 'true' ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_ACCEPT
+    })
+    candidates: while (inspected < INSPECT_CAP && performance.now() - started < TIME_CAP_MS) {
+      const candidate = walker.nextNode() as Element | null
+      if (!candidate || inspected >= INSPECT_CAP) break
+      if (candidate.tagName !== 'H1') continue
+      let ancestor: Element | null = candidate
+      while (ancestor) {
+        if (++inspected > INSPECT_CAP || performance.now() - started >= TIME_CAP_MS) break candidates
+        if (!isReadableElement(ancestor)) continue candidates
+        if (ancestor === body) break
+        ancestor = ancestor.parentElement
       }
-      node = walker.nextNode()
+      if (ancestor !== body) continue
+      const text = readVisibleContext(candidate, HEADING_MAX).trim()
+      if (text) { heading = text.slice(0, HEADING_MAX); break }
+      if (++h1Count >= 8) break
     }
   }
   return { title, heading, site: location.hostname }

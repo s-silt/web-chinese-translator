@@ -23,6 +23,7 @@ function selectionProfileOrigin(config: TranslationConfig): string | undefined {
 export function backupPermissionOrigins(imported: TranslationConfig): string[] {
   const origins = new Set<string>()
   if (imported.baseUrl) origins.add(hostPermissionPattern(imported.baseUrl))
+  if (imported.asrBaseUrl) origins.add(hostPermissionPattern(imported.asrBaseUrl))
   const selection = selectionProfileOrigin(imported)
   if (selection) origins.add(selection)
   if (imported.selectionPopupEnabled || imported.inputTranslationEnabled || imported.hoverTranslateEnabled) {
@@ -79,7 +80,7 @@ export function planConfigBackupRestore(
   const connectionAllowed = !settings.baseUrl || !missingOrigins.includes(hostPermissionPattern(settings.baseUrl))
   const siteAccess = !ALL_SITE_ORIGINS.some(origin => missingOrigins.includes(origin))
   const {
-    baseUrl, model, apiType, temperature,
+    baseUrl, model, apiType, temperature, asrBaseUrl, asrModel,
     selectionPopupEnabled, selectionToolbarEnabled, proactiveAssistEnabled, hoverTranslateEnabled,
     inputTranslationEnabled, autoInteractionEnabled, inputUsesSelectionProfile, ...other
   } = settings
@@ -95,6 +96,8 @@ export function planConfigBackupRestore(
   const nextInputUrl = retainInputProfile ? oldInputUrl : connectionAllowed ? baseUrl : current.baseUrl
   const patch = {
     ...other,
+    ...((asrBaseUrl ? !missingOrigins.includes(hostPermissionPattern(asrBaseUrl)) : connectionAllowed)
+      ? { asrBaseUrl, asrModel } : {}),
     ...(connectionAllowed ? { baseUrl, model, apiType, temperature } : {}),
     ...(connectionAllowed && previousOrigin !== nextOrigin ? { requestParams: {} } : {}),
     ...profiles,
@@ -154,6 +157,7 @@ export function parseConfigBackup(raw: string): ConfigBackupParseResult {
     return { ok: false, error: '不支持的配置备份版本或缺少 config 字段' }
   }
   const config = {
+    videoSubtitleEnabled: DEFAULT_TRANSLATION_CONFIG.videoSubtitleEnabled, asrBaseUrl: '', asrModel: '',
     ...record.config, autoOrigins: [], siteScopeHosts: [], siteScopeMode: DEFAULT_TRANSLATION_CONFIG.siteScopeMode,
     inputReplaceKey: DEFAULT_TRANSLATION_CONFIG.inputReplaceKey, customHeadersRevision: '', requestParams: {},
   }

@@ -11,11 +11,12 @@ import {
   TURBO_TRANSLATING_EVENT,
   type BridgeWindow,
 } from '../../../src/core/turbo-bridge'
-import type { TranslationConfig } from '../../../src/translation/config'
-import type { SiteScopeMode } from '../../../src/translation/site-scope'
+import type { SiteScopeMode, SiteScopePolicy } from '../../../src/translation/site-scope'
+import { TARGET_LANGUAGES } from '../../../src/translation/target-language'
 import { $, settle, TEST_BUNDLE } from './helpers'
 
 type Listener = (message: unknown, sender: unknown, sendResponse: (response?: unknown) => void) => true | undefined
+type StoredPolicy = SiteScopePolicy & { readonly targetLanguage?: string }
 
 const state = vi.hoisted(() => ({
   settings: {
@@ -59,58 +60,24 @@ vi.mock('wxt/browser', () => ({ browser: { runtime, i18n } }))
 const policy = vi.hoisted(() => ({
   mode: 'all' as SiteScopeMode,
   hosts: [] as string[],
-  getConfig: vi.fn(async (): Promise<TranslationConfig | undefined> => undefined),
-  watch: undefined as ((config: TranslationConfig) => void) | undefined,
+  targetLanguage: undefined as string | undefined,
+  getConfig: vi.fn(async (): Promise<StoredPolicy | undefined> => undefined),
+  watch: undefined as ((config: StoredPolicy) => void) | undefined,
   unwatch: vi.fn(),
 }))
 
-vi.mock('../../../src/translation/config', () => ({
-  getTranslationConfig: policy.getConfig,
-  watchTranslationConfig: (callback: (config: TranslationConfig) => void) => {
-    policy.watch = callback
-    return policy.unwatch
+vi.mock('wxt/utils/storage', () => ({
+  storage: {
+    getItem: policy.getConfig,
+    watch: (_key: string, callback: (value: StoredPolicy) => void) => {
+      policy.watch = callback
+      return policy.unwatch
+    },
   },
 }))
 
-function scopeConfig(mode: SiteScopeMode, hosts: readonly string[]): TranslationConfig {
-  return {
-    displayMode: 'replace',
-    bilingualStyle: 'subtle',
-    translationStyle: 'natural',
-    promptGlossary: [],
-    modelProfiles: [],
-    activeProfileId: '',
-    selectionProfileId: '',
-    inputUsesSelectionProfile: false,
-    hoverTranslateEnabled: false,
-    inputTriggerMode: 'auto',
-    inputTriggerHotkey: 'Alt+Enter',
-    baseUrl: '',
-    model: '',
-    apiType: 'chat-completions',
-    temperature: null,
-    requestParams: {},
-    customHeadersRevision: '',
-    autoOrigins: [],
-    disabledDictionaries: [],
-    targetLanguage: 'zh-CN',
-    inputTargetLanguage: 'en',
-    inputSourceLanguage: 'auto',
-    inputReplaceKey: 'Tab',
-    inputReplaceMode: 'auto',
-    inputAutoReplaceDelayMs: 1000,
-    sourceLanguage: 'auto',
-    selectionPopupEnabled: false,
-    selectionToolbarEnabled: false,
-    proactiveAssistEnabled: false,
-    floatingButtonEnabled: false,
-    autoInteractionEnabled: true,
-    inputTranslationEnabled: false,
-    pageCharLimit: 50_000,
-    excludedHosts: [],
-    siteScopeMode: mode,
-    siteScopeHosts: hosts,
-  }
+function scopeConfig(mode: SiteScopeMode, hosts: readonly string[]): SiteScopePolicy {
+  return { siteScopeMode: mode, siteScopeHosts: hosts }
 }
 
 /** 语言包加载：按语言返回测试词典；deps 为内容脚本创建加载器时传入的依赖 */
@@ -288,10 +255,14 @@ beforeEach(() => {
   vi.resetModules()
   policy.mode = 'all'
   policy.hosts = []
+  policy.targetLanguage = undefined
   policy.watch = undefined
   policy.unwatch.mockReset()
   policy.getConfig.mockReset()
-  policy.getConfig.mockImplementation(async () => scopeConfig(policy.mode, policy.hosts))
+  policy.getConfig.mockImplementation(async () => ({
+    ...scopeConfig(policy.mode, policy.hosts),
+    ...(policy.targetLanguage === undefined ? {} : { targetLanguage: policy.targetLanguage }),
+  }))
   runtime.id = 'test-extension'
   runtime.sendMessage.mockReset()
   runtime.sendMessage.mockImplementation(async () => ({ ok: true }))
@@ -353,7 +324,18 @@ describe('content script', () => {
     window.dispatchEvent(new Event('pagehide'))
     const visibility = vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('hidden')
     document.dispatchEvent(new Event('visibilitychange'))
+    // 隐藏期间保留已译正文，仅暂停增量观察，不整页还原回英文
+    expect($('p').textContent).toBe('议题')
+    const added = document.createElement('p')
+    added.textContent = 'Issues'
+    document.body.append(added)
+    await settle()
+    expect(added.textContent).toBe('Issues')
+    expect(send({ type: 'gcn:get-status' })).toMatchObject({ active: true })
     visibility.mockRestore()
+    document.dispatchEvent(new Event('visibilitychange'))
+    await settle()
+    expect(added.textContent).toBe('议题')
     expect(send({ type: 'gcn:get-status' })).toMatchObject({ active: true })
     await flushTasks()
     expect(runtime.sendMessage).not.toHaveBeenCalled()
@@ -1408,6 +1390,55 @@ describe('网站运行范围', () => {
     await flushTasks()
   }
 
+  it.each(TARGET_LANGUAGES.filter(target => target !== 'zh-CN' && target !== 'zh-TW'))('Chromium 目标为 %s 时不加载 GitHub 中文词典', async (target) => {
+    policy.targetLanguage = target
+    await start()
+    expect(locales.load).not.toHaveBeenCalled()
+    expect($('p').textContent).toBe('Issues')
+    expect(send({ type: 'gcn:get-status' })).toMatchObject({ active: false })
+  })
+
+  it('切换网页目标会还原 GitHub 中文；中文目标继续使用独立的繁体偏好', async () => {
+    state.settings.language = 'zh-TW'
+    policy.targetLanguage = 'zh-CN'
+    await start()
+    expect($('p').textContent).toBe('議題')
+    policy.watch?.({ ...scopeConfig('all', []), targetLanguage: 'ja' })
+    expect($('p').textContent).toBe('Issues')
+    expect(document.title).toBe('Issues · vuejs/core')
+    policy.watch?.({ ...scopeConfig('all', []), targetLanguage: 'zh-TW' })
+    await settle()
+    expect($('p').textContent).toBe('議題')
+  })
+
+  it('启动加载中文包期间更改目标不会把迟到的中文写回', async () => {
+    const definition = await load()
+    context = createContext()
+    let release!: (bundle: LocaleBundle) => void
+    locales.load.mockImplementationOnce(() => new Promise(resolve => { release = resolve }))
+    const starting = definition.main(context as never)
+    await flushTasks()
+    expect(locales.load).toHaveBeenCalledTimes(1)
+    policy.targetLanguage = 'en'
+    policy.watch?.({ ...scopeConfig('all', []), targetLanguage: 'en' })
+    release(TEST_BUNDLE)
+    await starting
+    expect($('p').textContent).toBe('Issues')
+    expect(send({ type: 'gcn:get-status' })).toMatchObject({ active: false })
+  })
+
+  it('Firefox 忽略迁移过来的网页目标语言，同时继续遵守网站范围', async () => {
+    vi.stubEnv('FIREFOX', 'true')
+    policy.targetLanguage = 'fr'
+    await start()
+    expect($('p').textContent).toBe('议题')
+    policy.watch?.({ ...scopeConfig('include', []), targetLanguage: 'de' })
+    expect($('p').textContent).toBe('Issues')
+    policy.watch?.({ ...scopeConfig('include', ['github.com']), targetLanguage: 'de' })
+    await settle()
+    expect($('p').textContent).toBe('议题')
+  })
+
   it('include 空表不加载语言包；放宽后翻译，再收窄立即还原', async () => {
     policy.mode = 'include'
     policy.hosts = []
@@ -1436,8 +1467,8 @@ describe('网站运行范围', () => {
   it('pageshow 挂起的旧读取不能覆盖之后的收窄', async () => {
     await start()
     expect($('p').textContent).toBe('议题')
-    let release!: (config: TranslationConfig) => void
-    policy.getConfig.mockImplementation(() => new Promise<TranslationConfig>((resolve) => {
+    let release!: (config: SiteScopePolicy) => void
+    policy.getConfig.mockImplementation(() => new Promise<SiteScopePolicy>((resolve) => {
       release = resolve
     }))
     pageshow(true)
@@ -1483,8 +1514,8 @@ describe('网站运行范围', () => {
     await start()
     expect($('p').textContent).toBe('议题')
     const loads = locales.load.mock.calls.length
-    let release!: (config: TranslationConfig) => void
-    policy.getConfig.mockImplementation(() => new Promise<TranslationConfig>((resolve) => {
+    let release!: (config: SiteScopePolicy) => void
+    policy.getConfig.mockImplementation(() => new Promise<SiteScopePolicy>((resolve) => {
       release = resolve
     }))
     pageshow(true)
@@ -1583,6 +1614,18 @@ describe('本页暂停', () => {
     expect(sendFrom(command('resume')).response).toMatchObject({ ok: true, paused: false })
     await flushTasks()
     expect($('p').textContent).toBe('议题')
+  })
+
+  it('切换网页目标语言不能覆盖本页手动还原，非中文目标下 resume 仍保持原文', async () => {
+    await boot(true)
+    sendFrom(command('restore'))
+    policy.watch?.({ ...scopeConfig('all', []), targetLanguage: 'en' })
+    policy.watch?.({ ...scopeConfig('all', []), targetLanguage: 'zh-CN' })
+    expect(sendFrom(command('status')).response).toMatchObject({ paused: true, active: false })
+    expect($('p').textContent).toBe('Issues')
+    policy.watch?.({ ...scopeConfig('all', []), targetLanguage: 'en' })
+    expect(sendFrom(command('resume')).response).toMatchObject({ paused: false, active: false })
+    expect($('p').textContent).toBe('Issues')
   })
 
   it('暂停期间不加载语言包，迟到的语言包不重新翻译', async () => {
