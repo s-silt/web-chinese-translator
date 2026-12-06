@@ -7,6 +7,7 @@ interface ChromeApi {
 }
 declare const chrome: ChromeApi
 
+import { registerInstruction } from '../../src/translation/learning-prompts'
 import { expect, test, waitForSiteContentReady, waitForSiteScriptRegistration } from './fixtures'
 
 test.use({ headless: false })
@@ -110,7 +111,7 @@ test('四层语言选择器、毛玻璃遮罩、混写点拨、生词跨页 CSS.
   await expect(draft).toHaveValue('How do we steer clear of this memory leak before release?')
   const tip = page.locator('[data-wt-root]').locator('[data-action="coach-tip"]')
   await expect(tip).toContainText('steer clear of')
-  expect(prompts.some((p) => p.includes('may mix the writer'))).toBe(true)
+  expect(prompts.some((p) => p.includes(registerInstruction('input')))).toBe(true)
   await page.screenshot({ path: testInfo.outputPath('coach-tip.png') })
 
   // 4. 生词收藏：经内容脚本发消息（与划词面板「收藏生词」同一路径）
