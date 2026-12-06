@@ -98,6 +98,67 @@ afterEach(() => {
   vi.useRealTimers()
 })
 
+it('独立段落共同验证几何，只有超出布局的段落回滚，已接纳的原文可以恢复', async () => {
+  const sources = ['Introduce the first speaker.', 'Read the narrow heading.', 'Close the meeting.']
+  const translations = ['介绍发言人。', '无法容纳的标题。', '结束会议。']
+  const paragraphs = sources.map(text => {
+    const paragraph = document.body.appendChild(document.createElement('p'))
+    paragraph.textContent = text
+    return paragraph
+  })
+  const layouts: number[] = []
+  vi.spyOn(HTMLElement.prototype, 'scrollWidth', 'get').mockImplementation(function (this: HTMLElement) {
+    if (this !== document.documentElement) return 10
+    const written = paragraphs.filter((p, i) => p.textContent === translations[i]).length
+    if (written) layouts.push(written)
+    return paragraphs[1]!.textContent === translations[1] ? 999 : 10
+  })
+  engine = makeEngine({ auto: true })
+  engine.start()
+  await settle()
+  expect(batches[0]?.texts).toEqual(sources)
+  batches[0]!.apply(translations)
+  await settle()
+  expect(layouts[0]).toBe(3)
+  expect(paragraphs.map(p => p.textContent)).toEqual([translations[0], sources[1], translations[2]])
+  expect(engine.progress()).toMatchObject({ translated: 2, layoutSkipped: 1 })
+  expect(engine.failedCount()).toBe(0)
+  engine.restore()
+  expect(paragraphs.map(p => p.textContent)).toEqual(sources)
+})
+
+it('译文在最终书写方向下才溢出时，也回滚文字与宿主原有样式', async () => {
+  const paragraph = document.body.appendChild(document.createElement('p'))
+  paragraph.textContent = 'Read the heading.'
+  paragraph.dir = 'rtl'
+  paragraph.style.unicodeBidi = 'isolate'
+  vi.spyOn(HTMLElement.prototype, 'scrollWidth', 'get').mockImplementation(function (this: HTMLElement) {
+    return this === document.documentElement && paragraph.textContent === '阅读标题。' && paragraph.dir === 'auto' ? 999 : 10
+  })
+  engine = makeEngine({ auto: true })
+  engine.start()
+  await settle()
+  batches[0]!.apply(['阅读标题。'])
+  await settle()
+  expect(paragraph.textContent).toBe('Read the heading.')
+  expect(paragraph.dir).toBe('rtl')
+  expect(paragraph.style.unicodeBidi).toBe('isolate')
+  expect(engine.progress()).toMatchObject({ translated: 0, layoutSkipped: 1 })
+})
+
+it('LTR 至 LTR 页面翻译不向宿主块元素写入 dir 或内联 style', async () => {
+  const paragraph = document.body.appendChild(document.createElement('p'))
+  paragraph.textContent = 'Read the heading.'
+  engine = makeEngine({ auto: true })
+  engine.start()
+  await settle()
+  batches[0]!.apply(['阅读标题。'])
+  await settle()
+  expect(paragraph.textContent).toBe('阅读标题。')
+  expect(paragraph.hasAttribute('dir')).toBe(false)
+  expect(paragraph.hasAttribute('style')).toBe(false)
+})
+
 describe('固定词库翻译', () => {
   it('Colab 工具栏中的 Text 使用当前词库的单元格译名，控件复用后还原', async () => {
     vi.spyOn(document, 'location', 'get').mockReturnValue(new URL('https://colab.research.google.com/notebooks/test') as unknown as Location)
@@ -1720,6 +1781,34 @@ describe('批次拆分与逐条回退', () => {
     expect(engine.isCapped()).toBe(false)
     expect(last().texts).toEqual(['Sentence number 1.'])
   })
+
+  it('拆分出队时再次检查共享字符额度，退款后接续剩余子批次', async () => {
+    const texts = ['Sentence number 0.', 'Sentence number 1.']
+    const chars = texts.join('').length
+    document.body.innerHTML = texts.map(text => `<p>${text}</p>`).join('')
+    engine = createDomEngine({
+      targetLanguage: () => 'zh-CN', fixedEnabled: () => false, autoEnabled: () => true,
+      debounceMs: 10, autoBudget: chars, onAutoBatch(texts, apply) { batches.push({ texts: [...texts], apply }) },
+    })
+    engine.start()
+    await settle()
+    rejectBatch(last(), { code: 'bad_output' })
+    await settle()
+    const refund = engine.reserveCaptionCharacters(1)
+    expect(refund).toBeTypeOf('function')
+    last().apply(['甲'])
+    await settle()
+    expect(batches).toHaveLength(2)
+    expect(engine.isBudgetCapped()).toBe(true)
+    expect(engine.progress().spent).toBeLessThanOrEqual(chars)
+    refund!(0)
+    await settle()
+    expect(last().texts).toEqual([texts[1]])
+    last().apply(['乙'])
+    await settle()
+    expect(document.body.textContent).toBe('甲乙')
+    expect(engine.progress().spent).toBe(chars)
+  })
 })
 
 describe('自动翻译生命周期细节', () => {
@@ -2000,6 +2089,41 @@ describe('上限语义', () => {
     expect(engine.isBudgetCapped()).toBe(false)
     expect(engine.extendBudget()).toBe(false)
     expect(engine.isCapped()).toBe(true)
+  })
+
+  it('只开启字幕时使用页面额度，整页扫描保持停用', () => {
+    let allowed = true
+    engine = createDomEngine({
+      targetLanguage: () => 'zh-CN', fixedEnabled: () => false, autoEnabled: () => false,
+      captionsEnabled: () => allowed, autoBudget: 40, translateFixed: () => undefined,
+      onAutoBatch: () => { throw Error('unexpected page translation') },
+    })
+    const settle = engine.reserveCaptionCharacters(15)
+    expect(settle).toBeTypeOf('function')
+    settle!(10)
+    expect(engine.progress().spent).toBe(10)
+    allowed = false
+    expect(engine.reserveCaptionCharacters(1)).toBeUndefined()
+  })
+
+  it('播放器与整页共享额度，取消或迟到的字幕回包只释放本次预扣', () => {
+    engine = cappedEngine({ autoBudget: 40, notify: () => undefined })
+    engine.start()
+    const settle = engine.reserveCaptionCharacters(32)!
+    expect(engine.progress().spent).toBe(32)
+    expect(engine.reserveCaptionCharacters(12)).toBeUndefined()
+    expect(engine.isBudgetCapped()).toBe(true)
+    settle(2)
+    settle(0)
+    expect(engine.progress().spent).toBe(2)
+    expect(engine.isCapped()).toBe(false)
+    const stale = engine.reserveCaptionCharacters(10)!
+    engine.resetBudget()
+    const next = engine.reserveCaptionCharacters(5)!
+    stale(0)
+    expect(engine.progress().spent).toBe(5)
+    next(0)
+    expect(engine.progress().spent).toBe(0)
   })
 
   it('重置额度后可重新翻译；追加的额度不累积，迟到回包不能退款', async () => {

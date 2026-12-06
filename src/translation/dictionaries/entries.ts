@@ -1,4 +1,5 @@
 import { browser } from 'wxt/browser'
+import { isPageLocale } from '../../shared/locale'
 import { isDevinReviewEntry, isDevinReviewRoute } from '../sites'
 import type { TargetLanguage } from '../target-language'
 import { BUILTIN_DICTIONARY_META, MAX_FIXED_ENTRIES } from './index'
@@ -8,7 +9,10 @@ export type DictionaryLoader = (id: string, language: TargetLanguage) => Promise
 
 const EMPTY: Entries = Object.freeze({})
 const IDS = new Set(['common', ...BUILTIN_DICTIONARY_META.map((d) => d.id)])
-const LANGS = new Set<TargetLanguage>(['zh-CN', 'zh-TW', 'ja', 'ko'])
+
+export function hasBundledDictionary(language: TargetLanguage): boolean {
+  return isPageLocale(language) || language === 'ja' || language === 'ko'
+}
 
 /** 打包本地 JSON（扩展只读资源，不是网页请求，不新增 web_accessible_resources）。 */
 async function readBundledTable(id: string, language: TargetLanguage): Promise<Entries> {
@@ -35,7 +39,7 @@ async function readBundledTable(id: string, language: TargetLanguage): Promise<E
 export function createBuiltinLoader(read: DictionaryLoader = readBundledTable): DictionaryLoader {
   const cache = new Map<string, Promise<Entries>>()
   return (id, language) => {
-    if (!IDS.has(id) || !LANGS.has(language)) return Promise.resolve(EMPTY)
+    if (!IDS.has(id) || !hasBundledDictionary(language)) return Promise.resolve(EMPTY)
     const key = `${language}:${id}`
     const found = cache.get(key)
     if (found) {
@@ -67,15 +71,18 @@ export async function mergeFixedEntries(
   load: DictionaryLoader = builtinTranslations,
   page?: URL,
 ): Promise<Entries> {
+  if (!hasBundledDictionary(language)) return EMPTY
+  // Imported fixed dictionaries have no target-language field. Only the bundled tables are localized.
+  const customTables = isPageLocale(language) ? custom.map(dictionary => dictionary.entries) : []
   const selected = [...new Set(ids)].filter((id) => id !== 'common' && IDS.has(id))
-  if (selected.length === 0 && custom.length === 0) return EMPTY
+  if (selected.length === 0 && customTables.length === 0) return EMPTY
   const tables = await Promise.all(['common', ...selected].map(async (id) => {
     const entries = await load(id, language)
     if (id !== 'devin' || (page !== undefined && isDevinReviewRoute(page))) return entries
     return Object.fromEntries(Object.entries(entries).filter(([text]) => !isDevinReviewEntry(text)))
   }))
   const chosen = new Map<string, string>()
-  const layers = [...tables, ...custom.map((dictionary) => dictionary.entries)]
+  const layers = [...tables, ...customTables]
   for (const table of layers.reverse()) {
     for (const [key, value] of Object.entries(table)) {
       if (!chosen.has(key)) chosen.set(key, value)

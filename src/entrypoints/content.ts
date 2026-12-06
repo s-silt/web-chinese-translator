@@ -1,6 +1,7 @@
 import { browser } from 'wxt/browser'
 import { defineContentScript } from 'wxt/utils/define-content-script'
 import { createController } from '../core/controller'
+import { readGitHubDictionaryPolicy, watchGitHubDictionaryPolicy, type GitHubDictionaryPolicy } from '../translation/github-dictionary-policy'
 import { createInstanceMark } from '../core/instance-mark'
 import { TURBO_RESET_EVENT, TURBO_REVISIT_EVENT, TURBO_TRANSLATING_EVENT } from '../core/turbo-bridge'
 import type { LocaleBundle } from '../core/types'
@@ -19,7 +20,6 @@ import {
   watchSettings,
   type Settings,
 } from '../shared/settings'
-import { getTranslationConfig, watchTranslationConfig, type TranslationConfig } from '../translation/config'
 import { isSiteScopeAllowed } from '../translation/site-scope'
 
 type SendResponse = (response?: unknown) => void
@@ -70,7 +70,7 @@ const STATUS_WAIT_MS = 1000
 
 /**
  * 检查扩展是否失效的间隔。Chrome、Edge 中停用、卸载扩展时不通知内容脚本，脚本照常运行：
- * 靠 WXT 的 ctx.setInterval 到点时读 browser.runtime.id，读不到即触发 onInvalidated
+ * 可见页面定期读 WXT ctx.isValid，读不到 runtime.id 即触发 onInvalidated
  */
 const INVALIDATION_CHECK_MS = 3000
 
@@ -143,23 +143,41 @@ export default defineContentScript({
       }
     }
 
+    // A target or scope change during startup takes precedence over the pending read or locale load.
+    let startupPolicy: GitHubDictionaryPolicy | undefined
+    let onPolicyChange = (next: GitHubDictionaryPolicy): void => {
+      startupPolicy = next
+    }
+    const unwatchTranslation = watchGitHubDictionaryPolicy(next => onPolicyChange(next))
     const [settings, customEntries, initialLanguages, initialPolicy] = await Promise.all([
       getSettings().catch(() => DEFAULT_SETTINGS),
       getCustomEntries().catch(() => ({})),
       // 与后台注册词典脚本同一来源（见 shared/language-env）
       pageLanguageEnvironment(),
-      getTranslationConfig().catch(() => undefined),
+      readGitHubDictionaryPolicy().catch(() => undefined),
     ])
     let languages = initialLanguages
     const locale: PageLocale = resolvePageLocale(settings.language, languages)
-    let siteAllowed = initialPolicy !== undefined && isSiteScopeAllowed(location.href, initialPolicy)
+    const inScope = (policy: GitHubDictionaryPolicy | undefined): boolean =>
+      policy !== undefined && isSiteScopeAllowed(location.href, policy)
+    const startingPolicy = startupPolicy ?? initialPolicy
+    const loadAtStartup = !ctx.isInvalid && document.visibilityState !== 'hidden' && settings.enabled &&
+      startingPolicy?.targetAllowed === true && inScope(startingPolicy)
     // 总开关关闭或不在运行范围时不加载语言包，开启且允许时再加载（见 syncLocale）
     const bundle: LocaleBundle | undefined =
-      ctx.isInvalid || !settings.enabled || !siteAllowed ? undefined : await locales.load(locale).catch(() => undefined)
+      loadAtStartup ? await locales.load(locale).catch(() => undefined) : undefined
+    const latestPolicy = startupPolicy ?? initialPolicy
+    let siteAllowed = inScope(latestPolicy)
+    let dictionaryAllowed = siteAllowed && latestPolicy?.targetAllowed === true
     // 不再启动（已失效，或开启且在运行范围内时语言包加载失败）。仅上下文仍有效时应答排队请求，失效时留待新实例应答
-    if (ctx.isInvalid || (settings.enabled && siteAllowed && !bundle)) {
+    if (ctx.isInvalid || (document.visibilityState !== 'hidden' && loadAtStartup && dictionaryAllowed && !bundle)) {
       gate.abandon(!ctx.isInvalid)
       removeMessageListener()
+      try {
+        unwatchTranslation()
+      } catch {
+        // Storage listeners may already be invalid after an extension reload.
+      }
       return
     }
     /** 已换上的语言包的语言：关闭时启动的为 undefined，开启后加载完成才换上 */
@@ -170,7 +188,7 @@ export default defineContentScript({
     let pageActionEpoch = 0
     /** 交给控制器的设置：语言包换上之前，或页面不在运行范围内，一律停止 */
     const effective = (next: Settings): Settings =>
-      loadedLocale === undefined || !siteAllowed || pageRestored ? { ...next, enabled: false } : next
+      loadedLocale === undefined || !dictionaryAllowed || pageRestored ? { ...next, enabled: false } : next
 
     // 翻译中在 <html> 上留标记（见 core/instance-mark）：重置时发现别的实例的标记，说明它已失效、旧译文没有还原
     const mark = createInstanceMark(document)
@@ -196,7 +214,7 @@ export default defineContentScript({
     /** 开启时加载当前语言的语言包并换上；关闭期间不加载 */
     const syncLocale = async (): Promise<void> => {
       const request = ++localeRequest
-      if (!current.enabled || !siteAllowed || pageRestored) return
+      if (document.visibilityState === 'hidden' || !current.enabled || !dictionaryAllowed || pageRestored) return
       const target = resolvePageLocale(current.language, languages)
       if (target === loadedLocale) return
       let next: LocaleBundle
@@ -303,20 +321,22 @@ export default defineContentScript({
     }
 
     let policyRequest = 0
-    const applyPolicy = (next: TranslationConfig | undefined, preserveRestored = false): void => {
+    const applyPolicy = (next: GitHubDictionaryPolicy | undefined, preserveRestored = false): void => {
       if (ctx.isInvalid) return
-      const allowed = next !== undefined && isSiteScopeAllowed(location.href, next)
-      if (allowed === siteAllowed) return
-      siteAllowed = allowed
-      if (!preserveRestored) pageRestored = false
+      const nextSiteAllowed = inScope(next)
+      const allowed = nextSiteAllowed && next?.targetAllowed === true
+      if (nextSiteAllowed === siteAllowed && allowed === dictionaryAllowed) return
+      if (!preserveRestored && nextSiteAllowed !== siteAllowed) pageRestored = false
+      siteAllowed = nextSiteAllowed
+      dictionaryAllowed = allowed
       applySettings(current, preserveRestored)
     }
     const refreshPolicy = async (): Promise<void> => {
       const request = ++policyRequest
       const actionBefore = pageActionEpoch
-      let next: TranslationConfig
+      let next: GitHubDictionaryPolicy
       try {
-        next = await getTranslationConfig()
+        next = await readGitHubDictionaryPolicy()
       } catch {
         if (request === policyRequest && ctx.isValid) {
           applyPolicy(undefined, actionBefore !== pageActionEpoch && pageRestored)
@@ -326,10 +346,10 @@ export default defineContentScript({
       if (request !== policyRequest || ctx.isInvalid) return
       applyPolicy(next, actionBefore !== pageActionEpoch && pageRestored)
     }
-    const unwatchTranslation = watchTranslationConfig((next) => {
+    onPolicyChange = (next) => {
       policyRequest += 1
       applyPolicy(next)
-    })
+    }
 
     const pageState = (): { ok: true; active: boolean; paused: boolean } => ({
       ok: true,
@@ -367,7 +387,7 @@ export default defineContentScript({
         message.action !== 'restore' &&
         current.enabled &&
         !pageRestored &&
-        siteAllowed &&
+        dictionaryAllowed &&
         loadedLocale === undefined &&
         task !== undefined
       const finish = (): void => {
@@ -431,11 +451,29 @@ export default defineContentScript({
       locationEpochSeen = currentEpoch
       applySettings(current)
     })
-    // 不导航时定时检查（见 INVALIDATION_CHECK_MS）：检查由 ctx.setInterval 完成，回调不做事
-    ctx.setInterval(() => undefined, INVALIDATION_CHECK_MS)
+    let invalidationTimer: number | undefined
+    const syncVisibility = (): void => {
+      if (!ctx.isValid) return
+      const hidden = document.visibilityState === 'hidden'
+      mark.setHidden(hidden)
+      controller.setHidden(hidden)
+      if (hidden && invalidationTimer !== undefined) {
+        clearInterval(invalidationTimer)
+        invalidationTimer = undefined
+      } else if (!hidden && invalidationTimer === undefined) {
+        // WXT ContentScriptContext.isValid getter synchronously dispatches onInvalidated once extension context expires.
+        invalidationTimer = window.setInterval(() => { void ctx.isValid }, INVALIDATION_CHECK_MS)
+      }
+      if (!hidden && loadedLocale === undefined && current.enabled && dictionaryAllowed && !pageRestored) {
+        requestLocale()
+      }
+    }
+    ctx.addEventListener(document, 'visibilitychange', syncVisibility)
+    syncVisibility()
 
     // 先还原页面：扩展更新后旧上下文里调用扩展 API 可能抛错，不能因此跳过还原
     ctx.onInvalidated(() => {
+      clearInterval(invalidationTimer)
       controller.dispose()
       mark.disconnect()
       removeMessageListener()

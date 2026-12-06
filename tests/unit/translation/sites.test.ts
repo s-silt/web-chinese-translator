@@ -51,6 +51,13 @@ describe('isModelCandidateText', () => {
     expect(isModelCandidateText('Deploy failed with exit code 1', 'zh-CN')).toBe(true)
   })
 
+  it('在模型入口过滤账户、版本、哈希和计数器，保留包含这些片段的正文', () => {
+    for (const token of ['@public_account', 'v2.4.1', 'dad7b852bd', '42MB']) {
+      expect(isModelCandidateText(token, 'zh-CN')).toBe(false)
+      expect(isModelCandidateText(`The current value is ${token}.`, 'zh-CN')).toBe(true)
+    }
+  })
+
   it('拒绝空串、纯 URL、纯中文', () => {
     expect(isModelCandidateText('   ', 'zh-CN')).toBe(false)
     expect(isModelCandidateText('https://example.com/a/b', 'zh-CN')).toBe(false)
@@ -114,6 +121,9 @@ describe('joinTranslatedChunks', () => {
     expect(joinTranslatedChunks(['集群', '节点'], [' '], 'zh-CN')).toBe('集群节点')
     expect(joinTranslatedChunks(['클러스터', '노드'], [' '], 'ko')).toBe('클러스터 노드')
     expect(joinTranslatedChunks(['Settings', 'page'], [' '], 'en')).toBe('Settings page')
+    expect(joinTranslatedChunks(['ภาษา', 'ไทย'], [' '], 'th')).toBe('ภาษาไทย')
+    expect(joinTranslatedChunks(['ภาษา', 'ไทย'], ['\n'], 'th')).toBe('ภาษา\nไทย')
+    expect(joinTranslatedChunks(['Node', 'API'], [' '], 'th')).toBe('Node API')
     expect(joinTranslatedChunks(['只有一段'], [], 'zh-CN')).toBe('只有一段')
   })
 })
@@ -121,11 +131,13 @@ describe('joinTranslatedChunks', () => {
 describe('isModelCandidateText 目标语言', () => {
   it('ja 目标：含假名跳过、纯汉字仍是候选', () => {
     expect(isModelCandidateText('こんにちは', 'ja')).toBe(false)
+    expect(isModelCandidateText('言語を選択してください', 'ja')).toBe(false)
     expect(isModelCandidateText('设置页面', 'ja')).toBe(true)
     expect(isModelCandidateText('設定', 'ja')).toBe(true)
   })
-  it('en 目标：纯 ASCII 跳过、含非 ASCII 字母仍是候选', () => {
-    expect(isModelCandidateText('Einstellungen', 'en')).toBe(false)
+  it('en 目标：明确英文跳过，外语和共享短语保留候选', () => {
+    expect(isModelCandidateText('This is the current translation.', 'en')).toBe(false)
+    expect(isModelCandidateText('Einstellungen', 'en')).toBe(true)
     expect(isModelCandidateText('Paramètres', 'en')).toBe(true)
     expect(isModelCandidateText('设置', 'en')).toBe(true)
   })

@@ -31,6 +31,8 @@ export interface Translator {
   readonly batches: number
   /** 全量翻译并开始观察 */
   start(): void
+  /** 隐藏标签页休眠：暂停观察但保留已有译文与记录，恢复可见时增量补译 */
+  setHidden(hidden: boolean): void
   /** 断开观察并还原全部文本、属性、标题、时间元素属性 */
   stop(): void
   /** 更换匹配器（自定义词条变化）：基于原文重译 */
@@ -52,6 +54,8 @@ export function createTranslator(options: TranslatorOptions): Translator {
   const s = createEngineState(options)
   const applier = createApplier(s)
   const scanner = createScanner(s, applier)
+  let hidden = false
+  let pendingRetranslate = false
 
   function retranslate(): void {
     if (hydration.pending) {
@@ -151,15 +155,20 @@ export function createTranslator(options: TranslatorOptions): Translator {
     start() {
       if (s.active) return
       s.active = true
+      pendingRetranslate = false
       s.lastHref = s.host.location.href
       s.untranslated.startVisit()
       applier.updateCollectHere()
       s.pages = s.resolvePages()
       s.pagesKey = s.pages.join('|')
       applier.compileIgnore()
-      s.timeText.attach()
       s.observer = new s.host.MutationObserver(hydration.mutations)
       s.doc.addEventListener('beforetoggle', onOpening, true)
+      if (hidden) {
+        pendingRetranslate = true
+        return
+      }
+      s.timeText.attach()
       s.observer.observe(s.doc, s.doc.readyState === 'loading' ? PARSING_OBSERVE_OPTIONS : OBSERVE_OPTIONS)
       if (!hydration.start()) {
         scanner.walkDocument('translate')
@@ -169,9 +178,41 @@ export function createTranslator(options: TranslatorOptions): Translator {
       if (s.active && s.doc.readyState === 'loading') s.doc.addEventListener('DOMContentLoaded', restoreParsed)
     },
 
+    setHidden(next) {
+      if (next === hidden) return
+      hidden = next
+      if (!s.active) return
+      if (next) {
+        flush()
+        hydration.stop()
+        scanner.stop()
+        s.observer?.disconnect()
+        s.doc.removeEventListener('DOMContentLoaded', restoreParsed)
+        s.timeText.detach()
+        return
+      }
+      s.timeText.attach()
+      s.observer?.observe(s.doc, s.doc.readyState === 'loading' ? PARSING_OBSERVE_OPTIONS : OBSERVE_OPTIONS)
+      if (s.doc.readyState === 'loading') s.doc.addEventListener('DOMContentLoaded', restoreParsed)
+      const full = pendingRetranslate
+      pendingRetranslate = false
+      if (checkLocation()) return
+      if (full) {
+        applier.compileIgnore()
+        retranslate()
+        if (s.active) applier.processAllTime()
+      } else if (!hydration.pending) {
+        scanner.walkDocument('translate')
+        if (!s.active) return
+        applier.syncTitle()
+        applier.processAllTime()
+      }
+    },
+
     stop() {
       if (!s.active) return
       s.active = false
+      pendingRetranslate = false
       hydration.stop()
       scanner.stop()
       s.observer?.disconnect()
@@ -190,6 +231,10 @@ export function createTranslator(options: TranslatorOptions): Translator {
     setMatcher(next) {
       s.matcher = next
       if (!s.active) return
+      if (hidden) {
+        pendingRetranslate = true
+        return
+      }
       flush()
       if (!s.active) return
       applier.compileIgnore()
@@ -200,6 +245,10 @@ export function createTranslator(options: TranslatorOptions): Translator {
       s.matcher = next
       s.timeLang = lang
       if (!s.active) return
+      if (hidden) {
+        pendingRetranslate = true
+        return
+      }
       flush()
       if (!s.active) return
       applier.compileIgnore()
@@ -210,6 +259,10 @@ export function createTranslator(options: TranslatorOptions): Translator {
       const previous = s.features
       s.features = { ...s.features, ...next }
       if (!s.active) return
+      if (hidden) {
+        pendingRetranslate = true
+        return
+      }
       flush()
       if (!s.active) return
       if (!hydration.pending && previous.translateTime !== s.features.translateTime) applier.processAllTime()

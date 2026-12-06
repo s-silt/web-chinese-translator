@@ -46,6 +46,8 @@ export interface Controller {
   updateLocale(bundle: LocaleBundle, timeLang: string): void
   /** 重新判断开关、排除路径与页面类型 */
   checkLocation(): void
+  /** 隐藏标签页休眠：暂停观察但保留已有译文 */
+  setHidden(hidden: boolean): void
   /** 当前页面状态（popup 查询） */
   getStatus(): ContentStatus
   /** 停止并还原，之后不再响应任何变化 */
@@ -181,6 +183,11 @@ export function createController(options: ControllerOptions): Controller {
     },
 
     checkLocation: sync,
+
+    setHidden(hidden) {
+      if (disposed) return
+      translator.setHidden(hidden)
+    },
 
     getStatus: () => ({
       active: translator.active,

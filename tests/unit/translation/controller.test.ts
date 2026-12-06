@@ -124,6 +124,26 @@ async function settle(ms = 600): Promise<void> {
   await Promise.resolve()
 }
 
+it('重复配置回执不重扫同一文档，导航取消后仍翻译新页', async () => {
+  document.body.innerHTML = '<p>Read the first page.</p>'
+  const walker = vi.spyOn(document, 'createTreeWalker')
+  const bodyScans = () => walker.mock.calls.filter(([root, show]) => root === document.body && show === NodeFilter.SHOW_ALL).length
+  await startPageTranslation()
+  await settle(1500)
+  const initial = bodyScans()
+  expect(initial).toBeGreaterThan(0)
+  expect(document.querySelector('p')!.textContent).toBe('译文')
+  expect(await triggerMessage({ type: 'wt:refresh' })).toEqual({ ok: true })
+  await settle(500)
+  expect(bodyScans()).toBe(initial)
+  vi.stubGlobal('location', new URL('https://app.devin.ai/work/next'))
+  document.body.innerHTML = '<p>Read the second page.</p>'
+  window.dispatchEvent(new Event('popstate'))
+  await settle(1500)
+  expect(bodyScans()).toBeGreaterThan(initial)
+  expect(document.querySelector('p')!.textContent).toBe('译文')
+})
+
 describe('双语对照外观', () => {
   it('普通文本和嵌套开放根的富文本沿用当前外观，重绘只触及自有译文', async () => {
     const config = { ...CONFIG, displayMode: 'bilingual' as const, bilingualStyle: 'highlight' as const }

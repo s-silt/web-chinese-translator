@@ -1,4 +1,5 @@
 import type { UiStyle } from '../shared/settings'
+import { setTranslationDirection } from './text-direction'
 import { createFloatingEntry, type FloatingCallbacks, type FloatingEntry, type FloatingLabels, type FloatingView } from './floating'
 import type { AssistResult } from './intent'
 import { deepActiveElement } from './input-translation'
@@ -714,17 +715,20 @@ export function createTranslationPanel(): TranslationPanel {
       const summary = document.createElement('summary')
       summary.textContent = labels.source
       const content = document.createElement('div')
+      setTranslationDirection(content)
       content.textContent = source
       details.append(summary, content)
       body.append(details)
     } else if (source !== '') {
       const from = document.createElement('div')
+      setTranslationDirection(from)
       from.className = 'panel-source'
       from.textContent = source
       body.append(from)
     }
     if (target !== '') {
       const to = document.createElement('div')
+      setTranslationDirection(to)
       to.className = 'panel-target'
       to.textContent = target
       body.append(to)
@@ -1178,6 +1182,7 @@ export function createTranslationPanel(): TranslationPanel {
       appendPair('', answer, false)
       if (result.translation !== '' && result.explanation !== '') {
         const note = document.createElement('div')
+        setTranslationDirection(note)
         note.className = 'panel-note'
         note.textContent = result.explanation
         body.append(note)

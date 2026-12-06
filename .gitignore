@@ -4,6 +4,8 @@ node_modules
 .harvest
 coverage
 .vitest
+/vitest/
+__pycache__/
 test-results
 playwright-report
 web-ext-artifacts

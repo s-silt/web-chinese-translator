@@ -31,9 +31,10 @@ const WT_STATE_TONE: Partial<Record<WtState, UiBadgeTone>> = {
 }
 export const wtStateTone = (state: WtState): UiBadgeTone => WT_STATE_TONE[state] ?? 'neutral'
 
-interface ActiveTab { readonly id: number; readonly origin: string; readonly url: string }
+interface ActiveTab { readonly id: number; readonly origin: string; readonly url: string; readonly audible: boolean }
 export interface UseTranslationControls {
   readonly supported: ComputedRef<boolean>; readonly origin: ComputedRef<string>; readonly host: ComputedRef<string>
+  readonly audible: ComputedRef<boolean>
   readonly state: ComputedRef<WtState>; readonly autoEnabled: ComputedRef<boolean>; readonly canTranslate: ComputedRef<boolean>
   readonly floatingEnabled: ComputedRef<boolean>; readonly autoInteractionEnabled: ComputedRef<boolean>
   readonly inputTranslationEnabled: ComputedRef<boolean>; readonly configurationReady: ComputedRef<boolean>
@@ -59,7 +60,7 @@ async function queryActiveTab(): Promise<ActiveTab | undefined> {
     const url = documentFormOfBrowserUrl(tab.url)
     if (!url || url.length > 8192) return undefined
     const origin = normalizeOrigin(url)
-    return origin ? { id: tab.id, origin, url } : undefined
+    return origin ? { id: tab.id, origin, url, audible: tab.audible === true } : undefined
   } catch { return undefined }
 }
 
@@ -225,8 +226,10 @@ export function useTranslationControls(): UseTranslationControls {
   const unwatchSettings = watchSettings((next) => { masterEnabled.value = next.enabled; void load() })
   const unwatchConfig = watchTranslationConfig(() => void load())
   const onTabActivated = (): void => { void load() }
-  const onTabUpdated = (_id: number, info: { url?: string; status?: string }, changed: { active?: boolean }): void => {
-    if (changed.active && (info.url !== undefined || info.status === 'complete')) void load()
+  const onTabUpdated = (_id: number, info: { url?: string; status?: string; audible?: boolean }, changed: { active?: boolean }): void => {
+    if (!changed.active) return
+    if (info.audible !== undefined && tab.value?.id === _id) tab.value = { ...tab.value, audible: info.audible }
+    if (info.url !== undefined || info.status === 'complete') void load()
   }
   async function pollStatus(): Promise<void> {
     const cur = tab.value
@@ -251,7 +254,7 @@ export function useTranslationControls(): UseTranslationControls {
   })
 
   return {
-    supported, origin, host, state, autoEnabled, canTranslate, floatingEnabled, autoInteractionEnabled, inputTranslationEnabled,
+    supported, origin, host, audible: computed(() => tab.value?.audible === true), state, autoEnabled, canTranslate, floatingEnabled, autoInteractionEnabled, inputTranslationEnabled,
     configurationReady, masterEnabled: masterOn, modelConfigured, modelName, dictEnabled, sensitive, siteExcluded, outOfScope,
     pageError, canRestore, canRestoreFixed, canResume, failedCount, canRetryFailed, progress, autoError, busy, bilingualMode,
     translatePage, setAutoInteraction, setAuto, setInputTranslation, excludeSite, openOptionsAt, openTranslateWindow,

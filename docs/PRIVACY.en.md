@@ -21,6 +21,12 @@ Applies to the browser extension "Web Chinese Translator". Chrome and Edge provi
 | Custom request headers | Request headers you enter in Advanced settings, which may contain service credentials | Same as API Key: stored in local IndexedDB (`web-translator-secrets`) in plaintext and not synced; bound to the endpoint origin and sent only to the corresponding model endpoint |
 | Page marker | The `data-gcn-i-<random id>` attribute on `<html>` during translation, readable by page scripts | Not stored; removed when disabled |
 
+With video and live caption translation enabled on an authorized site, the extension can read a video caption track or captions displayed by a live stream, meeting, X Space, Discord voice call, or podcast. An already installed browser language model can translate interim captions on the device. Other drafts and final captions use your configured translation endpoint. Page character limits and cache settings apply. Reading native captions requires no recording permission.
+
+The bilingual meeting transcript stays in the current page's memory. Choosing Copy writes it to your system clipboard. On supported browsers, you can move subtitles into a separate always-on-top window and close it to resume reading on the page. This window requires no additional extension permission.
+
+Tab audio interpretation on Chrome and Edge requires a separate click and permission grant. The selected tab’s sound keeps playing. In memory, the extension converts its audio to 16 kHz mono, filters silence, and sends speech in roughly 2–4 second clips to the authorized transcription endpoint. You can configure that endpoint separately or use the main model endpoint. Credentials are bound to their service origin. The transcript then goes to the translation model. The extension does not store audio clips or access the microphone, camera, or video frames. Remote retention depends on the service provider. Stopping interpretation, closing or navigating the tab, or revoking access ends the session.
+
 When hover translation is enabled, holding Alt over a paragraph sends its translatable text to the model. Hover requests omit reading clues from other pages. Your glossary is stored locally. Model requests include terms that match the current text.
 
 The translation tools keep aggregate request, token and cache-hit counts locally by day, month and overall. Reset these counters in Settings. A settings backup includes your model profiles and glossary. It omits credentials, custom request parameters and browser permissions.
@@ -53,6 +59,8 @@ Use the site list in Settings to clear entries attributed to a single hostname. 
 - Built-in UI glossary matching and replacement do not call a model; GitHub may reload the page when restoring the original text or refreshing translations, under the conditions described above. No other network requests are made beyond those listed above.
 
 ## Permissions
+
+- Optional `tabCapture` and `offscreen` permissions apply to tab audio interpretation on Chrome and Edge. They grant access to the selected tab’s audio and allow playback and speech processing to continue after the popup closes.
 
 - `storage`: Saves settings, custom entries, and translation configuration; `storage.session` stores recent reading clues.
 - `scripting`: Registers and injects GitHub dictionary scripts and per-site page scripts.

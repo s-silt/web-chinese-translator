@@ -79,6 +79,7 @@ export function inlineUnitFor(node: Text, options: InlineUnitOptions): InlineUni
     if ((climb += 1) > MAX_ANCESTOR_CLIMB) return undefined
     block = block.parentElement
   }
+  if (block.firstChild === node && block.lastChild === node) return undefined
   if (isStandalone(block, isExcluded)) return undefined
   if (block.closest('[translate="no"], .notranslate') !== null ||
     (block instanceof HTMLElement && block.isContentEditable)) return undefined

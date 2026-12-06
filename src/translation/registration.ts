@@ -55,6 +55,28 @@ async function granted(pattern: string): Promise<boolean> {
 
 export async function siteScriptMatches(config: TranslationConfig): Promise<string[]> {
   const matches: string[] = []
+  // Broad grants cover the known media platforms. Individually granted hosts may contain course or podcast players.
+  if (config.videoSubtitleEnabled && config.baseUrl && config.model) {
+    const hosts = ['youtube.com', 'bilibili.com', 'twitch.tv', 'meet.google.com', 'teams.microsoft.com',
+      'teams.live.com', 'teams.cloud.microsoft', 'zoom.us', 'zoom.com', 'netflix.com',
+      'x.com', 'twitter.com', 'discord.com', 'discordapp.com', 'podcasts.apple.com', 'open.spotify.com']
+    const permissions = await Promise.resolve().then(() => browser.permissions.getAll()).catch(() => undefined)
+    const endpointHosts = new Set([config.baseUrl, config.asrBaseUrl, ...config.modelProfiles.map(p => p.baseUrl)]
+      .flatMap(url => { try { return [new URL(url).hostname] } catch { return [] } }))
+    for (const origin of permissions?.origins ?? []) {
+      const allowed = /^(?:\*|https):\/\/((?:\*\.)?[a-z0-9.-]+|\*)\/\*$/i.exec(origin)?.[1]
+      if (!allowed) continue
+      // Exact grants also cover independently hosted courses and podcasts. Endpoint grants are for network requests.
+      if (!allowed.includes('*') && !endpointHosts.has(allowed)) matches.push('https://' + allowed + '/*')
+      for (const host of hosts) {
+        if (allowed === '*' || allowed === '*.' + host || (allowed.startsWith('*.') && host.endsWith(allowed.slice(1)))) {
+          matches.push('https://*.' + host + '/*')
+        } else if (allowed === host || allowed.endsWith('.' + host)) {
+          matches.push('https://' + allowed + '/*')
+        }
+      }
+    }
+  }
   const disabled = new Set(config.disabledDictionaries)
   const custom = await getCustomDictionaries().catch(() => [])
   const dictionaryHosts = [

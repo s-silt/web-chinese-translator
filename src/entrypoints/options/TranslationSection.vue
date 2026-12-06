@@ -1,6 +1,6 @@
 <template>
   <section class="section wt-settings-sections wt-settings-view" :aria-labelledby="sectionTitle">
-    <h2 :id="sectionTitle" class="section-title">{{ t(props.view === 'model' ? 'navModel' : props.view === 'sites' ? 'wtSiteSettings' : 'navGeneral') }}</h2>
+    <h2 :id="sectionTitle" class="section-title">{{ t(sectionLabel) }}</h2>
     <p v-show="props.view === 'all' || props.view === 'general'" class="ui-hint">{{ t('wtGeneralHint') }}</p>
 
     <div v-show="props.view === 'all' || props.view === 'model'" class="wt-onboarding">
@@ -89,6 +89,16 @@
         <UiButton variant="primary" data-test="wt-try-text" @click="openTextWindow">{{ t('textTranslate') }}</UiButton>
       </UiNotice>
     </div>
+
+    <VideoControls
+      v-if="ready && (props.view === 'all' || props.view === 'video')"
+      class="ui-panel" settings :view="props.view === 'video' ? 'video' : 'all'"
+      :initial-config="props.view === 'all' ? cfg : undefined" :disabled="saving"
+    />
+    <VideoControls
+      v-if="ready && endpointVisited && props.view !== 'all'" v-show="props.view === 'model'"
+      class="ui-panel" settings view="endpoint" :disabled="saving"
+    />
 
     <div v-show="props.view === 'all' || props.view === 'general'" class="wt-general-groups" data-test="wt-general-view">
       <div class="ui-group">
@@ -189,7 +199,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, nextTick, onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue'
+import { computed, defineAsyncComponent, nextTick, onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue'
 import { browser } from 'wxt/browser'
 import { createToastSource } from '../../components/toast'
 import { useI18n } from '../../components/ui-preferences'
@@ -205,7 +215,7 @@ import { isFirefoxBuild } from '../../shared/extension'
 import {
   completionUrl, DEFAULT_TRANSLATION_CONFIG, hostPermissionPattern, INPUT_AUTO_REPLACE_DELAY_DEFAULT,
   INPUT_AUTO_REPLACE_DELAY_PRESETS, INPUT_TRIGGER_HOTKEY_PRESETS, isInputAutoReplaceDelay, isPageCharLimit,
-  normalizeBaseUrl, normalizeOrigin, PAGE_CHAR_LIMITS, type ModelProfile, type TranslationConfig,
+  normalizeBaseUrl, normalizeOrigin, PAGE_CHAR_LIMITS, watchTranslationConfig, type ModelProfile, type TranslationConfig,
 } from '../../translation/config'
 import { createId } from '../../translation/id'
 import type { CustomHeadersState, KeyState, TranslationConfigPatch, TranslationReply } from '../../translation/messages'
@@ -220,8 +230,19 @@ import { connectionKindFromReply, type ConnectionKind } from './connection-statu
 import ModelInput from './ModelInput.vue'
 import ModelPresets from './ModelPresets.vue'
 
-const props = withDefaults(defineProps<{ view?: 'all' | 'general' | 'model' | 'sites' }>(), { view: 'all' })
-const sectionTitle = computed(() => props.view === 'model' ? 'wt-title' : props.view === 'sites' ? 'wt-site-settings-title' : 'wt-general-title')
+const props = withDefaults(defineProps<{ view?: 'all' | 'general' | 'model' | 'video' | 'sites' }>(), { view: 'all' })
+const emit = defineEmits<{ configLoaded: [config: TranslationConfig] }>()
+const VideoControls = import.meta.env.BROWSER === 'firefox' ? () => null : defineAsyncComponent(() => import('../../components/video-controls.vue'))
+const viewHeadings = {
+  all: ['wt-general-title', 'navGeneral'],
+  general: ['wt-general-title', 'optFlowWeb'],
+  model: ['wt-title', 'optFlowProfiles'],
+  video: ['wt-video-title', 'optFlowVideo'],
+  sites: ['wt-site-settings-title', 'wtSiteSettings'],
+} as const
+const sectionTitle = computed(() => viewHeadings[props.view][0])
+const sectionLabel = computed(() => viewHeadings[props.view][1])
+const endpointVisited = ref(props.view === 'model')
 const FLOATING_ORIGINS = ['http://*/*', 'https://*/*']
 type AssistMode = 'off' | 'toolbar' | 'selection' | 'smart'
 type InvalidField = 'temperature' | 'requestParams' | 'customHeaders' | null
@@ -229,6 +250,9 @@ const { t } = useI18n(), toast = createToastSource()
 
 let persistedBase = '', persistedModel = '', persistedApiType: ApiType = 'chat-completions', persistedTemperature = '', persistedParams = ''
 let persistedOptionsKey = requestOptionsKey(DEFAULT_TRANSLATION_CONFIG)
+let draftConnection: { baseUrl: string; model: string; requestOptionsKey: string } | undefined
+let unwatchConfig: (() => void) | undefined
+let storageRevision = 0, loadRevision = 0
 let floatingEpoch = 0, endpointEpoch = 0, connEpoch = 0, modelLookupId: string | undefined, disposed = false
 
 const cfg = shallowRef<TranslationConfig>(DEFAULT_TRANSLATION_CONFIG)
@@ -248,7 +272,10 @@ const modelChoices = ref<string[]>([]), fetchingModels = ref(false), modelsMessa
 
 const setStatus = (msg: string, err: boolean) => { statusMessage.value = msg; statusError.value = err }
 const clearInvalid = (f: Exclude<InvalidField, null>) => { if (invalidField.value === f) invalidField.value = null }
-watch(() => props.view, () => setStatus('', false))
+watch(() => props.view, (view) => {
+  if (view === 'model') endpointVisited.value = true
+  setStatus('', false)
+})
 
 function cancelModelLookup(): void {
   const id = modelLookupId; modelLookupId = undefined; fetchingModels.value = false
@@ -376,14 +403,33 @@ function keepFocusedFieldVisible(event: FocusEvent): void {
 const keyStateOf = (r: TranslationReply): KeyState => !r.ok ? 'none' : r.keyState ?? (r.hasKey === true ? 'ready' : 'none')
 const persistedModeOf = (c: TranslationConfig): AssistMode => !c.selectionPopupEnabled ? 'off' : c.selectionToolbarEnabled ? 'toolbar' : c.proactiveAssistEnabled ? 'smart' : 'selection'
 
+function syncPreferences(config: TranslationConfig): void {
+  const previous = cfg.value
+  cfg.value = { ...config, inputTriggerMode: config.inputTriggerMode ?? DEFAULT_TRANSLATION_CONFIG.inputTriggerMode, inputTriggerHotkey: config.inputTriggerHotkey ?? DEFAULT_TRANSLATION_CONFIG.inputTriggerHotkey }
+  if (!saving.value || persistedModeOf(previous) !== persistedModeOf(config)) assistMode.value = persistedModeOf(config)
+  const previousDelay = previous.inputAutoReplaceDelayMs
+  if (previousDelay !== config.inputAutoReplaceDelayMs) {
+    const editing = customDelaySelected.value && customDelaySecondsDraft.value !== String(previousDelay / 1000)
+    if (!editing) {
+      customDelaySelected.value = !(INPUT_AUTO_REPLACE_DELAY_PRESETS as readonly number[]).includes(config.inputAutoReplaceDelayMs)
+      customDelaySecondsDraft.value = String(config.inputAutoReplaceDelayMs / 1000)
+    }
+  }
+  emit('configLoaded', cfg.value)
+}
+
 function applyConfig(config: TranslationConfig, state: KeyState, replaceDrafts = false, hdrState?: CustomHeadersState): void {
   const okKey = requestOptionsKey(config), changed = persistedBase !== config.baseUrl || persistedModel !== config.model || persistedOptionsKey !== okKey
+  if (changed && !replaceDrafts && connectionDirty.value) {
+    draftConnection ??= { baseUrl: persistedBase, model: persistedModel, requestOptionsKey: persistedOptionsKey }
+  }
   if (changed) { connEpoch++; setStatus('', false) }
   persistedBase = config.baseUrl; persistedModel = config.model; persistedApiType = config.apiType
   persistedTemperature = config.temperature === null ? '' : String(config.temperature)
   persistedParams = Object.keys(config.requestParams).length === 0 ? '' : JSON.stringify(config.requestParams, null, 2)
   persistedOptionsKey = okKey; persistedRevision.value += 1
   if (replaceDrafts) {
+    draftConnection = undefined
     profileDraft.value = undefined
     baseUrl.value = config.baseUrl; model.value = config.model; apiType.value = config.apiType
     resetTempDraft(); requestParamsDraft.value = persistedParams; customHeadersDraft.value = ''; invalidField.value = null
@@ -393,21 +439,18 @@ function applyConfig(config: TranslationConfig, state: KeyState, replaceDrafts =
   }
   if (hdrState !== undefined) headersState.value = hdrState
   else if (replaceDrafts && !config.customHeadersRevision) headersState.value = 'none'
-  cfg.value = { ...config, inputTriggerMode: config.inputTriggerMode ?? DEFAULT_TRANSLATION_CONFIG.inputTriggerMode, inputTriggerHotkey: config.inputTriggerHotkey ?? DEFAULT_TRANSLATION_CONFIG.inputTriggerHotkey }
-  if (!(INPUT_AUTO_REPLACE_DELAY_PRESETS as readonly number[]).includes(config.inputAutoReplaceDelayMs)) {
-    customDelaySelected.value = true; customDelaySecondsDraft.value = String(config.inputAutoReplaceDelayMs / 1000)
-  } else if (replaceDrafts || !customDelaySelected.value) {
-    customDelaySelected.value = false; customDelaySecondsDraft.value = String(config.inputAutoReplaceDelayMs / 1000)
-  }
-  assistMode.value = persistedModeOf(config); keyState.value = state
+  keyState.value = state
+  syncPreferences(config)
 }
 
 async function load(preserveDraft = false): Promise<void> {
+  const read = ++loadRevision, storedAtStart = storageRevision
   const r = await send({ type: 'wt:get-config' })
-  if (disposed) return
+  if (disposed || read !== loadRevision) return
   if (!r.ok || !r.config) { setStatus(r.ok ? t('wtConfigFailed') : localizeBackgroundError(r.error, t), true); return }
   ready.value = true; endpointAuthorized.value = r.endpointAuthorized !== false
-  const st = keyStateOf(r); applyConfig(r.config, st, !preserveDraft || !connectionDirty.value, r.customHeadersState)
+  const st = keyStateOf(r)
+  applyConfig(storedAtStart === storageRevision ? r.config : cfg.value, st, !preserveDraft || !connectionDirty.value, r.customHeadersState)
   if (st === 'unavailable') setStatus(t('wtKeyUnavailable'), true)
   else if (r.customHeadersState === 'unavailable') setStatus(t('wtCustomHeadersUnavailable'), true)
 }
@@ -482,6 +525,7 @@ function applyConnectionReply(r: TranslationReply<'wt:test'>, ms: number): void 
 }
 function discardDraft(): void {
   if (saving.value || testing.value || grantingEndpoint.value) return
+  draftConnection = undefined
   profileDraft.value = undefined; baseUrl.value = persistedBase; model.value = persistedModel; apiType.value = persistedApiType
   apiKey.value = ''; customHeadersDraft.value = ''; resetTempDraft(); requestParamsDraft.value = persistedParams; invalidField.value = null; setStatus('', false)
 }
@@ -518,7 +562,7 @@ async function saveAndConnect(): Promise<void> {
   if (customHeadersDraft.value.trim() !== '') { try { parsedHeaders = normalizeCustomHeaders(JSON.parse(customHeadersDraft.value.trim())) } catch { advFail('customHeaders', 'wtCustomHeadersInvalid'); return } }
   const snapModel = model.value.trim(), snapType = apiType.value, snapKey = apiKey.value || undefined
   const snapProfile = profileDraft.value
-  const snapConn = { baseUrl: persistedBase, model: persistedModel, requestOptionsKey: persistedOptionsKey }
+  const snapConn = draftConnection ?? { baseUrl: persistedBase, model: persistedModel, requestOptionsKey: persistedOptionsKey }
   saving.value = true
   try {
     const epUrl = trimmed === '' ? '' : completionUrl(trimmed, snapType)
@@ -662,8 +706,18 @@ function prepareProfile(profile: ModelProfile): void {
 defineExpose({ refreshSavedSettings: () => load(true), prepareProfile })
 
 function refreshShortcuts(): void { if (document.visibilityState === 'visible') { void loadShortcuts(); void refreshFloatingAccess(); void refreshEndpointAccess() } }
-onMounted(() => { void load(); void loadShortcuts(); void refreshFloatingAccess(); document.addEventListener('visibilitychange', refreshShortcuts); window.addEventListener('focus', refreshShortcuts) })
-onBeforeUnmount(() => { disposed = true; cancelModelLookup(); floatingEpoch += 1; endpointEpoch += 1; connEpoch += 1; document.removeEventListener('visibilitychange', refreshShortcuts); window.removeEventListener('focus', refreshShortcuts) })
+onMounted(() => {
+  unwatchConfig = watchTranslationConfig((next, previous) => {
+    storageRevision += 1
+    syncPreferences(next)
+    if (!ready.value || next.baseUrl !== previous.baseUrl || next.model !== previous.model || requestOptionsKey(next) !== requestOptionsKey(previous)) {
+      void load(true)
+    }
+  })
+  void load(); void loadShortcuts(); void refreshFloatingAccess()
+  document.addEventListener('visibilitychange', refreshShortcuts); window.addEventListener('focus', refreshShortcuts)
+})
+onBeforeUnmount(() => { disposed = true; unwatchConfig?.(); cancelModelLookup(); floatingEpoch += 1; endpointEpoch += 1; connEpoch += 1; document.removeEventListener('visibilitychange', refreshShortcuts); window.removeEventListener('focus', refreshShortcuts) })
 </script>
 
 <style scoped>

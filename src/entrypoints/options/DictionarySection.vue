@@ -1,6 +1,6 @@
 <template>
   <section class="section" aria-labelledby="wt-dictionary-title">
-    <h2 id="wt-dictionary-title" class="section-title">{{ t('wtDictionary') }}</h2>
+    <h2 id="wt-dictionary-title" class="section-title">{{ t('optFlowDictionary') }}</h2>
 
     <h3 class="ui-subtitle">{{ t('wtDictionaryBuiltin') }}</h3>
     <div class="wt-builtin-groups">

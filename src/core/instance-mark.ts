@@ -16,6 +16,7 @@ export interface InstanceMark {
   update(active: boolean): void
   /** 移除其他实例留下的标记，返回其中是否有已失效实例的（本实例启动时就在、之后没被移除过） */
   clearOthers(): boolean
+  setHidden(hidden: boolean): void
   /** 停止维护本实例的标记（内容脚本失效时） */
   disconnect(): void
 }
@@ -34,6 +35,7 @@ export function createInstanceMark(doc: Document, id: string = createInstanceId(
   let observedRoot: Element | null = null
   let active = false
   let disconnected = false
+  let hidden = doc.defaultView !== null && doc.visibilityState === 'hidden'
   /** 启动时就在的其他实例的标记：那些实例已失效，译文没有还原 */
   const stale = new Set(doc.documentElement ? marksOn(doc.documentElement) : [])
 
@@ -57,7 +59,7 @@ export function createInstanceMark(doc: Document, id: string = createInstanceId(
         stale.clear()
       }
       observedRoot = root
-      if (root) observer.observe(root, { attributes: true, attributeOldValue: true })
+      if (root && !hidden) observer.observe(root, { attributes: true, attributeOldValue: true })
     }
     return root
   }
@@ -80,7 +82,7 @@ export function createInstanceMark(doc: Document, id: string = createInstanceId(
     if (!disconnected) write()
   })
   syncRoot()
-  docObserver.observe(doc, { childList: true })
+  if (!hidden) docObserver.observe(doc, { childList: true })
 
   return {
     name,
@@ -105,6 +107,24 @@ export function createInstanceMark(doc: Document, id: string = createInstanceId(
       stale.clear()
       if ((root.getAttribute(name) === '') !== active) write()
       return found
+    },
+
+    setHidden(next) {
+      if (disconnected || next === hidden) return
+      hidden = next
+      if (next) {
+        if (observedRoot) drainRecords(observer.takeRecords(), observedRoot)
+        observer.disconnect()
+        docObserver.disconnect()
+      } else {
+        const root = syncRoot()
+        if (root) {
+          drainRecords([], root)
+          observer.observe(root, { attributes: true, attributeOldValue: true })
+          write()
+        }
+        docObserver.observe(doc, { childList: true })
+      }
     },
 
     disconnect() {

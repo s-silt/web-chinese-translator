@@ -142,6 +142,14 @@ describe('标签页标题', () => {
     expect($('svg title').textContent).toBe('Issues')
   })
 
+  it('无 head 标题时，SVG 标题不遮住正文中的首个 HTML 标题', () => {
+    const t = start('<svg><title>Issues</title></svg><section><title>Issues · vuejs/core</title></section>')
+    expect($('section title').textContent).toBe('议题 · vuejs/core')
+    expect($('svg title').textContent).toBe('Issues')
+    t.stop()
+    expect($('section title').textContent).toBe('Issues · vuejs/core')
+  })
+
   it('translateTitle 开关与还原', () => {
     document.head.innerHTML = '<title>Issues · vuejs/core</title>'
     const t = start('', { translateTitle: false })

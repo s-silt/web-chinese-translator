@@ -10,11 +10,11 @@
         </div>
       </header>
 
-      <nav class="options-nav" :aria-label="t('navSections')">
-        <div v-for="group in navGroups" :key="group.key" class="options-nav-group">
-          <span class="options-nav-group-title">{{ t(group.key) }}</span>
+      <nav v-for="menu in navigation" :key="menu.key" class="options-nav" :aria-label="t(menu.key)">
+        <div class="options-nav-group">
+          <span v-if="menu.key === 'navGroupAdvanced'" class="options-nav-group-title">{{ t(menu.key) }}</span>
           <a
-            v-for="link in group.links"
+            v-for="link in menu.links"
             :key="link.target"
             :href="`#${link.target}`"
             :aria-current="currentNav === link.target ? 'page' : undefined"
@@ -33,9 +33,11 @@
         <UiButton size="sm" data-test="wt-notice-dismiss" @click="noticeDismissed = true">{{ t('wtNoticeDismiss') }}</UiButton>
       </div>
       <DictionarySection v-if="translationSupported" v-show="currentNav === 'wt-dictionary-title'" />
-      <TranslationSection v-if="translationSupported" v-show="showTranslation" ref="translationSection" :view="translationView" />
+      <TranslationSection v-if="translationSupported" v-show="showTranslation" ref="translationSection" :view="translationView" @config-loaded="savedConfig = $event" />
       <ToolsSection
-        v-if="translationSupported && currentNav === 'wt-tools-title'"
+        v-if="translationSupported && toolsView"
+        :view="toolsView"
+        :current-config="savedConfig"
         @saved="translationSection?.refreshSavedSettings()"
         @configure-profile="configureProfile"
       />
@@ -43,12 +45,14 @@
         <div class="section wt-github-preferences">
           <h2 id="github-preferences-title" class="section-title">{{ t('navGithub') }}</h2>
           <GeneralSection />
-          <LanguageSection />
+          <LanguageSection v-if="!translationSupported || currentNav === 'github-title'" />
         </div>
         <ExcludedPathsSection />
         <CustomEntriesSection />
       </div>
-      <AppearanceSection v-if="translationSupported" v-show="currentNav === 'appearance-title'" />
+      <AppearanceSection v-if="translationSupported" v-show="currentNav === 'appearance-title'">
+        <LanguageSection v-if="currentNav !== 'github-title'" />
+      </AppearanceSection>
       <section v-show="currentNav === 'about-title'" class="section" aria-labelledby="about-title">
         <h2 id="about-title" class="section-title">{{ t('about') }}</h2>
         <dl class="pairs">
@@ -71,20 +75,25 @@ import ToastHost from '../../components/ToastHost.vue'
 import UiButton from '../../components/ui/UiButton.vue'
 import { useI18n, useUiPreferencesSync } from '../../components/ui-preferences'
 import { getExtensionVersion, isFirefoxBuild, REPOSITORY_URL } from '../../shared/extension'
-import { computed, nextTick, onBeforeUnmount, onMounted, ref } from 'vue'
-import AppearanceSection from './AppearanceSection.vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, shallowRef } from 'vue'
+import ModelAppearanceSection from './AppearanceSection.vue'
 import CustomEntriesSection from './CustomEntriesSection.vue'
 import type { MessageKey } from '../../i18n'
-import type { ModelProfile } from '../../translation/config'
-import DictionarySection from './DictionarySection.vue'
+import type { ModelProfile, TranslationConfig } from '../../translation/config'
+import ModelDictionarySection from './DictionarySection.vue'
 import ExcludedPathsSection from './ExcludedPathsSection.vue'
 import GeneralSection from '../popup/GeneralSection.vue'
 import LanguageSection from '../popup/LanguageSection.vue'
-import ToolsSection from './ToolsSection.vue'
-import TranslationSection from './TranslationSection.vue'
+import ModelToolsSection from './ToolsSection.vue'
+import ModelTranslationSection from './TranslationSection.vue'
 
-const translationSupported = !isFirefoxBuild()
-const translationSection = ref<InstanceType<typeof TranslationSection>>()
+const translationSupported = import.meta.env.BROWSER !== 'firefox' && !isFirefoxBuild()
+const AppearanceSection = import.meta.env.BROWSER === 'firefox' ? undefined : ModelAppearanceSection
+const DictionarySection = import.meta.env.BROWSER === 'firefox' ? undefined : ModelDictionarySection
+const ToolsSection = import.meta.env.BROWSER === 'firefox' ? undefined : ModelToolsSection
+const TranslationSection = import.meta.env.BROWSER === 'firefox' ? undefined : ModelTranslationSection
+const translationSection = ref<InstanceType<typeof ModelTranslationSection>>()
+const savedConfig = shallowRef<TranslationConfig>()
 
 /** 扩展图标（public/ 下的文件）。用绑定而非静态属性：模板里静态的绝对路径会被编译成模块导入 */
 const LOGO_URL = '/icon/96.png'
@@ -95,29 +104,23 @@ useUiPreferencesSync()
 const { t } = useI18n()
 const version = getExtensionVersion()
 
-type NavGroupKey = 'navGroupGeneral' | 'navGroupTranslation' | 'navGroupDictionary' | 'navGroupAdvanced'
-
-const navLinks: readonly { target: string; key: MessageKey; group: NavGroupKey }[] = translationSupported ? [
-  { target: 'wt-general-title', key: 'navGeneral', group: 'navGroupGeneral' },
-  { target: 'appearance-title', key: 'navAppearance', group: 'navGroupGeneral' },
-  { target: 'wt-title', key: 'navModel', group: 'navGroupTranslation' },
-  { target: 'wt-tools-title', key: 'navTools', group: 'navGroupTranslation' },
-  { target: 'wt-dictionary-title', key: 'navSites', group: 'navGroupDictionary' },
-  { target: 'github-title', key: 'navGithub', group: 'navGroupAdvanced' },
-  { target: 'about-title', key: 'navAbout', group: 'navGroupAdvanced' },
-] : [
-  { target: 'github-title', key: 'navGithub', group: 'navGroupDictionary' },
-  { target: 'about-title', key: 'navAbout', group: 'navGroupAdvanced' },
+type NavLink = { target: string; key: MessageKey }
+const taskLinks: NavLink[] = translationSupported ? [
+  { target: 'appearance-title', key: 'optFlowAppearance' },
+  { target: 'wt-general-title', key: 'optFlowWeb' },
+  { target: 'wt-video-title', key: 'optFlowVideo' },
+  { target: 'wt-title', key: 'optFlowProfiles' },
+  { target: 'wt-dictionary-title', key: 'optFlowDictionary' },
+] : []
+const advancedLinks: NavLink[] = [
+  ...(translationSupported ? [{ target: 'wt-tools-title', key: 'navTools' } as const] : []),
+  { target: 'github-title', key: 'navGithub' },
+  { target: 'about-title', key: 'navAbout' },
 ]
-const navGroupOrder: readonly NavGroupKey[] = [
-  'navGroupGeneral',
-  'navGroupTranslation',
-  'navGroupDictionary',
-  'navGroupAdvanced',
-]
-const navGroups = navGroupOrder
-  .map((key) => ({ key, links: navLinks.filter((link) => link.group === key) }))
-  .filter((group) => group.links.length > 0)
+const navigation: { key: MessageKey; links: NavLink[] }[] = translationSupported
+  ? [{ key: 'navSections', links: taskLinks }, { key: 'navGroupAdvanced', links: advancedLinks }]
+  : [{ key: 'navSections', links: advancedLinks }]
+const navLinks = [...taskLinks, ...advancedLinks]
 const defaultNav = translationSupported ? 'wt-general-title' : 'github-title'
 
 function resolveNav(hash: string): string {
@@ -128,11 +131,25 @@ function resolveNav(hash: string): string {
 
 const currentNav = ref(resolveNav(window.location.hash))
 const showTranslation = computed(() =>
-  ['wt-general-title', 'wt-title', 'wt-dictionary-title'].includes(currentNav.value),
+  ['wt-general-title', 'wt-video-title', 'wt-title', 'wt-dictionary-title'].includes(currentNav.value),
 )
-const translationView = computed<'general' | 'model' | 'sites'>(() =>
-  currentNav.value === 'wt-title' ? 'model' : currentNav.value === 'wt-dictionary-title' ? 'sites' : 'general',
-)
+const translationView = computed<'general' | 'video' | 'model' | 'sites'>(() => {
+  switch (currentNav.value) {
+    case 'wt-title': return 'model'
+    case 'wt-video-title': return 'video'
+    case 'wt-dictionary-title': return 'sites'
+    default: return 'general'
+  }
+})
+const toolsView = computed<'style' | 'profiles' | 'glossary' | 'all' | undefined>(() => {
+  switch (currentNav.value) {
+    case 'wt-general-title': return 'style'
+    case 'wt-title': return 'profiles'
+    case 'wt-dictionary-title': return 'glossary'
+    case 'wt-tools-title': return 'all'
+    default: return undefined
+  }
+})
 const notice = new URLSearchParams(window.location.search).get('notice')
 const noticeKey: MessageKey | undefined = notice === 'disabled'
   ? 'wtPageDisabled'
@@ -142,7 +159,10 @@ const noticeDismissed = ref(false)
 async function focusSection(target: string): Promise<void> {
   await nextTick()
   if (target !== currentNav.value) return
-  const element = document.getElementById(target)
+  const focusId = target === 'wt-dictionary-title' && window.location.hash === '#wt-site-settings-title'
+    ? 'wt-site-settings-title'
+    : target
+  const element = document.getElementById(focusId)
   if (!(element instanceof HTMLElement)) return
   element.setAttribute('tabindex', '-1')
   if (document.activeElement !== element) element.focus({ preventScroll: true })

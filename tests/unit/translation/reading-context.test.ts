@@ -59,6 +59,15 @@ describe('reading-context', () => {
     expect(ctx.heading).toBe('Visible Heading')
   })
 
+  it('无关段落不触发布局读取，排除祖先的标题不会进入模型请求', () => {
+    document.body.innerHTML = '<section data-sensitive><h1>Private heading</h1></section>' +
+      '<p>Background paragraph.</p>'.repeat(64) + '<header><h1>Visible heading</h1></header>'
+    expect(collectPageContext().heading).toBe('Visible heading')
+    document.querySelector('header')!.remove()
+    expect(collectPageContext().heading).toBe('')
+    expect(vi.mocked(Element.prototype.getClientRects).mock.contexts.some(el => (el as Element).localName === 'p')).toBe(false)
+  })
+
   it('超大单文本 context 以选中位置为中心且 ≤1200', () => {
     document.body.innerHTML = '<p id="p"></p>'
     const p = document.getElementById('p')!

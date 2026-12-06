@@ -11,7 +11,7 @@ import {
   type JsonObject,
   type RequestOptions,
 } from './request-options'
-import { isSiteScopeMode, type SiteScopeMode } from './site-scope'
+import { siteScopeFields, type SiteScopeMode } from './site-scope'
 import {
   INPUT_AUTO_REPLACE_DELAY_DEFAULT,
   isInputAutoReplaceDelay,
@@ -71,6 +71,9 @@ export {
 } from './input-replace-mode'
 
 export interface TranslationConfig {
+  readonly videoSubtitleEnabled: boolean
+  readonly asrBaseUrl: string
+  readonly asrModel: string
   readonly baseUrl: string
   readonly model: string
   readonly apiType: ApiType
@@ -125,6 +128,9 @@ export function isPageCharLimit(value: unknown): value is number {
 }
 
 export const DEFAULT_TRANSLATION_CONFIG: TranslationConfig = {
+  videoSubtitleEnabled: true,
+  asrBaseUrl: '',
+  asrModel: '',
   baseUrl: '',
   model: '',
   apiType: 'chat-completions',
@@ -171,7 +177,7 @@ export type TranslationModelConfig = CompletionConfig &
   Pick<TranslationConfig, 'targetLanguage'> &
   Partial<Pick<TranslationConfig, 'sourceLanguage' | 'translationStyle' | 'promptGlossary'>>
 
-export const translationConfigItem = storage.defineItem<TranslationConfig>('local:translationConfig', {
+export const translationConfigItem = /* @__PURE__ */ storage.defineItem<TranslationConfig>('local:translationConfig', {
   fallback: DEFAULT_TRANSLATION_CONFIG,
 })
 
@@ -235,6 +241,16 @@ export function completionUrl(value: string, apiType: ApiType = 'chat-completion
   if (base.endsWith('/chat/completions')) return base.slice(0, -'/chat/completions'.length) + suffix
   if (base.endsWith('/responses')) return base.slice(0, -'/responses'.length) + suffix
   return new URL(base).pathname === '/' ? `${base}/v1${suffix}` : `${base}${suffix}`
+}
+
+/** Accept a service root, its versioned base, or the configured completion/transcription endpoint. */
+export function transcriptionUrl(value: string): string {
+  const base = normalizeBaseUrl(value)
+  if (!base) return ''
+  const suffix = '/audio/transcriptions'
+  if (base.endsWith(suffix)) return base
+  const root = base.replace(/\/(?:chat\/completions|responses)$/, '')
+  return new URL(root).pathname === '/' ? root + '/v1' + suffix : root + suffix
 }
 
 export const MAX_DISCOVERED_MODELS = 2000
@@ -347,11 +363,13 @@ export function sanitizeTranslationConfig(value: unknown): TranslationConfig {
     proactiveAssistEnabled: selectionOn && !toolbarOn && value.proactiveAssistEnabled === true,
     floatingButtonEnabled: value.floatingButtonEnabled !== false,
     autoInteractionEnabled: value.autoInteractionEnabled !== false,
+    videoSubtitleEnabled: value.videoSubtitleEnabled !== false,
+    asrBaseUrl: typeof value.asrBaseUrl === 'string' ? normalizeBaseUrl(value.asrBaseUrl) : '',
+    asrModel: isModelId(value.asrModel) ? value.asrModel : '',
     inputTranslationEnabled: value.inputTranslationEnabled === true && value.inputReplaceMode === 'auto',
     pageCharLimit: isPageCharLimit(value.pageCharLimit) ? value.pageCharLimit : DEFAULT_PAGE_CHAR_LIMIT,
     excludedHosts: sanitizeExcludedHosts(value.excludedHosts),
-    siteScopeMode: isSiteScopeMode(value.siteScopeMode) ? value.siteScopeMode : 'all',
-    siteScopeHosts: sanitizeExcludedHosts(value.siteScopeHosts),
+    ...siteScopeFields(value),
     displayMode: isDisplayMode(value.displayMode) ? value.displayMode : DEFAULT_DISPLAY_MODE,
     bilingualStyle: isBilingualStyle(value.bilingualStyle) ? value.bilingualStyle : DEFAULT_BILINGUAL_STYLE,
     translationStyle: isTranslationStyle(value.translationStyle) ? value.translationStyle : DEFAULT_TRANSLATION_STYLE,

@@ -318,12 +318,22 @@ export function createScanner(s: EngineState, applier: Applier) {
   function inspect(element: Element, mode: WalkMode): number {
     const localName = element.localName
     observeEditorSlots(element)
-    const slot = element.assignedSlot
+    const slot = element.parentElement?.shadowRoot ? element.assignedSlot : null
     if (slot && applier.editorElement(slot)) {
       if (mode === 'retranslate') applier.restoreIfWritten(element)
       return FILTER_REJECT
     }
-    const attributes = element.attributes
+    // Code cells have no translatable descendants. Avoid materializing every Attr when
+    // no rule can write the cell itself. Dynamic framework roots still take the normal path.
+    const hasAttributes = element.hasAttributes()
+    const classes = hasAttributes && mode === 'translate' ? element.getAttribute('class') : null
+    if (classes && hasCodeContainerClass(classes)) {
+      // Enumerate only the names actually on the cell, not one DOM query per possible rule.
+      // Its descendants are known ignored, including any title under the code container.
+      if (!element.getAttributeNames().some(name => name === 'data-reactroot' || name === 'data-v-app' ||
+        name === 'data-target' || s.attributeRules.has(name))) return FILTER_REJECT
+    }
+    const attributes = hasAttributes ? element.attributes : undefined
     let ignored = tagMatches(s.ignore, element, localName)
     let codeSkip = false
     let aName0: string | undefined
@@ -331,7 +341,7 @@ export function createScanner(s: EngineState, applier: Applier) {
     let found: string[] | undefined
     let mirrored = false
     let hasRootRule = false
-    for (let i = 0; i < attributes.length; i++) {
+    for (let i = 0; attributes && i < attributes.length; i++) {
       const attribute = attributes[i]!
       const name = attribute.name
       if ((name === 'data-reactroot' || name === 'data-v-app') && s.discoverHydrationRoot?.(element)) return FILTER_REJECT
@@ -428,7 +438,7 @@ export function createScanner(s: EngineState, applier: Applier) {
     const filter = (node: Node): number => {
       if (node.nodeType === TEXT_NODE) {
         // The light parent passed inspect(). A bare Text can still be projected into an editor.
-        const slot = (node as Text).assignedSlot
+        const slot = node.parentElement?.shadowRoot ? (node as Text).assignedSlot : null
         if (!slot || !applier.editorElement(slot)) return FILTER_ACCEPT
         if (s.records.ownText(node as Text)) {
           s.records.restoreText(node as Text)

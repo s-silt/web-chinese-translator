@@ -1,27 +1,31 @@
 <template>
   <section class="section" aria-labelledby="appearance-title">
-    <h2 id="appearance-title" class="section-title">{{ t('appearanceSection') }}</h2>
+    <h2 id="appearance-title" class="section-title">{{ t('optFlowAppearance') }}</h2>
+    <slot />
     <div class="wt-appearance-grid">
       <label class="wt-field">
-        <span class="ui-label">{{ t('uiStyle') }}</span>
+        <span id="wt-ui-style-label" class="ui-label">{{ t('uiStyle') }}</span>
         <UiSelect
           :model-value="settings.uiStyle"
           :options="styleOptions"
           :disabled="!ready"
+          aria-labelledby="wt-ui-style-label"
           data-test="wt-ui-style"
           @update:model-value="changeUiStyle($event as UiStyle)"
         />
       </label>
       <label class="wt-field">
-        <span class="ui-label">{{ t('appearance') }}</span>
+        <span id="wt-theme-label" class="ui-label">{{ t('appearance') }}</span>
         <UiSelect
           :model-value="settings.theme"
           :options="themeOptions"
           :disabled="!ready || settings.uiStyle === 'cyber'"
+          aria-labelledby="wt-theme-label"
+          :aria-describedby="settings.uiStyle === 'cyber' ? 'wt-theme-hint' : undefined"
           data-test="wt-theme"
           @update:model-value="changeTheme($event as ThemePreference)"
         />
-        <span v-if="settings.uiStyle === 'cyber'" class="ui-hint">{{ t('uiStyleCyberDarkOnly') }}</span>
+        <span v-if="settings.uiStyle === 'cyber'" id="wt-theme-hint" class="ui-hint">{{ t('uiStyleCyberDarkOnly') }}</span>
       </label>
     </div>
   </section>

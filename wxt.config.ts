@@ -77,13 +77,13 @@ export default defineConfig({
   modules: ['@wxt-dev/module-vue'],
   // 模板不生成字符串化的静态片段，Vue 运行时插入它们的 innerHTML 代码随之去掉（见 scripts/strip-vue-static-content.ts）
   vue: { vite: { template: { compilerOptions: VUE_COMPILER_OPTIONS } } },
-  vite: () => {
+  vite: ({ browser }) => {
     buildId ??= process.env.GCN_BUILD_ID || computeBuildId()
     return {
       define: { __GCN_BUILD_ID__: JSON.stringify(buildId) },
       plugins: [
         // 词典的 static / scoped 表改写成字符串，缩短词典脚本在 document_start 的编译与执行（见 scripts/pack-tables.ts）
-        packTablesPlugin(`${ROOT}/src/locales`),
+        packTablesPlugin(`${ROOT}/src/locales`, browser),
         stripVueStaticContentPlugin(),
       ],
     }
@@ -102,6 +102,7 @@ export default defineConfig({
       browser === 'firefox'
           ? ['storage', 'scripting']
         : ['storage', 'scripting', 'activeTab', 'contextMenus', 'alarms'],
+    ...(browser === 'firefox' ? {} : { optional_permissions: ['tabCapture', 'offscreen'] }),
     host_permissions:
       browser === 'firefox' ? [...GITHUB_ORIGINS] : [...GITHUB_ORIGINS, ...builtinHostPatterns()],
     optional_host_permissions: browser === 'firefox' ? [] : ['https://*/*', 'http://*/*'],

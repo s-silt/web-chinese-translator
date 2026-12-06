@@ -1,4 +1,4 @@
-import { browser } from 'wxt/browser'
+import { browser, type Browser } from 'wxt/browser'
 import { storage } from 'wxt/utils/storage'
 import { createId } from './id'
 import { translateMessage, type MessageKey, type MessageParams } from '../i18n/surface'
@@ -18,11 +18,18 @@ import { translationOutputChanged } from './config-impact'
 import { createAssistance } from './assistance'
 import { createDomEngine, type AutoBatchOutcome, type DomEngine } from './dom'
 import { createHoverTranslator, type HoverTranslator } from './hover-translate'
+import { createVideoPlayback } from './video-playback'
+import { createLiveCaptions } from './live-captions'
+import { mediaScene } from './live-scene'
+import { createNativeDraftTranslator } from './live-native-draft'
+import { detectTargetLanguage } from './target-language'
+import { watchLiveRoute } from './live-route'
 import { closePageSession, sendTranslationMessage } from './client'
 import { localizeBackgroundError } from './error-i18n'
 import {
   isContentTranslationMessage,
   type ContentTranslationReply,
+  type MediaState,
   type PageAction,
   type PageModes,
   type PageTranslationStatus,
@@ -85,6 +92,17 @@ function createInstance(inputOnly = false): Instance {
   let modes: PageModes = { enabled: false, fixed: false, auto: false, selection: false, smart: false }
   let engine: DomEngine | undefined
   let hoverTranslator: HoverTranslator | undefined
+  let videoPlayback: ReturnType<typeof createVideoPlayback> | undefined
+  let liveCaptions: ReturnType<typeof createLiveCaptions> | undefined
+  let audioActive = false
+  let audioEpoch = 0
+  let audioChecking = false
+  let audioPort: Browser.runtime.Port | undefined
+  let livePaused = false
+  let unwatchLiveRoute: (() => void) | undefined
+  let lastLiveScene: 'live' | 'meeting' | undefined
+  let nativeDraft: ReturnType<typeof createNativeDraftTranslator> | undefined
+  let invalidationTimer: ReturnType<typeof setInterval> | undefined
   type ToolbarSelection = {
     readonly text: string
     readonly anchor: SelectionAnchor
@@ -106,6 +124,7 @@ function createInstance(inputOnly = false): Instance {
   let proactiveSuppressed = false
   let manualFeedback = false
   let domEpoch = 0
+  let startedDomEpoch = -1
   let reloadEpoch = 0
   let navEpoch = 0
   let pageId = createId()
@@ -166,7 +185,7 @@ function createInstance(inputOnly = false): Instance {
   }
 
   function selectionOn(): boolean {
-    return modes.enabled && modes.selection && !suspended && config?.autoInteractionEnabled !== false
+    return !document.hidden && modes.enabled && modes.selection && !suspended && config?.autoInteractionEnabled !== false
   }
 
   function smartOn(): boolean {
@@ -189,7 +208,7 @@ function createInstance(inputOnly = false): Instance {
   }
 
   function inputTranslationOn(): boolean {
-    if (!modes.enabled || modes.input !== true || suspended || pageRestored) return false
+    if (document.hidden || !modes.enabled || modes.input !== true || suspended || pageRestored) return false
     return inputOnly ? inputFrameLiveAllowed() : true
   }
 
@@ -218,7 +237,7 @@ function createInstance(inputOnly = false): Instance {
   }
 
   function floatingEligible(): boolean {
-    if (inputOnly || disposed || suspended || floatingSuppressed || config === undefined) return false
+    if (document.hidden || inputOnly || disposed || suspended || floatingSuppressed || config === undefined) return false
     if (!config.floatingButtonEnabled || !modes.enabled || modes.floating !== true) return false
     const url = location.href
     if (!isSiteScopeAllowed(url, config)) return false
@@ -444,6 +463,7 @@ function createInstance(inputOnly = false): Instance {
   }
 
   function syncPauseStatus(): void {
+    syncVideo()
     chipAction = 'resume'
     if (!autoOn() || engine === undefined || (config?.autoInteractionEnabled === false && !manualFeedback)) panel.hidePauseStatus()
     else if (engine.isCapped()) panel.showPauseStatus(t('wtCapNotice'), engine.isBudgetCapped(), t('wtResume'), 'limit')
@@ -630,7 +650,218 @@ function createInstance(inputOnly = false): Instance {
     }
   }
 
-  function disposeLiveFeatures(): void {
+  function videoAllowed(): boolean {
+    const url = location.href
+    return !inputOnly && !disposed && !suspended && !pageRestored && modes.enabled &&
+      (autoOn() || modes.video === true) && modelConfigured() && config?.videoSubtitleEnabled === true &&
+      !engine?.isAutoPaused() && !engine?.isCapped() && isSiteScopeAllowed(url, config) &&
+      !isExcludedSite(url, config.excludedHosts) && !isSensitivePage(url) && pageModelPolicy(url) !== 'selection-only'
+  }
+
+  function stopVideo(): void {
+    releaseNativeDraft()
+    lastLiveScene = undefined
+    const old = videoPlayback
+    videoPlayback = undefined
+    old?.dispose()
+    const live = liveCaptions
+    liveCaptions = undefined
+    live?.dispose()
+  }
+
+  function releaseNativeDraft(): void {
+    nativeDraft?.dispose()
+    nativeDraft = undefined
+  }
+
+  function mediaInBackground(): boolean {
+    const api = (window as Window & { documentPictureInPicture?: { window: Window | null } }).documentPictureInPicture
+    return audioActive || Boolean(document.pictureInPictureElement || api?.window)
+  }
+
+  function videoState(): MediaState {
+    const scene = audioActive ? (lastLiveScene ?? 'meeting') :
+      parseGitHubUrl(location.href) ? 'github' : mediaScene(document) ?? 'article'
+    return { scene, ...(liveCaptions?.status() ?? videoPlayback?.status() ?? { enabled: false, pip: false, transcript: false }) }
+  }
+
+  function stopPageAudio(): void {
+    if (!audioActive) return
+    audioEpoch++
+    audioActive = false
+    syncAudioPort()
+    syncInvalidationTimer()
+    void sendMessage({ type: 'wt:video-page-audio', action: 'stop' })
+  }
+
+  function syncAudioPort(): void {
+    if (!audioActive) {
+      const old = audioPort
+      audioPort = undefined
+      try { old?.disconnect() } catch { /* worker already stopped */ }
+    } else if (!audioPort) {
+      try {
+        const port = browser.runtime.connect({ name: 'wt:video-page-session' })
+        audioPort = port
+        port.onDisconnect.addListener(() => {
+          void browser.runtime.lastError
+          if (audioPort !== port) return
+          audioPort = undefined
+          if (!disposeIfInvalidated()) void reconcilePageAudio()
+        })
+      } catch {
+        void reconcilePageAudio()
+      }
+    }
+  }
+
+  // A restarted worker discards its capture binding and closes any orphaned offscreen document.
+  async function reconcilePageAudio(): Promise<void> {
+    if (!audioActive || audioChecking) return
+    audioChecking = true
+    const epoch = audioEpoch
+    try {
+      const reply = await sendMessage({ type: 'wt:video-page-audio', action: 'status' })
+      if (epoch !== audioEpoch || !audioActive || (reply.ok && reply.active)) return
+      stopPageAudio()
+      syncVideo()
+    } finally {
+      audioChecking = false
+    }
+  }
+
+  async function translateVideo(texts: string[], signal: AbortSignal): Promise<readonly string[] | undefined> {
+    if (signal.aborted || !videoAllowed() || !texts.length || texts.length > 20 ||
+        texts.some(text => !text.trim() || text.length > 1500)) return
+    const chars = texts.reduce((n, text) => n + text.length, 0)
+    if (chars > 4000) return
+    const settle = ensureEngine().reserveCaptionCharacters(chars)
+    if (!settle) return
+    const requestId = createId(), document = pageId, href = pageIdentity(location.href)
+    let cancelled!: () => void
+    const cancelReceipt = new Promise<undefined>(resolve => { cancelled = () => resolve(undefined) })
+    const abort = () => {
+      settle(0)
+      void sendTranslationMessage({ type: 'wt:cancel-assist', requestId }).then(reply => {
+        if (reply.ok) cancelled()
+      })
+    }
+    signal.addEventListener('abort', abort, { once: true })
+    try {
+      const reply = await Promise.race([
+        sendMessage({ type: 'wt:translate', mode: 'auto', captions: true, texts, requestId, pageId: document }),
+        cancelReceipt,
+      ])
+      if (!reply) return
+      if (!reply.ok) throw Object.assign(new Error(reply.error), { retryAfterMs: reply.retryAfterMs })
+      const successful = texts.reduce((sum, text, i) => sum + (reply.texts?.[i]?.trim() ? text.length : 0), 0)
+      settle(Math.max(0, successful - (reply.cachedChars ?? 0)))
+      if (signal.aborted || document !== pageId || href !== pageIdentity(location.href) || !videoAllowed()) return
+      return reply.texts
+    } finally {
+      signal.removeEventListener('abort', abort)
+      settle(0)
+    }
+  }
+
+  function syncVideo(refresh = false, invalidateTranslation = false): void {
+    if (!videoAllowed()) {
+      stopPageAudio()
+      unwatchLiveRoute?.()
+      unwatchLiveRoute = undefined
+      stopVideo()
+      return
+    }
+    const dormant = document.hidden && !mediaInBackground()
+    liveCaptions?.setDormant(dormant)
+    videoPlayback?.setDormant(dormant)
+    if (dormant) {
+      releaseNativeDraft()
+      // The route watcher disconnects its observers on hide and remembers the last identified room.
+      return
+    }
+    unwatchLiveRoute ??= watchLiveRoute(roomChanged => {
+      if (roomChanged) {
+        stopPageAudio()
+        stopVideo()
+        livePaused = false
+      }
+      syncVideo()
+    })
+    const scene = mediaScene(document)
+    const targetLanguage = () => config?.targetLanguage ?? 'zh-CN'
+    const hudLabels = { pip: t('wtMediaPip'), minutes: t('wtMediaMinutes'), copy: t('wtMediaCopy'),
+      smaller: t('wtMediaSmaller'), larger: t('wtMediaLarger') }
+    if (audioActive || scene === 'meeting' || scene === 'live') {
+      const nextScene = scene === 'live' ? 'live' : 'meeting'
+      if (lastLiveScene !== nextScene) {
+        liveCaptions?.dispose()
+        liveCaptions = undefined
+      }
+      lastLiveScene = nextScene
+      videoPlayback?.dispose()
+      videoPlayback = undefined
+      const labels = { ...hudLabels, start: t('wtLiveStart'), stop: t('wtLiveStop'), collapse: t('wtLiveCollapse'),
+        expand: t('wtLiveExpand'), bilingual: t('wtLiveBilingual'), translatedOnly: t('wtLiveTranslation') }
+      if (liveCaptions) {
+        liveCaptions.setNative(!audioActive)
+        if (refresh) liveCaptions.refresh(labels, invalidateTranslation)
+        return
+      }
+      liveCaptions ??= createLiveCaptions({
+        enabled: !livePaused,
+        scene: nextScene,
+        targetLanguage,
+        onToggle(enabled) {
+          livePaused = !enabled
+          if (!enabled) releaseNativeDraft()
+          if (!enabled && audioActive) {
+            stopPageAudio()
+            syncVideo()
+          }
+        },
+        observeNative: !audioActive,
+        appearance: () => surfacePreferences,
+        labels,
+        translate: translateVideo,
+        async translateDraft(texts, signal) {
+          if (!videoAllowed() || texts.length !== 1 || signal.aborted) return
+          nativeDraft ??= createNativeDraftTranslator(detectTargetLanguage)
+          const local = await nativeDraft.translate(texts[0]!, config?.sourceLanguage ?? 'auto', targetLanguage(), signal)
+          return local && !signal.aborted && videoAllowed() ? [local] : undefined
+        },
+      })
+      return
+    }
+    liveCaptions?.dispose()
+    liveCaptions = undefined
+    releaseNativeDraft()
+    lastLiveScene = undefined
+    if (scene !== 'vod') {
+      videoPlayback?.dispose()
+      videoPlayback = undefined
+      return
+    }
+    const labels = { ...hudLabels, start: t('wtVideoStart'), stop: t('wtVideoStop'),
+      bilingual: t('wtLiveBilingual'), translatedOnly: t('wtLiveTranslation') }
+    if (videoPlayback) {
+      if (refresh) videoPlayback.refresh(labels, invalidateTranslation)
+      return
+    }
+    videoPlayback ??= createVideoPlayback({
+      targetLanguage,
+      labels,
+      appearance: () => surfacePreferences,
+      readTrack: async () => {
+        if (!videoAllowed()) return
+        const reply = await sendMessage({ type: 'wt:video-track' })
+        return reply.ok ? reply.track ?? undefined : undefined
+      },
+      translate: translateVideo,
+    })
+  }
+
+  function disposeInteractionFeatures(): void {
     hoverTranslator?.dispose()
     hoverTranslator = undefined
     inputTranslation?.dispose()
@@ -640,15 +871,19 @@ function createInstance(inputOnly = false): Instance {
   }
 
   function disposeWatchers(): void {
+    unwatchLiveRoute?.()
+    unwatchLiveRoute = undefined
     watcher?.dispose()
     watcher = undefined
     reading?.dispose()
     reading = undefined
-    disposeLiveFeatures()
+    stopVideo()
+    disposeInteractionFeatures()
   }
 
   function syncWatchers(): void {
     if (disposed || suspended) return
+    syncVideo()
     if (hoverOn() && !hoverTranslator) {
       hoverTranslator = createHoverTranslator({
         isEnabled: hoverOn,
@@ -706,6 +941,7 @@ function createInstance(inputOnly = false): Instance {
     const created = createDomEngine({
       fixedEnabled: fixedOn,
       autoEnabled: autoOn,
+      captionsEnabled: videoAllowed,
       targetLanguage: () => config?.targetLanguage ?? 'zh-CN',
       displayMode: () => config?.displayMode ?? 'replace',
       bilingualStyle: () => config?.bilingualStyle ?? 'subtle',
@@ -769,7 +1005,13 @@ function createInstance(inputOnly = false): Instance {
       },
     })
     engine = created
+    engine.setDocumentHidden(document.hidden)
     return created
+  }
+
+  function startPageScan(active: DomEngine): void {
+    startedDomEpoch = domEpoch
+    active.start()
   }
 
   function applyModes(force = false): void {
@@ -778,8 +1020,9 @@ function createInstance(inputOnly = false): Instance {
     const nextFixed = fixedOn()
     const nextAuto = autoOn()
     if (!force && nextFixed === fixedActive && nextAuto === autoActive) {
-      // 导航会取消待扫任务；最新的刷新即使模式未变也要接续扫描。
-      if (nextFixed || nextAuto) engine?.start()
+      // Resume a scan canceled by navigation or suspension, not one still serving
+      // the same document after both storage and the refresh message delivered the setting.
+      if ((nextFixed || nextAuto) && engine && startedDomEpoch !== domEpoch) startPageScan(engine)
       return
     }
     const startingAuto = nextAuto && !autoActive
@@ -791,7 +1034,7 @@ function createInstance(inputOnly = false): Instance {
     if (nextFixed || nextAuto) {
       const active = ensureEngine()
       if (startingAuto || force) active.resumeAuto()
-      active.start()
+      startPageScan(active)
     }
   }
 
@@ -854,6 +1097,8 @@ function createInstance(inputOnly = false): Instance {
 
   function onNavigate(): void {
     if (disposed) return
+    stopPageAudio()
+    livePaused = false
     navEpoch += 1
     engine?.syncPageIdentity()
     resetFloating()
@@ -871,8 +1116,7 @@ function createInstance(inputOnly = false): Instance {
   }
 
   function reloadAndStart(): void {
-    void reload().then((applied) => {
-      if (applied && !disposed && !suspended && (fixedOn() || autoOn())) engine?.start()
+    void reload().then(() => {
       if (!disposed) syncPauseStatus()
     })
   }
@@ -900,7 +1144,7 @@ function createInstance(inputOnly = false): Instance {
       uiLanguage = resolveUiLanguage(nextSettings.uiLanguage, languageEnvironment())
       surfacePreferences = { uiStyle: nextSettings.uiStyle, theme: nextSettings.theme, language: uiLanguage }
       if (previousUiLanguage !== uiLanguage) {
-        disposeLiveFeatures()
+        disposeInteractionFeatures()
       }
       panel.setLabels({
         translate: t('wtPanelTranslate'),
@@ -980,7 +1224,7 @@ function createInstance(inputOnly = false): Instance {
         nextConfig.autoInteractionEnabled !== previousConfig.autoInteractionEnabled ||
         nextModes.input !== modes.input
       ) {
-        disposeLiveFeatures()
+        disposeInteractionFeatures()
       }
       const interactiveChanged =
         nextModes.enabled !== hadEnabled ||
@@ -994,6 +1238,7 @@ function createInstance(inputOnly = false): Instance {
         : undefined
       config = nextConfig
       modes = nextModes
+      syncVideo(true, connectionChanged)
       if (!connectionChanged && previousConfig.displayMode !== nextConfig.displayMode) engine?.setDisplayMode(nextConfig.displayMode)
       if (previousConfig.bilingualStyle !== nextConfig.bilingualStyle) {
         engine?.setBilingualStyle(nextConfig.bilingualStyle)
@@ -1035,6 +1280,7 @@ function createInstance(inputOnly = false): Instance {
   }
 
   function stopInstance(): void {
+    stopPageAudio()
     reloadEpoch += 1
     clearTimeout(modesRetryTimer)
     resetFloating()
@@ -1087,6 +1333,48 @@ function createInstance(inputOnly = false): Instance {
     void ready.then(() => {
       const sameNav = !disposed && msgNavEpoch === navEpoch && msgHref === pageIdentity(location.href)
       switch (message.type) {
+        case 'wt:video-audio-feed': {
+          const current = sameNav && pageIdentity(message.url) === msgHref && !inputOnly
+          if (current && (!message.active || (videoAllowed() && (!message.text || (audioActive && !livePaused))))) {
+            if (message.active && !message.text) livePaused = false
+            if (audioActive !== message.active) audioEpoch++
+            audioActive = message.active
+            syncAudioPort()
+            syncInvalidationTimer()
+            syncVideo()
+            if (audioActive && message.text) liveCaptions?.ingest(t('wtLiveSpeaker'), message.text, true)
+            if (!audioActive && message.problem) {
+              panel.showNotice(t(message.problem === 'overload' ? 'wtVideoAudioOverload' : 'wtVideoAudioServiceError'))
+            }
+            sendResponse({ ok: true })
+          } else sendResponse({ ok: false, error: '页面已变化或字幕已关闭' })
+          return
+        }
+        case 'wt:media-view': {
+          if (!sameNav || !matchesMediaPage(message.url)) {
+            sendResponse({ ok: false, error: '页面已变化' })
+            return
+          }
+          if (!message.action) {
+            sendResponse({ ok: true, ...videoState() })
+            return
+          }
+          const player = liveCaptions ?? videoPlayback
+          if (!player || !videoAllowed()) {
+            sendResponse({ ok: false, error: '当前页面没有可用的字幕控件' })
+            return
+          }
+          if (message.action === 'toggle' && message.enabled === player.status().enabled) {
+            sendResponse({ ok: true, ...videoState() })
+            return
+          }
+          void player.action(message.action).then(result => {
+            if (!result.ok || disposed || msgNavEpoch !== navEpoch || !matchesMediaPage(message.url))
+              sendResponse({ ok: false, error: '当前页面无法完成操作' })
+            else sendResponse({ ...videoState(), ...result })
+          }).catch(() => sendResponse({ ok: false, error: '当前页面无法完成操作' }))
+          return
+        }
         case 'wt:show-selection':
           if (sameNav) onShowSelection(message.text, message.error, message.manualSelectionId)
           sendResponse({ ok: true } satisfies ContentTranslationReply<'wt:show-selection'>)
@@ -1147,10 +1435,12 @@ function createInstance(inputOnly = false): Instance {
   const lifecycleDispose = watchPageLifecycle({
     onNavigate,
     onSuspend() {
+      stopPageAudio()
       reloadEpoch += 1
       navEpoch += 1
       clearTimeout(modesRetryTimer)
       suspended = true
+      syncInvalidationTimer()
       manualFeedback = false
       resetFloating()
       cancelAll()
@@ -1163,6 +1453,7 @@ function createInstance(inputOnly = false): Instance {
       if (disposed) return
       navEpoch += 1
       suspended = false
+      syncInvalidationTimer()
       pageId = createId()
       tracker.reset()
       reloadAndStart()
@@ -1173,7 +1464,7 @@ function createInstance(inputOnly = false): Instance {
   })
 
   function hoverOn(): boolean {
-    if (inputOnly || disposed || suspended || !modes.enabled || !modes.hover || !config?.hoverTranslateEnabled || !modelConfigured()) return false
+    if (document.hidden || inputOnly || disposed || suspended || !modes.enabled || !modes.hover || !config?.hoverTranslateEnabled || !modelConfigured()) return false
     const url = location.href
     return isSiteScopeAllowed(url, config) && !isExcludedSite(url, config.excludedHosts) && !isSensitivePage(url)
   }
@@ -1183,7 +1474,11 @@ function createInstance(inputOnly = false): Instance {
     const styleOnly = previous.bilingualStyle !== next.bilingualStyle &&
       JSON.stringify({ ...previous, bilingualStyle: next.bilingualStyle }) === JSON.stringify(next)
     const url = location.href
-    if (!styleOnly) disposeLiveFeatures()
+    if (!styleOnly) disposeInteractionFeatures()
+    if (!next.videoSubtitleEnabled || !isSiteScopeAllowed(url, next) || isExcludedSite(url, next.excludedHosts)) {
+      stopPageAudio()
+      stopVideo()
+    }
     if (
       next.floatingButtonEnabled === false ||
       !isSiteScopeAllowed(url, next) ||
@@ -1201,8 +1496,10 @@ function createInstance(inputOnly = false): Instance {
   const unwatchSettings = watchSettings((next) => {
     surfacePreferences = { ...surfacePreferences, uiStyle: next.uiStyle, theme: next.theme }
     panel.setPreferences(surfacePreferences)
-    disposeLiveFeatures()
+    disposeInteractionFeatures()
     if (!next.enabled) {
+      stopPageAudio()
+      stopVideo()
       pageRestored = false
       floatingSuppressed = true
       floatingEpoch += 1
@@ -1215,13 +1512,43 @@ function createInstance(inputOnly = false): Instance {
     void reload()
   })
 
-  const invalidationTimer = setInterval(() => {
-    disposeIfInvalidated()
-  }, INVALIDATION_CHECK_MS)
+  function matchesMediaPage(url: string): boolean {
+    return pageIdentity(url) === pageIdentity(location.href)
+  }
+
+  function syncInvalidationTimer(): void {
+    if (disposed || suspended || document.hidden || audioActive) {
+      clearInterval(invalidationTimer)
+      invalidationTimer = undefined
+    } else {
+      invalidationTimer ??= setInterval(disposeIfInvalidated, INVALIDATION_CHECK_MS)
+    }
+  }
+
+  let lastVisibility = ''
+  function onVisibilityChange(): void {
+    const state = String(document.hidden) + String(mediaInBackground())
+    if (disposed || suspended || state === lastVisibility) return
+    lastVisibility = state
+    syncInvalidationTimer()
+    engine?.setDocumentHidden(document.hidden)
+    if (document.hidden) {
+      // The walker is parked. Let an already dispatched batch settle into its cache for the next visible frame.
+      cancelAssist()
+    }
+    syncWatchers()
+    syncFloating()
+  }
+  const visibilityEvents = new AbortController()
+  for (const name of ['visibilitychange','enterpictureinpicture','leavepictureinpicture','wt:media-visibility'])
+    document.addEventListener(name, onVisibilityChange, { signal: visibilityEvents.signal, capture: true })
+  syncInvalidationTimer()
 
   function dispose(): void {
     if (disposed) return
+    stopPageAudio()
     disposed = true
+    visibilityEvents.abort()
     resetFloating()
     cancelAll()
     closePageSession()

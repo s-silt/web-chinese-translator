@@ -1,10 +1,13 @@
 <template>
-  <section id="wt-tools-title" class="wt-tools-group" aria-labelledby="wt-tools-heading">
-    <div class="section">
+  <section :id="props.view === 'all' ? 'wt-tools-title' : undefined" class="wt-tools-group" :aria-labelledby="toolsHeading">
+    <div v-if="props.view === 'all' || props.view === 'profiles'" class="section">
       <h2 id="wt-tools-heading" class="section-title">{{ t('wtProfilesTitle') }}</h2>
       <p class="ui-hint">{{ t('wtProfilesDesc') }}</p>
       <div class="wt-inline-row">
-        <UiInput v-model="newProfileName" :placeholder="t('wtProfileNamePlaceholder')" data-test="wt-profile-name-input" />
+        <label class="wt-text-field" for="wt-profile-name-input">
+          <span class="ui-label">{{ t('wtProfileNameLabel') }}</span>
+          <UiInput id="wt-profile-name-input" v-model="newProfileName" :placeholder="t('wtProfileNamePlaceholder')" data-test="wt-profile-name-input" />
+        </label>
         <UiButton variant="primary" size="sm" :disabled="!canSaveProfile" data-test="wt-profile-save" @click="saveProfile">{{ t('wtProfileSaveCurrent') }}</UiButton>
       </div>
       <ul v-if="config.modelProfiles.length" class="wt-compact-list" data-test="wt-profile-list">
@@ -23,25 +26,31 @@
       <UiSwitch v-if="config.selectionProfileId" id="wt-input-use-selection-profile" :checked="config.inputUsesSelectionProfile" :label="t('wtProfileInputOptIn')" data-test="wt-input-use-selection-profile" @change="updateInputProfile" />
     </div>
 
-    <div class="section">
-      <h2 class="section-title">{{ t('wtStyleTitle') }}</h2>
+    <div v-if="props.view === 'all' || props.view === 'style'" class="section">
+      <h2 id="wt-style-heading" class="section-title">{{ t('wtStyleLabel') }}</h2>
       <template v-for="field in styleSelects" :key="field.id">
-        <div v-if="field.id !== 'wt-display-mode'">
-          <template v-if="field.id === 'wt-style-select'">
-            <UiSwitch id="wt-hover-translate" :checked="config.hoverTranslateEnabled" :label="t('wtHoverTranslateLabel')" aria-describedby="wt-hover-hint" data-test="wt-hover-translate" @change="updateHoverTranslate" />
-            <p id="wt-hover-hint" class="ui-hint">{{ t('wtHoverTranslateDesc') }}</p>
-          </template>
-        </div>
+        <template v-if="field.id === 'wt-style-select'">
+          <UiSwitch id="wt-hover-translate" :disabled="!configLoaded" :checked="config.hoverTranslateEnabled" :label="t('wtHoverTranslateLabel')" aria-describedby="wt-hover-hint" data-test="wt-hover-translate" @change="updateHoverTranslate" />
+          <p id="wt-hover-hint" class="ui-hint">{{ t('wtHoverTranslateDesc') }}</p>
+        </template>
         <div class="wt-field-row">
           <label class="wt-field-label" :for="field.id">{{ t(field.label) }}</label>
-          <UiSelect :id="field.id" :model-value="field.value" :options="field.options" :data-test="field.id" @update:model-value="field.onUpdate" />
+          <UiSelect :id="field.id" :disabled="!configLoaded" :model-value="field.value" :options="field.options" :data-test="field.id" @update:model-value="field.onUpdate" />
         </div>
       </template>
+    </div>
 
-      <h3 class="wt-subsection-title">{{ t('wtGlossaryLabel') }}</h3>
+    <div v-if="props.view === 'all' || props.view === 'glossary'" class="section">
+      <h2 id="wt-glossary-heading" class="section-title">{{ t('wtGlossaryLabel') }}</h2>
       <div class="wt-inline-row">
-        <UiInput v-model="glossarySource" :placeholder="t('wtGlossarySourcePlaceholder')" data-test="wt-glossary-source" />
-        <UiInput v-model="glossaryTarget" :placeholder="t('wtGlossaryTargetPlaceholder')" data-test="wt-glossary-target" />
+        <label class="wt-text-field" for="wt-glossary-source">
+          <span class="ui-label">{{ t('source') }}</span>
+          <UiInput id="wt-glossary-source" v-model="glossarySource" :placeholder="t('wtGlossarySourcePlaceholder')" data-test="wt-glossary-source" />
+        </label>
+        <label class="wt-text-field" for="wt-glossary-target">
+          <span class="ui-label">{{ t('target') }}</span>
+          <UiInput id="wt-glossary-target" v-model="glossaryTarget" :placeholder="t('wtGlossaryTargetPlaceholder')" data-test="wt-glossary-target" />
+        </label>
         <UiButton size="sm" :disabled="savingGlossary || !glossarySource.trim() || !glossaryTarget.trim()" data-test="wt-glossary-add" @click="addGlossaryTerm">{{ t('wtGlossaryAdd') }}</UiButton>
       </div>
       <div class="wt-inline-row">
@@ -60,7 +69,7 @@
       </ul>
     </div>
 
-    <div class="section">
+    <div v-if="props.view === 'all'" class="section">
       <h2 class="section-title">{{ t('wtUsageTitle') }}</h2>
       <dl class="pairs" data-test="wt-usage-stats">
         <template v-for="[k, val] in usagePairs" :key="k"><dt>{{ t(k) }}</dt><dd>{{ val }}</dd></template>
@@ -78,7 +87,7 @@
       </div>
     </div>
 
-    <div class="section">
+    <div v-if="props.view === 'all'" class="section">
       <h2 class="section-title">{{ t('wtBackupTitle') }}</h2>
       <p class="ui-hint">{{ t('wtBackupDesc') }}</p>
       <div class="wt-inline-row">
@@ -104,7 +113,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, ref, shallowRef } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue'
 import { browser } from 'wxt/browser'
 import { downloadText } from '../../components/download'
 import { showToast } from '../../components/toast'
@@ -126,6 +135,11 @@ import { formatGlossaryBulkText, MAX_GLOSSARY_TERM_LENGTH, MAX_MODEL_PROFILES, M
 import { emptyUsageStats, type UsageStatsSnapshot } from '../../translation/usage-stats'
 
 const { t, language } = useI18n()
+const props = withDefaults(defineProps<{
+  view?: 'all' | 'profiles' | 'style' | 'glossary'
+  currentConfig?: TranslationConfig
+}>(), { view: 'all', currentConfig: undefined })
+const toolsHeading = computed(() => props.view === 'style' ? 'wt-style-heading' : props.view === 'glossary' ? 'wt-glossary-heading' : 'wt-tools-heading')
 const emit = defineEmits<{ saved: []; configureProfile: [profile: ModelProfile] }>()
 const config = shallowRef<TranslationConfig>(DEFAULT_TRANSLATION_CONFIG), configLoaded = ref(false), usage = ref<UsageStatsSnapshot>(emptyUsageStats())
 const cacheStats = ref<PersistentCacheStats>({ entries: 0, approxBytes: 0, expired: 0, hosts: [] })
@@ -289,7 +303,21 @@ async function restoreBackup(requestAccess: boolean): Promise<void> {
     if (plan && await patchConfig(plan.patch)) { if (disposed) return; pendingBackup.value = undefined; skippedOrigins.value = missing.join(', '); omittedProfiles.value = plan.omittedProfiles; if (!missing.length) showToast('success', 'wtBackupImported') }
   } finally { restoring.value = false }
 }
-onMounted(async () => { const r = await sendTranslationMessage({ type: 'wt:get-config' }); if (disposed) return; if (r.ok) { config.value = r.config; configLoaded.value = true }; await refreshStats() })
+watch(() => props.currentConfig, (current) => {
+  if (!current) return
+  config.value = current
+  configLoaded.value = true
+}, { immediate: true })
+async function refreshView(): Promise<void> {
+  const view = props.view
+  const previous = config.value
+  const r = await sendTranslationMessage({ type: 'wt:get-config' })
+  if (disposed || view !== props.view) return
+  if (r.ok && config.value === previous) { config.value = r.config; configLoaded.value = true }
+  if (view === 'all') await refreshStats()
+}
+watch(() => props.view, refreshView)
+onMounted(refreshView)
 onBeforeUnmount(() => { disposed = true; importGen += 1 })
 </script>
 
@@ -297,9 +325,10 @@ onBeforeUnmount(() => { disposed = true; importGen += 1 })
 .wt-tools-group { display: flex; flex-direction: column; gap: 16px; }
 .wt-backup-preview { overflow-wrap: anywhere; }
 .wt-inline-row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-top: 10px; }
+.wt-inline-row:has(.wt-text-field) { align-items: end; }
+.wt-text-field { display: grid; gap: 4px; min-width: 0; max-width: 100%; }
 .wt-field-row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; margin-top: 12px; }
 .wt-field-label { font-weight: 500; }
-.wt-subsection-title { margin: 16px 0 6px; font-size: 0.95rem; }
 .wt-compact-list { list-style: none; padding: 0; margin: 10px 0 0; display: flex; flex-direction: column; gap: 6px; }
 .wt-compact-item { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 8px 10px; border: 1px solid var(--gcn-border); border-radius: var(--gcn-radius); }
 .wt-compact-main { display: flex; flex-direction: column; gap: 2px; min-width: 0; overflow-wrap: anywhere; }

@@ -79,8 +79,8 @@ test.describe('网页翻译真实流程', () => {
       const stored = await chrome.storage.sync.get('settings')
       await chrome.storage.sync.set({ settings: { ...(stored.settings as object ?? {}), uiLanguage: 'zh-CN' } })
     })
-    await options.getByPlaceholder(/api\.example\.com|v1/).fill(api.url)
-    await options.locator('input[type="password"]').fill('sk-e2e-fake')
+    await options.locator('input[aria-labelledby="wt-base-url-label"]').fill(api.url)
+    await options.locator('input[aria-labelledby="wt-api-key-label"]').fill('sk-e2e-fake')
     await options.locator('[data-test="wt-model-input"]').fill('mock-model')
     await options.locator('[data-test="wt-save"]').click()
     await acceptOwnedPermission(options, ['http://127.0.0.1/*'])
@@ -240,8 +240,8 @@ test.describe('网页翻译真实流程', () => {
       }
       expect(api.calls).toHaveLength(before)
       await options.bringToFront()
-      await options.getByPlaceholder(/api\.example\.com|v1/).fill(other.url)
-      await options.locator('input[type="password"]').fill('')
+      await options.locator('input[aria-labelledby="wt-base-url-label"]').fill(other.url)
+      await options.locator('input[aria-labelledby="wt-api-key-label"]').fill('')
       await options.locator('[data-test="wt-save"]').click()
       await expect(options.getByText(/接口来源已改变/)).toBeVisible()
       expect(other.calls).toHaveLength(0)
@@ -252,7 +252,7 @@ test.describe('网页翻译真实流程', () => {
         return (await chrome.runtime.sendMessage({ type: 'wt:get-config' })).config.baseUrl
       })
       expect(current).toBe(api.url)
-      await options.locator('input[type="password"]').fill('sk-e2e-second-fake')
+      await options.locator('input[aria-labelledby="wt-api-key-label"]').fill('sk-e2e-second-fake')
       await options.locator('[data-test="wt-save"]').click()
       await expect.poll(() => other.calls.length).toBe(1)
       expect(other.calls[0]?.auth).toBe('Bearer sk-e2e-second-fake')
@@ -2651,7 +2651,7 @@ window.addEventListener('pageshow',e=>window.fixturePersisted=e.persisted);</scr
     expect(manifest.commands['translate-input']).toBeUndefined()
   })
 
-  test('弹出页只有总开关、三项全局开关和设置齿轮', async () => {
+  test('普通页弹窗显示总开关和设置入口，视频与交互偏好收在折叠区', async () => {
     const testInfo = test.info()
     const { context, extensionId } = await launch()
     try {
@@ -2660,8 +2660,10 @@ window.addEventListener('pageshow',e=>window.fixturePersisted=e.persisted);</scr
       const popup = await context.newPage()
       await popup.goto(`chrome-extension://${extensionId}/popup.html`)
       await expect(popup.locator('[data-test="settings"]')).toBeVisible()
-      await expect(popup.locator('[role="switch"]')).toHaveCount(4)
-      await expect(popup.locator('[data-test="wt-popup-video-subtitles"]')).toHaveCount(0)
+      await expect(popup.locator('[role="switch"]')).toHaveCount(5)
+      const more = popup.locator('details[data-popup-more]')
+      await expect(more).toHaveJSProperty('open', false)
+      await expect(more.locator('[data-test="wt-video-captions"]')).toBeHidden()
       await expect(popup.locator('.popup-details, [data-test="repository"]')).toHaveCount(0)
       await expect(popup.getByRole('button', { name: '规则' })).toHaveCount(0)
       await expect(popup.getByText('GitHub 词典语言', { exact: true })).toHaveCount(0)
@@ -2699,10 +2701,13 @@ window.addEventListener('pageshow',e=>window.fixturePersisted=e.persisted);</scr
         await chrome.storage.sync.set({ settings: { ...(stored.settings as object ?? {}), uiLanguage: 'zh-CN' } })
       })
       await popup.goto(`chrome-extension://${extensionId}/popup.html`)
-      await expect(popup.locator('[role="switch"]')).toHaveCount(4)
+      await expect(popup.locator('[role="switch"]')).toHaveCount(5)
       await expect(popup.locator('[data-test="wt-popup-auto-interaction"] [role="switch"]')).toHaveCount(1)
       await expect(popup.locator('[data-test="wt-popup-floating"] [role="switch"]')).toHaveCount(1)
-      await expect(popup.locator('[data-test="wt-popup-video-subtitles"]')).toHaveCount(0)
+      const more = popup.locator('details[data-popup-more]')
+      await more.locator('summary').click()
+      await expect(more.locator('[data-test="wt-video-captions"]')).toBeVisible()
+      await more.locator('summary').click()
       await expect(popup.locator('[data-test="wt-popup-input-translation"] [role="switch"]')).toHaveCount(1)
       await expect(popup.locator('.popup-enable [role="switch"]')).toHaveCount(1)
       await expect(popup.locator('.popup-details')).toHaveCount(0)
@@ -3386,6 +3391,7 @@ window.addEventListener('pageshow',e=>window.fixturePersisted=e.persisted);</scr
       }
       expect(api.calls.filter((call) => call.kind === 'texts')).toHaveLength(0)
       const openrouter = pages.get('openrouter')!
+      await openrouter.bringToFront()
       // 真实 save-config 热切换：保持页面打开，不通过 reload 重建内容脚本。
       expect(await setConfig({ targetLanguage: 'ja' })).toMatchObject({
         ok: true,
@@ -3413,6 +3419,7 @@ window.addEventListener('pageshow',e=>window.fixturePersisted=e.persisted);</scr
       await expect(openrouter.locator('#site-textarea')).toHaveValue('Settings')
       for (const site of SITES.filter((s) => s.id !== 'openrouter')) {
         const page = pages.get(site.id)!
+        await page.bringToFront()
         await expect(page.locator('#site-settings')).toHaveText('设置')
         await expect(page.locator('#site-unique')).toHaveText(site.uniqueTarget)
       }
@@ -3658,7 +3665,7 @@ window.addEventListener('pageshow',e=>window.fixturePersisted=e.persisted);</scr
         await expect(advanced).not.toHaveAttribute('open', '')
         await options.locator('[data-test="wt-api-type"]').click()
         await options.getByRole('option', { name: entry.label, exact: true }).click()
-        await options.getByPlaceholder(/api\.example\.com|v1/).fill(api.url)
+        await options.locator('input[aria-labelledby="wt-base-url-label"]').fill(api.url)
         await options.locator('[data-test="wt-model-input"]').fill('mock-model')
         await advanced.locator('summary').click()
         const temperatureInput = options.locator('[data-test=wt-temperature]')
@@ -3787,7 +3794,7 @@ window.addEventListener('pageshow',e=>window.fixturePersisted=e.persisted);</scr
       await options.getByRole('option', { name: '自定义 Responses', exact: true }).click()
       await summary.click()
       await expect(options.getByPlaceholder('https://api.example.com/v1')).toHaveAccessibleName(zhCN.wtBaseUrl)
-      await expect(options.locator('input[type="password"]')).toHaveAccessibleName('API Key')
+      await expect(options.locator('input[aria-labelledby="wt-api-key-label"]')).toHaveAccessibleName('API Key')
       await expect(options.locator('[data-test="wt-temperature"]')).toHaveAccessibleName(zhCN.wtTemperature)
       await expect(options.locator('[data-test="wt-temperature"]')).toHaveAccessibleDescription(zhCN.wtTemperatureHint)
       await expect(paramsArea).toHaveAccessibleName(zhCN.wtRequestParams)

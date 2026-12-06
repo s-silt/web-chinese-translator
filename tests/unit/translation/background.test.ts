@@ -179,6 +179,28 @@ beforeEach(() => {
 })
 
 describe('模型隐私边界真实消息入口', () => {
+  it('字幕轨只允许受权的顶层文档读取自己的播放器描述', async () => {
+    const url = 'https://www.youtube.com/watch?v=sample'
+    const sender = { ...contentSender, url }
+    const message = { type: 'wt:video-track' } as const
+    const run = vi.spyOn(fakeBrowser.scripting, 'executeScript').mockResolvedValue([
+      { documentId: sender.documentId, frameId: 0, result: 'track' },
+    ] as never)
+    expect(isTranslationMessage({ ...message, url })).toBe(false)
+    expect(isTranslationReply({ ok: true }, message)).toBe(false)
+    expect(await trigger(message, sender)).toEqual({ ok: true, track: null })
+    await translationConfigItem.setValue({ ...VALID_CONFIG, autoOrigins: ['https://www.youtube.com'] })
+    expect(await trigger(message, { ...sender, frameId: 1 })).toMatchObject({ ok: false })
+    expect(await trigger(message, { ...sender, documentId: undefined })).toMatchObject({ ok: false })
+    expect(run).not.toHaveBeenCalled()
+    expect(await trigger(message, sender)).toEqual({ ok: true, track: 'track' })
+    expect(run).toHaveBeenCalledWith(expect.objectContaining({
+      target: { tabId: sender.tab.id, documentIds: [sender.documentId] }, world: 'MAIN', args: [url],
+    }))
+    run.mockResolvedValueOnce([{ documentId: 'previous-document', frameId: 0, result: 'old-track' }] as never)
+    expect(await trigger(message, sender)).toEqual({ ok: true, track: null })
+  })
+
     it('工具页翻译偏好从后台写入并可重新读取，悬停需要站点授权', async () => {
     vi.spyOn(fakeBrowser.tabs, 'query').mockImplementation(async () => [] as never)
     const profile = { id: 'terms', name: 'Terms', baseUrl: 'https://model.example/v1', model: 'sample', apiType: 'responses', temperature: null }

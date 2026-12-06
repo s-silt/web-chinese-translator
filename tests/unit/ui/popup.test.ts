@@ -3,6 +3,7 @@ import { fakeBrowser } from 'wxt/testing/fake-browser'
 import { clearToasts } from '../../../src/components/toast'
 import { getSettings, settingsItem } from '../../../src/shared/settings'
 import { DEFAULT_TRANSLATION_CONFIG } from '../../../src/translation/config'
+import { isContentTranslationMessage, isTranslationMessage } from '../../../src/translation/messages'
 import {
   STATUS,
   contentMissing,
@@ -33,8 +34,26 @@ async function render(attached = false): Promise<VueWrapper> {
   if (renderOptions) {
     await wrapper.get('[data-test="nav-github-title"]').trigger('click')
     await settle()
+  } else {
+    await vi.waitFor(() => expect(wrapper.find('[data-scene]').exists()).toBe(true))
   }
   return wrapper
+}
+
+async function openPageScene(scene: 'article' | 'github', url: string) {
+  const tabId = await openTab(url)
+  return vi.spyOn(fakeBrowser.runtime, 'sendMessage').mockImplementation(async (message: unknown) => {
+    if (!isTranslationMessage(message)) return undefined
+    switch (message.type) {
+      case 'wt:media-scene':
+        return { ok: true, scene, tabId, url, documentId: 'popup-document', enabled: false, pip: false, transcript: false }
+      case 'wt:get-config':
+        return { ok: true, config: DEFAULT_TRANSLATION_CONFIG, keyState: 'none', hasKey: false }
+      case 'wt:video-audio':
+        if (message.action === 'status') return { ok: true, tabId, url, active: false }
+    }
+    return undefined
+  })
 }
 
 function button(scope: VueWrapper | DOMWrapper<Element>, text: string): DOMWrapper<HTMLButtonElement> {
@@ -156,20 +175,31 @@ describe.skipIf(!App)('弹出页组件', () => {
   })
 
   it('GitHub 页面词典行显示 GitHub 汉化状态', async () => {
-    await openTab(REPO_URL)
+    await openPageScene('github', REPO_URL)
     mockContent(contentWith())
     const wrapper = await render()
-    const row = wrapper.findAll('.popup-engine').find((item) => item.text().includes('GitHub'))
-    expect(row?.text()).toContain('已翻译')
-    expect(row?.text()).not.toContain('未启用')
+    const row = wrapper.get('[data-scene="github"] [data-github-dictionary]')
+    expect(row.get('[data-github-status]').text()).toBe('已翻译')
+    expect(row.text()).not.toContain('未启用')
+    expect(row.get('[data-test="wt-open-github-settings"]').text()).toBe('GitHub 规则')
+    expect(wrapper.find('details [data-github-dictionary]').exists()).toBe(false)
     // 一页只有一个读屏状态区：GitHub 页面由状态卡播报，词典行不重复
     expect(wrapper.findAll('[role="status"]').filter((item) => item.classes('ui-badge'))).toHaveLength(1)
   })
 
   it('普通已翻译页面不展示 GitHub 状态行，总开关仍在', async () => {
-    await openTab(REPO_URL)
-    mockContent(contentWith())
+    await openPageScene('article', 'https://medium.com/@writer/article')
+    vi.spyOn(fakeBrowser.tabs, 'sendMessage').mockImplementation(async (_tabId, message: unknown) => {
+      if (isContentTranslationMessage(message) && message.type === 'wt:status') {
+        return { ok: true, status: { supported: true, fixed: true, auto: false, paused: false, capped: false, failed: 0, error: '' } }
+      }
+      return undefined
+    })
     const wrapper = await render()
+    const article = wrapper.get('[data-scene="article"]')
+    expect(article.get('[data-test="wt-page-state"]').text()).toBe('界面词库')
+    expect(wrapper.find('[data-github-dictionary]').exists()).toBe(false)
+    expect(wrapper.find('[data-test="wt-open-github-settings"]').exists()).toBe(false)
     expect(wrapper.find('[data-test="state"]').exists()).toBe(false)
     expect(wrapper.get('[role="switch"]').attributes('aria-checked')).toBe('true')
     expect(wrapper.get('[data-test="settings"]').attributes('aria-label')).toBe('设置')
@@ -228,10 +258,11 @@ describe.skipIf(!App)('弹出页组件', () => {
     [{ ...STATUS, active: true }, '已翻译'],
     [{ ...STATUS, active: false, excluded: true }, '已排除'],
     [{ ...STATUS, active: false, excluded: false }, '已停用'],
-  ])('普通页不展示 GitHub 状态 %s', async (status) => {
+  ] as const)('GitHub 词典行显示当前状态 %s', async (status, label) => {
     await openTab(REPO_URL)
     mockContent(contentWith(status))
     const wrapper = await render()
+    expect(wrapper.get('[data-scene="github"] [data-github-status]').text()).toBe(label)
     expect(wrapper.find('[data-test="state"]').exists()).toBe(false)
     expect(wrapper.find('.popup-details').exists()).toBe(false)
   })
@@ -244,6 +275,7 @@ describe.skipIf(!App)('弹出页组件', () => {
     vi.spyOn(fakeBrowser.permissions, 'request').mockImplementation(request as never)
     const wrapper = await render()
     expect(stateText(wrapper)).toBe('未授权')
+    expect(request).not.toHaveBeenCalled()
 
     await button(wrapper, '授权').trigger('click')
     expect(request).toHaveBeenCalledWith({
@@ -278,6 +310,22 @@ describe.skipIf(!App)('弹出页组件', () => {
   })
 
   describe('设置齿轮', () => {
+    it.each([
+      ['wt-open-site-settings', 'wt-site-settings-title'],
+      ['wt-open-model-settings', 'wt-title'],
+      ['wt-open-github-settings', 'github-title'],
+    ])('%s 打开对应设置锚点', async (entry, anchor) => {
+      await openPageScene('github', REPO_URL)
+      mockContent(contentWith())
+      const wrapper = await render()
+      const create = vi.spyOn(fakeBrowser.tabs, 'create')
+      const close = vi.spyOn(window, 'close').mockImplementation(() => undefined)
+      await wrapper.get(`[data-test="${entry}"]`).trigger('click')
+      await settle()
+      expect(create).toHaveBeenCalledWith({ url: fakeBrowser.runtime.getURL('/options.html') + '#' + anchor })
+      expect(close).toHaveBeenCalledTimes(1)
+    })
+
     it('打开设置页并关闭弹出页', async () => {
       mockContent(contentWith())
       const open = vi.spyOn(fakeBrowser.runtime, 'openOptionsPage').mockResolvedValue(undefined as never)
@@ -360,20 +408,27 @@ describe.skipIf(!App)('弹出页组件', () => {
     })
 
     it('不重复：启用开关只在顶部；没有语言下拉、快捷键、排除路径、自定义词条、关于', async () => {
+      await openPageScene('article', 'https://example.com/article')
       mockContent(contentWith())
       const wrapper = await render()
+      await vi.dynamicImportSettled()
+      await settle()
       expect(wrapper.findAll('label').filter((item) => item.text() === '启用')).toHaveLength(1)
-      expect(wrapper.findAll('[role="switch"]')).toHaveLength(4)
+      expect(wrapper.findAll('[role="switch"]')).toHaveLength(5)
       expect(wrapper.find('[data-test="wt-popup-subtitles"]').exists()).toBe(false)
+      const captions = wrapper.get('details [data-test="wt-video-captions"] [role="switch"]')
+      expect(captions.attributes('aria-checked')).toBe('true')
       expect(wrapper.get('[data-test="wt-translate-page"]').element.tagName).toBe('BUTTON')
-      expect(wrapper.get('[data-test="wt-popup-floating"] [role="switch"]').attributes('disabled')).toBeDefined()
+      const floating = wrapper.get<HTMLButtonElement>('[data-test="wt-popup-floating"] [role="switch"]')
+      expect(floating.element.disabled).toBe(false)
+      expect(floating.attributes('aria-checked')).toBe('true')
       expect(wrapper.findAll('[role="combobox"]')).toHaveLength(0)
       expect(wrapper.find('select').exists()).toBe(false)
       expect(wrapper.find('textarea').exists()).toBe(false)
       for (const text of ['快捷键', '排除路径', '自定义词条', '关于']) expect(wrapper.text()).not.toContain(text)
     })
 
-    it('设置读取前开关、外观按钮、语言下拉不可用，读取后可用', async () => {
+    it('偏好读取后启用顶部控件；翻译配置不可读时功能开关保持禁用', async () => {
       mockContent(contentWith())
       const wrapper = mount(required(App))
       // 读取前的界面语言取决于缓存：按控件类型查找，不按文案
@@ -424,20 +479,8 @@ describe.skipIf(!App)('弹出页组件', () => {
     })
 
     it('未配置模型时主按钮为配置入口：点击打开选项页模型分区，不发送翻译请求', async () => {
-      await openTab(`${REPO_URL}/issues`)
+      const send = await openPageScene('github', `${REPO_URL}/issues`)
       mockContent(contentWith())
-      const send = vi.spyOn(fakeBrowser.runtime, 'sendMessage').mockImplementation(async (message: unknown) => {
-        const m = message as { type?: string }
-        if (m.type === 'wt:get-config') {
-          return {
-            ok: true,
-            config: { ...DEFAULT_TRANSLATION_CONFIG, baseUrl: '', model: '' },
-            hasKey: false,
-            keyState: 'none',
-          }
-        }
-        return { ok: true }
-      })
       const createTab = vi.spyOn(fakeBrowser.tabs, 'create')
       const wrapper = await render()
       const primary = wrapper.get('[data-test="wt-translate-page"]')

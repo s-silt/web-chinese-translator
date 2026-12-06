@@ -1,9 +1,14 @@
 import { describe, expect, it } from 'vitest'
+import { isModelCandidateText } from '../../../src/translation/sites'
+import { translationStyleInstruction } from '../../../src/translation/translation-style'
 import {
+  detectTargetLanguage,
   isCandidateDraft,
   isTargetLanguage,
   joinsWithoutSpaces,
   looksLikeTargetLanguage,
+  TARGET_LANGUAGE_NATIVE_LABEL,
+  TARGET_LANGUAGE_PROMPT_NAME,
   TARGET_LANGUAGES,
 } from '../../../src/translation/target-language'
 
@@ -27,7 +32,9 @@ describe('looksLikeTargetLanguage', () => {
     expect(looksLikeTargetLanguage('こんにちは', 'ja')).toBe(true)
     expect(looksLikeTargetLanguage('設定', 'ja')).toBe(false)
     expect(looksLikeTargetLanguage('안녕', 'ko')).toBe(true)
-    expect(looksLikeTargetLanguage('你好', 'zh-CN')).toBe(true)
+    expect(looksLikeTargetLanguage('你好', 'zh-CN')).toBe(false)
+    expect(looksLikeTargetLanguage('简体设置', 'zh-CN')).toBe(true)
+    expect(looksLikeTargetLanguage('繁體設置', 'zh-TW')).toBe(true)
     expect(looksLikeTargetLanguage('你好', 'en')).toBe(false)
   })
 
@@ -38,6 +45,19 @@ describe('looksLikeTargetLanguage', () => {
       expect(joinsWithoutSpaces(language)).toBe(false)
     }
   })
+
+  it.each([
+    ['en', 'They are here with the team'],
+    ['es', 'Los ajustes para las personas'],
+    ['fr', 'Les documents sont dans une boîte'],
+    ['de', 'Das ist der neue Text'],
+    ['pt', 'Você não precisa de uma conta'],
+  ] as const)('normal page and draft candidates skip confirmed %s', (language, phrase) => {
+    expect(looksLikeTargetLanguage(phrase, language)).toBe(true)
+    expect(isModelCandidateText(phrase, language)).toBe(false)
+    expect(isCandidateDraft(phrase, 'auto', language)).toBe(false)
+    expect(isModelCandidateText('Menu', language)).toBe(true)
+  })
 })
 
 describe('joinsWithoutSpaces', () => {
@@ -45,6 +65,7 @@ describe('joinsWithoutSpaces', () => {
     expect(joinsWithoutSpaces('zh-CN')).toBe(true)
     expect(joinsWithoutSpaces('zh-TW')).toBe(true)
     expect(joinsWithoutSpaces('ja')).toBe(true)
+    expect(joinsWithoutSpaces('th')).toBe(true)
     expect(joinsWithoutSpaces('en')).toBe(false)
     expect(joinsWithoutSpaces('ko')).toBe(false)
   })
@@ -61,9 +82,10 @@ describe('isCandidateDraft', () => {
 
   it('source=auto：已是目标语言时跳过，其他语言作为候选（含英文→中文、日文→英文、中文→英文）', () => {
     expect(isCandidateDraft('你好世界', 'auto', 'en')).toBe(true)
-    expect(isCandidateDraft('Purely English message', 'auto', 'en')).toBe(false)
+    expect(isCandidateDraft('This is the English message', 'auto', 'en')).toBe(false)
     expect(isCandidateDraft('Hello world', 'auto', 'zh-CN')).toBe(true)
-    expect(isCandidateDraft('你好世界', 'auto', 'zh-CN')).toBe(false)
+    expect(isCandidateDraft('你好世界', 'auto', 'zh-CN')).toBe(true)
+    expect(isCandidateDraft('请设置语言', 'auto', 'zh-CN')).toBe(false)
     expect(isCandidateDraft('こんにちは', 'auto', 'en')).toBe(true)
     expect(isCandidateDraft('こんにちは', 'auto', 'ja')).toBe(false)
     expect(isCandidateDraft('안녕하세요', 'auto', 'ko')).toBe(false)
@@ -95,13 +117,57 @@ describe('isCandidateDraft', () => {
 
 describe('isCandidateDraft 手动触发', () => {
   it('自动检测下字形像目标语言的草稿：自动预览跳过，手动触发仍发送', () => {
-    // 无重音法语 → 英语、简体 → 繁体：字形无法区分
-    expect(isCandidateDraft('Bonjour le monde', 'auto', 'en')).toBe(false)
+    // 自动预览也保留语种不确定或有源语言线索的草稿。
+    expect(isCandidateDraft('Bonjour le monde', 'auto', 'en')).toBe(true)
     expect(isCandidateDraft('Bonjour le monde', 'auto', 'en', true)).toBe(true)
-    expect(isCandidateDraft('你好', 'auto', 'zh-TW')).toBe(false)
+    expect(isCandidateDraft('你好', 'auto', 'zh-TW')).toBe(true)
     expect(isCandidateDraft('你好', 'auto', 'zh-TW', true)).toBe(true)
     // 手动触发也不放行空白、无字母或源与目标相同
     expect(isCandidateDraft('12345', 'auto', 'en', true)).toBe(false)
     expect(isCandidateDraft('hello', 'en', 'en', true)).toBe(false)
+  })
+})
+
+describe('M1 language API', () => {
+  it('exposes all 18 choices with native labels and prompt names', () => {
+    const languages = 'zh-CN zh-TW en ja ko es fr de pt ru ar vi th id it tr pl hi'.split(' ')
+    expect(TARGET_LANGUAGES).toEqual(languages)
+    for (const language of TARGET_LANGUAGES) {
+      expect(TARGET_LANGUAGE_NATIVE_LABEL[language]).toBeTruthy()
+      expect(TARGET_LANGUAGE_PROMPT_NAME[language]).toBeTruthy()
+    }
+  })
+
+  it('includes a writing instruction specific to the requested language family for all 18 targets', () => {
+    const generic = { english: false, inflected: false, arabicIndic: false, seAsian: false, cjk: false }
+    for (const language of TARGET_LANGUAGES) {
+      for (const style of ['natural', 'technical', 'academic', 'concise'] as const) {
+        expect(translationStyleInstruction(language, style)).not.toBe(translationStyleInstruction(language, style, generic))
+      }
+    }
+    expect(translationStyleInstruction('en')).toContain('English subject–verb order')
+  })
+
+  it.each([
+    ['ru', 'Выберите язык'],
+    ['ar', 'اختر اللغة'],
+    ['th', 'เลือกภาษา'],
+    ['hi', 'भाषा चुनें'],
+    ['ja', '言語を選択'],
+    ['ko', '언어 선택'],
+  ] as const)('accepts explicit %s drafts in their script', (language, text) => {
+    expect(isCandidateDraft(text, language, 'en')).toBe(true)
+    expect(isCandidateDraft('abc', language, 'en')).toBe(false)
+  })
+
+  it('abstains on empty text, unsupported script and equally mixed scripts', () => {
+    for (const text of ['', '2026!', 'Αθήνα', 'aд']) {
+      expect(detectTargetLanguage(text)).toBeUndefined()
+    }
+  })
+
+  it.each(['vi', 'id', 'it', 'tr', 'pl'] as const)('accepts Latin drafts for %s', language => {
+    expect(isCandidateDraft('Menu', language, 'en')).toBe(true)
+    expect(isCandidateDraft('言語', language, 'en')).toBe(false)
   })
 })

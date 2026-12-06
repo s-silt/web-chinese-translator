@@ -1,13 +1,16 @@
 /** Verify built MV3 outputs, manifests, assets, locales, bundle hygiene, and release zips. */
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs'
-import { join, relative } from 'node:path'
+import { join, posix, relative } from 'node:path'
 import { isDeepStrictEqual } from 'node:util'
 import { gzipSync } from 'node:zlib'
+import ts from 'typescript'
+import JSZip from 'jszip'
 
 const OUT = '.output'
 const TARGETS = ['chrome-mv3', 'edge-mv3', 'firefox-mv3'] as const
 const LOCALES = ['en', 'ja', 'ko', 'zh_CN', 'zh_TW'] as const
-const REQUIRED = ['popup.html', 'options.html', 'translate.html', 'cyber-hud.svg', 'background.js', 'content-scripts/content.js', 'content-scripts/turbo-bridge.js', 'web-translate.js', 'input-frame.js', 'locale-zh-cn.js', 'locale-zh-tw.js'] as const
+const REQUIRED = ['popup.html', 'options.html', 'cyber-hud.svg', 'background.js', 'content-scripts/content.js', 'content-scripts/turbo-bridge.js', 'locale-zh-cn.js', 'locale-zh-tw.js'] as const
+const CHROMIUM_ENTRIES = ['translate.html','web-translate.js','input-frame.js'] as const
 const NO_VUE = new Set(['background.js', 'content-scripts/content.js', 'content-scripts/turbo-bridge.js', 'web-translate.js', 'input-frame.js'])
 const errors: string[] = []
 const ok = (cond: boolean, msg: string): void => { if (!cond) errors.push(msg) }
@@ -17,6 +20,60 @@ const pkg = JSON.parse(readFileSync('package.json', 'utf8')) as { version: strin
 const sizeOf = (buf: Buffer) => ({ raw: buf.length, gzip: gzipSync(buf).length })
 const placeholders = (msg: { message?: string; placeholders?: Record<string, unknown> }) => [...new Set([...(Object.keys(msg.placeholders ?? {})), ...([...msg.message?.matchAll(/\$([A-Z0-9_]+)\$/g) ?? []].map((m) => m[1]!))])].sort().join(',')
 
+// Walk the actual emitted dependency graph. Vite emits ?worker&url as a string constant
+// which is later passed to audioWorklet.addModule; it is a dependency even without an import.
+function inspectOffscreenScripts(dir: string, target: string, roots: readonly string[]): Set<string> {
+  const visited = new Set<string>()
+  const processors = new Set<string>(), worklets = new Set<string>()
+  function visit(rel: string) {
+    if (visited.has(rel)) return
+    visited.add(rel)
+    const path = join(dir,rel)
+    if (!existsSync(path) || !statSync(path).isFile()) { ok(false, `${target}: missing offscreen dependency ${rel}`); return }
+    const source = ts.createSourceFile(rel,readFileSync(path,'utf8'),ts.ScriptTarget.Latest,true,ts.ScriptKind.JS)
+    const moduleUrls = new Map<string,string>()
+    for (const statement of source.statements) {
+      if (!ts.isVariableStatement(statement)) continue
+      for (const binding of statement.declarationList.declarations) {
+        if (ts.isIdentifier(binding.name) && binding.initializer && ts.isStringLiteralLike(binding.initializer))
+          moduleUrls.set(binding.name.text,binding.initializer.text)
+      }
+    }
+    function dependency(specifier: string) {
+      const valid = /^(?:\.{1,2}\/|\/(?!\/))[^\\?#:]+\.m?js$/.test(specifier)
+      const child = specifier.startsWith('/') ? posix.normalize(specifier.slice(1)) : posix.join(posix.dirname(rel),specifier)
+      if (!valid || child.startsWith('../')) { ok(false,`${target}: non-local offscreen dependency in ${rel}: ${specifier}`); return }
+      visit(child)
+      return child
+    }
+    function examine(node: ts.Node) {
+      if (ts.isImportDeclaration(node) || ts.isExportDeclaration(node)) {
+        const ref = node.moduleSpecifier
+        if (ref && ts.isStringLiteralLike(ref)) dependency(ref.text)
+      } else if (ts.isCallExpression(node) && node.expression.kind === ts.SyntaxKind.ImportKeyword) {
+        const ref = node.arguments[0]
+        if (ref && ts.isStringLiteralLike(ref)) dependency(ref.text)
+        else ok(false,`${target}: unresolved dynamic offscreen import in ${rel}`)
+      } else if (ts.isStringLiteralLike(node) && /\.m?js(?:[?#].*)?$/.test(node.text)) {
+        dependency(node.text)
+      } else if (ts.isCallExpression(node) && ts.isPropertyAccessExpression(node.expression) && node.expression.name.text === 'addModule') {
+        const ref = node.arguments[0]
+        const url = ref && (ts.isStringLiteralLike(ref) ? ref.text : ts.isIdentifier(ref) ? moduleUrls.get(ref.text) : undefined)
+        const child = url && dependency(url)
+        if (child) worklets.add(child)
+        else ok(false,`${target}: unresolved or remote AudioWorklet module in ${rel}`)
+      } else if (ts.isCallExpression(node) && ts.isIdentifier(node.expression) && node.expression.text === 'registerProcessor') {
+        processors.add(rel)
+      }
+      ts.forEachChild(node,examine)
+    }
+    examine(source)
+  }
+  roots.forEach(visit)
+  ok(worklets.size > 0 && [...worklets].every(rel => processors.has(rel)),`${target}: offscreen graph has an invalid AudioWorklet processor`)
+  return visited
+}
+
 const reportTargets: Record<string, unknown> = {}
 for (const target of TARGETS) {
   const dir = join(OUT, target)
@@ -24,22 +81,36 @@ for (const target of TARGETS) {
   ok(existsSync(manifestPath), `${target}: missing manifest.json`)
   if (!existsSync(manifestPath)) continue
   const rawManifest = readFileSync(manifestPath, 'utf8')
-  const m = JSON.parse(rawManifest) as { manifest_version?: number; default_locale?: string; incognito?: string; background?: { service_worker?: string; scripts?: string[] }; permissions?: string[]; host_permissions?: string[]; icons?: Record<string, string>; action?: { default_icon?: Record<string, string> | string } }
+  const m = JSON.parse(rawManifest) as { manifest_version?: number; default_locale?: string; incognito?: string; background?: { service_worker?: string; scripts?: string[] }; permissions?: string[]; optional_permissions?: string[]; host_permissions?: string[]; icons?: Record<string, string>; action?: { default_icon?: Record<string, string> | string } }
   ok(m.manifest_version === 3 && m.default_locale === 'en' && m.incognito === 'not_allowed', `${target}: invalid MV3 base fields`)
   ok(target === 'firefox-mv3' ? m.background?.scripts?.includes('background.js') === true : m.background?.service_worker === 'background.js', `${target}: invalid background entry`)
   for (const h of ['https://github.com/*', 'https://gist.github.com/*', 'https://www.githubstatus.com/*']) ok(m.host_permissions?.includes(h) === true, `${target}: missing host_permission ${h}`)
   ok((m.permissions ?? []).includes('storage') && (m.permissions ?? []).includes('scripting'), `${target}: missing required permissions`)
   const icons = [...Object.values(m.icons ?? {}), ...(typeof m.action?.default_icon === 'string' ? [m.action.default_icon] : Object.values(m.action?.default_icon ?? {}))]
   for (const rel of [...new Set([...icons, ...REQUIRED])]) { const p = join(dir, rel); ok(existsSync(p) && statSync(p).size > 0, `${target}: missing or empty asset ${rel}`) }
-  for (const html of ['popup.html', 'options.html', 'translate.html']) {
+  const audio = target !== 'firefox-mv3'
+  const noVue = new Set(NO_VUE)
+  const roots: string[] = []
+  for (const file of CHROMIUM_ENTRIES) ok(existsSync(join(dir,file)) === audio, `${target}: invalid target-specific entry ${file}`)
+  for (const permission of ['tabCapture', 'offscreen']) {
+    ok(!m.permissions?.includes(permission) && !!m.optional_permissions?.includes(permission) === audio, `${target}: invalid ${permission} scope`)
+  }
+  ok(existsSync(join(dir, 'offscreen.html')) === audio, `${target}: offscreen entrypoint`)
+  if (!audio) ok(!/\btabCapture\b|\boffscreen\b/i.test(rawManifest), `${target}: Chromium capture API in manifest`)
+  for (const html of ['popup.html', 'options.html', ...(audio ? ['translate.html','offscreen.html'] : [])]) {
     const p = join(dir, html); if (!existsSync(p)) continue
     const body = readFileSync(p, 'utf8')
     ok(!/<script(?![^>]*\bsrc=)[^>]*>/i.test(body), `${target}: inline <script> in ${html}`)
     for (const ref of [...body.matchAll(/<(?:script[^>]+src|link[^>]+href)=["']([^"']+)["']/gi)].map((x) => x[1]!)) {
       ok(!/^https?:\/\//i.test(ref), `${target}: remote asset URL ${ref} in ${html}`)
-      if (!ref.startsWith('data:')) { const asset = join(dir, ref.replace(/^\//, '')); ok(existsSync(asset) && statSync(asset).size > 0, `${target}: missing HTML asset ${ref} in ${html}`) }
+      if (!ref.startsWith('data:')) {
+        const rel = ref.replace(/^\//, ''), asset = join(dir, rel)
+        ok(existsSync(asset) && statSync(asset).size > 0, `${target}: missing HTML asset ${ref} in ${html}`)
+        if (html === 'offscreen.html' && rel.endsWith('.js')) roots.push(rel)
+      }
     }
   }
+  if (audio) for (const rel of inspectOffscreenScripts(dir,target,roots)) noVue.add(rel)
   for (const d of dictFiles) {
     const p = join(dir, 'dictionaries', d)
     try {
@@ -65,11 +136,12 @@ for (const target of TARGETS) {
   let totalRaw = 0; let totalGzip = 0
   for (const rel of walk(dir)) {
     const buf = readFileSync(join(dir, rel)); totalRaw += buf.length; totalGzip += gzipSync(buf).length
-    if (NO_VUE.has(rel) || rel.startsWith('locale-')) bundles[rel] = sizeOf(buf)
+    if (noVue.has(rel) || rel.startsWith('locale-')) bundles[rel] = sizeOf(buf)
     if (!rel.endsWith('.js')) continue
     const js = buf.toString('utf8')
     ok(!/\beval\(|new Function\(/.test(js), `${target}: forbidden dynamic eval/Function in ${rel}`)
-    if (NO_VUE.has(rel)) ok(!/createElementBlock|defineComponent|__v_isRef/.test(js), `${target}: Vue runtime leaked into ${rel}`)
+    if (noVue.has(rel)) ok(!/createElementBlock|defineComponent|__v_isRef/.test(js), `${target}: Vue runtime leaked into ${rel}`)
+    if (!audio) ok(!/\btabCapture\b|\boffscreen\b|OFFSCREEN_DOCUMENT|getMediaStreamId|wt:(?:video|media-|translate)|asrBaseUrl|documentPictureInPicture/.test(js), `${target}: Chromium model or capture code in ${rel}`)
   }
   reportTargets[target] = { files: walk(dir).length, dicts: dictFiles.length, total: { raw: totalRaw, gzip: totalGzip }, bundles }
 }
@@ -78,6 +150,21 @@ for (const kind of ['chrome', 'edge', 'firefox', 'sources']) {
   const name = `web-chinese-translator-${pkg.version}-${kind}.zip`; const zp = join(OUT, name)
   ok(existsSync(zp) && statSync(zp).size > 0 && readFileSync(zp).subarray(0, 4).toString('binary') === 'PK\x03\x04', `archive: invalid zip ${name}`)
   zips[name] = existsSync(zp) ? statSync(zp).size : 0
+  if (kind === 'sources' || !existsSync(zp)) continue
+  const folder = join(OUT,`${kind}-mv3`)
+  try {
+    const zip = await JSZip.loadAsync(readFileSync(zp),{checkCRC32:true})
+    const files = Object.values(zip.files).filter(entry => !entry.dir)
+    const wanted = new Set(walk(folder))
+    for (const entry of files) {
+      if (entry.unsafeOriginalName !== entry.name || !wanted.delete(entry.name)) {
+        ok(false,`archive: unexpected file in ${name}: ${entry.name}`)
+        continue
+      }
+      ok((await entry.async('nodebuffer')).equals(readFileSync(join(folder,entry.name))), `archive: ${name} differs from build at ${entry.name}`)
+    }
+    for (const missing of wanted) ok(false,`archive: ${name} is missing ${missing}`)
+  } catch { ok(false,`archive: could not validate contents of ${name}`) }
 }
 const out = { ok: errors.length === 0, errors, targets: reportTargets, zips }
 process.stdout.write(process.argv.includes('--json') ? `${JSON.stringify(out, null, 2)}\n` : `preflight: ${errors.length === 0 ? 'PASS' : 'FAIL'} (${errors.length} errors)\n`)

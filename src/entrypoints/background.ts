@@ -225,5 +225,5 @@ export default defineBackground(() => {
   void syncBadgeFromStorage()
   scheduleLocaleScriptSync()
   resumePendingReinjectIfNeeded()
-  if (!isFirefoxBuild()) installTranslationBackground()
+  if (import.meta.env.BROWSER !== 'firefox' && !isFirefoxBuild()) installTranslationBackground()
 })

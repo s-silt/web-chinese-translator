@@ -41,6 +41,9 @@ const XHTML_NS = 'http://www.w3.org/1999/xhtml'
 
 /** 文档标题元素：第一个 HTML 命名空间的 title（排除 SVG 内的 title） */
 export function titleElement(doc: Document): Element | null {
+  // 通常只需要首个匹配，不构建整份活集合；只有 SVG 标题在前时才继续筛选。
+  const first = doc.querySelector('title')
+  if (!first || first.namespaceURI === XHTML_NS) return first
   for (const element of doc.getElementsByTagName('title')) {
     if (element.namespaceURI === XHTML_NS) return element
   }

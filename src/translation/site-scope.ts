@@ -1,10 +1,18 @@
-import { isExcludedSite, MAX_EXCLUDED_HOSTS } from './page-policy'
+import { isExcludedSite, MAX_EXCLUDED_HOSTS, sanitizeExcludedHosts } from './page-policy'
 
 export type SiteScopeMode = 'all' | 'include' | 'exclude'
 
 export interface SiteScopePolicy {
   readonly siteScopeMode: SiteScopeMode
   readonly siteScopeHosts: readonly string[]
+}
+
+export function siteScopeFields(raw: unknown): SiteScopePolicy {
+  const value = typeof raw === 'object' && raw !== null && !Array.isArray(raw) ? (raw as Record<string, unknown>) : {}
+  return {
+    siteScopeMode: isSiteScopeMode(value.siteScopeMode) ? value.siteScopeMode : 'all',
+    siteScopeHosts: sanitizeExcludedHosts(value.siteScopeHosts),
+  }
 }
 
 export const MAX_SITE_SCOPE_HOSTS = MAX_EXCLUDED_HOSTS

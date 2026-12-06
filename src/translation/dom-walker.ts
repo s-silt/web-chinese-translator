@@ -1,10 +1,12 @@
 import { isNativeField } from '../shared/editor-surface'
 import { canTranslateFixedFormAttributes, createSurfaceCheck, isExcludedChild, isExcludedElement } from './sites'
+import { runTaskSlices } from './live-task-scheduler'
 
 export interface WalkerJob {
   root: Node
   walker: TreeWalker
   rootPending: boolean
+  skipChildren: boolean
 }
 
 export interface DomScanner {
@@ -38,9 +40,8 @@ export function createDomScanner(options: {
   const overlays: WalkerJob[] = []
   let queuedOverlays: Set<Element> | undefined
   let current: WalkerJob | undefined
-  let timer: ReturnType<typeof setTimeout> | undefined
-  let pendingMicrotask: object | undefined
-  let ordinaryTurn = false
+  let tasks = new AbortController()
+  const scheduled = new Set<'user-visible' | 'background'>()
   let draining = false
   let openParents = new WeakSet<Element>()
   let checkSurface = createSurfaceCheck()
@@ -78,21 +79,40 @@ export function createDomScanner(options: {
   function makeJob(root: Node): WalkerJob {
     return {
       root,
-      walker: document.createTreeWalker(root, NodeFilter.SHOW_ELEMENT | NodeFilter.SHOW_TEXT, filterNode),
+      // Count rejected siblings against the slice budget too. A filtered nextNode() can
+      // otherwise inspect an entire row of excluded subtrees before returning to the caller.
+      walker: document.createTreeWalker(root, NodeFilter.SHOW_ALL),
       rootPending: true,
+      skipChildren: false,
     }
   }
 
-  function drain(early: boolean, only?: WalkerJob): void {
+  function nextNode(job: WalkerJob): Node | null {
+    if (job.rootPending) {
+      job.rootPending = false
+      return job.root
+    }
+    const { walker } = job
+    if (!job.skipChildren) return walker.nextNode()
+    while (walker.currentNode !== job.root) {
+      const sibling = walker.nextSibling()
+      if (sibling) return sibling
+      if (!walker.parentNode()) break
+    }
+    return null
+  }
+
+  function drain(overlay: boolean, only?: WalkerJob): void {
     draining = true
     try {
-      drainJobs(early, only)
+      drainJobs(overlay, only)
     } finally {
       draining = false
     }
   }
 
-  function drainJobs(early: boolean, only?: WalkerJob): void {
+  function drainJobs(overlay: boolean, only?: WalkerJob): void {
+    const { signal } = tasks
     const started = performance.now()
     // A framework may reparent the cursor or take ownership between task slices.
     openParents = new WeakSet()
@@ -100,11 +120,9 @@ export function createDomScanner(options: {
     let checked: WalkerJob | undefined
     let visited = 0
     let writes = 0
-    const preferOverlay = early || !ordinaryTurn
-    if (!early) ordinaryTurn = !ordinaryTurn
-    while (visited < nodesPerTask && writes < writesPerTask && performance.now() - started < stepMs) {
-      const priority = overlays.length > 0 && (preferOverlay || (!current && roots.length === 0))
-      const job = priority ? overlays[0] : early ? undefined : (current ??= roots.shift())
+    while (!signal.aborted && visited < nodesPerTask && writes < writesPerTask &&
+      (visited === 0 || performance.now() - started < stepMs)) {
+      const job = overlay ? overlays[0] : (current ??= roots.shift())
       if (!job || (only && job !== only)) break
       let node: Node | null = null
       if (job.root.isConnected && (job === checked || (filterNode(job.root) === NodeFilter.FILTER_ACCEPT &&
@@ -114,28 +132,36 @@ export function createDomScanner(options: {
           job.walker.currentNode = job.root
           job.rootPending = true
         }
-        node = job.rootPending ? job.root : job.walker.nextNode()
-        job.rootPending = false
+        node = nextNode(job)
       }
       visited += 1
-      if (node) writes += processNode(node)
-      else if (priority) {
+      if (node) {
+        job.skipChildren = node !== job.root && filterNode(node) === NodeFilter.FILTER_REJECT
+        if (!job.skipChildren) writes += processNode(node)
+      } else if (overlay) {
         overlays.shift()
         queuedOverlays?.delete(job.root as Element)
-      }
-      else current = undefined
+      } else current = undefined
     }
+    if (signal.aborted) return
     options.flushWrites?.()
-    if (!current && !roots.length && !overlays.length) {
-      options.onIdle?.()
-      return
-    }
-    if (timer === undefined) timer = setTimeout(step, 0)
+    if (!signal.aborted && !current && !roots.length && !overlays.length) options.onIdle?.()
   }
 
-  function step(): void {
-    timer = undefined
-    drain(false)
+  function schedule(priority: 'user-visible' | 'background'): void {
+    if (scheduled.has(priority)) return
+    const overlay = priority === 'user-visible'
+    const hasWork = (): boolean => overlay ? overlays.length > 0 : current !== undefined || roots.length > 0
+    if (!hasWork()) return
+    const { signal } = tasks
+    scheduled.add(priority)
+    runTaskSlices(priority, () => {
+      if (hasWork()) drain(overlay)
+      if (signal.aborted) return false
+      if (hasWork()) return true
+      scheduled.delete(priority)
+      return false
+    }, signal, overlay ? 'microtask' : 'timer')
   }
 
   function expedite(root: Element, immediate = false): void {
@@ -146,16 +172,10 @@ export function createDomScanner(options: {
     if (immediate && !draining) {
       overlays.unshift(job)
       drain(true, job)
-      return
+    } else {
+      overlays.push(job)
     }
-    overlays.push(job)
-    if (pendingMicrotask) return
-    const ticket = pendingMicrotask = {}
-    queueMicrotask(() => {
-      if (pendingMicrotask !== ticket) return
-      pendingMicrotask = undefined
-      drain(true)
-    })
+    schedule('user-visible')
   }
 
   function queueRoot(root: Node): void {
@@ -179,7 +199,7 @@ export function createDomScanner(options: {
       } else {
         roots.push(makeJob(root))
       }
-      if (timer === undefined) timer = setTimeout(step, 0)
+      schedule('background')
   }
 
   return {
@@ -188,20 +208,18 @@ export function createDomScanner(options: {
       queueRoot(root)
     },
     cancel() {
-      if (timer !== undefined) {
-        clearTimeout(timer)
-        timer = undefined
-      }
+      tasks.abort()
+      tasks = new AbortController()
+      scheduled.clear()
       roots.length = 0
       overlays.length = 0
       queuedOverlays = undefined
       openParents = new WeakSet()
       checkSurface = createSurfaceCheck()
-      pendingMicrotask = undefined
       current = undefined
     },
     get busy() {
-      return timer !== undefined || current !== undefined || roots.length > 0 || overlays.length > 0
+      return current !== undefined || roots.length > 0 || overlays.length > 0
     },
   }
 }

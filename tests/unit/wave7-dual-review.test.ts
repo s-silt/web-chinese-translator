@@ -277,6 +277,7 @@ describe('Wave 7 dual-review regressions', () => {
 
     const doc = document.implementation.createHTMLDocument('swap')
     const mark = createInstanceMark(doc, 'test123')
+    mark.setHidden(false)
     mark.update(true)
     expect(doc.documentElement.getAttribute(mark.name)).toBe('')
     const newHtml = doc.createElement('html')
@@ -285,6 +286,14 @@ describe('Wave 7 dual-review regressions', () => {
     await Promise.resolve()
     await Promise.resolve()
     expect(newHtml.getAttribute(mark.name)).toBe('')
+    mark.setHidden(true)
+    const parkedRoot = doc.createElement('html')
+    doc.removeChild(newHtml)
+    doc.appendChild(parkedRoot)
+    await Promise.resolve()
+    expect(parkedRoot.hasAttribute(mark.name)).toBe(false)
+    mark.setHidden(false)
+    expect(parkedRoot.getAttribute(mark.name)).toBe('')
     mark.disconnect()
   })
 

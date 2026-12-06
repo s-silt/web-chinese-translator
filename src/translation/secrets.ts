@@ -4,6 +4,7 @@ import { normalizeCustomHeaders } from './request-options'
 const SECRETS_DB = 'web-translator-secrets'
 const SECRETS_STORE = 'secrets'
 const API_KEY_RECORD = 'apiKey'
+const ASR_API_KEY_RECORD = 'asrApiKey'
 const CUSTOM_HEADERS_RECORD = 'customHeaders'
 const DB_VERSION = 1
 const UUID_PATTERN = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/
@@ -134,12 +135,16 @@ export function readStoredApiKey(): Promise<StoredApiKey> {
   })
 }
 
-export function writeStoredApiKey(value: StoredApiKey): Promise<void> {
+function writeSecretRecord(record: string, value: StoredApiKey | BoundCustomHeaders): Promise<void> {
   return withStore<void>('readwrite', (store) => {
-    if (value === undefined) store.delete(API_KEY_RECORD)
-    else store.put(value, API_KEY_RECORD)
+    if (value === undefined) store.delete(record)
+    else store.put(value, record)
     return () => undefined
   })
+}
+
+export function writeStoredApiKey(value: StoredApiKey): Promise<void> {
+  return writeSecretRecord(API_KEY_RECORD, value)
 }
 
 export function credentialOrigin(baseUrl: string): string {
@@ -192,11 +197,7 @@ export function readStoredCustomHeaders(): Promise<BoundCustomHeaders | undefine
 }
 
 export function writeStoredCustomHeaders(value: BoundCustomHeaders | undefined): Promise<void> {
-  return withStore<void>('readwrite', (store) => {
-    if (value === undefined) store.delete(CUSTOM_HEADERS_RECORD)
-    else store.put(value, CUSTOM_HEADERS_RECORD)
-    return () => undefined
-  })
+  return writeSecretRecord(CUSTOM_HEADERS_RECORD, value)
 }
 
 export async function readCustomHeaders(baseUrl: string, revision: string): Promise<Readonly<Record<string, string>>> {
@@ -227,12 +228,51 @@ export async function readApiKey(baseUrl: string): Promise<string> {
   return value.key
 }
 
-export async function writeApiKey(value: string, baseUrl: string): Promise<void> {
+function bindApiKey(value: string, baseUrl: string): BoundApiKey {
   const origin = credentialOrigin(baseUrl)
   if (origin === '') throw new Error('请先配置接口地址')
-  await writeStoredApiKey({ key: validateApiKey(value), origin })
+  return { key: validateApiKey(value), origin }
+}
+
+export async function writeApiKey(value: string, baseUrl: string): Promise<void> {
+  await writeStoredApiKey(bindApiKey(value, baseUrl))
 }
 
 export function clearApiKey(): Promise<void> {
   return writeStoredApiKey(undefined)
+}
+
+function parseStoredAsrApiKey(value: unknown): BoundApiKey | undefined {
+  if (value === undefined) return undefined
+  if (
+    !isPlainRecord(value) || typeof value.key !== 'string' || typeof value.origin !== 'string' ||
+    value.origin === '' || credentialOrigin(value.origin) !== value.origin || validateApiKey(value.key) !== value.key
+  ) {
+    throw new Error('无法读取已保存的语音识别密钥')
+  }
+  return { key: value.key, origin: value.origin }
+}
+
+export function readStoredAsrApiKey(): Promise<BoundApiKey | undefined> {
+  return withStore('readonly', (store) => {
+    const request = store.get(ASR_API_KEY_RECORD)
+    return () => parseStoredAsrApiKey(request.result)
+  })
+}
+
+export async function writeStoredAsrApiKey(value: BoundApiKey | undefined): Promise<void> {
+  await writeSecretRecord(ASR_API_KEY_RECORD, parseStoredAsrApiKey(value))
+}
+
+export async function readAsrApiKey(baseUrl: string): Promise<string> {
+  const stored = await readStoredAsrApiKey()
+  if (stored === undefined) return ''
+  if (stored.origin !== credentialOrigin(baseUrl)) {
+    throw new Error('语音识别接口来源已改变，请重新输入或删除旧密钥')
+  }
+  return stored.key
+}
+
+export async function writeAsrApiKey(value: string, baseUrl: string): Promise<void> {
+  await writeStoredAsrApiKey(bindApiKey(value, baseUrl))
 }
