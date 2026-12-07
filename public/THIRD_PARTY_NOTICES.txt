@@ -157,8 +157,8 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
 ----------------------------------------------------------------------
-Training & Evaluation Data Notices
-==================================
+Training & Evaluation Corpus Notices
+====================================
 
 Tatoeba Corpus — Tatoeba contributors
 Source: https://tatoeba.org

@@ -3,7 +3,7 @@
     "message": "网页汉化助手"
   },
   "extDescription": {
-    "message": "本地汉化 GitHub 与 101 个常用网站界面；自选模型接口，支持 30 种语言网页、划词、输入与音视频字幕翻译"
+    "message": "本地汉化 GitHub 与 101 个常用网站界面；自选模型接口，支持 30 种语言网页、划词、输入、音视频双语同传与外语学习"
   },
   "extDescriptionFirefox": {
     "message": "使用本地词库与自定义规则，将 GitHub 页面界面翻译成中文。"

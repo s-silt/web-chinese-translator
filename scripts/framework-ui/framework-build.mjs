@@ -1,6 +1,6 @@
 /** Build fixture assets with private framework dependencies, separate from the extension manifest.
  * bun scripts/framework-ui/framework-build.mjs <dependency-root> <asset-directory>
- * Each dependency-root/{react18,react19,vue,turbo} contains its own real version, see framework-cloud.py.
+ * Each dependency-root/{react18,react19,vue,turbo} contains its own real framework version.
  */
 import { build } from 'esbuild'
 import { readFile, writeFile, mkdir } from 'node:fs/promises'

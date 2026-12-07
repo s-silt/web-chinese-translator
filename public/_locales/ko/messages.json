@@ -3,7 +3,7 @@
     "message": "웹 번역 도우미"
   },
   "extDescription": {
-    "message": "로컬 사전으로 GitHub 및 101개 사이트 UI를 번역하고, 자체 API로 30개 언어 웹페이지·선택·입력·동영상 및 실시간 자막을 번역합니다."
+    "message": "로컬 사전으로 GitHub 및 101개 사이트 UI를 번역하고, 자체 API로 30개 언어 웹페이지·선택·입력·동영상/실시간 자막 번역과 어학 학습을 지원합니다."
   },
   "extDescriptionFirefox": {
     "message": "로컬 사전과 사용자 지정 규칙으로 GitHub UI를 중국어로 번역합니다."
