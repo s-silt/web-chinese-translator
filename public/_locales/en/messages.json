@@ -3,7 +3,7 @@
     "message": "Web Chinese Translator"
   },
   "extDescription": {
-    "message": "Offline UI dictionaries for GitHub & 101 sites; 30-language page, draft, selection & video/live captions via your own API."
+    "message": "Offline UI dictionaries for GitHub & 101 sites; 30-language page, input, video/live captions & learning tools via your own API."
   },
   "extDescriptionFirefox": {
     "message": "Translate GitHub interfaces into Chinese with local dictionaries and custom rules."

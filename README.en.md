@@ -42,7 +42,7 @@ Page text ──► Authorized site + Configured endpoint ──► Your model e
 ## Quick Start
 
 1. Recommended: install on Chrome from the [Chrome Web Store](https://chromewebstore.google.com/detail/gbjmhoaejahffdnefecjfgkoifggpdhe) for automatic updates.
-2. [Releases](https://github.com/s-silt/web-chinese-translator/releases/latest) only provides `web-chinese-translator-<version>-chrome.crx` and the `SHA256SUMS.txt` checksum file. The CRX package is intended for environments that permit self-hosted extension installation (such as enterprise policy, Linux, or development/testing setups; standard Chrome on Windows and macOS typically restricts sideloading CRX files); regular users should install from the Chrome Web Store.
+2. [Releases](https://github.com/s-silt/web-chinese-translator/releases/latest) only provides `web-chinese-translator-<version>-chrome.crx` and the `SHA256SUMS.txt` checksum file. The CRX package is intended for environments that permit self-hosted extension installation (such as enterprise policy, Linux, or development/testing setups; standard Chrome on Windows and macOS typically restricts sideloading CRX files); regular users should install from the Chrome Web Store. The Firefox build currently includes local GitHub Chinese localization only and is not distributed as a signed XPI in Releases; build it locally with `bun run build:firefox`.
 3. Click "Configure model" or "Model settings" in the popup: choose a provider preset, enter your API Key and model name, and click "Save & connect". The connection badge shows latency or the reason for failure.
 4. Open a supported English webpage and click "Translate this page" in the popup. Enable "Auto-translate this site" for sites you visit often.
 
@@ -56,7 +56,7 @@ Page text ──► Authorized site + Configured endpoint ──► Your model e
 | Translate an online document editor | Enable Input translation and grant access; supported safe plain text is replaced after typing stops, while complex formatting offers preview and copy only |
 | Paste arbitrary text or Markdown | Use Text translation in the popup or webpage floating menu, up to 6000 characters per request; it reuses the existing model configuration and does not restore drafts after the window closes |
 | Long article stops translating midway | Raise "Per-page limit" in Settings, or click "Resume translation" |
-| Add or override UI dictionary entries | "Sites & dictionaries" in Settings; for GitHub, use "GitHub rules" |
+| Add or override UI dictionary entries | "Dictionaries and glossary" in Settings; for GitHub, use "GitHub rules" |
 | Full documentation | [Usage Guide](docs/USAGE.md) (Chinese) |
 
 In-place replacement is currently unsupported in Word for the web and desktop Word; use the text translation window to paste text instead. Editor compatibility depends on the version and document structure. Restoration checks current content and does not overwrite newer drafts with an old replacement record.

@@ -1,5 +1,5 @@
 /** bun scripts/framework-ui/crawler.ts <out-dir> [manifest.json] [--demos-only]
- * See crawler-cloud.py for an isolated Colab execution. Results are checkpointed per page.
+ * Results are checkpointed per page.
  */
 import { mkdirSync, readFileSync, writeFileSync, renameSync } from 'node:fs'
 import { join, resolve } from 'node:path'

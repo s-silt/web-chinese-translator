@@ -35,7 +35,7 @@ bun run test
 | ----------------------------------------------------------- | ---------------------------------------------------------------------------------- |
 | `bun run dev`、`dev:edge`、`dev:firefox`                    | 开发模式，修改后自动重载（Edge、Firefox 仅本地开发，不公开发行）                   |
 | `bun run build`、`build:edge`、`build:firefox`、`build:all` | 构建到 `.output/<浏览器>-mv3/`（仅公开发行 Chrome，其余供本地开发与 CI 兼容构建）  |
-| `bun run zip`、`zip:edge`、`zip:firefox`、`zip:all`         | 打包 zip 到 `.output/`（发布工作流仅运行 `bun run zip` 生成 Chrome 打包中间物）    |
+| `bun run zip`、`zip:edge`、`zip:firefox`、`zip:all`         | 打包 zip 到 `.output/`（发布工作流运行 `bun run zip:all` 并归档三端与源码包工件）  |
 | `bun run pack:crx`                                          | 由 Chrome zip 打包 crx                                                             |
 | `bun run test`、`test:watch`、`coverage`                    | 单元测试（Vitest）、监听模式、覆盖率                                               |
 | `bun run test:e2e`、`test:e2e:live`                         | 端到端测试（Playwright）、线上冒烟，均先构建                                       |
@@ -108,9 +108,9 @@ wxt.config.ts            WXT 配置与 manifest
 
 ## 发布
 
-推送标记 `v<版本>`（与 `package.json` 的 `version` 一致）后，[发布工作流](../.github/workflows/release.yml)依次检查（lint、类型、词典、单元测试）、运行 `bun run zip` 在 `.output/` 生成 Chrome ZIP 打包中间物、用 `bun run pack:crx` 签名生成 CRX，并发布 GitHub 发行版（先建草稿，产物传完后发布）；版本号带 `-`（如 `v1.0.0-beta.1`）时为预发行版。在存储库的「操作」页手动运行时只检查、打包，产物在运行记录的工件里。
+推送标记 `v<版本>`（与 `package.json` 的 `version` 一致）后，[发布工作流](../.github/workflows/release.yml)依次检查（lint、类型、词典、单元测试）、运行 `bun run build:all && bun run zip:all && bun run lint:firefox && ./node_modules/.bin/tsx scripts/preflight.ts` 构建并预检三端产物、用 `bun run pack:crx` 签名生成 CRX，将 `.output/web-chinese-translator-<版本>-{chrome,edge,firefox,sources}.zip` 归档为 Actions 工作流工件 `store-packages-<版本>`，并发布 GitHub 发行版（先建草稿，产物传完后发布）；版本号带 `-`（如 `v1.0.0-beta.1`）时为预发行版。在存储库的「操作」页手动运行时只检查、打包并归档工作流工件，不创建公开 Release。
 
-当前工作流上传的发行资产仅包含 Chrome CRX 与校验和文件，不再上传 Firefox、Edge、额外源码包或扩展 ZIP；GitHub 按标签自动提供的源码归档仍会保留。Chrome 应用商店上传包可直接从已发布的 `web-chinese-translator-<版本>-chrome.crx` 提取内部 ZIP 负载提交，确保商店版本与 CRX 负载一致。
+公开 GitHub Release 上传的发行资产保持精简契约，仅包含已校验固定扩展 ID 的 Chrome CRX 与 `SHA256SUMS.txt`；GitHub 按标签自动提供的源码归档仍会保留。提审 Chrome、Edge 与 Firefox AMO 时，可直接从对应 Actions 运行记录下载 `store-packages-<版本>` 工件，或从已发布的 `web-chinese-translator-<版本>-chrome.crx` 校验并提取内部 ZIP 负载提交 Chrome 应用商店。
 
 | 产物                                         | 说明                                                                               |
 | -------------------------------------------- | ---------------------------------------------------------------------------------- |

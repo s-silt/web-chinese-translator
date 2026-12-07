@@ -7,7 +7,7 @@ import { packTablesPlugin } from './scripts/pack-tables'
 import { stripVueStaticContentPlugin, VUE_COMPILER_OPTIONS } from './scripts/strip-vue-static-content'
 
 /** 本项目 Firefox 扩展 ID；上架 AMO 后不可更改 */
-const GECKO_ID = '{4f5a7e2d-8b39-4c64-b87b-64cf6ba2987f}'
+const GECKO_ID = '{ca6c9efb-1c42-4d16-a4de-696758c81d7e}'
 
 /** 扩展生效的站点（含 GitHub 状态页），与 src/shared/github.ts 保持一致 */
 export const GITHUB_ORIGINS = ['https://github.com/*', 'https://gist.github.com/*', 'https://www.githubstatus.com/*']
@@ -26,13 +26,62 @@ export const SOURCES = [
   'LICENSE',
 ]
 
+/** 纯离线实验、语料训练与词表批处理脚本子目录（构建期不依赖，不收入 AMO sources.zip） */
+const EXCLUDED_SOURCE_DIRS = new Set([
+  'scripts/colab-opt',
+  'scripts/dict-pro',
+  'scripts/framework-ui',
+  'scripts/lang-learn',
+  'scripts/video-trans',
+])
+
+/** 纯离线采集、压测、E2E 运行器与内部设计草稿（不收入 AMO sources.zip） */
+const EXCLUDED_SOURCE_FILES = new Set([
+  'scripts/bench.ts',
+  'scripts/content.ts',
+  'scripts/coverage.ts',
+  'scripts/harvest.ts',
+  'scripts/harvest-extract.ts',
+  'scripts/harvest-urls.json',
+  'scripts/loc.ts',
+  'scripts/run-e2e.mjs',
+  'docs/ui-redesign.md',
+])
+
 /**
- * 源码包不收的路径，同 WXT 打包源码的默认排除：任一段以 . 开头（含输出目录 .output）、node_modules、__tests__、
- * 测试文件（*.test.*、*.spec.*）、web-ext.config.ts。计算构建标识时同样跳过，审核者解压源码包后算出的相同
+ * Firefox 构建跳过的仅 Chromium 入口文件：WXT 打包 Firefox sources.zip 时自动过滤 skippedEntrypoints，
+ * 计算构建标识时同步跳过，确保主仓与解压后的 sources.zip 构建出完全一致的 __GCN_BUILD_ID__
+ */
+const FIREFOX_SKIPPED_ENTRYPOINTS = new Set([
+  'src/entrypoints/input-frame.ts',
+  'src/entrypoints/offscreen/index.html',
+  'src/entrypoints/translate/index.html',
+  'src/entrypoints/web-translate.ts',
+])
+
+/** 供 zip.excludeSources 使用的源码包附加排除规则 */
+export const EXCLUDED_SOURCE_GLOBS = [
+  ...[...EXCLUDED_SOURCE_DIRS].map((dir) => `${dir}/**`),
+  ...EXCLUDED_SOURCE_FILES,
+]
+
+/**
+ * 源码包不收的路径，同 WXT 打包源码的默认排除（任一段以 . 开头、node_modules、__tests__、
+ * 测试文件 *.test.* / *.spec.*、web-ext.config.ts、Firefox 跳过的入口）及离线实验脚本与内部设计草稿。
+ * 计算构建标识时同样跳过，审核者解压源码包后算出的相同
  */
 export function excludedFromSources(path: string): boolean {
-  const segments = path.split('/')
+  const normalized = path.replaceAll('\\', '/')
+  const segments = normalized.split('/')
   const name = segments.at(-1) ?? ''
+  if (
+    EXCLUDED_SOURCE_FILES.has(normalized) ||
+    FIREFOX_SKIPPED_ENTRYPOINTS.has(normalized) ||
+    EXCLUDED_SOURCE_DIRS.has(normalized) ||
+    (segments.length >= 2 && EXCLUDED_SOURCE_DIRS.has(`${segments[0]}/${segments[1]}`))
+  ) {
+    return true
+  }
   return (
     segments.some((segment) => segment.startsWith('.') || segment === 'node_modules' || segment === '__tests__') ||
     /\.(test|spec)\./.test(name) ||
@@ -174,6 +223,7 @@ export default defineConfig({
   },
   zip: {
     includeSources: SOURCES,
+    excludeSources: EXCLUDED_SOURCE_GLOBS,
   },
   webExt: {
     startUrls: ['https://github.com/vuejs/core'],

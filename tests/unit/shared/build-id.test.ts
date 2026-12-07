@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto'
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import type { BuildOutput, ConfigEnv, ResolvedPublicFile, UserManifest, UserManifestFn, Wxt } from 'wxt'
@@ -30,12 +30,39 @@ describe('构建标识（wxt.config.ts）', () => {
     'scripts/harvest.spec.mjs',
     'web-ext.config.ts',
     'src/web-ext.config.ts',
+    'scripts/colab-opt/align.py',
+    'scripts/dict-pro/translate.py',
+    'scripts/framework-ui/crawler.ts',
+    'scripts/lang-learn/train-langid.py',
+    'scripts/video-trans/colab-asr-server.py',
+    'scripts/bench.ts',
+    'docs/ui-redesign.md',
+    'src/entrypoints/input-frame.ts',
+    'src/entrypoints/web-translate.ts',
   ])('与 WXT 源码包相同的排除项：%s', async (path) => {
     const { excludedFromSources } = await loadConfig()
     expect(excludedFromSources(path)).toBe(true)
   })
 
-  it.each(['src/entrypoints/content.ts', 'public/_locales/en/messages.json', 'src/core/latest.ts', 'LICENSE'])(
+  it.each([
+    'src/entrypoints/content.ts',
+    'public/_locales/en/messages.json',
+    'src/core/latest.ts',
+    'scripts/pack-tables.ts',
+    'scripts/strip-vue-static-content.ts',
+    'scripts/preflight.ts',
+    'scripts/check-locale.ts',
+    'scripts/check-parity.ts',
+    'scripts/locale-source-check.ts',
+    'scripts/locale-wiring.ts',
+    'scripts/pack-crx.ts',
+    'scripts/crx.ts',
+    'scripts/render-icons.ts',
+    'scripts/icon-raster.ts',
+    'scripts/data/simplified-only.ts',
+    'docs/PRIVACY.md',
+    'LICENSE',
+  ])(
     '收入：%s',
     async (path) => {
       const { excludedFromSources } = await loadConfig()
@@ -73,9 +100,27 @@ describe('构建标识（wxt.config.ts）', () => {
     }
   })
 
-  it('源码包与构建标识用同一份路径列表', async () => {
-    const { default: config, SOURCES } = await loadConfig()
+  it('源码包与构建标识用同一份路径列表与排除规则', async () => {
+    const { default: config, EXCLUDED_SOURCE_GLOBS, SOURCES } = await loadConfig()
     expect(config.zip?.includeSources).toBe(SOURCES)
+    expect(config.zip?.excludeSources).toBe(EXCLUDED_SOURCE_GLOBS)
+  })
+
+  it('所有声明排除 Firefox 的入口文件均被 excludedFromSources 同步跳过，防止 sources.zip 构建标识漂移', async () => {
+    const { excludedFromSources } = await loadConfig()
+    const walkEntries = (dir: string): string[] =>
+      readdirSync(dir, { withFileTypes: true }).flatMap((entry) => {
+        const rel = `${dir}/${entry.name}`
+        return entry.isDirectory() ? walkEntries(rel) : [rel]
+      })
+    for (const rel of walkEntries('src/entrypoints')) {
+      if (!/\.(ts|html)$/.test(rel)) continue
+      const text = readFileSync(rel, 'utf8')
+      const skipsFirefox =
+        /exclude:\s*\[[^\]]*['"]firefox['"]/.test(text) ||
+        /name=["'](?:wxt|manifest)\.exclude["'][^>]*firefox/i.test(text)
+      expect(excludedFromSources(rel), rel).toBe(skipsFirefox)
+    }
   })
 
   it('GCN_BUILD_ID 可覆盖；同一次构建的各步骤共用第一次的结果', async () => {
@@ -112,8 +157,13 @@ describe('清单权限', () => {
       browser === 'firefox' ? [] : ['https://*/*', 'http://*/*'],
     )
     // 网页翻译功能只在 Chromium 构建里：翻译/恢复本页与翻译选中文字两条命令，描述走 _locales
-    if (browser === 'firefox') expect(manifest.commands).toBeUndefined()
-    else {
+    if (browser === 'firefox') {
+      expect(manifest.commands).toBeUndefined()
+      expect(manifest.browser_specific_settings?.gecko?.id).toMatch(
+        /^\{[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}\}$/,
+      )
+      expect(manifest.browser_specific_settings?.gecko?.id).not.toBe('{4f5a7e2d-8b39-4c64-b87b-64cf6ba2987f}')
+    } else {
       expect(Object.keys(manifest.commands ?? {})).toEqual(['toggle-page-translation', 'translate-selection'])
       expect(manifest.commands?.['toggle-page-translation']).toEqual({
         suggested_key: { default: 'Alt+T' },

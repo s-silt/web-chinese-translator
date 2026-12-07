@@ -1,6 +1,6 @@
 """Train the 30-language short-text detector shipped in src/translation/language-detect-model.ts.
 
-Runs on Colab (see scripts/lang-learn/cloud-runner.py). Data: Tatoeba per-language exports (CC-BY 2.0 FR).
+Data: Tatoeba per-language exports (CC-BY 2.0 FR).
 Train and holdout come from disjoint sentence IDs; holdout additionally gets a "chat draft" variant
 (lowercased, punctuation stripped, 1–3 sentences joined). The scorer evaluated here is the exact
 algorithm implemented in language-detect.ts: script family first, then integer feature votes.
@@ -11,6 +11,7 @@ import collections
 import gzip
 import json
 import math
+import os
 import random
 import sys
 import unicodedata
@@ -21,7 +22,7 @@ import regex
 
 OUT = Path(sys.argv[1] if len(sys.argv) > 1 else "out")
 OUT.mkdir(parents=True, exist_ok=True)
-CACHE = Path("/content/wct-lang-learn/cache")
+CACHE = Path(os.environ.get("WCT_LANGID_CACHE") or (sys.argv[2] if len(sys.argv) > 2 else ".harvest/lang-learn/cache"))
 CACHE.mkdir(parents=True, exist_ok=True)
 random.seed(20261205)
 

@@ -1,4 +1,4 @@
-# 推送 v* 标签：检查、打包，创建 GitHub Release；手动运行：检查、打包（xpi 不签名），产物在运行记录的 Artifacts 里
+# 推送 v* 标签：检查、三端构建打包并归档工件，创建 GitHub Release；手动运行：检查、构建打包并归档工作流工件
 name: 发布
 
 on:
@@ -57,8 +57,12 @@ jobs:
           bun run check:locale --locale=zh-TW
           bun run test
 
-      - name: 打包 zip
-        run: bun run zip
+      - name: 构建、打包与制品预检
+        run: |
+          bun run build:all
+          bun run zip:all
+          bun run lint:firefox
+          ./node_modules/.bin/tsx scripts/preflight.ts
 
       - name: 打包 crx
         env:
@@ -73,7 +77,6 @@ jobs:
           mkdir -p "$OUT"
           cp ".output/web-chinese-translator-$VERSION-chrome.crx" "$OUT/"
 
-      # 先建 Release 草稿：签名后的 xpi 立即存进去，重跑时沿用（AMO 同一版本号只能提交一次）
       - name: 创建 Release 草稿
         if: env.RELEASE == 'true'
         env:
@@ -87,37 +90,6 @@ jobs:
             gh release create "$GITHUB_REF_NAME" "${flags[@]}"
           fi
 
-      - name: 打包 xpi
-        if: false
-        env:
-          VERSION: ${{ steps.version.outputs.version }}
-          GH_TOKEN: ${{ github.token }}
-          GH_REPO: ${{ github.repository }}
-        run: |
-          name="web-chinese-translator-$VERSION-firefox.xpi"
-          xpi="$OUT/$name"
-          unsigned() {
-            echo "::$1 title=xpi::$2，xpi 未签名"
-            cp "$OUT/web-chinese-translator-$VERSION-firefox.zip" "$xpi"
-          }
-          if [ "$RELEASE" = true ] && gh release download "$GITHUB_REF_NAME" --pattern "$name" --dir "$OUT" 2> /dev/null &&
-            unzip -l "$xpi" | grep -q -E 'META-INF/(cose\.sig|mozilla\.rsa)'; then
-            echo "沿用 Release 中已签名的 $name"
-          elif [ "$RELEASE" != true ]; then
-            unsigned notice 手动运行
-          elif [[ "$VERSION" == *-* ]]; then
-            # Firefox 的版本号去掉 - 之后的部分（1.0.0-beta.1 → 1.0.0），签名会占用正式版的版本号
-            unsigned warning 预发布版本
-          elif [ -z "$WEB_EXT_API_KEY" ] || [ -z "$WEB_EXT_API_SECRET" ]; then
-            unsigned warning '未配置 AMO_JWT_ISSUER、AMO_JWT_SECRET'
-          else
-            # 自行分发（unlisted）：提交 AMO 签名，下载签名包后立即存进 Release 草稿
-            bunx web-ext sign --channel unlisted --source-dir .output/firefox-mv3 --artifacts-dir .output/signed \
-              --upload-source-code "$OUT/web-chinese-translator-$VERSION-sources.zip"
-            mv .output/signed/*.xpi "$xpi"
-            gh release upload "$GITHUB_REF_NAME" "$xpi" --clobber
-          fi
-
       - name: 校验和
         working-directory: ${{ env.OUT }}
         run: |
@@ -129,6 +101,17 @@ jobs:
         with:
           name: web-chinese-translator-${{ steps.version.outputs.version }}
           path: ${{ env.OUT }}/
+          if-no-files-found: error
+
+      - name: 归档三端商店包与源码包
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: store-packages-${{ steps.version.outputs.version }}
+          path: |
+            .output/web-chinese-translator-${{ steps.version.outputs.version }}-chrome.zip
+            .output/web-chinese-translator-${{ steps.version.outputs.version }}-edge.zip
+            .output/web-chinese-translator-${{ steps.version.outputs.version }}-firefox.zip
+            .output/web-chinese-translator-${{ steps.version.outputs.version }}-sources.zip
           if-no-files-found: error
 
       - name: 发布 Release
