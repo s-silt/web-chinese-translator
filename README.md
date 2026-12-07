@@ -88,4 +88,6 @@ bun run build      # 加载 .output/chrome-mv3
 
 ## 致谢与许可
 
-术语参照 [GitHub 官方中文文档](https://docs.github.com/zh) 与 [Pro Git 中文版](https://git-scm.com/book/zh/v2)。[MIT](LICENSE) © 2026 github-chinese contributors、web-chinese-translator contributors；第三方许可见 [THIRD_PARTY_NOTICES.txt](public/THIRD_PARTY_NOTICES.txt)。
+GitHub 界面汉化源于上游开源项目 [setube/github-chinese](https://github.com/setube/github-chinese)（MIT），术语参照 [GitHub 官方中文文档](https://docs.github.com/zh) 与 [Pro Git 中文版](https://git-scm.com/book/zh/v2)；语种识别统计特征训练自 [Tatoeba](https://tatoeba.org) 语料库（[CC-BY 2.0 FR](https://creativecommons.org/licenses/by/2.0/fr/)）。[MIT](LICENSE) © 2026 github-chinese contributors、web-chinese-translator contributors；第三方许可与数据声明见 [THIRD_PARTY_NOTICES.txt](public/THIRD_PARTY_NOTICES.txt)。
+
+商标免责声明：本扩展为独立第三方开源项目，与 GitHub、YouTube、Notion、TradingView 等所列任何网站或品牌均无官方隶属、合作或背书关系。

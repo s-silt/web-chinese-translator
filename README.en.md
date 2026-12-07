@@ -88,4 +88,6 @@ Requires Bun 1.3+ and Node.js 22.13+. Read the [Glossary](docs/GLOSSARY.md) (Chi
 
 ## Credits & License
 
-Terminology references [GitHub Official Chinese Docs](https://docs.github.com/zh) and [Pro Git (Chinese Edition)](https://git-scm.com/book/zh/v2). [MIT](LICENSE) © 2026 github-chinese contributors, web-chinese-translator contributors; third-party notices are in [THIRD_PARTY_NOTICES.txt](public/THIRD_PARTY_NOTICES.txt).
+GitHub UI localization builds upon the upstream open-source project [setube/github-chinese](https://github.com/setube/github-chinese) (MIT), with terminology referencing [GitHub Official Chinese Docs](https://docs.github.com/zh) and [Pro Git (Chinese Edition)](https://git-scm.com/book/zh/v2); statistical language-identification features were trained offline from the [Tatoeba](https://tatoeba.org) corpus ([CC-BY 2.0 FR](https://creativecommons.org/licenses/by/2.0/fr/)). [MIT](LICENSE) © 2026 github-chinese contributors, web-chinese-translator contributors; third-party software and training/evaluation data notices are in [THIRD_PARTY_NOTICES.txt](public/THIRD_PARTY_NOTICES.txt).
+
+Trademark Disclaimer: This extension is an independent third-party open-source project and has no official affiliation, partnership, or endorsement with GitHub, YouTube, Notion, TradingView, or any other listed website or brand.

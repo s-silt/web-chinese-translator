@@ -160,7 +160,7 @@ describe.skipIf(!App)('设置页组件', () => {
     it('关于：GitHub 存储库地址，在新标签页打开', async () => {
       const wrapper = await render()
       const about = section(wrapper, '关于')
-      expect(about.findAll('dt').map((item) => item.text())).toEqual(['GitHub 汉化上游'])
+      expect(about.findAll('dt').map((item) => item.text())).toEqual(['GitHub 存储库'])
       const link = about.get('dd a')
       expect(link.attributes('href')).toBe(REPOSITORY_URL)
       expect(link.attributes('target')).toBe('_blank')
@@ -169,8 +169,8 @@ describe.skipIf(!App)('设置页组件', () => {
     })
 
     it.each([
-      ['en', 'Web Chinese Translator', ['GitHub rules', 'Excluded paths (GitHub)', 'Custom entries (GitHub)'], 'Upstream (github-chinese)'],
-      ['zh-TW', '網頁漢化助手', ['GitHub 規則', '排除路徑（GitHub）', '自訂詞條（GitHub）'], 'GitHub 漢化上游'],
+      ['en', 'Web Chinese Translator', ['GitHub rules', 'Excluded paths (GitHub)', 'Custom entries (GitHub)'], 'GitHub repository'],
+      ['zh-TW', '網頁漢化助手', ['GitHub 規則', '排除路徑（GitHub）', '自訂詞條（GitHub）'], 'GitHub 儲存庫'],
     ] as const)('界面语言随设置（如在弹出页修改）切换：%s', async (uiLanguage, title, sections, repository) => {
       const wrapper = await render()
       await updateSettings({ uiLanguage })

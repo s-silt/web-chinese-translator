@@ -67,7 +67,7 @@ def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("packet", type=Path)
     parser.add_argument("output", type=Path)
-    parser.add_argument("--model", default="Qwen/Qwen2.5-3B-Instruct")
+    parser.add_argument("--model", default="Qwen/Qwen2.5-7B-Instruct")
     parser.add_argument("--batch", type=int, default=8)
     args = parser.parse_args()
     if args.batch < 1 or not torch.cuda.is_available():

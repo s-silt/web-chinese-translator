@@ -6,7 +6,7 @@ Each is reproduced here with its license text.
 
 ----------------------------------------------------------------------
 vue (and its scoped packages @vue/runtime-dom, @vue/runtime-core,
-@vue/reactivity, @vue/shared) — version 3.5.44
+@vue/reactivity, @vue/shared) — version 3.5.45
 License: MIT
 
 Copyright (c) 2018-present, Yuxi (Evan) You
@@ -53,7 +53,7 @@ LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
 THE SOFTWARE.
 ----------------------------------------------------------------------
-wxt runtime shims (bundled into the extension build) — WXT 0.21.x
+wxt runtime shims (bundled into the extension build) — WXT 0.21.5
 
 @wxt-dev/storage — version 1.3.0
 License: MIT
@@ -155,3 +155,22 @@ AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
 LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
+
+----------------------------------------------------------------------
+Training & Evaluation Data Notices
+==================================
+
+Tatoeba Corpus — Tatoeba contributors
+Source: https://tatoeba.org
+License: Creative Commons Attribution 2.0 France (CC-BY 2.0 FR)
+License URL: https://creativecommons.org/licenses/by/2.0/fr/
+
+- The statistical language-identification feature weights in
+  src/translation/language-detect-model.ts were trained offline from the
+  Tatoeba corpus (https://tatoeba.org); no raw corpus sentences are bundled
+  in the extension build.
+- The offline evaluation sentences in
+  tests/fixtures/lang-learn/holdout-sample.json originate from Tatoeba
+  contributors and are provided under the Creative Commons Attribution 2.0
+  France (CC-BY 2.0 FR, https://creativecommons.org/licenses/by/2.0/fr/)
+  license.
