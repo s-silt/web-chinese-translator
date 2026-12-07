@@ -46,6 +46,7 @@ export const captionMessages = {
 const TW_OVERRIDES: Partial<Messages> = {
   ...(import.meta.env?.BROWSER === 'firefox' ? {} as typeof captionMessages : captionMessages),
   optFlowAppearance: '語言與外觀',
+  githubRepository: 'GitHub 儲存庫',
   optFlowWeb: '網頁與輸入文字翻譯',
   optFlowVideo: '影片、直播與同步口譯',
   wtProfileNameLabel: '設定檔名稱',
