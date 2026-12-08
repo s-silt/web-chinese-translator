@@ -44,10 +44,16 @@ import {
   type MessageSender,
 } from './background-sender'
 import {
+  canContinueManualRoute,
   clearManualPages,
   expireNavigatedManualPage,
+  extendManualOriginGrant,
   getManualPageGrant,
+  hasActiveManualDocumentSession,
+  hasActiveManualOriginSession,
+  pauseManualPageSession,
   putManualPageGrant,
+  resumeManualPageSession,
   revokeManualPageGrant,
   sameManualPage,
   type ManualPageGrant,
@@ -198,7 +204,17 @@ function reportError(error: unknown): void {
   reportBackgroundError('background', error)
 }
 
-async function readTopDocument(tabId: number): Promise<SelectionDocument | undefined> {
+type TopDocumentState =
+  | { readonly status: 'ok'; readonly doc: SelectionDocument }
+  | { readonly status: 'no-permission' }
+  | { readonly status: 'unavailable' }
+
+function isMissingHostPermissionError(error: unknown): boolean {
+  const message = error instanceof Error ? error.message : String(error)
+  return /Cannot access contents of|Missing host permission|ExtensionsSettings policy/i.test(message)
+}
+
+async function readTopDocumentState(tabId: number): Promise<TopDocumentState> {
   try {
     const results = await browser.scripting.executeScript({
       target: { tabId, frameIds: [0] },
@@ -206,25 +222,100 @@ async function readTopDocument(tabId: number): Promise<SelectionDocument | undef
     })
     const item = results.find((entry) => entry.frameId === 0)
     if (item === undefined || typeof item.documentId !== 'string' || item.documentId === '' ||
-      typeof item.result !== 'string' || item.result.length > 8192 || normalizeOrigin(item.result) === '') return undefined
-    return { frameId: 0, documentId: item.documentId, url: item.result }
-  } catch {
-    return undefined
+      typeof item.result !== 'string' || item.result.length > 8192 || normalizeOrigin(item.result) === '') {
+      return { status: 'unavailable' }
+    }
+    return { status: 'ok', doc: { frameId: 0, documentId: item.documentId, url: item.result } }
+  } catch (error) {
+    return isMissingHostPermissionError(error) ? { status: 'no-permission' } : { status: 'unavailable' }
   }
 }
 
-async function pageGrantCurrent(grant: ManualPageGrant): Promise<boolean> {
-  const top = await readTopDocument(grant.tabId)
-  if (top === undefined || top.documentId !== grant.documentId || !sameManualPage(top.url, grant.url) ||
-    pageModelPolicy(top.url) === 'selection-only') return false
-  return (await getManualPageGrant(grant.tabId, grant.documentId, grant.url))?.id === grant.id
+async function readTopDocument(tabId: number): Promise<SelectionDocument | undefined> {
+  const state = await readTopDocumentState(tabId)
+  return state.status === 'ok' ? state.doc : undefined
 }
 
-async function manualPageAllowed(sender: MessageSender): Promise<boolean> {
-  if (!fromOurContent(sender) || typeof sender.documentId !== 'string') return false
-  if (pageModelPolicy(sender.url!) === 'selection-only') return false
-  const grant = await getManualPageGrant(sender.tab!.id!, sender.documentId, sender.url!)
-  return grant !== undefined && pageGrantCurrent(grant)
+const MAX_LIVE_MANUAL_DOCS = 64
+const liveManualDocs = new Set<string>()
+const manualContinuationQueues = new Map<number, Promise<void>>()
+
+function rememberLiveManualDoc(tabId: number, documentId: string): void {
+  const key = `${tabId}:${documentId}`
+  liveManualDocs.delete(key)
+  if (liveManualDocs.size >= MAX_LIVE_MANUAL_DOCS) {
+    const oldest = liveManualDocs.values().next().value
+    if (oldest !== undefined) liveManualDocs.delete(oldest)
+  }
+  liveManualDocs.add(key)
+}
+
+function hasLiveManualDoc(tabId: number, documentId: string): boolean {
+  return liveManualDocs.has(`${tabId}:${documentId}`)
+}
+
+function forgetLiveManualDocs(tabId: number): void {
+  const prefix = `${tabId}:`
+  for (const key of liveManualDocs) {
+    if (key.startsWith(prefix)) liveManualDocs.delete(key)
+  }
+}
+
+async function pageGrantCurrent(
+  grant: ManualPageGrant,
+  options?: { readonly expectedUrl?: string; readonly allowBfcacheFallback?: boolean; readonly senderTabUrl?: string },
+): Promise<boolean> {
+  const targetUrl = options?.expectedUrl ?? grant.url
+  const topState = await readTopDocumentState(grant.tabId)
+  if (topState.status === 'ok') {
+    const { doc } = topState
+    if (doc.documentId !== grant.documentId || !sameManualPage(doc.url, targetUrl) ||
+      pageModelPolicy(doc.url) === 'selection-only') return false
+    return (await getManualPageGrant(grant.tabId, grant.documentId, doc.url))?.id === grant.id
+  }
+  if (topState.status === 'no-permission' && options?.allowBfcacheFallback === true) {
+    if (isSensitivePage(targetUrl) || pageModelPolicy(targetUrl) === 'selection-only' ||
+      !sameManualPage(targetUrl, grant.url)) return false
+    if (typeof options.senderTabUrl === 'string' && !matchesBrowserUrl(targetUrl, options.senderTabUrl)) return false
+    return (await getManualPageGrant(grant.tabId, grant.documentId, targetUrl))?.id === grant.id
+  }
+  return false
+}
+
+async function manualPageAllowed(
+  sender: MessageSender,
+  options?: { readonly allowBfcacheFallback?: boolean },
+): Promise<boolean> {
+  if (!fromOurContent(sender) || typeof sender.documentId !== 'string' || typeof sender.url !== 'string') return false
+  if (pageModelPolicy(sender.url) === 'selection-only') return false
+  const tabId = sender.tab!.id!
+  const grant = await getManualPageGrant(tabId, sender.documentId, sender.url)
+  if (grant !== undefined) {
+    return pageGrantCurrent(grant, {
+      expectedUrl: sender.url,
+      allowBfcacheFallback: options?.allowBfcacheFallback === true,
+      senderTabUrl: sender.tab?.url,
+    })
+  }
+  if (isSensitivePage(sender.url)) return false
+  const origin = normalizeOrigin(sender.url)
+  if (origin === '') return false
+  const sameDocSession = await hasActiveManualDocumentSession(tabId, sender.documentId, sender.url)
+  const crossDocSession = !sameDocSession &&
+    (await hasActiveManualOriginSession(tabId, sender.url)) &&
+    (await originAllowed(origin))
+  if (!sameDocSession && !crossDocSession) return false
+  const top = await readTopDocument(tabId)
+  if (
+    top === undefined ||
+    top.documentId !== sender.documentId ||
+    !sameManualPage(top.url, sender.url) ||
+    isSensitivePage(top.url) ||
+    pageModelPolicy(top.url) === 'selection-only'
+  ) {
+    return false
+  }
+  return (await extendManualOriginGrant(tabId, top.documentId, top.url)) !== undefined
 }
 
 function videoPageAllowed(config: TranslationConfig, url: string): boolean {
@@ -354,6 +445,7 @@ async function startPageTranslation(tab: PageTarget): Promise<TranslationReply<'
     if (!resumed.ok) throw new TranslationError(resumed.error)
     const finalFailure = await recheck()
     if (finalFailure !== undefined) throw new TranslationError(finalFailure)
+    rememberLiveManualDoc(tabId, top.documentId)
     return { ok: true }
   } catch (error) {
     if (grant !== undefined) {
@@ -1560,6 +1652,19 @@ function serializeTabAction<T>(tabId: number, task: () => Promise<T>): Promise<T
   return next
 }
 
+async function syncManualSessionAfterAction(
+  tabId: number,
+  action: Extract<TranslationMessage, { type: 'wt:page-action' }>['action'],
+  documentId: string | undefined,
+  url: string | undefined,
+): Promise<void> {
+  if (action === 'restore') {
+    await pauseManualPageSession(tabId).catch(reportError)
+  } else if (action === 'resume') {
+    await resumeManualPageSession(tabId, documentId, url).catch(reportError)
+  }
+}
+
 async function dispatchTabPageAction(
   tabId: number,
   action: Extract<TranslationMessage, { type: 'wt:page-action' }>['action'],
@@ -1583,7 +1688,9 @@ async function dispatchTabPageAction(
     if (!canTryGithub || !isNoReceiverError(error)) return unsupported
   }
   if (!canTryGithub || (action !== 'restore' && action !== 'resume')) {
-    return genericHandled ? { ok: true } : unsupported
+    if (!genericHandled) return unsupported
+    await syncManualSessionAfterAction(tabId, action, documentId, docUrl)
+    return { ok: true }
   }
   try {
     const github = await sendToTabMessage(
@@ -1591,10 +1698,16 @@ async function dispatchTabPageAction(
       { type: 'gcn:page-translation', action, url: docUrl },
       documentId,
     )
-    if (github === undefined && genericHandled) return { ok: true }
-    return isGitHubPageReply(github) ? { ok: true } : unsupported
+    if ((github === undefined && genericHandled) || isGitHubPageReply(github)) {
+      await syncManualSessionAfterAction(tabId, action, documentId, docUrl)
+      return { ok: true }
+    }
+    return unsupported
   } catch (error) {
-    if (genericHandled && isNoReceiverError(error)) return { ok: true }
+    if (genericHandled && isNoReceiverError(error)) {
+      await syncManualSessionAfterAction(tabId, action, documentId, docUrl)
+      return { ok: true }
+    }
     return unsupported
   }
 }
@@ -1662,14 +1775,20 @@ async function forwardPageAction(
     if (again !== undefined) return { ok: false, error: again }
   }
   if (parseGitHubUrl(url) === undefined) {
-    return genericHandled ? { ok: true, legacy: { active: false, paused: false } } : unsupported
+    if (!genericHandled) return unsupported
+    await syncManualSessionAfterAction(tabId, action, documentId, url)
+    return { ok: true, legacy: { active: false, paused: false } }
   }
   try {
     const github = await sendToTabMessage(tabId, { type: 'gcn:page-translation', action, url }, documentId)
     if (!isGitHubPageReply(github)) return unsupported
+    await syncManualSessionAfterAction(tabId, action, documentId, url)
     return { ok: true, legacy: { active: github.active, paused: github.paused } }
   } catch (error) {
-    if (genericHandled && isNoReceiverError(error)) return { ok: true, legacy: { active: false, paused: false } }
+    if (genericHandled && isNoReceiverError(error)) {
+      await syncManualSessionAfterAction(tabId, action, documentId, url)
+      return { ok: true, legacy: { active: false, paused: false } }
+    }
     return unsupported
   }
 }
@@ -1867,6 +1986,15 @@ function verifiedRouteSender(
   )
 }
 
+export async function resolveContentSender(sender: MessageSender): Promise<MessageSender | undefined> {
+  const tabUrl = sender.tab?.url
+  if (fromOurContent(sender) && typeof tabUrl === 'string' && tabUrl !== sender.url) {
+    const check = verifiedRouteSender(sender, tabUrl)
+    return check === undefined ? undefined : check
+  }
+  return sender
+}
+
 async function readVideoTrack(sender: MessageSender): Promise<TranslationReply<'wt:video-track'>> {
   const documentId = sender.documentId
   const tabId = sender.tab?.id
@@ -1967,11 +2095,14 @@ async function dispatch(message: TranslationMessage, sender: MessageSender): Pro
         } satisfies TranslationReply<'wt:page-modes'>
       }
       if (!fromOurContent(sender)) return { ok: false, error: '无权访问' }
+      if (typeof sender.tab?.id === 'number' && typeof sender.documentId === 'string') {
+        rememberLiveManualDoc(sender.tab.id, sender.documentId)
+      }
       const [settings, config, prefs] = await Promise.all([getSettings(), getTranslationConfig(), getLanguagePreferences()])
       const origin = normalizeOrigin(sender.url ?? '')
       if (origin === '') return { ok: false, error: '站点地址无效' }
       const scopeAllowed = isSiteScopeAllowed(sender.url ?? '', config)
-      const manualPage = await manualPageAllowed(sender)
+      const manualPage = await manualPageAllowed(sender, { allowBfcacheFallback: true })
       const siteAuthorized = settings.enabled && scopeAllowed && await originAllowed(origin)
       const allowed = settings.enabled && (siteAuthorized || manualPage) && scopeAllowed
       const hostname = new URL(origin).hostname
@@ -2758,15 +2889,18 @@ function installCommandListener(): void {
  * 语言学习的一次模型调用：沿用页面翻译（scene='page'，须本站已开启自动翻译或手动翻译过）
  * 或输入翻译（scene='input'）的全部放行检查，再以给定提示词请求一次补全。
  */
-export async function learningCompletion(
+export const learningCompletion = /* @__PURE__ */ Object.assign(async function learningCompletion(
   sender: MessageSender,
   scene: 'page' | 'input',
   system: string,
   user: string,
   requestId?: string,
 ): Promise<string> {
-  const url = sender.url ?? ''
   if (sender.tab?.incognito === true || sender.tab?.id === undefined) throw new TranslationError('无权访问')
+  const verifiedSender = await resolveContentSender(sender)
+  if (verifiedSender === undefined) throw new TranslationError(PAGE_CHANGED_ERROR)
+  sender = verifiedSender
+  const url = sender.url ?? ''
   const key = `${assistScope(sender)}:${requestId ?? crypto.randomUUID()}`
   if (requests.has(key)) throw new TranslationError('请求 ID 重复')
   const controller = new TrackedRequest(scene === 'input' ? 'input' : 'auto', url)
@@ -2785,7 +2919,7 @@ export async function learningCompletion(
   } finally {
     if (requests.get(key) === controller) requests.delete(key)
   }
-}
+}, { resolveSender: resolveContentSender })
 
 export function saveInitialLanguageDefaults(patch: Pick<TranslationConfig, 'targetLanguage' | 'inputTargetLanguage'>): Promise<void> {
   return serializeMutation(async () => {
@@ -2794,8 +2928,71 @@ export function saveInitialLanguageDefaults(patch: Pick<TranslationConfig, 'targ
   })
 }
 
+function continueManualSessionInTab(tabId: number, candidateUrl: string): Promise<void> {
+  const prev = manualContinuationQueues.get(tabId) ?? Promise.resolve()
+  const work = prev.catch(() => undefined).then(async () => {
+    if (!canContinueManualRoute(candidateUrl) || !(await hasActiveManualOriginSession(tabId, candidateUrl))) return
+    const [settings, config] = await Promise.all([getSettings(), getTranslationConfig()])
+    if (
+      !settings.enabled ||
+      config.baseUrl === '' ||
+      config.model === '' ||
+      !isSiteScopeAllowed(candidateUrl, config) ||
+      isExcludedSite(candidateUrl, config.excludedHosts)
+    ) {
+      return
+    }
+    const origin = normalizeOrigin(candidateUrl)
+    if (origin === '' || !(await originAllowed(origin)) || !(await endpointAllowed(config.baseUrl))) return
+    const top = await readTopDocument(tabId)
+    if (
+      top === undefined ||
+      normalizeOrigin(top.url) !== origin ||
+      !canContinueManualRoute(top.url) ||
+      !isSiteScopeAllowed(top.url, config) ||
+      isExcludedSite(top.url, config.excludedHosts)
+    ) {
+      return
+    }
+    if (hasLiveManualDoc(tabId, top.documentId) && (await getManualPageGrant(tabId, top.documentId, top.url)) !== undefined) {
+      return
+    }
+    const grant = await extendManualOriginGrant(tabId, top.documentId, top.url)
+    if (grant === undefined) return
+    const refresh: ContentTranslationMessage = { type: 'wt:refresh' }
+    try {
+      const reply = await sendToTabMessage(tabId, refresh, top.documentId)
+      if (isContentTranslationReply(reply, refresh) && reply.ok) {
+        rememberLiveManualDoc(tabId, top.documentId)
+      }
+      return
+    } catch (error) {
+      if (!isNoReceiverError(error)) return
+    }
+    if (typeof browser.scripting?.executeScript !== 'function') return
+    try {
+      await browser.scripting.executeScript({
+        target: { tabId, documentIds: [top.documentId] },
+        files: SITE_SCRIPT_FILES,
+        injectImmediately: true,
+      })
+      rememberLiveManualDoc(tabId, top.documentId)
+      await sendToTabMessage(tabId, refresh, top.documentId).catch(() => undefined)
+    } catch {
+      void 0
+    }
+  })
+  manualContinuationQueues.set(tabId, work)
+  void work.finally(() => {
+    if (manualContinuationQueues.get(tabId) === work) manualContinuationQueues.delete(tabId)
+  })
+  return work
+}
+
 export function installTranslationBackground(): void {
   observedTabUrls.clear()
+  liveManualDocs.clear()
+  manualContinuationQueues.clear()
   videoBackground.install()
   browser.runtime.onMessage.addListener((message: unknown, sender: MessageSender, sendResponse) => {
     if (!isTranslationMessage(message)) {
@@ -2839,6 +3036,7 @@ export function installTranslationBackground(): void {
     if (typeof browser.tabs?.onRemoved?.addListener === 'function') {
       browser.tabs.onRemoved.addListener((tabId) => {
         observedTabUrls.delete(tabId)
+        forgetLiveManualDocs(tabId)
         manualGrants.delete(tabId)
         void revokeManualPageGrant(tabId).catch(reportError)
         abortTabRequests(tabId)
@@ -2849,13 +3047,22 @@ export function installTranslationBackground(): void {
   }
   try {
     if (typeof browser.tabs?.onUpdated?.addListener === 'function') {
-      browser.tabs.onUpdated.addListener((tabId, changeInfo) => {
+      browser.tabs.onUpdated.addListener((tabId, changeInfo, tab) => {
         // 子框架导航也会触发 loading；只按顶层地址变化清票据，同 URL 重载由 documentId 复查拦截。
         if (typeof changeInfo.url === 'string') {
           observedTabUrls.set(tabId, changeInfo.url)
           void expireNavigatedManualPage(tabId, documentFormOfBrowserUrl(changeInfo.url)).catch(reportError)
           const grant = manualGrants.get(tabId)
           if (grant !== undefined && !matchesBrowserUrl(grant.top.url, changeInfo.url)) manualGrants.delete(tabId)
+        }
+        if (
+          tab?.incognito !== true &&
+          (typeof changeInfo.url === 'string' || changeInfo.status === 'loading' || changeInfo.status === 'complete')
+        ) {
+          const rawUrl = changeInfo.url ?? tab?.url ?? observedTabUrls.get(tabId)
+          if (typeof rawUrl === 'string') {
+            void continueManualSessionInTab(tabId, documentFormOfBrowserUrl(rawUrl)).catch(reportError)
+          }
         }
       })
     }

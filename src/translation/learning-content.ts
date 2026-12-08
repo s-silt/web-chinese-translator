@@ -40,6 +40,7 @@ export interface LearningLayerOptions {
 export interface LearningLayer {
   ready(): boolean
   sync(): void
+  rescan(): void
   onNavigate(): void
   saveWord(entry: VocabInput): Promise<boolean>
   /** 本站记住的目标语言 */
@@ -221,6 +222,11 @@ export function createLearningLayer(options: LearningLayerOptions): LearningLaye
   return {
     ready: () => prefsReady,
     sync,
+    rescan() {
+      if (disposed || !options.active()) return
+      if (highlighter !== undefined) void refreshHints()
+      gloss?.scan()
+    },
     onNavigate() {
       if (disposed) return
       hideCard()

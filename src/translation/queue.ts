@@ -37,8 +37,8 @@ export type TranslateOutcome =
 
 export type StillAllowed = (snapshot: ModelSnapshot) => Promise<boolean>
 
-const CACHE_MAX_ITEMS = 256
-const CACHE_MAX_BYTES = 512 * 1024
+const CACHE_MAX_ITEMS = 2048
+const CACHE_MAX_BYTES = 2 * 1024 * 1024
 
 const cache = new Map<string, TranslationCacheEntry & { readonly host?: string }>()
 let cacheBytes = 0
@@ -119,6 +119,19 @@ function cachedCharsField(count: number, chars: number): Pick<TranslateOutcome, 
   return chars > 0 ? { cachedChars: chars } : {}
 }
 
+function hasCrossSiteRecentPages(context: TranslationContext | undefined): boolean {
+  return context !== undefined && context.recentPages.some((entry) => entry.site !== context.currentPage.site)
+}
+
+function cacheBucketContext(
+  mode: 'selection' | 'auto',
+  context: TranslationContext | undefined,
+  hasCrossSiteRecent: boolean,
+): TranslationContext | undefined {
+  if (mode !== 'auto' || hasCrossSiteRecent || context === undefined) return context
+  return { currentPage: { site: context.currentPage.site, title: '', heading: '' }, recentPages: [] }
+}
+
 async function runJob(
   snapshot: ModelSnapshot,
   mode: 'selection' | 'auto',
@@ -126,6 +139,7 @@ async function runJob(
   epoch0: number,
   signal: AbortSignal,
   context: TranslationContext | undefined,
+  bucketContext: TranslationContext | undefined,
   persisted: ReadonlyMap<string, TranslationCacheEntry>,
   persistentScope: PersistentCacheScope | undefined,
   optionsKey: string,
@@ -138,7 +152,7 @@ async function runJob(
         endpoint,
         snapshot.config.model,
         snapshot.config.targetLanguage,
-        context,
+        bucketContext,
         text,
         snapshot.config.sourceLanguage,
         optionsKey,
@@ -193,13 +207,13 @@ async function runJob(
           endpoint,
           snapshot.config.model,
           snapshot.config.targetLanguage,
-          context,
+          bucketContext,
           text,
           snapshot.config.sourceLanguage,
           optionsKey,
         ),
         value,
-        context?.currentPage.site,
+        bucketContext?.currentPage.site,
       )
     }
   })
@@ -233,30 +247,31 @@ export async function requestTranslation(
     const endpoint = completionUrl(snapshot.config.baseUrl, snapshot.config.apiType)
     const optionsKey = await translationOptionsCacheKey(snapshot.config)
     checkActive(signal)
+    const hasCrossSiteRecent = hasCrossSiteRecentPages(context)
+    const bucketContext = cacheBucketContext(mode, context, hasCrossSiteRecent)
     const memory = texts.map((text) =>
       cacheGet(
         cacheKey(
           endpoint,
           snapshot.config.model,
           snapshot.config.targetLanguage,
-          context,
+          bucketContext,
           text,
           snapshot.config.sourceLanguage,
           optionsKey,
         ),
       ),
     )
-    // 含近期阅读线索的译文只保留在内存，避免长期保存跨页面语境相关的结果。
-    const hasRecentPages = context !== undefined && context.recentPages.length > 0
-    const persistentScope: PersistentCacheScope | undefined = persist && !hasRecentPages
+    // 含跨站近期阅读线索的译文只保留在内存，避免跨站隐私线索进入持久层；普通整页按站点域名共享缓存桶。
+    const persistentScope: PersistentCacheScope | undefined = persist && !hasCrossSiteRecent
       ? {
           endpoint,
           model: snapshot.config.model,
-          prompt: translationPrompt(context, snapshot.config.targetLanguage, snapshot.config.sourceLanguage, snapshot.config.translationStyle),
+          prompt: translationPrompt(bucketContext, snapshot.config.targetLanguage, snapshot.config.sourceLanguage, snapshot.config.translationStyle),
           targetLanguage: snapshot.config.targetLanguage,
-          ...(context === undefined ? {} : { context }),
+          ...(bucketContext === undefined ? {} : { context: bucketContext }),
           requestOptionsKey: optionsKey,
-          ...(context?.currentPage.site ? { host: context.currentPage.site.toLowerCase() } : {}),
+          ...(bucketContext?.currentPage.site ? { host: bucketContext.currentPage.site.toLowerCase() } : {}),
         }
       : undefined
     let persisted: ReadonlyMap<string, TranslationCacheEntry> = new Map()
@@ -272,13 +287,13 @@ export async function requestTranslation(
               endpoint,
               snapshot.config.model,
               snapshot.config.targetLanguage,
-              context,
+              bucketContext,
               text,
               snapshot.config.sourceLanguage,
               optionsKey,
             ),
             entry,
-            context?.currentPage.site,
+            bucketContext?.currentPage.site,
           )
         }
       }
@@ -296,7 +311,7 @@ export async function requestTranslation(
       checkActive(scheduledSignal)
       if (!(await stillAllowed(snapshot))) throw new TranslationError('该站点未开启自动翻译')
       checkActive(scheduledSignal)
-      return runJob(snapshot, mode, texts, epoch0, scheduledSignal, context, persisted, persistentScope, optionsKey)
+      return runJob(snapshot, mode, texts, epoch0, scheduledSignal, context, bucketContext, persisted, persistentScope, optionsKey)
     }, signal)
   } catch (error) {
     return { ok: false, ...describeFailure(error) }

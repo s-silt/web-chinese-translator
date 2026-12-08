@@ -10,13 +10,16 @@ import { unwrapFence } from './transport'
 import { recordEncounter, saveVocab, vocabHintDetail, vocabHints } from './vocab-vault'
 
 type MessageSender = Browser.runtime.MessageSender
-export type LearningCompletion = (
+export type ResolveLearningSender = (sender: MessageSender) => Promise<MessageSender | undefined>
+export type LearningCompletion = ((
   sender: MessageSender,
   scene: 'page' | 'input',
   system: string,
   user: string,
   requestId?: string,
-) => Promise<string>
+) => Promise<string>) & {
+  resolveSender?: ResolveLearningSender
+}
 
 /**
  * 只接受本扩展内容脚本的消息：网页本身无法向扩展发 runtime 消息（未声明 externally_connectable），
@@ -33,9 +36,16 @@ export async function handleLearningMessage(
   message: LearningMessage,
   sender: MessageSender,
   complete: LearningCompletion,
+  resolveSender?: ResolveLearningSender,
 ): Promise<LearningReply> {
   const requireTop = message.type !== 'wt:learn-coach' && message.type !== 'wt:learn-lang-use'
   if (!fromOwnTab(sender, requireTop)) return { ok: false, error: '无权访问' }
+  const effectiveResolver = resolveSender ?? complete.resolveSender
+  if (effectiveResolver !== undefined && (sender.frameId === undefined || sender.frameId === 0)) {
+    const resolved = await effectiveResolver(sender)
+    if (resolved === undefined) return { ok: false, error: '页面已变化，请重新操作' }
+    sender = resolved
+  }
   if (!(await getSettings()).enabled) return { ok: false, error: '总开关已关闭' }
   switch (message.type) {
     case 'wt:learn-vault-add':
@@ -94,6 +104,7 @@ export async function applySmartLanguageDefaults(
 export function installLearningBackground(
   complete: LearningCompletion,
   saveInitialDefaults?: (patch: { targetLanguage: LanguageCode; inputTargetLanguage: LanguageCode }) => Promise<unknown>,
+  resolveSender?: ResolveLearningSender,
 ): void {
   browser.runtime.onInstalled.addListener((details) => {
     if (details.reason === 'install') {
@@ -110,7 +121,7 @@ export function installLearningBackground(
   browser.runtime.onMessage.addListener((raw: unknown, sender: MessageSender, sendResponse) => {
     const message = parseLearningMessage(raw)
     if (message === undefined) return undefined
-    void handleLearningMessage(message, sender, complete).then(sendResponse, (error: unknown) =>
+    void handleLearningMessage(message, sender, complete, resolveSender).then(sendResponse, (error: unknown) =>
       sendResponse({ ok: false, error: error instanceof Error ? error.message : '请求失败' } satisfies LearningReply),
     )
     return true

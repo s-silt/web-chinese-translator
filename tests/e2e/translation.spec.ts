@@ -2169,6 +2169,25 @@ window.addEventListener('pageshow',e=>window.fixturePersisted=e.persisted);</scr
       await expect(page.locator('#p1')).toHaveText('中文译文')
       await page.reload()
       await waitForSiteScript(context, page)
+      await expect.poll(() => pageStatus(context, tabId).then((status) => status?.auto)).toBe(true)
+      await expect(page.locator('#p1')).toHaveText('中文译文')
+      expect((await entryConfig(options)).autoOrigins).toEqual([])
+
+      // 新开同源标签页不继承手动会话，与永久自动翻译严格分离
+      const otherTab = await context.newPage()
+      await otherTab.goto(`${readingUrl()}/page`)
+      const otherTabId = await waitForSiteScript(context, otherTab)
+      await expect.poll(() => pageStatus(context, otherTabId).then((status) => status?.auto)).toBe(false)
+      await expect(otherTab.locator('#p1')).toHaveText(PHYSICS)
+      await otherTab.close()
+
+      // 当前标签页主动点击「恢复原文」后刷新，退出同源手动会话
+      await page.bringToFront()
+      if (await page.locator('.floating-menu').isHidden()) await page.locator('.floating-entry').click()
+      await page.locator('.floating-page').click()
+      await expect(page.locator('#p1')).toHaveText(PHYSICS)
+      await page.reload()
+      await waitForSiteScript(context, page)
       await expect.poll(() => pageStatus(context, tabId).then((status) => status?.auto)).toBe(false)
       await expect(page.locator('.floating-entry')).toBeVisible()
       await expect(page.locator('#p1')).toHaveText(PHYSICS)

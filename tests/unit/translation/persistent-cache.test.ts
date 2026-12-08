@@ -525,18 +525,101 @@ describe('队列的两级缓存', () => {
     expect((await cache.readPersistentTranslations(first, ['pod'])).get('pod')?.translation).toBe('容器组')
   })
 
-  it('同站点不同标题不命中，重新请求', async () => {
+  it('自动模式同站点切换不同标题与主标题直接命中 L1/L2 缓存，不同站点与划词模式仍隔离', async () => {
     const fetcher = vi.spyOn(globalThis, 'fetch').mockImplementationOnce(async () => reply(['指南']))
     try {
       await requestTranslation(snapshot, 'auto', ['Guide'], allow, english)
       await storedCount(1)
-      clearTranslationCache()
-      fetcher.mockClear()
-      fetcher.mockImplementationOnce(async () => reply(['向导']))
-      const otherTitle = { ...english, currentPage: { ...english.currentPage, title: 'Wizard' } }
-      expect(await requestTranslation(snapshot, 'auto', ['Guide'], allow, otherTitle)).toEqual({ ok: true, texts: ['向导'] })
+      const otherTitle = { ...english, currentPage: { ...english.currentPage, title: 'Wizard', heading: 'Setup' } }
+      // L1 内存直接命中同站点桶
+      expect(await requestTranslation(snapshot, 'auto', ['Guide'], allow, otherTitle)).toEqual({
+        ok: true,
+        texts: ['指南'],
+        cachedChars: 5,
+      })
       expect(fetcher).toHaveBeenCalledTimes(1)
+      // 清空内存后 L2 IndexedDB 直接命中同站点桶
+      clearTranslationCache()
+      expect(await requestTranslation(snapshot, 'auto', ['Guide'], allow, otherTitle)).toEqual({
+        ok: true,
+        texts: ['指南'],
+        cachedChars: 5,
+      })
+      expect(fetcher).toHaveBeenCalledTimes(1)
+      await storedCount(1)
+
+      // 不同站点不串用
+      clearTranslationCache()
+      fetcher.mockImplementationOnce(async () => reply(['向导']))
+      const otherSite = { ...english, currentPage: { ...english.currentPage, site: 'b.example' } }
+      expect(await requestTranslation(snapshot, 'auto', ['Guide'], allow, otherSite)).toEqual({ ok: true, texts: ['向导'] })
+      expect(fetcher).toHaveBeenCalledTimes(2)
       await storedCount(2)
+
+      // selection 模式仍按完整语境区分，不与同站其他标题共享
+      fetcher.mockImplementationOnce(async () => reply(['指引']))
+      expect(await requestTranslation(snapshot, 'selection', ['Guide'], allow, otherTitle, undefined, false)).toEqual({
+        ok: true,
+        texts: ['指引'],
+      })
+      expect(fetcher).toHaveBeenCalledTimes(3)
+    } finally {
+      fetcher.mockRestore()
+    }
+  })
+
+  it('开启智能陪读携带同站 recentPages 连续翻译 Page 1 -> Page 2：公共菜单命中持久缓存，新增正文携带完整语境请求并落盘', async () => {
+    const page1 = {
+      currentPage: { site: 'docs.example', title: 'Docs - Intro', heading: 'Getting Started' },
+      recentPages: [] as { site: string; title: string; heading: string }[],
+    }
+    const page2 = {
+      currentPage: { site: 'docs.example', title: 'Docs - API', heading: 'Authentication' },
+      recentPages: [{ site: 'docs.example', title: 'Docs - Intro', heading: 'Getting Started' }],
+    }
+    const fetcher = vi
+      .spyOn(globalThis, 'fetch')
+      .mockImplementationOnce(async () => reply(['仪表盘', '入门介绍']))
+      .mockImplementationOnce(async () => reply(['鉴权说明']))
+    try {
+      expect(await requestTranslation(snapshot, 'auto', ['Dashboard', 'Introduction'], allow, page1)).toEqual({
+        ok: true,
+        texts: ['仪表盘', '入门介绍'],
+      })
+      await storedCount(2)
+
+      // 清空内存模拟浏览器重启：切到 Page 2 且携带同站 recentPages，公共菜单词条直接命中 IndexedDB 零请求
+      clearTranslationCache()
+      expect(await requestTranslation(snapshot, 'auto', ['Dashboard'], allow, page2)).toEqual({
+        ok: true,
+        texts: ['仪表盘'],
+        cachedChars: 9,
+      })
+      expect(fetcher).toHaveBeenCalledTimes(1)
+
+      // 混合批次：公共菜单命中缓存，新增正文仅请求未命中项且完整携带 page2 的 title/heading/recentPages，并写入站点级持久缓存
+      clearTranslationCache()
+      expect(await requestTranslation(snapshot, 'auto', ['Dashboard', 'Auth details'], allow, page2)).toEqual({
+        ok: true,
+        texts: ['仪表盘', '鉴权说明'],
+        cachedChars: 9,
+      })
+      expect(fetcher).toHaveBeenCalledTimes(2)
+      expect(sentTexts(fetcher, 1)).toEqual({
+        texts: ['Auth details'],
+        currentPage: page2.currentPage,
+        recentPages: page2.recentPages,
+      })
+      await storedCount(3)
+
+      // 再次清内存重访 Page 2：两项均命中持久缓存，0 次 fetch
+      clearTranslationCache()
+      expect(await requestTranslation(snapshot, 'auto', ['Dashboard', 'Auth details'], allow, page2)).toEqual({
+        ok: true,
+        texts: ['仪表盘', '鉴权说明'],
+        cachedChars: 21,
+      })
+      expect(fetcher).toHaveBeenCalledTimes(2)
     } finally {
       fetcher.mockRestore()
     }
@@ -949,19 +1032,38 @@ describe('队列的两级缓存', () => {
     }
   })
 
-  it('补丁回归_不同语境不串用磁盘译文', async () => {
+  it('补丁回归_自动模式同站跨子页复用站点级磁盘译文，不同站点与划词模式不串用', async () => {
     const technical = { currentPage: { site: 'a.example', title: 'Kubernetes', heading: 'Pod networking' }, recentPages: [] }
     const wildlife = { currentPage: { site: 'a.example', title: 'Whales', heading: 'Whale social groups' }, recentPages: [] }
+    const otherSite = { currentPage: { site: 'b.example', title: 'Whales', heading: 'Whale social groups' }, recentPages: [] }
     const fetcher = vi.spyOn(globalThis, 'fetch').mockImplementationOnce(async () => reply(['容器组']))
     try {
       await requestTranslation(snapshot, 'auto', ['pod'], allow, technical)
       await storedCount(1)
       clearTranslationCache()
       fetcher.mockClear()
+      // 自动模式同站不同 title/heading 直接命中 L2 站点级缓存桶
+      expect(await requestTranslation(snapshot, 'auto', ['pod'], allow, wildlife)).toEqual({
+        ok: true,
+        texts: ['容器组'],
+        cachedChars: 3,
+      })
+      expect(fetcher).not.toHaveBeenCalled()
+      await storedCount(1)
+
+      // 不同站点不串用磁盘译文
+      clearTranslationCache()
       fetcher.mockImplementationOnce(async () => reply(['鲸群']))
-      expect(await requestTranslation(snapshot, 'auto', ['pod'], allow, wildlife)).toEqual({ ok: true, texts: ['鲸群'] })
+      expect(await requestTranslation(snapshot, 'auto', ['pod'], allow, otherSite)).toEqual({ ok: true, texts: ['鲸群'] })
       expect(fetcher).toHaveBeenCalledTimes(1)
       await storedCount(2)
+
+      // 划词模式仍按完整 title/heading 区分磁盘译文
+      clearTranslationCache()
+      fetcher.mockImplementationOnce(async () => reply(['豆荚']))
+      expect(await requestTranslation(snapshot, 'selection', ['pod'], allow, wildlife)).toEqual({ ok: true, texts: ['豆荚'] })
+      expect(fetcher).toHaveBeenCalledTimes(2)
+      await storedCount(3)
     } finally { fetcher.mockRestore() }
   })
 

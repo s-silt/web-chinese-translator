@@ -656,6 +656,102 @@ describe('controller 生命周期', () => {
     expect(closePageSession).toHaveBeenCalledTimes(2)
   })
 
+  it('同源 SPA 路由切换等待 wt:page-modes 及瞬态重试期间保持 modes，共享顶栏不闪回英文且新增节点不漏扫', async () => {
+    document.body.innerHTML =
+      '<header><button id="shared-btn">Settings</button><span id="shared-nav">Shared workspace banner</span></header>' +
+      '<main><p id="route-body">First route english paragraph.</p></main>'
+    const { sendTranslationMessage } = await import('../../../src/translation/client')
+    let holdModes = false
+    let transientMismatchOnce = false
+    let releaseModes: (() => void) | undefined
+    vi.mocked(sendTranslationMessage).mockImplementation(((message: { type: string; texts?: string[] }) => {
+      if (message.type === 'wt:page-modes') {
+        if (transientMismatchOnce) {
+          transientMismatchOnce = false
+          return Promise.resolve({ ok: false, error: '页面已变化，请重新操作' })
+        }
+        if (holdModes) {
+          holdModes = false
+          return new Promise((resolve) => {
+            releaseModes = () => {
+              void defaultTransport(message).then(resolve)
+            }
+          })
+        }
+      }
+      return defaultTransport(message)
+    }) as never)
+
+    await startPageTranslation()
+    await settle(1200)
+    expect(document.querySelector('#shared-btn')?.textContent).toBe('设置')
+    expect(document.querySelector('#shared-nav')?.textContent).toBe('译文')
+    expect(document.querySelector('#route-body')?.textContent).toBe('译文')
+
+    transientMismatchOnce = true
+    holdModes = true
+    vi.stubGlobal('location', new URL('https://app.devin.ai/work/second-route'))
+    window.dispatchEvent(new Event('popstate'))
+    document.querySelector('main')!.innerHTML = '<p id="route-body">Second route english paragraph.</p>'
+
+    // 瞬态「页面已变化」重试与挂起等待期间，共享顶栏已译中文不得闪回英文
+    await settle(50)
+    expect(document.querySelector('#shared-btn')?.textContent).toBe('设置')
+    expect(document.querySelector('#shared-nav')?.textContent).toBe('译文')
+    await settle(150)
+    expect(releaseModes).toEqual(expect.any(Function))
+    expect(document.querySelector('#shared-btn')?.textContent).toBe('设置')
+    expect(document.querySelector('#shared-nav')?.textContent).toBe('译文')
+
+    releaseModes!()
+    await settle(1200)
+    expect(document.querySelector('#shared-btn')?.textContent).toBe('设置')
+    expect(document.querySelector('#shared-nav')?.textContent).toBe('译文')
+    expect(document.querySelector('#route-body')?.textContent).toBe('译文')
+  })
+
+  it('SPA 切换到敏感路由时立即同步还原已译节点且不再发起整页模型请求', async () => {
+    document.body.innerHTML =
+      '<header><button id="shared-btn">Settings</button></header>' +
+      '<main><p id="route-body">Normal route english paragraph.</p></main>'
+    const { sendTranslationMessage } = await import('../../../src/translation/client')
+    let holdSensitiveModes = false
+    let releaseSensitiveModes: ((reply: unknown) => void) | undefined
+    vi.mocked(sendTranslationMessage).mockImplementation(((message: { type: string; texts?: string[] }) => {
+      if (message.type === 'wt:page-modes' && holdSensitiveModes) {
+        holdSensitiveModes = false
+        return new Promise((resolve) => {
+          releaseSensitiveModes = resolve
+        })
+      }
+      return defaultTransport(message)
+    }) as never)
+
+    await startPageTranslation()
+    await settle(1200)
+    expect(document.querySelector('#shared-btn')?.textContent).toBe('设置')
+    expect(document.querySelector('#route-body')?.textContent).toBe('译文')
+    const callsBefore = vi.mocked(sendTranslationMessage).mock.calls.filter(([m]) => m.type === 'wt:translate').length
+
+    holdSensitiveModes = true
+    vi.stubGlobal('location', new URL('https://app.devin.ai/settings/tokens'))
+    window.dispatchEvent(new Event('popstate'))
+    document.querySelector('main')!.innerHTML = '<p id="secret-token">Personal access token secret value.</p>'
+
+    // 尚未收到后台 wt:page-modes 回复前，已立即同步还原 DOM 并阻断扫描
+    expect(document.querySelector('#shared-btn')?.textContent).toBe('Settings')
+    await settle(300)
+    expect(vi.mocked(sendTranslationMessage).mock.calls.filter(([m]) => m.type === 'wt:translate')).toHaveLength(callsBefore)
+
+    releaseSensitiveModes?.({
+      ok: true,
+      modes: { enabled: true, fixed: true, auto: false, selection: false, smart: false, fixedEntries: { Settings: '设置' } },
+    })
+    await settle(800)
+    expect(document.querySelector('#secret-token')?.textContent).toBe('Personal access token secret value.')
+    expect(vi.mocked(sendTranslationMessage).mock.calls.filter(([m]) => m.type === 'wt:translate')).toHaveLength(callsBefore)
+  })
+
   it('wt:status 在 ready 后返回 modes', async () => {
     await startPageTranslation()
     await settle(200)

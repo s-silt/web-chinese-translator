@@ -2483,7 +2483,20 @@ export function createDomEngine(options: DomEngineOptions): DomEngine {
     modifiedElements.delete(element)
   }
 
+  let bodyReadyWaiting = false
+  const onBodyReady = (): void => {
+    bodyReadyWaiting = false
+    startScanning()
+  }
+
+  function clearBodyReadyWait(): void {
+    if (!bodyReadyWaiting) return
+    bodyReadyWaiting = false
+    document.removeEventListener('DOMContentLoaded', onBodyReady)
+  }
+
   function disconnectScanner(): void {
+    clearBodyReadyWait()
     suspended = true
     directionStyles = new WeakMap()
     hydration.stop()
@@ -2532,7 +2545,15 @@ export function createDomEngine(options: DomEngineOptions): DomEngine {
   }
 
   function startScanning(): void {
-    if (disposed || documentHidden || !pageRequested || document.body === null) return
+    if (disposed || documentHidden || !pageRequested) return
+    if (document.body === null) {
+      if (!bodyReadyWaiting && document.readyState === 'loading') {
+        bodyReadyWaiting = true
+        document.addEventListener('DOMContentLoaded', onBodyReady, { once: true })
+      }
+      return
+    }
+    clearBodyReadyWait()
     syncPageIdentity()
     if (!suspended) {
       if (!hydration.pending) scanner.queue(document.body)
@@ -2614,6 +2635,7 @@ export function createDomEngine(options: DomEngineOptions): DomEngine {
     restore,
     dispose() {
       if (disposed) return
+      clearBodyReadyWait()
       restore()
       disposed = true
       window.removeEventListener('resize', onResize)

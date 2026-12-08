@@ -4063,32 +4063,120 @@ describe('仅本页翻译与会话授权', () => {
     expect(fetcher).toHaveBeenCalledTimes(1)
   })
 
-  it.each(['url', 'document'] as const)('%s 变化后旧授权不能继续请求或替新文档授权', async (change) => {
+  it('同源非敏感 SPA 路由变化延续本页翻译会话，跨源、敏感路由与无持久权限重载不继承授权', async () => {
     const { sender, state, fetcher } = await prepareManualPage()
     expect(await trigger({ type: 'wt:translate-page' }, sender)).toMatchObject({ ok: true })
-    if (change === 'url') state.url = 'https://page.example/next'
-    else state.documentId = 'doc-reloaded'
-    const current = { ...sender, url: state.url, documentId: state.documentId }
-    expect(await trigger({ type: 'wt:page-modes' }, current)).toMatchObject({ ok: true, modes: { auto: false } })
+
+    // 同 documentId 同源非敏感 SPA 切换：自动接续整页翻译
+    state.url = 'https://page.example/next?tab=overview'
+    const spaNext = { ...sender, url: state.url }
+    expect(await trigger({ type: 'wt:page-modes' }, spaNext)).toMatchObject({ ok: true, modes: { auto: true } })
+    expect(await trigger({
+      type: 'wt:translate', mode: 'auto', texts: ['SPA route continues authorized session.'],
+    }, spaNext)).toMatchObject({ ok: true, texts: ['译文'] })
+    expect(fetcher).toHaveBeenCalledTimes(1)
+    expect(await getManualPageGrant(7, state.documentId, state.url)).toBeDefined()
+
+    // 同 documentId 切入敏感路由：立即拒绝自动翻译
+    state.url = 'https://page.example/settings/tokens'
+    const sensitiveRoute = { ...sender, url: state.url }
+    expect(await trigger({ type: 'wt:page-modes' }, sensitiveRoute)).toMatchObject({ ok: true, modes: { auto: false } })
+    expect(await trigger({
+      type: 'wt:translate', mode: 'auto', texts: ['Sensitive route must stop model requests.'],
+    }, sensitiveRoute)).toMatchObject({ ok: false })
+    expect(fetcher).toHaveBeenCalledTimes(1)
+
+    // 无持久主机权限时跨文档重载（新 documentId）：不替新文档授权
+    state.url = 'https://page.example/next?tab=overview'
+    state.documentId = 'doc-reloaded'
+    const reloaded = { ...sender, url: state.url, documentId: state.documentId }
+    expect(await trigger({ type: 'wt:page-modes' }, reloaded)).toMatchObject({ ok: true, modes: { auto: false } })
     expect(await trigger({ type: 'wt:translate-page' }, sender)).toMatchObject({ ok: false })
     expect(await trigger({
-      type: 'wt:translate', mode: 'auto', texts: ['Navigation must not inherit authorization.'],
-    }, current)).toMatchObject({ ok: false })
-    expect(fetcher).not.toHaveBeenCalled()
+      type: 'wt:translate', mode: 'auto', texts: ['Reload without persistent host permission must not inherit.'],
+    }, reloaded)).toMatchObject({ ok: false })
+    expect(fetcher).toHaveBeenCalledTimes(1)
     expect(await getManualPageGrant(7, state.documentId, state.url)).toBeUndefined()
   })
 
-  it('只发生 iframe loading 不清授权，顶层URL改变和关页会清对应授权', async () => {
-    const { sender } = await prepareManualPage()
+  it('iframe loading 与同源切页保留会话，跨源跳转停用新路由但保留 BFCache 后退票据，关页彻底清除', async () => {
+    const { sender, state, execute } = await prepareManualPage()
     expect(await trigger({ type: 'wt:translate-page' }, sender)).toMatchObject({ ok: true })
     await putManualPageGrant({ id: 'other-tab', tabId: 8, documentId: 'doc-8', url: 'https://page.example/8' })
     tabUpdated!(7, { status: 'loading' }, { id: 7, url: sender.url } as never)
     expect(await getManualPageGrant(7, sender.documentId, sender.url)).toBeDefined()
+
+    // 同源跳转不清空原 documentId 票据
     tabUpdated!(7, { url: 'https://page.example/next' }, { id: 7, url: 'https://page.example/next' } as never)
-    expect(await getManualPageGrant(7, sender.documentId, sender.url)).toBeUndefined()
+    expect(await getManualPageGrant(7, sender.documentId, sender.url)).toBeDefined()
+
+    // 跳往外域：停用同源新路由延续，但保留原 documentId 的 BFCache 票据
+    tabUpdated!(7, { url: 'https://elsewhere.example/away' }, { id: 7, url: 'https://elsewhere.example/away' } as never)
+    await vi.waitFor(async () => {
+      state.url = 'https://page.example/brand-new'
+      const afterAway = { ...sender, url: state.url }
+      expect(await trigger({ type: 'wt:page-modes' }, afterAway)).toMatchObject({ ok: true, modes: { auto: false } })
+    })
+
+    // 浏览器后退命中 BFCache（即使无持久权限、activeTab 过期导致 executeScript 报无主机权限）：原 documentId 仍返回 auto: true，不误抹已译中文
+    state.url = sender.url
+    tabUpdated!(7, { url: sender.url }, { id: 7, url: sender.url } as never)
+    execute.mockRejectedValueOnce(new Error('Cannot access contents of url "https://page.example/article". Extension manifest must request permission to access this host.'))
+    expect(await trigger({ type: 'wt:page-modes' }, { ...sender, tab: { id: 7 } })).toMatchObject({
+      ok: true,
+      modes: { auto: true },
+    })
+
     expect(await getManualPageGrant(8, 'doc-8', 'https://page.example/8')).toBeDefined()
     await fakeBrowser.tabs.onRemoved.trigger(8, { windowId: 1, isWindowClosing: false })
     expect(await getManualPageGrant(8, 'doc-8', 'https://page.example/8')).toBeUndefined()
+  })
+
+  it('已拥有持久主机权限的站点在手动翻译后跨文档同源跳转会自动补注入并延续，主动恢复原文则退出会话', async () => {
+    const { sender, state, execute, fetcher } = await prepareManualPage('https://github.com/octo-org/hello-world')
+    vi.mocked(fakeBrowser.permissions.contains).mockImplementation(async () => true)
+    expect(await trigger({ type: 'wt:translate-page' }, sender)).toMatchObject({ ok: true })
+    execute.mockClear()
+
+    // 模拟未预注册通用脚本时的跨文档同源跳转（新 documentId）
+    state.documentId = 'doc-issues'
+    state.url = 'https://github.com/octo-org/hello-world/issues'
+    let injected = false
+    vi.spyOn(fakeBrowser.tabs, 'sendMessage').mockImplementation((async (_tabId: number, message: { type: string }) => {
+      if (message.type === 'wt:refresh' && !injected) throw new Error('Receiving end does not exist')
+      return { ok: true }
+    }) as never)
+    execute.mockImplementation((async (options: { files?: string[] }) => {
+      if (options.files !== undefined) {
+        injected = true
+        return []
+      }
+      return [{ frameId: 0, documentId: state.documentId, result: state.url }]
+    }) as never)
+
+    tabUpdated!(7, { status: 'loading', url: state.url }, { id: 7, url: state.url } as never)
+    await vi.waitFor(() => expect(injected).toBe(true))
+
+    const mpaSender = { ...sender, documentId: state.documentId, url: state.url, tab: { id: 7, url: state.url } }
+    expect(await trigger({ type: 'wt:page-modes' }, mpaSender)).toMatchObject({ ok: true, modes: { auto: true } })
+    expect(await trigger({
+      type: 'wt:translate', mode: 'auto', texts: ['MPA page continues session automatically.'],
+    }, mpaSender)).toMatchObject({ ok: true, texts: ['译文'] })
+    expect(fetcher).toHaveBeenCalledTimes(1)
+
+    // 用户主动点「恢复原文」后，再跳到同源第三页不再自动延续整页翻译
+    vi.spyOn(fakeBrowser.tabs, 'sendMessage').mockImplementation((async (_tabId: number, message: { type: string }) => {
+      if (message.type === 'gcn:page-translation') throw new Error('Receiving end does not exist')
+      return { ok: true }
+    }) as never)
+    expect(await trigger({
+      type: 'wt:page-action', action: 'restore', tabId: 7, url: state.url,
+    }, extSender)).toMatchObject({ ok: true })
+    state.documentId = 'doc-pulls'
+    state.url = 'https://github.com/octo-org/hello-world/pulls'
+    tabUpdated!(7, { status: 'complete', url: state.url }, { id: 7, url: state.url } as never)
+    const afterRestoreSender = { ...sender, documentId: state.documentId, url: state.url, tab: { id: 7, url: state.url } }
+    expect(await trigger({ type: 'wt:page-modes' }, afterRestoreSender)).toMatchObject({ ok: true, modes: { auto: false } })
   })
 
   it.each(['permissions', 'master'] as const)('%s 撤销会清除会话授权', async (cause) => {
@@ -4135,7 +4223,7 @@ describe('仅本页翻译与会话授权', () => {
     expect(stored['wt:manual-pages:v1']).toHaveLength(32)
   })
 
-  it('普通锚点保持文档授权，hash路由变化会失效', async () => {
+  it('普通锚点与同源非敏感 hash 路由延续授权，敏感 hash 路由立即阻断', async () => {
     const { sender, state, fetcher } = await prepareManualPage()
     expect(await trigger({ type: 'wt:translate-page' }, sender)).toMatchObject({ ok: true })
     const original = await getManualPageGrant(7, sender.documentId, sender.url)
@@ -4148,13 +4236,24 @@ describe('仅本页翻译与会话授权', () => {
       type: 'wt:translate', mode: 'auto', texts: ['A paragraph after an ordinary anchor remains authorized.'],
     }, anchored)).toMatchObject({ ok: true, texts: ['译文'] })
     expect(fetcher).toHaveBeenCalledTimes(1)
+
     state.url = `${sender.url}#/other-route`
     tabUpdated!(7, { url: state.url }, { id: 7, url: state.url } as never)
-    expect(await getManualPageGrant(7, sender.documentId, state.url)).toBeUndefined()
+    const otherRoute = { ...sender, url: state.url }
+    expect(await trigger({ type: 'wt:page-modes' }, otherRoute)).toMatchObject({ ok: true, modes: { auto: true } })
     expect(await trigger({
-      type: 'wt:translate', mode: 'auto', texts: ['New route must require authorization.'],
-    }, { ...sender, url: state.url })).toMatchObject({ ok: false })
-    expect(fetcher).toHaveBeenCalledTimes(1)
+      type: 'wt:translate', mode: 'auto', texts: ['Non-sensitive SPA hash route continues session.'],
+    }, otherRoute)).toMatchObject({ ok: true, texts: ['译文'] })
+    expect(fetcher).toHaveBeenCalledTimes(2)
+
+    state.url = `${sender.url}#/settings/tokens`
+    tabUpdated!(7, { url: state.url }, { id: 7, url: state.url } as never)
+    const sensitiveHash = { ...sender, url: state.url }
+    expect(await trigger({ type: 'wt:page-modes' }, sensitiveHash)).toMatchObject({ ok: true, modes: { auto: false } })
+    expect(await trigger({
+      type: 'wt:translate', mode: 'auto', texts: ['Sensitive hash route must stop model requests.'],
+    }, sensitiveHash)).toMatchObject({ ok: false })
+    expect(fetcher).toHaveBeenCalledTimes(2)
   })
 
   it('启动捕获期间仅锚点变化可以完成，文档身份仍一致', async () => {

@@ -72,6 +72,7 @@ export interface GlossRuntimeOptions {
 
 export interface GlossRuntime {
   setLevel(level: GlossLevel): void
+  scan(): void
   reset(): void
   dispose(): void
 }
@@ -84,6 +85,8 @@ export function createGlossRuntime(doc: Document = document, runtimeOptions: Glo
   let requests = 0
   let refused = false
   let frame = 0
+  let observing = false
+  let scanTimer: ReturnType<typeof setTimeout> | undefined
   let done = new WeakSet<Element>()
   const pending = new Set<Element>()
   const activeRequests = new Set<string>()
@@ -197,18 +200,49 @@ export function createGlossRuntime(doc: Document = document, runtimeOptions: Glo
       pending.add(entry.target)
     }
     flush()
+    syncMutationObserver()
   })
 
+  const mutationObserver = new MutationObserver(() => {
+    if (level === 'off' || doc.hidden || refused || requests >= MAX_REQUESTS) return
+    if (scanTimer === undefined) {
+      scanTimer = setTimeout(() => {
+        scanTimer = undefined
+        observeAll()
+      }, 250)
+    }
+  })
+
+  function syncMutationObserver(): void {
+    const wantObserve = level !== 'off' && !doc.hidden && !refused && requests < MAX_REQUESTS && doc.body !== null
+    if (wantObserve && !observing) {
+      mutationObserver.observe(doc.body!, { childList: true, subtree: true, characterData: true })
+      observing = true
+    } else if (!wantObserve && observing) {
+      mutationObserver.disconnect()
+      observing = false
+    }
+  }
+
   function observeAll(): void {
+    if (level === 'off' || doc.hidden) {
+      syncMutationObserver()
+      return
+    }
     for (const el of doc.querySelectorAll(PARAGRAPH_SELECTOR)) {
       if (done.has(el) || el.closest(SKIP_SELECTOR) !== null || el.querySelector(PARAGRAPH_SELECTOR) !== null) continue
       const length = (el.textContent ?? '').trim().length
       if (length >= MIN_CHARS && length <= GLOSS_MAX_CHARS) observer.observe(el)
     }
+    syncMutationObserver()
   }
 
   function clear(): void {
     epoch += 1
+    clearTimeout(scanTimer)
+    scanTimer = undefined
+    mutationObserver.disconnect()
+    observing = false
     for (const id of activeRequests) runtimeOptions.cancelRequest?.(id)
     activeRequests.clear()
     observer.disconnect()
@@ -220,8 +254,18 @@ export function createGlossRuntime(doc: Document = document, runtimeOptions: Glo
     host.remove()
   }
 
+  function onVisibility(): void {
+    syncMutationObserver()
+    if (!doc.hidden && level !== 'off') {
+      observeAll()
+      flush()
+      schedule()
+    }
+  }
+
   win.addEventListener('scroll', schedule, { passive: true, capture: true })
   win.addEventListener('resize', schedule, { passive: true })
+  doc.addEventListener('visibilitychange', onVisibility)
 
   return {
     setLevel(next) {
@@ -232,6 +276,12 @@ export function createGlossRuntime(doc: Document = document, runtimeOptions: Glo
       refused = false
       requests = 0
       if (next !== 'off') observeAll()
+    },
+    scan() {
+      if (level === 'off') return
+      observeAll()
+      flush()
+      schedule()
     },
     reset() {
       const current = level
@@ -247,6 +297,7 @@ export function createGlossRuntime(doc: Document = document, runtimeOptions: Glo
       win.cancelAnimationFrame(frame)
       win.removeEventListener('scroll', schedule, { capture: true })
       win.removeEventListener('resize', schedule)
+      doc.removeEventListener('visibilitychange', onVisibility)
     },
   }
 }

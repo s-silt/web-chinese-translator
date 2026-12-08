@@ -136,6 +136,8 @@ function createInstance(): Instance {
   let startedDomEpoch = -1
   let reloadEpoch = 0
   let navEpoch = 0
+  let activeOrigin = normalizeOrigin(location.href)
+  let pendingRouteRescan = false
   let pageId = createId()
   let modesRetries = 0
   let modesRetryTimer: ReturnType<typeof setTimeout> | undefined
@@ -1060,16 +1062,19 @@ function createInstance(): Instance {
     active.start()
   }
 
-  function applyModes(force = false): void {
+  function applyModes(force = false, routeRescan = false): void {
     if (disposed) return
     syncWatchers()
     learning?.sync()
+    if (routeRescan) learning?.rescan()
     const nextFixed = fixedOn()
     const nextAuto = autoOn()
     if (!force && nextFixed === fixedActive && nextAuto === autoActive) {
       // Resume a scan canceled by navigation or suspension, not one still serving
       // the same document after both storage and the refresh message delivered the setting.
-      if ((nextFixed || nextAuto) && engine && startedDomEpoch !== domEpoch) startPageScan(engine)
+      if ((nextFixed || nextAuto) && engine && (routeRescan || startedDomEpoch !== domEpoch)) {
+        startPageScan(engine)
+      }
       return
     }
     const startingAuto = nextAuto && !autoActive
@@ -1084,6 +1089,7 @@ function createInstance(): Instance {
       startPageScan(active)
     }
     learning?.sync()
+    if (routeRescan) learning?.rescan()
   }
 
   const tracker = createPageContextTracker({
@@ -1145,6 +1151,15 @@ function createInstance(): Instance {
 
   function onNavigate(): void {
     if (disposed) return
+    const nextOrigin = normalizeOrigin(location.href)
+    const hadActiveTranslation = (fixedActive || autoActive) && !pageRestored
+    const sameSafeOrigin =
+      nextOrigin !== '' &&
+      nextOrigin === activeOrigin &&
+      !isSensitivePage(location.href) &&
+      pageModelPolicy(location.href) !== 'selection-only'
+    activeOrigin = nextOrigin
+    pendingRouteRescan = true
     stopPageAudio()
     livePaused = false
     navEpoch += 1
@@ -1157,12 +1172,23 @@ function createInstance(): Instance {
     lastError = ''
     lastReadingTarget = undefined
     appliedReadingLanguage = undefined
-    modes = { enabled: false, fixed: false, auto: false, selection: false, smart: false }
     panel.hidePauseStatus()
     cancelAll()
     tracker.reset()
     disposeWatchers()
-    learning?.onNavigate()
+    if (!sameSafeOrigin) {
+      modes = { enabled: false, fixed: false, auto: false, selection: false, smart: false }
+      fixedActive = false
+      autoActive = false
+      engine?.restore()
+      learning?.onNavigate()
+      learning?.sync()
+    } else if (!hadActiveTranslation) {
+      modes = { enabled: false, fixed: false, auto: false, selection: false, smart: false }
+      learning?.onNavigate()
+    } else {
+      learning?.onNavigate()
+    }
     reloadAndStart()
   }
 
@@ -1227,11 +1253,12 @@ function createInstance(): Instance {
         saveWord: t('wtLearnSaveWord'),
         savedWord: t('wtLearnSaved'),
       })
-      if (!modesReply.ok && modesReply.code === 'disconnected') {
+      const transientRouteMismatch = !modesReply.ok && modesReply.error === '页面已变化，请重新操作'
+      if ((!modesReply.ok && modesReply.code === 'disconnected') || transientRouteMismatch) {
         if (modesRetries < MAX_MODES_RETRIES) {
-          // 后台正在重启：保持当前模式，不还原页面，稍后重读。
+          // 后台正在重启或 SPA 路由地址仍在同步：保持当前模式，不还原页面，稍后重读。
           modesRetries += 1
-          modesRetryTimer = setTimeout(reloadAndStart, MODES_RETRY_MS)
+          modesRetryTimer = setTimeout(reloadAndStart, transientRouteMismatch ? 120 : MODES_RETRY_MS)
           return false
         }
         lastError = t('wtSettingsReadFailed')
@@ -1301,7 +1328,9 @@ function createInstance(): Instance {
         reading?.reset()
       }
       if (floatEpoch === floatingEpoch) floatingSuppressed = false
-      applyModes(connectionChanged)
+      const routeRescan = pendingRouteRescan
+      pendingRouteRescan = false
+      applyModes(connectionChanged, routeRescan)
       if (nextConfig.pageCharLimit !== previousConfig.pageCharLimit) engine?.budgetChanged()
       if (manualNotice !== undefined) panel.showNotice(t(manualNotice))
       syncPauseStatus()
@@ -1480,6 +1509,7 @@ function createInstance(): Instance {
     },
     onResume() {
       if (disposed) return
+      activeOrigin = normalizeOrigin(location.href)
       navEpoch += 1
       suspended = false
       syncInvalidationTimer()
@@ -1566,6 +1596,7 @@ function createInstance(): Instance {
       cancelAssist()
     }
     syncWatchers()
+    learning?.sync()
     syncFloating()
   }
   const visibilityEvents = new AbortController()

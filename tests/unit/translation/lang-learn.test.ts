@@ -12,7 +12,8 @@ import { startMediaLoop } from '../../../src/translation/learning-media-loop'
 import { DEFAULT_LEARNING_SETTINGS, sanitizeLearningSettings } from '../../../src/translation/learning-settings'
 import { parseCoachTip, parseGlossResult } from '../../../src/translation/learning-prompts'
 import { collectHits, HIGHLIGHT_NAME, createVaultHighlighter } from '../../../src/translation/learning-vault-highlight'
-import { glossRange, paragraphText } from '../../../src/translation/learning-gloss'
+import { createGlossRuntime, GLOSS_HIGHLIGHT, glossRange, paragraphText } from '../../../src/translation/learning-gloss'
+import { handleLearningMessage } from '../../../src/translation/learning-background'
 import { createLiveSurface } from '../../../src/translation/live-surface'
 import { extractCaptionVocab } from '../../../src/translation/media-vocab'
 import { createPlayerSurface } from '../../../src/translation/player-surface'
@@ -476,6 +477,94 @@ describe('难词微注不动宿主', () => {
     expect([...parseCoachTip({ tip: '一'.repeat(50) })]).toHaveLength(30)
     expect(parseCoachTip({ tip: 'avoid → steer clear of' })).toBe('avoid → steer clear of')
     expect(parseCoachTip('nope')).toBe('')
+  })
+
+  it('SPA 路由切换后异步挂载的新段落自动触发微注扫描，且后台 handleLearningMessage 通过 resolveSender 核验最新路由', async () => {
+    const registry = installHighlightApi()
+    const g = globalThis as unknown as { IntersectionObserver?: unknown }
+    const prevIO = g.IntersectionObserver
+    const observed: Element[] = []
+    class FakeIO {
+      private readonly cb: IntersectionObserverCallback
+      constructor(cb: IntersectionObserverCallback) {
+        this.cb = cb
+      }
+      observe(target: Element): void {
+        observed.push(target)
+        this.cb([{ target, isIntersecting: true } as IntersectionObserverEntry], this as unknown as IntersectionObserver)
+      }
+      unobserve(): void {}
+      disconnect(): void {}
+    }
+    g.IntersectionObserver = FakeIO
+    const runtimeSend = vi.spyOn(
+      (await import('wxt/browser')).browser.runtime,
+      'sendMessage',
+    ).mockImplementation((async (msg: { type?: string }) => {
+      if (msg?.type === 'wt:learn-gloss') {
+        return { ok: true, glosses: [[{ term: 'ubiquitous', gloss: '无处不在' }]] }
+      }
+      return { ok: false, error: 'unexpected' }
+    }) as never)
+
+    document.body.innerHTML = '<main></main>'
+    const runtime = createGlossRuntime(document)
+    expect(runtime).toBeDefined()
+    try {
+      runtime!.setLevel('advanced')
+      // SPA 导航在 pushState 瞬间 reset，随后异步挂载新路由正文段落
+      runtime!.reset()
+      const p = document.createElement('p')
+      p.textContent =
+        'Distributed systems rely on ubiquitous consensus protocols to maintain strong fault tolerance across regions.'
+      document.querySelector('main')!.append(p)
+      await vi.waitFor(() => expect(registry.get(GLOSS_HIGHLIGHT)?.size).toBe(1), { timeout: 2000 })
+      expect(observed).toContain(p)
+
+      const { browser } = await import('wxt/browser')
+      const seenSenders: string[] = []
+      const staleSender = {
+        id: browser.runtime.id,
+        frameId: 0,
+        documentId: 'doc-spa',
+        url: 'https://app.devin.ai/route-old',
+        tab: { id: 9, incognito: false, url: 'https://app.devin.ai/route-new' },
+      }
+      const reply = await handleLearningMessage(
+        {
+          type: 'wt:learn-gloss',
+          requestId: 'req-spa-1',
+          level: 'advanced',
+          paragraphs: [p.textContent],
+        },
+        staleSender as never,
+        async (verifiedSender) => {
+          seenSenders.push(verifiedSender.url ?? '')
+          return JSON.stringify([[{ term: 'ubiquitous', gloss: '无处不在' }]])
+        },
+        async (s) => ({ ...s, url: 'https://app.devin.ai/route-new' }),
+      )
+      expect(reply).toEqual({ ok: true, glosses: [[{ term: 'ubiquitous', gloss: '无处不在' }]] })
+      expect(seenSenders).toEqual(['https://app.devin.ai/route-new'])
+
+      const mismatched = await handleLearningMessage(
+        {
+          type: 'wt:learn-gloss',
+          requestId: 'req-spa-2',
+          level: 'advanced',
+          paragraphs: [p.textContent],
+        },
+        staleSender as never,
+        async () => '[]',
+        async () => undefined,
+      )
+      expect(mismatched).toEqual({ ok: false, error: '页面已变化，请重新操作' })
+    } finally {
+      runtime?.dispose()
+      runtimeSend.mockRestore()
+      if (prevIO === undefined) delete g.IntersectionObserver
+      else g.IntersectionObserver = prevIO
+    }
   })
 })
 
