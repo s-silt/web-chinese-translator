@@ -77,7 +77,9 @@ const props = defineProps<{ modelValue?: string; options: readonly UiSelectOptio
 const emit = defineEmits<{ 'update:modelValue': [value: string] }>()
 const raw = useAttrs()
 const sa = () => splitAttrs(raw)
-const [oid, lid] = [useId(), useId()]
+const oid = useId()
+// Vue 异步子树也会生成 v-2-0 等数字路径。选项索引不能直接接在原始 useId() 后。
+const lid = `select-list-${useId()}`
 const tid = () => (typeof raw.id === 'string' ? raw.id : oid)
 const root = ref<HTMLElement>()
 const trig = ref<HTMLButtonElement>()

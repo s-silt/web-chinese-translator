@@ -318,6 +318,10 @@ describe.skipIf(!App)('设置页组件', () => {
       const control = wrapper.get(selector)
       expect(target.element.closest('section')?.contains(control.element)).toBe(true)
       expect(control.element.matches('input, button, select, textarea')).toBe(true)
+      if (control.attributes('role') === 'switch') {
+        expect(control.element.id).toBeTruthy()
+        expect(wrapper.findAll('[id]').filter((item) => item.element.id === control.element.id)).toHaveLength(1)
+      }
       expect(control.isVisible()).toBe(true)
       expect(control.element.matches(':disabled')).toBe(false)
     })

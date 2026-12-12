@@ -413,6 +413,10 @@ test('Options keyboard navigation reaches each task and legacy deep links land o
       await expect(options.locator('#' + id)).toBeFocused()
       const field = options.locator(control)
       await expect(field).toBeVisible()
+      // 即使另一面板不可见，同 ID 的选项也会抢走 label 的关联。
+      if ((await field.getAttribute('role')) === 'switch') {
+        expect(await field.evaluate((el) => !!el.id && document.getElementById(el.id) === el)).toBe(true)
+      }
       await expect(field).toHaveAccessibleName(/\S/)
       expect(
         await options.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth),

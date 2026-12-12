@@ -88,7 +88,7 @@ const attrs = (): SplitAttrs => splitAttrs(rawAttrs)
 const root = ref<HTMLElement>()
 const field = ref<InstanceType<typeof UiInput>>()
 const listbox = ref<HTMLElement>()
-const listId = useId()
+const listId = `model-list-${useId()}`
 const open = ref(false)
 const keyboard = ref(false)
 const query = ref(props.modelValue)
