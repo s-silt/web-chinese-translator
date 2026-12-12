@@ -1,6 +1,8 @@
 import { enableAutoUnmount, mount, type DOMWrapper, type VueWrapper } from '@vue/test-utils'
+import { effectScope } from 'vue'
 import { fakeBrowser } from 'wxt/testing/fake-browser'
 import { clearToasts } from '../../../src/components/toast'
+import { usePopup } from '../../../src/entrypoints/popup/usePopup'
 import { getSettings, settingsItem } from '../../../src/shared/settings'
 import { DEFAULT_TRANSLATION_CONFIG } from '../../../src/translation/config'
 import { isContentTranslationMessage, isTranslationMessage } from '../../../src/translation/messages'
@@ -831,6 +833,91 @@ describe.skipIf(!App)('弹出页组件', () => {
       expect(wrapper.find('[data-test="repository"]').exists()).toBe(false)
       expect(wrapper.get('[data-test="settings"]').attributes('aria-label')).toBe(settingsLabel)
       expect(document.documentElement.lang).toBe(uiLanguage)
+    })
+  })
+
+  describe('状态轮询竞态', () => {
+    it('切页 load 等待新标签响应期间触发 refreshStatus：不轮询旧标签，待最新 load 完成后合并重放', async () => {
+      let activeTab = { id: 1, url: REPO_URL }
+      vi.spyOn(fakeBrowser.tabs, 'query').mockImplementation((async () => [activeTab]) as never)
+
+      const tab2Resolvers: Array<(value: unknown) => void> = []
+      const requestedTabs: number[] = []
+      vi.spyOn(fakeBrowser.tabs, 'sendMessage').mockImplementation(((tabId: number) => {
+        requestedTabs.push(tabId)
+        if (tabId === 1) return Promise.resolve({ ...STATUS, active: true })
+        return new Promise((resolve) => {
+          tab2Resolvers.push(resolve)
+        })
+      }) as never)
+
+      const scope = effectScope()
+      try {
+        const popup = scope.run(() => usePopup())!
+        await settle()
+        expect(popup.tab.value?.id).toBe(1)
+        expect(popup.state.value).toBe('translated')
+        requestedTabs.length = 0
+
+        activeTab = { id: 2, url: `${REPO_URL}/issues` }
+        const loading = popup.load()
+        await vi.waitFor(() => expect(tab2Resolvers).toHaveLength(1))
+
+        await popup.refreshStatus()
+        await popup.refreshStatus()
+        expect(requestedTabs).toEqual([2])
+
+        tab2Resolvers.shift()!({ ...STATUS, active: false, excluded: false })
+        await loading
+        expect(popup.tab.value?.id).toBe(2)
+        expect(popup.state.value).toBe('disabled')
+        await vi.waitFor(() => expect(tab2Resolvers).toHaveLength(1))
+        expect(requestedTabs).toEqual([2, 2])
+
+        tab2Resolvers.shift()!({ ...STATUS, active: false, excluded: true })
+        await settle()
+        expect(popup.state.value).toBe('excluded')
+      } finally {
+        scope.stop()
+      }
+    })
+
+    it('load 期间有待重放的 refreshStatus 时销毁作用域：不重放刷新也不回写状态', async () => {
+      let activeTab = { id: 1, url: REPO_URL }
+      vi.spyOn(fakeBrowser.tabs, 'query').mockImplementation((async () => [activeTab]) as never)
+
+      const tab2Resolvers: Array<(value: unknown) => void> = []
+      const requestedTabs: number[] = []
+      vi.spyOn(fakeBrowser.tabs, 'sendMessage').mockImplementation(((tabId: number) => {
+        requestedTabs.push(tabId)
+        if (tabId === 1) return Promise.resolve({ ...STATUS, active: true })
+        return new Promise((resolve) => {
+          tab2Resolvers.push(resolve)
+        })
+      }) as never)
+
+      const scope = effectScope()
+      try {
+        const popup = scope.run(() => usePopup())!
+        await settle()
+        requestedTabs.length = 0
+
+        activeTab = { id: 2, url: `${REPO_URL}/issues` }
+        const loading = popup.load()
+        await vi.waitFor(() => expect(tab2Resolvers).toHaveLength(1))
+        await popup.refreshStatus()
+
+        scope.stop()
+        tab2Resolvers.shift()!({ ...STATUS, active: false, excluded: true })
+        await loading
+        await settle()
+
+        expect(requestedTabs).toEqual([2])
+        expect(popup.tab.value?.id).toBe(1)
+        expect(popup.state.value).toBe('translated')
+      } finally {
+        scope.stop()
+      }
     })
   })
 })

@@ -7,6 +7,8 @@ import { MESSAGES } from '../../../src/i18n'
 import { EXPORT_FILE_NAME } from '../../../src/shared/custom-entries'
 import { REPOSITORY_URL } from '../../../src/shared/extension'
 import { DEFAULT_TRANSLATION_CONFIG } from '../../../src/translation/config'
+import { BUILTIN_DICTIONARY_META } from '../../../src/translation/dictionaries/index'
+import { languagePreferencesItem } from '../../../src/translation/language-preferences'
 import { isTranslationMessage } from '../../../src/translation/messages'
 import { emptyUsageStats } from '../../../src/translation/usage-stats'
 import {
@@ -119,14 +121,12 @@ describe.skipIf(!App)('设置页组件', () => {
       const wrapper = await render()
       expect(wrapper.get('h1').text()).toBe('网页汉化助手')
       expect(headings(wrapper)).toEqual([
-        zhCN.optFlowDictionary,
         zhCN.optFlowWeb,
         zhCN.wtStyleLabel,
         'GitHub 规则',
         '排除路径（GitHub）',
         '自定义词条（GitHub）',
         zhCN.optFlowAppearance,
-        zhCN.wtLearnSection,
         '关于',
       ])
       expect(
@@ -146,22 +146,23 @@ describe.skipIf(!App)('设置页组件', () => {
       expect(wrapper.get('[data-test="wt-general-view"]').isVisible()).toBe(true)
       expect(wrapper.get('[data-test="wt-model-view"]').isVisible()).toBe(false)
       expect(wrapper.get('[data-test="wt-sites-view"]').isVisible()).toBe(false)
-      expect(wrapper.findAll('[role="switch"]')).toHaveLength(110)
+      expect(wrapper.findAll('[role="switch"]')).toHaveLength(6)
       expect(wrapper.get('[data-test="wt-hover-translate"] [role="switch"]').attributes('aria-checked')).toBe('false')
       expect(wrapper.find('[data-test="wt-video-subtitles-toggle"]').exists()).toBe(false)
       expect(wrapper.find('[data-test="wt-video-captions"]').exists()).toBe(false)
       expect(wrapper.get('[data-test="wt-input-translation-toggle"] [role="switch"]').attributes('aria-checked')).toBe(
         'false',
       )
-      expect(wrapper.get('[data-test="wt-dict-devin"]').find('[role="switch"]').exists()).toBe(true)
-      expect(wrapper.get('[data-test="wt-dict-cursor"]').find('[role="switch"]').exists()).toBe(true)
-      expect(wrapper.get('[data-test="wt-dict-colab"] [role="switch"]').attributes('aria-checked')).toBe('true')
+      expect(wrapper.find('[data-test="wt-dict-devin"]').exists()).toBe(false)
+      expect(wrapper.find('[data-test="wt-dict-cursor"]').exists()).toBe(false)
+      expect(wrapper.find('[data-test="wt-dict-colab"]').exists()).toBe(false)
+      expect(wrapper.find('[data-test="wt-learning"]').exists()).toBe(false)
       expect(wrapper.find('[data-test="ui-language"]').exists()).toBe(true)
       expect(wrapper.find('[data-test="page-language"]').exists()).toBe(true)
       expect(wrapper.find('[data-test="wt-page-limit"]').exists()).toBe(true)
       expect(wrapper.findAll('[data-test="wt-input-trigger-mode"]')).toHaveLength(1)
       expect(wrapper.find('[data-test="wt-input-trigger-hotkey"]').exists()).toBe(false)
-      expect(wrapper.findAll('[role="combobox"]')).toHaveLength(16)
+      expect(wrapper.findAll('[role="combobox"]')).toHaveLength(15)
       expect(wrapper.get('[data-test="wt-display-mode"]').isVisible()).toBe(true)
       expect(wrapper.get('[data-test="wt-style-select"]').isVisible()).toBe(true)
       expect(wrapper.find('[data-test="wt-assist-mode"]').exists()).toBe(true)
@@ -205,12 +206,10 @@ describe.skipIf(!App)('设置页组件', () => {
       expect(wrapper.get('h1').text()).toBe(title)
       const labels = MESSAGES[uiLanguage]
       expect(headings(wrapper)).toEqual([
-        labels.optFlowDictionary,
         labels.optFlowWeb,
         labels.wtStyleLabel,
         ...sections,
         labels.optFlowAppearance,
-        labels.wtLearnSection,
         labels.about,
       ])
       expect(wrapper.get('dt').text()).toBe(repository)
@@ -302,6 +301,7 @@ describe.skipIf(!App)('设置页组件', () => {
     it.each([
       ['wt-general-title', 'wt-general-title', '[data-test="wt-page-limit"]'],
       ['wt-video-title', 'wt-video-title', '[data-test="wt-video-captions"] [role="switch"]'],
+      ['wt-learning-title', 'wt-learning-title', '[data-test="wt-learn-mask"] [role="switch"]'],
       ['wt-title', 'wt-title', '[data-test="wt-model-input"]'],
       ['wt-dictionary-title', 'wt-dictionary-title', '[data-test="wt-dict-colab"] [role="switch"]'],
       ['wt-site-settings-title', 'wt-dictionary-title', '[data-test="wt-site-scope-mode"]'],
@@ -338,6 +338,82 @@ describe.skipIf(!App)('设置页组件', () => {
         await settle()
         expect(wrapper.find('[data-test="wt-page-notice"]').exists()).toBe(false)
       }
+    })
+
+    it('词典分区按需挂载并保留未保存草稿，隐藏时不查可选权限', async () => {
+      const contains = vi.spyOn(fakeBrowser.permissions, 'contains')
+      const optionalCount = BUILTIN_DICTIONARY_META.filter((dictionary) => dictionary.optionalHost).length
+      const wrapper = await render()
+      expect(wrapper.find('section[aria-labelledby="wt-dictionary-title"]').exists()).toBe(false)
+      expect(contains).toHaveBeenCalledExactlyOnceWith({ origins: ['http://*/*', 'https://*/*'] })
+      contains.mockClear()
+
+      await wrapper.get('[data-test="nav-wt-dictionary-title"]').trigger('click')
+      await settle()
+      expect(wrapper.get('section[aria-labelledby="wt-dictionary-title"]').isVisible()).toBe(true)
+      expect(wrapper.get('[data-test="wt-dict-devin"]').find('[role="switch"]').exists()).toBe(true)
+      expect(wrapper.get('[data-test="wt-dict-cursor"]').find('[role="switch"]').exists()).toBe(true)
+      expect(wrapper.get('[data-test="wt-dict-colab"] [role="switch"]').attributes('aria-checked')).toBe('true')
+      expect(contains).toHaveBeenCalledTimes(optionalCount)
+
+      await wrapper.get('[data-test="wt-dict-new"]').trigger('click')
+      await nextTick()
+      await wrapper.get('[data-test="wt-dict-name"]').setValue('Draft dict')
+
+      await wrapper.get('[data-test="nav-wt-general-title"]').trigger('click')
+      await settle()
+      expect(wrapper.get('section[aria-labelledby="wt-dictionary-title"]').isVisible()).toBe(false)
+      expect((wrapper.get('[data-test="wt-dict-name"]').element as HTMLInputElement).value).toBe('Draft dict')
+      contains.mockClear()
+      document.dispatchEvent(new Event('visibilitychange'))
+      await settle()
+      expect(contains).toHaveBeenCalledExactlyOnceWith({ origins: ['http://*/*', 'https://*/*'] })
+      contains.mockClear()
+
+      await wrapper.get('[data-test="nav-wt-dictionary-title"]').trigger('click')
+      await settle()
+      expect(wrapper.get('section[aria-labelledby="wt-dictionary-title"]').isVisible()).toBe(true)
+      expect((wrapper.get('[data-test="wt-dict-name"]').element as HTMLInputElement).value).toBe('Draft dict')
+      expect(contains).toHaveBeenCalledTimes(optionalCount)
+    })
+
+    it('学习分区仅在激活时挂载，初始化中途卸载不残留监听', async () => {
+      const wrapper = await render()
+      expect(wrapper.find('[data-test="wt-learning"]').exists()).toBe(false)
+
+      await wrapper.get('[data-test="nav-wt-learning-title"]').trigger('click')
+      await settle()
+      expect(wrapper.get('[data-test="wt-learning"]').isVisible()).toBe(true)
+      expect(wrapper.get('[data-test="wt-learn-gloss"]').isVisible()).toBe(true)
+
+      await wrapper.get('[data-test="nav-wt-general-title"]').trigger('click')
+      await settle()
+      expect(wrapper.find('[data-test="wt-learning"]').exists()).toBe(false)
+
+      let release!: () => void
+      const gate = new Promise<void>((resolve) => {
+        release = resolve
+      })
+      const readPrefs = languagePreferencesItem.getValue.bind(languagePreferencesItem)
+      vi.spyOn(languagePreferencesItem, 'getValue').mockImplementation(async () => {
+        await gate
+        return readPrefs()
+      })
+      const watchPrefs = vi.spyOn(languagePreferencesItem, 'watch')
+      const addDocListener = vi.spyOn(document, 'addEventListener')
+
+      await wrapper.get('[data-test="nav-wt-learning-title"]').trigger('click')
+      await nextTick()
+      expect(wrapper.find('[data-test="wt-learning"]').exists()).toBe(true)
+
+      await wrapper.get('[data-test="nav-wt-general-title"]').trigger('click')
+      await nextTick()
+      expect(wrapper.find('[data-test="wt-learning"]').exists()).toBe(false)
+
+      release()
+      await settle()
+      expect(watchPrefs).not.toHaveBeenCalled()
+      expect(addDocListener.mock.calls.filter(([type]) => type === 'visibilitychange')).toHaveLength(0)
     })
   })
 

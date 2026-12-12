@@ -1,4 +1,14 @@
-import { computed, onScopeDispose, ref, shallowRef, type ComputedRef, type Ref } from 'vue'
+import {
+  computed,
+  onScopeDispose,
+  ref,
+  shallowRef,
+  toValue,
+  watch,
+  type ComputedRef,
+  type MaybeRefOrGetter,
+  type Ref,
+} from 'vue'
 import { browser } from 'wxt/browser'
 import { downloadText } from '../../components/download'
 import { createToastSource } from '../../components/toast'
@@ -97,7 +107,7 @@ async function optionalWithoutAccess(): Promise<ReadonlySet<string>> {
   return new Set(optional.filter((_, index) => !granted[index]).map((d) => d.id))
 }
 
-export function useCustomDictionaries(): UseCustomDictionaries {
+export function useCustomDictionaries(active: MaybeRefOrGetter<boolean> = true): UseCustomDictionaries {
   const ready = ref(false)
   const busy = ref(false)
   const loadFailed = ref(false)
@@ -152,14 +162,26 @@ export function useCustomDictionaries(): UseCustomDictionaries {
     }),
   )
 
-  // 权限可能在浏览器的扩展管理页里改动：设置页重新可见时再查一次
+  const isActive = (): boolean => toValue(active)
+  let accessSeq = 0
+  let disposed = false
+
+  // 权限可能在浏览器的扩展管理页里改动：分区可见且页面重新可见时再查一次
   const refreshAccess = (): void => {
-    if (document.visibilityState === 'hidden') return
+    if (disposed || !isActive() || document.visibilityState === 'hidden') return
+    const seq = ++accessSeq
     void optionalWithoutAccess().then((next) => {
+      if (disposed || seq !== accessSeq) return
       withoutAccess.value = next
     })
   }
-  refreshAccess()
+  const stopActiveWatch = watch(
+    isActive,
+    (visible) => {
+      if (visible) refreshAccess()
+    },
+    { immediate: true },
+  )
   document.addEventListener('visibilitychange', refreshAccess)
 
   const stopWatch = watchCustomDictionaries((next) => {
@@ -172,6 +194,9 @@ export function useCustomDictionaries(): UseCustomDictionaries {
     disabledBuiltins.value = next.disabledDictionaries
   })
   onScopeDispose(() => {
+    disposed = true
+    accessSeq += 1
+    stopActiveWatch()
     stopWatch()
     stopConfigWatch()
     document.removeEventListener('visibilitychange', refreshAccess)
@@ -181,6 +206,7 @@ export function useCustomDictionaries(): UseCustomDictionaries {
     sendTranslationMessage({ type: 'wt:get-config' }).catch(() => undefined),
     getCustomDictionaries().catch(() => undefined),
   ]).then(([reply, stored]) => {
+    if (disposed) return
     if (reply?.ok && reply.config !== undefined) {
       if (!configChanged) disabledBuiltins.value = reply.config.disabledDictionaries
     }
@@ -205,6 +231,7 @@ export function useCustomDictionaries(): UseCustomDictionaries {
         return
       }
       if (enabled && withoutAccess.value.has(id)) {
+        accessSeq += 1
         const next = new Set(withoutAccess.value)
         next.delete(id)
         withoutAccess.value = next

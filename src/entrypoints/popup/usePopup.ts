@@ -110,10 +110,10 @@ export function usePopup(): UsePopup {
   const status = shallowRef<ContentStatus>()
   // 各操作共用一处提示：再次操作时收起上一次的失败提示
   const toast = createToastSource()
+  let loading = false
   let polling = false
   let pollPending = false
   let loadEpoch = 0
-  let statusEpoch = 0
   let disposed = false
 
   const state = computed<PageState>(() => {
@@ -138,38 +138,49 @@ export function usePopup(): UsePopup {
   }
 
   async function load(): Promise<void> {
+    if (disposed) return
     const epoch = ++loadEpoch
-    const nextAuthorized = await hasHostPermission()
-    if (disposed || epoch !== loadEpoch) return
-    const nextTab = nextAuthorized ? await queryActiveTab() : undefined
-    if (disposed || epoch !== loadEpoch) return
-    const seq = ++statusEpoch
-    const nextStatus = nextTab ? await requestStatus(nextTab.id) : undefined
-    if (disposed || epoch !== loadEpoch) return
-    authorized.value = nextAuthorized
-    tab.value = nextTab
-    if (seq === statusEpoch) status.value = nextStatus
-    checked.value = true
+    loading = true
+    try {
+      const nextAuthorized = await hasHostPermission()
+      if (disposed || epoch !== loadEpoch) return
+      const nextTab = nextAuthorized ? await queryActiveTab() : undefined
+      if (disposed || epoch !== loadEpoch) return
+      const nextStatus = nextTab ? await requestStatus(nextTab.id) : undefined
+      if (disposed || epoch !== loadEpoch) return
+      authorized.value = nextAuthorized
+      tab.value = nextTab
+      status.value = nextStatus
+      checked.value = true
+    } finally {
+      if (epoch === loadEpoch) {
+        loading = false
+        if (pollPending && !disposed && !polling) {
+          pollPending = false
+          void refreshStatus()
+        }
+      }
+    }
   }
 
   async function refreshStatus(): Promise<void> {
-    const current = tab.value
-    if (!current || disposed) return
-    if (polling) {
+    if (disposed) return
+    if (loading || polling) {
       pollPending = true
       return
     }
+    const current = tab.value
+    if (!current) return
     polling = true
     const epoch = loadEpoch
-    const seq = ++statusEpoch
     try {
       const next = await requestStatus(current.id)
-      if (!disposed && epoch === loadEpoch && tab.value?.id === current.id && seq === statusEpoch) {
+      if (!disposed && epoch === loadEpoch && tab.value === current) {
         status.value = next
       }
     } finally {
       polling = false
-      if (pollPending && !disposed) {
+      if (pollPending && !disposed && !loading) {
         pollPending = false
         void refreshStatus()
       }
@@ -244,6 +255,8 @@ export function usePopup(): UsePopup {
   const pollTimer = setInterval(() => void refreshStatus(), STATUS_POLL_MS)
   onScopeDispose(() => {
     disposed = true
+    loading = false
+    pollPending = false
     loadEpoch += 1
     clearInterval(pollTimer)
     browser.tabs?.onActivated?.removeListener?.(onTabChange)

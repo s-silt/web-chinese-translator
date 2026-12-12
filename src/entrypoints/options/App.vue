@@ -34,7 +34,11 @@
           t('wtNoticeDismiss')
         }}</UiButton>
       </div>
-      <DictionarySection v-if="translationSupported" v-show="currentNav === 'wt-dictionary-title'" />
+      <DictionarySection
+        v-if="translationSupported && dictionaryMounted"
+        v-show="dictionaryActive"
+        :active="dictionaryActive"
+      />
       <TranslationSection
         v-if="translationSupported"
         v-show="showTranslation"
@@ -67,7 +71,7 @@
       <AppearanceSection v-if="translationSupported" v-show="currentNav === 'appearance-title'">
         <LanguageSection v-if="currentNav !== 'github-title'" />
       </AppearanceSection>
-      <LearningSection v-if="translationSupported" v-show="currentNav === 'wt-learning-title'" />
+      <LearningSection v-if="translationSupported && currentNav === 'wt-learning-title'" />
       <section v-show="currentNav === 'about-title'" class="section" aria-labelledby="about-title">
         <h2 id="about-title" class="section-title">{{ t('about') }}</h2>
         <dl class="pairs">
@@ -90,7 +94,7 @@ import ToastHost from '../../components/ToastHost.vue'
 import UiButton from '../../components/ui/UiButton.vue'
 import { useI18n, useUiPreferencesSync } from '../../components/ui-preferences'
 import { getExtensionVersion, isFirefoxBuild, REPOSITORY_URL } from '../../shared/extension'
-import { computed, nextTick, onBeforeUnmount, onMounted, ref, shallowRef } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue'
 import ModelAppearanceSection from './AppearanceSection.vue'
 import CustomEntriesSection from './CustomEntriesSection.vue'
 import type { MessageKey } from '../../i18n'
@@ -153,6 +157,15 @@ function resolveNav(hash: string): string {
 }
 
 const currentNav = ref(resolveNav(window.location.hash))
+const dictionaryActive = computed(() => currentNav.value === 'wt-dictionary-title')
+const dictionaryMounted = ref(dictionaryActive.value)
+watch(
+  dictionaryActive,
+  (active) => {
+    if (active) dictionaryMounted.value = true
+  },
+  { flush: 'sync' },
+)
 const showTranslation = computed(() =>
   ['wt-general-title', 'wt-video-title', 'wt-title', 'wt-dictionary-title'].includes(currentNav.value),
 )

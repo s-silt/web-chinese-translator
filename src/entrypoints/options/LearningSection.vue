@@ -154,25 +154,36 @@ const glossOptions = computed(() => [
   { value: 'expert', label: t('wtLearnGlossExpert') },
 ])
 
+let unmounted = false
+let reloadSeq = 0
+
 async function reload(): Promise<void> {
-  entries.value = await listVocab().catch(() => [])
+  const seq = ++reloadSeq
+  const list = await listVocab().catch(() => [])
+  if (unmounted || seq !== reloadSeq) return
+  entries.value = list
 }
 
 async function patch(next: Partial<LearningSettings>): Promise<void> {
-  learning.value = await updateLearningSettings(next)
+  const updated = await updateLearningSettings(next)
+  if (!unmounted) learning.value = updated
 }
 
 async function remove(key: string): Promise<void> {
+  reloadSeq += 1
   await deleteVocab([key])
+  if (unmounted) return
   await reload()
 }
 
 async function removeSite(host: string): Promise<void> {
-  langPrefs.value = await forgetSite(host)
+  const updated = await forgetSite(host)
+  if (!unmounted) langPrefs.value = updated
 }
 
 async function clearSites(): Promise<void> {
-  langPrefs.value = await clearAllSites()
+  const updated = await clearAllSites()
+  if (!unmounted) langPrefs.value = updated
 }
 
 const stamp = (): string => new Date().toISOString().slice(0, 10)
@@ -184,27 +195,32 @@ const exportMd = (): void =>
 let unwatch: (() => void) | undefined
 let unwatchPrefs: (() => void) | undefined
 const onVisible = (): void => {
-  if (document.visibilityState === 'visible') void reload()
+  if (!unmounted && document.visibilityState === 'visible') void reload()
 }
 onMounted(async () => {
   const [loadedLearning, loadedPrefs] = await Promise.all([
     getLearningSettings().catch(() => DEFAULT_LEARNING_SETTINGS),
     getLanguagePreferences().catch(() => DEFAULT_LANGUAGE_PREFERENCES),
   ])
+  if (unmounted) return
   learning.value = loadedLearning
   langPrefs.value = loadedPrefs
   ready.value = true
-  unwatch = watchLearningSettings((next) => (learning.value = next))
-  unwatchPrefs = languagePreferencesItem.watch((next) => (langPrefs.value = sanitizeLanguagePreferences(next)))
+  unwatch = watchLearningSettings((next) => {
+    if (!unmounted) learning.value = next
+  })
+  unwatchPrefs = languagePreferencesItem.watch((next) => {
+    if (!unmounted) langPrefs.value = sanitizeLanguagePreferences(next)
+  })
   document.addEventListener('visibilitychange', onVisible)
-  window.addEventListener('hashchange', onVisible)
   await reload()
 })
 onBeforeUnmount(() => {
+  unmounted = true
+  reloadSeq += 1
   unwatch?.()
   unwatchPrefs?.()
   document.removeEventListener('visibilitychange', onVisible)
-  window.removeEventListener('hashchange', onVisible)
 })
 </script>
 

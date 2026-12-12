@@ -189,6 +189,8 @@ import { DICTIONARY_CATEGORIES, type DictionaryCategory } from '../../translatio
 import { useCustomDictionaries } from './useCustomDictionaries'
 import type { CustomDictionary } from '../../translation/custom-dictionaries'
 
+const props = withDefaults(defineProps<{ active?: boolean }>(), { active: true })
+
 const { t } = useI18n()
 const {
   ready,
@@ -213,7 +215,7 @@ const {
   removeDictionary,
   exportDictionary,
   importFile,
-} = useCustomDictionaries()
+} = useCustomDictionaries(() => props.active)
 
 const CATEGORY_LABELS: Record<DictionaryCategory, MessageKey> = {
   'ai-code': 'wtDictionaryCategoryAiCode',
