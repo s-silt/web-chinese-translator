@@ -257,6 +257,8 @@ const MAX_REPLAY_CHARS = 262144
 /** 同一原文按重绘批次限流：一次重绘中的相同原文共用一次计数。 */
 const REPLAY_WINDOW_MS = 1000
 const MAX_REPLAYS_PER_WINDOW = 64
+const MAX_FIXED_ATTR_WRITES = 8
+const ATTR_WINDOW_MS = 1000
 /** 弹窗原因提示：只记少量未解决、仍在页面上的原文节点。 */
 const MAX_SKIP_NOTES = 256
 
@@ -289,6 +291,8 @@ export function createDomEngine(options: DomEngineOptions): DomEngine {
     : MAX_TRACKED_NODES
   const records = new WeakMap<Text, NodeRecord>()
   const attrRecords = new WeakMap<Element, Map<string, AttrRecord>>()
+  type AttrWrites = Map<string, { source: string; since: number; count: number }>
+  let attrWrites = new WeakMap<Element, AttrWrites>()
   const modifiedTexts = new Set<Text>()
   /** 只含模型译文写入的节点：固定词典写入也进 modifiedTexts，不计入翻译进度。 */
   const modelTexts = new Map<Text, ModelRendering>()
@@ -863,20 +867,42 @@ export function createDomEngine(options: DomEngineOptions): DomEngine {
     }
   }
 
+  function isAppended(node: Text, record: AppendedTail, value: string): boolean {
+    return (
+      record.applied.length > 0 &&
+      !bilingualNodes.has(node) &&
+      value.length > record.applied.length &&
+      value.startsWith(record.applied)
+    )
+  }
+
+  function restorePrefix(node: Text, record: AppendedTail): void {
+    const value = textValue(node)
+    if (value === record.applied) restoreTextData(node, record.original)
+    else if (isAppended(node, record, value))
+      restoreTextData(node, record.original + value.slice(record.applied.length))
+  }
+
+  function restoreAppends(): void {
+    for (const [node, tail] of appendedTails) restorePrefix(node, tail)
+    appendedTails.clear()
+  }
+
   function forgetChangedText(node: Text, record: NodeRecord): void {
     // A streaming page can append original text to a translated prefix, even while observation is suspended.
     const value = textValue(node)
-    if (!bilingualNodes.has(node) && value.length > record.applied.length && value.startsWith(record.applied)) {
+    if (isAppended(node, record, value)) {
       appendedTails.set(node, { applied: record.applied, original: record.original })
     } else {
       appendedTails.delete(node)
     }
     forgetNode(node)
+    releaseRecordCap()
   }
 
   function writeNode(node: Text, source: string, translated: string): number {
     if (wasRejected(node, source)) return 0
-    if (!modifiedTexts.has(node) && trackedCount() >= recordBudget) {
+    if (!modifiedTexts.has(node) && !appendedTails.has(node) && trackedCount() >= recordBudget) {
       markCapped('records')
       return 0
     }
@@ -993,6 +1019,24 @@ export function createDomEngine(options: DomEngineOptions): DomEngine {
     }
   }
 
+  // An attribute restored by the host loses its write record. Keep the short-lived guard independent.
+  function allowAttributeWrite(element: Element, name: string, source: string): boolean {
+    let byName = attrWrites.get(element)
+    if (!byName) {
+      byName = new Map()
+      attrWrites.set(element, byName)
+    }
+    const prior = byName.get(name)
+    const now = performance.now()
+    if (!prior || prior.source !== source || now - prior.since >= ATTR_WINDOW_MS) {
+      byName.set(name, { source, since: now, count: 1 })
+      return true
+    }
+    if (prior.count >= MAX_FIXED_ATTR_WRITES) return false
+    prior.count++
+    return true
+  }
+
   function applyFixedAttributes(element: Element, fromWalk = false): number {
     releaseStaleAttributes(element)
     const translate = options.translateFixed
@@ -1023,6 +1067,7 @@ export function createDomEngine(options: DomEngineOptions): DomEngine {
         markCapped('records')
         return writes
       }
+      if (!allowAttributeWrite(element, name, value)) continue
       let map = attrRecords.get(element)
       if (map === undefined) {
         map = new Map()
@@ -1055,8 +1100,9 @@ export function createDomEngine(options: DomEngineOptions): DomEngine {
   function appendedTail(node: Text, source: string): AppendedTail | undefined {
     const tail = appendedTails.get(node)
     if (tail === undefined) return undefined
-    if (source.length > tail.applied.length && source.startsWith(tail.applied)) return tail
+    if (isAppended(node, tail, source)) return tail
     appendedTails.delete(node)
+    releaseRecordCap()
     return undefined
   }
 
@@ -1184,7 +1230,7 @@ export function createDomEngine(options: DomEngineOptions): DomEngine {
       defer(node, parent)
       return
     }
-    if (trackedCount() >= recordBudget) {
+    if (!appendedTails.has(node) && trackedCount() >= recordBudget) {
       markCapped('records')
       return
     }
@@ -1400,7 +1446,7 @@ export function createDomEngine(options: DomEngineOptions): DomEngine {
         continue
       }
       if (state === 'soon') continue
-      const cost = entry.unit?.nodes.length ?? 1
+      const cost = entry.unit?.nodes.length ?? (appendedTails.has(entry.node) ? 0 : 1)
       if (entry.unit !== undefined && cost > slots) {
         // 单元节点数超过全部记录余位：丢弃并退回逐节点路径，避免以单元反复零延迟重试
         dropEntry(entry.node)
@@ -1475,7 +1521,7 @@ export function createDomEngine(options: DomEngineOptions): DomEngine {
           if (state !== 'live') return false
           const members = entry.unit?.nodes ?? [entry.node]
           // 同一长文本的多个 chunk 共用节点，只占一个记录位。
-          const cost = members.filter((node) => !reservedNodes.has(node)).length
+          const cost = members.filter((node) => !reservedNodes.has(node) && !appendedTails.has(node)).length
           if (cost > slots) {
             if (entry.unit !== undefined) {
               clearUnit(entry)
@@ -1557,7 +1603,7 @@ export function createDomEngine(options: DomEngineOptions): DomEngine {
   }
 
   function retainedRecordCount(): number {
-    return modifiedTexts.size + modifiedElements.size + failedItems.size
+    return modifiedTexts.size + modifiedElements.size + failedItems.size + appendedTails.size
   }
 
   function trackedCount(): number {
@@ -2048,7 +2094,10 @@ export function createDomEngine(options: DomEngineOptions): DomEngine {
         releaseRecordCap()
         options.onFailedChanged?.()
       }
-      if (applyFixedText(node) > 0) return 1
+      // Validate a reused node even if automatic translation is off. A partial translation
+      // belongs to the suffix path, never to a second whole-string dictionary replacement.
+      const tail = appendedTails.size && appendedTail(node, textValue(node))
+      if (!tail && applyFixedText(node) > 0) return 1
       const record = records.get(node)
       if (record !== undefined && textValue(node) !== record.applied) forgetChangedText(node, record)
       if (record === undefined || textValue(node) !== record.applied) {
@@ -2142,8 +2191,7 @@ export function createDomEngine(options: DomEngineOptions): DomEngine {
             (node.assignedSlot && inEditor(node.assignedSlot)) ||
             (onColab && isColabContent(parent, closestComposed, node))))
       ) {
-        if (record !== undefined && textValue(node) === record.applied) restoreTextData(node, record.original)
-        forgetNode(node)
+        restoreNode(node)
       } else if (record !== undefined && textValue(node) !== record.applied) {
         forgetChangedText(node, record)
       } else if (record === undefined || (layoutHidden.has(node) && layoutHidden.get(node) !== node.parentElement)) {
@@ -2156,6 +2204,17 @@ export function createDomEngine(options: DomEngineOptions): DomEngine {
         }
       }
       releaseRecordCap()
+      yield
+    }
+    for (const [node, tail] of appendedTails) {
+      const parent = node.parentElement
+      if (!node.isConnected || !parent || isExcludedElement(parent, node)) {
+        restorePrefix(node, tail)
+        appendedTails.delete(node)
+        releaseRecordCap()
+      } else {
+        appendedTail(node, textValue(node))
+      }
       yield
     }
     for (const element of modifiedElements) {
@@ -2728,7 +2787,13 @@ export function createDomEngine(options: DomEngineOptions): DomEngine {
     navEpoch += 1
     for (const node of layoutHidden.keys()) forgetNode(node)
     lastLocation = current
-    appendedTails.clear()
+    // A synchronous SPA transition may precede delivery of the characterData mutation.
+    for (const node of modifiedTexts) {
+      const record = records.get(node)
+      if (record && isAppended(node, record, textValue(node))) restoreNode(node)
+    }
+    restoreAppends()
+    attrWrites = new WeakMap()
     releaseBatchReservation()
     spent = 0
     budgetGeneration++
@@ -2777,9 +2842,7 @@ export function createDomEngine(options: DomEngineOptions): DomEngine {
 
   function restoreNode(node: Text): void {
     const record = records.get(node)
-    if (record !== undefined && textValue(node) === record.applied) {
-      restoreTextData(node, record.original)
-    }
+    if (record !== undefined) restorePrefix(node, record)
     forgetNode(node)
   }
 
@@ -2824,15 +2887,8 @@ export function createDomEngine(options: DomEngineOptions): DomEngine {
     for (const node of modifiedTexts) {
       restoreNode(node)
     }
-    for (const [node, tail] of appendedTails) {
-      if (node.isConnected) {
-        const value = textValue(node)
-        if (value.startsWith(tail.applied) && value.length > tail.applied.length) {
-          node.nodeValue = `${tail.original}${value.slice(tail.applied.length)}`
-        }
-      }
-    }
-    appendedTails.clear()
+    restoreAppends()
+    attrWrites = new WeakMap()
     for (const element of modifiedElements) {
       restoreElementAttributes(element)
     }
@@ -2890,7 +2946,7 @@ export function createDomEngine(options: DomEngineOptions): DomEngine {
     if (!pageRequested) return
     invalidateLayout()
     startScanning()
-    if (modifiedTexts.size || modifiedElements.size || failedItems.size) scheduleCleanup()
+    if (modifiedTexts.size || modifiedElements.size || failedItems.size || appendedTails.size) scheduleCleanup()
   }
   window.addEventListener('resize', onResize)
   window.addEventListener('scroll', onScroll, { capture: true, passive: true })

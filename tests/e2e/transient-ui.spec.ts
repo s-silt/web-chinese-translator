@@ -1,5 +1,73 @@
 import { expect, FIXTURE_URL, offlineTest, readFixture, repoTab, test } from './fixtures'
 
+test('released streaming labels can be collected and a controlled title stops fighting the host', async ({
+  context,
+}) => {
+  const url = 'https://huggingface.co/settings/controlled-label-fixture'
+  await context.route(url, (route) =>
+    route.fulfill({ contentType: 'text/html', body: '<button id="ready">Cancel</button>' }),
+  )
+  const page = await context.newPage()
+  await page.goto(url)
+  await expect(page.locator('#ready')).toHaveText('取消')
+  const reverts = await page.evaluate(async () => {
+    const host = document.createElement('button')
+    host.textContent = 'Cancel'
+    host.title = 'Cancel'
+    let count = 0
+    const observer = new MutationObserver(() => {
+      // Stop even a broken implementation so it cannot starve the browser's event loop.
+      if (host.title === '取消' && ++count < 40) host.title = 'Cancel'
+    })
+    observer.observe(host, { attributes: true, attributeFilter: ['title'] })
+    document.body.append(host)
+    await new Promise<void>((done) => setTimeout(done, 350))
+    observer.disconnect()
+    host.title = 'Close'
+    host.id = 'controlled'
+    return count
+  })
+  expect(reverts).toBeGreaterThan(0)
+  expect(reverts).toBeLessThanOrEqual(9)
+  await expect(page.locator('#controlled')).toHaveAttribute('title', '关闭')
+  await page.evaluate(() => {
+    const refs: WeakRef<Text>[] = []
+    Reflect.set(window, 'streamRefs', refs)
+    for (let i = 0; i < 24; i++) {
+      const button = document.createElement('button')
+      const label = document.createTextNode('Cancel')
+      refs.push(new WeakRef(label))
+      button.className = 'streaming'
+      button.append(label)
+      document.body.append(button)
+    }
+  })
+  await expect(page.locator('.streaming', { hasText: '取消' })).toHaveCount(24)
+  await page.evaluate(() => {
+    for (const node of document.querySelectorAll('.streaming')) (node.firstChild as Text).appendData(' now')
+  })
+  await page.evaluate(() => {
+    for (const node of document.querySelectorAll('.streaming')) node.remove()
+  })
+  const cdp = await context.newCDPSession(page)
+  try {
+    await expect
+      .poll(
+        async () => {
+          await cdp.send('HeapProfiler.collectGarbage')
+          return page.evaluate(() => {
+            const refs: WeakRef<Text>[] = Reflect.get(window, 'streamRefs')
+            return refs.filter((ref) => ref.deref()).length
+          })
+        },
+        { timeout: 10_000 },
+      )
+      .toBe(0)
+  } finally {
+    await cdp.detach()
+  }
+})
+
 offlineTest(
   'protects the server tab until the simulated GitHub component commits its existing DOM',
   async ({ context }) => {

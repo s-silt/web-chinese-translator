@@ -337,6 +337,34 @@ describe('固定词库翻译', () => {
     expect(button.getAttribute('title')).toBe('设置')
   })
 
+  it('宿主反写同一固定属性时限制写入次数，独立属性、新文案和下一窗口仍可翻译', async () => {
+    document.body.innerHTML = '<button title="Save"></button>'
+    const button = document.querySelector('button')!
+    engine = makeEngine({ fixed: true })
+    engine.start()
+    await settle()
+    for (let i = 0; i < 8; i++) {
+      expect(button.title).toBe('保存')
+      button.title = 'Save'
+      await settle(10)
+    }
+    expect(button.title).toBe('Save')
+    button.setAttribute('aria-label', 'Save')
+    await settle(10)
+    expect(button.getAttribute('aria-label')).toBe('保存')
+    expect(button.title).toBe('Save')
+    await settle(1000)
+    engine.start()
+    await settle()
+    expect(button.title).toBe('保存')
+    button.title = 'Settings'
+    await settle()
+    expect(button.title).toBe('设置')
+    engine.restore()
+    expect(button.title).toBe('Settings')
+    expect(button.getAttribute('aria-label')).toBe('Save')
+  })
+
   it('React 改写回英文会重新翻译一次，自己写中文不循环', async () => {
     document.body.innerHTML = '<button>Save</button>'
     engine = makeEngine({ fixed: true })
@@ -1164,6 +1192,78 @@ describe('自动翻译候选', () => {
 })
 
 describe('已译文字被追加', () => {
+  it.each(['immediate', 'route', 'hidden', 'replaced'] as const)(
+    '固定词典追加后还原保留宿主文字 (%s)',
+    async (mode) => {
+      document.body.innerHTML = '<button>Save</button>'
+      engine = makeEngine({ fixed: true })
+      engine.start()
+      await settle()
+      const node = document.querySelector('button')!.firstChild as Text
+      expect(node.data).toBe('保存')
+      node.appendData(' now')
+      if (mode !== 'immediate') await settle()
+      const url = location.href
+      try {
+        if (mode === 'route') {
+          history.replaceState(null, '', '?next=1')
+          engine.syncPageIdentity()
+        }
+        if (mode === 'hidden') {
+          engine.setDocumentHidden(true)
+          node.parentElement!.remove()
+          engine.setDocumentHidden(false)
+          await settle()
+          expect(node.data).toBe('Save now')
+        }
+        if (mode === 'replaced') node.data = 'A new value'
+        engine.restore()
+        expect(node.data).toBe(mode === 'replaced' ? 'A new value' : 'Save now')
+      } finally {
+        if (mode === 'route') history.replaceState(null, '', url)
+      }
+    },
+  )
+
+  it('固定前缀占用一个记录位，离树后还原并释放供下一个按钮使用', async () => {
+    document.body.innerHTML = '<button>Save</button>'
+    engine = makeEngine({ fixed: true, recordBudget: 1 })
+    engine.start()
+    await settle()
+    const old = document.querySelector('button')!
+    ;(old.firstChild as Text).appendData(' now')
+    await settle()
+    const next = document.body.appendChild(document.createElement('button'))
+    next.textContent = 'Settings'
+    await settle()
+    expect(next.textContent).toBe('Settings')
+    expect(engine.isCapped()).toBe(true)
+    old.remove()
+    await settle()
+    expect(old.textContent).toBe('Save now')
+    expect(next.textContent).toBe('设置')
+    expect(engine.isCapped()).toBe(false)
+  })
+
+  it('同一流式节点的后缀在单记录预算内续译，回滚时保留全部后缀', async () => {
+    document.body.innerHTML = '<p>The moon rises</p>'
+    engine = makeEngine({ auto: true, recordBudget: 1 })
+    engine.start()
+    await settle()
+    batches[0]!.apply(['月亮升起'])
+    await settle()
+    const node = document.querySelector('p')!.firstChild as Text
+    node.appendData(' over the sea')
+    await settle()
+    expect(batches[1]?.texts).toEqual(['over the sea'])
+    batches[1]!.apply(['在海面上'])
+    await settle()
+    expect(node.data).toBe('月亮升起在海面上')
+    node.appendData(' tonight')
+    engine.restore()
+    expect(node.data).toBe('The moon rises over the sea tonight')
+  })
+
   function poemEngine(): DomEngine {
     return createDomEngine({
       targetLanguage: () => 'zh-CN',
