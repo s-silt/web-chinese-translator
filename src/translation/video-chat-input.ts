@@ -124,4 +124,3 @@ export function planNativeVideoChatDraft(text: string): NativeVideoChatPlan | un
   if (lines.length + trailingBreaks > MAX_NATIVE_EDIT_LINES) return undefined
   return { lines, trailingBreaks }
 }
-

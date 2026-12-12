@@ -4,7 +4,9 @@
       <h2 id="entries-title" class="section-title">{{ t('customEntries') }}</h2>
       <div class="section-tools">
         <UiButton size="sm" data-test="import-entries" @click="fileInput?.click()">{{ t('import') }}</UiButton>
-        <UiButton size="sm" :disabled="total === 0" data-test="export-entries" @click="exportFile">{{ t('export') }}</UiButton>
+        <UiButton size="sm" :disabled="total === 0" data-test="export-entries" @click="exportFile">{{
+          t('export')
+        }}</UiButton>
         <input
           ref="fileInput"
           type="file"
@@ -162,7 +164,9 @@ interface PreviewRow {
 const shownPreviewRows = computed<PreviewRow[]>(() => {
   const preview = importPreview.value
   if (preview === undefined) return []
-  const changed = preview.changed.slice(0, PREVIEW_ROW_LIMIT).map((item) => ({ kind: 'changed' as const, source: item.source, from: item.from, to: item.to }))
+  const changed = preview.changed
+    .slice(0, PREVIEW_ROW_LIMIT)
+    .map((item) => ({ kind: 'changed' as const, source: item.source, from: item.from, to: item.to }))
   const remain = PREVIEW_ROW_LIMIT - changed.length
   if (remain <= 0) return changed
   return [...changed, ...preview.added.slice(0, remain).map(([source, to]) => ({ kind: 'added' as const, source, to }))]
@@ -176,14 +180,11 @@ const previewMore = computed(() => {
 const previewBox = useTemplateRef<HTMLElement>('previewBox')
 
 // 预览打开时把焦点移到「确认导入」；词条变化引起的重算不抢焦点
-watch(
-  importPreview,
-  async (preview, before) => {
-    if (preview === undefined || before !== undefined) return
-    await nextTick()
-    previewBox.value?.querySelector<HTMLElement>('[data-test="import-confirm"]')?.focus()
-  },
-)
+watch(importPreview, async (preview, before) => {
+  if (preview === undefined || before !== undefined) return
+  await nextTick()
+  previewBox.value?.querySelector<HTMLElement>('[data-test="import-confirm"]')?.focus()
+})
 
 /** 确认导入成功后新词条排在最前 */
 async function onConfirmImport(overwrite: boolean): Promise<void> {

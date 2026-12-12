@@ -26,7 +26,10 @@ export function usePopupScene() {
         ready.value = true
       }
     } catch {
-      if (!disposed && started === revision) { current.value = undefined; ready.value = true }
+      if (!disposed && started === revision) {
+        current.value = undefined
+        ready.value = true
+      }
     } finally {
       if (started === revision) reading = false
     }

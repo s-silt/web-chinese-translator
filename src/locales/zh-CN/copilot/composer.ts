@@ -3,11 +3,17 @@ import { joinCjk } from '../helpers'
 import { copilotPlan } from './plans'
 /** 引用选择器的分类名 */
 const ENTITY: Readonly<Record<string, string>> = {
-  'Files and folders': '文件和文件夹', Issues: '议题', 'Pull requests': '拉取请求', Discussions: '讨论', Repositories: '存储库',
+  'Files and folders': '文件和文件夹',
+  Issues: '议题',
+  'Pull requests': '拉取请求',
+  Discussions: '讨论',
+  Repositories: '存储库',
 }
 /** 引用增删的读屏公告（Adding issue 12 as a reference.）中的引用类型 */
 const REFERENCE_TYPE: Readonly<Record<string, string>> = {
-  issue: '议题', 'pull-request': '拉取请求', discussion: '讨论',
+  issue: '议题',
+  'pull-request': '拉取请求',
+  discussion: '讨论',
 }
 /** 英文列表（Intl.ListFormat('en')：GIF, JPEG, PNG, and WEBP）改用顿号与“和”连接 */
 function formatList(list: string): string {
@@ -15,11 +21,16 @@ function formatList(list: string): string {
 }
 /** 排队消息的操作 */
 const QUEUE_ACTION: Readonly<Record<string, string>> = {
-  'Send now': '立即发送', 'Sending now': '正在立即发送', 'Remove from queue': '从队列中删除', 'Removing from queue': '正在从队列中删除',
+  'Send now': '立即发送',
+  'Sending now': '正在立即发送',
+  'Remove from queue': '从队列中删除',
+  'Removing from queue': '正在从队列中删除',
 }
 /** 模型选择器锁定项的提示（Model locked. + 原因）中的固定原因句，译文与 models.ts 一致 */
 const LOCKED_REASON: Readonly<Record<string, string>> = {
-  "You've used all free requests this month.": '本月免费请求已用完。', "You've reached your premium request limit this month.": '本月高级请求已达上限。', 'This model is not available on your plan.': '你的计划不支持此模型。',
+  "You've used all free requests this month.": '本月免费请求已用完。',
+  "You've reached your premium request limit this month.": '本月高级请求已达上限。',
+  'This model is not available on your plan.': '你的计划不支持此模型。',
 }
 /** 锁定原因：固定句查表，升级、方案要求两种句型按方案名拼接（原文带句号才补“。”）；都不中保留原文 */
 function lockedReason(reason: string): string {
@@ -38,20 +49,34 @@ function lockedReason(reason: string): string {
 export default {
   static: {
     // 模型与扩展提示（模型名、扩展名单独成节点）
-    'model currently doesn’t support external context from ongoing conversations. Start a new conversation to chat with this model.': '模型目前不支持来自进行中对话的外部上下文。开始新对话以使用此模型。',
-    'model doesn’t support answering questions about images. Start a new conversation without images to chat with this model.': '模型不支持回答有关图片的问题。开始不含图片的新对话以使用此模型。', 'Connect with': '连接',
-    'extension, you’ll need to connect your GitHub account to your': '扩展，需要将你的 GitHub 帐户连接到你的', 'Click connect to be redirected to': '单击连接后将跳转到', 'Figma logo': 'Figma 徽标',
+    'model currently doesn’t support external context from ongoing conversations. Start a new conversation to chat with this model.':
+      '模型目前不支持来自进行中对话的外部上下文。开始新对话以使用此模型。',
+    'model doesn’t support answering questions about images. Start a new conversation without images to chat with this model.':
+      '模型不支持回答有关图片的问题。开始不含图片的新对话以使用此模型。',
+    'Connect with': '连接',
+    'extension, you’ll need to connect your GitHub account to your': '扩展，需要将你的 GitHub 帐户连接到你的',
+    'Click connect to be redirected to': '单击连接后将跳转到',
+    'Figma logo': 'Figma 徽标',
     // 文件选择面板
-    "Couldn't load files. Something went wrong. Check your connection and try again.": '无法加载文件。出错了。请检查网络连接后重试。',
-    "Couldn't load repositories. Something went wrong. Check your connection and try again.": '无法加载存储库。出错了。请检查网络连接后重试。', 'Files loaded.': '文件已加载。', 'Repositories loaded.': '存储库已加载。', 'Search repositories…': '搜索存储库…',
+    "Couldn't load files. Something went wrong. Check your connection and try again.":
+      '无法加载文件。出错了。请检查网络连接后重试。',
+    "Couldn't load repositories. Something went wrong. Check your connection and try again.":
+      '无法加载存储库。出错了。请检查网络连接后重试。',
+    'Files loaded.': '文件已加载。',
+    'Repositories loaded.': '存储库已加载。',
+    'Search repositories…': '搜索存储库…',
     'Searching repositories': '正在搜索存储库',
     // 排队消息
     'message with attachments': '带附件的消息',
     // 上传与开始会话的错误
-    'The cloud session is no longer available': '云端会话已不可用', 'This turn has reached its upload limit': '本轮对话已达上传上限', 'Try again, or open Copilot to start the session.': '请重试，或打开 Copilot 开始会话。',
+    'The cloud session is no longer available': '云端会话已不可用',
+    'This turn has reached its upload limit': '本轮对话已达上传上限',
+    'Try again, or open Copilot to start the session.': '请重试，或打开 Copilot 开始会话。',
   },
   scoped: {
-    'Show more...': '显示更多...', 'Upgrade plan': '升级计划', 'An unexpected error occurred. Please try again.': '发生意外错误。请重试。',
+    'Show more...': '显示更多...',
+    'Upgrade plan': '升级计划',
+    'An unexpected error occurred. Please try again.': '发生意外错误。请重试。',
   },
   regexp: [
     // 引用选择器

@@ -9,10 +9,18 @@ import type { PageDictionary } from '../../core/types'
 export default {
   static: {
     // 目录页头与搜索框（文字、aria-label、placeholder）
-    'Connect models to the real world': '将模型连接到现实世界', 'Servers and tools from the community that connect models to files, APIs, databases, and more.': '来自社区的服务器和工具，将模型连接到文件、API、数据库等。',
-    'Search MCP registry': '搜索 MCP 注册表', 'Search MCPs': '搜索 MCP', 'All MCP servers': '全部 MCP 服务器', 'MCP registry pagination': 'MCP 注册表分页',
+    'Connect models to the real world': '将模型连接到现实世界',
+    'Servers and tools from the community that connect models to files, APIs, databases, and more.':
+      '来自社区的服务器和工具，将模型连接到文件、API、数据库等。',
+    'Search MCP registry': '搜索 MCP 注册表',
+    'Search MCPs': '搜索 MCP',
+    'All MCP servers': '全部 MCP 服务器',
+    'MCP registry pagination': 'MCP 注册表分页',
     // 安装按钮（详情页）与安装菜单项（@github-ui/mcp-install-button，单击后渲染；卡片上的 Install 由 common-ui 收录）
-    'Install MCP server': '安装 MCP 服务器', 'Install in VS Code': '在 VS Code 中安装', 'Install in VS Code Insiders': '在 VS Code Insiders 中安装', 'Install in GitHub Copilot app': '在 GitHub Copilot 应用中安装',
+    'Install MCP server': '安装 MCP 服务器',
+    'Install in VS Code': '在 VS Code 中安装',
+    'Install in VS Code Insiders': '在 VS Code Insiders 中安装',
+    'Install in GitHub Copilot app': '在 GitHub Copilot 应用中安装',
   },
   scoped: {
     // 卡片页脚与详情页「关于」块：By <所有者>（与 Marketplace 一致）

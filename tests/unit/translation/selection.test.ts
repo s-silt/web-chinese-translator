@@ -189,8 +189,12 @@ describe('selection watcher', () => {
     expect(selects).toHaveLength(1)
     panel.dispatchEvent(Object.assign(new PointerEvent('pointerdown', { bubbles: true }), trusted))
     // 真实按键顺序：先 Control 自身的 keydown，再 c
-    document.body.dispatchEvent(Object.assign(new KeyboardEvent('keydown', { key: 'Control', ctrlKey: true, bubbles: true }), trusted))
-    document.body.dispatchEvent(Object.assign(new KeyboardEvent('keydown', { key: 'c', ctrlKey: true, bubbles: true }), trusted))
+    document.body.dispatchEvent(
+      Object.assign(new KeyboardEvent('keydown', { key: 'Control', ctrlKey: true, bubbles: true }), trusted),
+    )
+    document.body.dispatchEvent(
+      Object.assign(new KeyboardEvent('keydown', { key: 'c', ctrlKey: true, bubbles: true }), trusted),
+    )
     document.body.dispatchEvent(Object.assign(new Event('copy', { bubbles: true }), trusted))
     expect(dismisses).toHaveLength(0)
     document.body.dispatchEvent(Object.assign(new KeyboardEvent('keydown', { key: 'a', bubbles: true }), trusted))

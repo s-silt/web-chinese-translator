@@ -52,7 +52,7 @@ export function ensureMaskStyle(node: Node): void {
   const style = doc.createElement('style')
   style.setAttribute(STYLE_ATTR, '1')
   style.textContent = cssText()
-  ;(isDocument(root) ? root.head ?? root.documentElement : root).appendChild(style)
+  ;(isDocument(root) ? (root.head ?? root.documentElement) : root).appendChild(style)
   styles.add(style)
   roots.add(root)
 }
@@ -93,7 +93,9 @@ export function isMaskBlurred(): boolean {
 export function subscribeLearningMask(listener: (blurred: boolean) => void): () => void {
   listeners.add(listener)
   listener(isMaskBlurred())
-  return () => { listeners.delete(listener) }
+  return () => {
+    listeners.delete(listener)
+  }
 }
 
 /** 在置顶小窗等额外窗口上同步监听 Alt 显影键 */

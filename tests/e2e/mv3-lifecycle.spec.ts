@@ -56,7 +56,11 @@ test.describe('Wave 7 11 Mandatory MV3 Lifecycle Integration Tests', () => {
       .toBeUndefined()
   })
 
-  test('MV3-03: Cross-context live reactive sync across Options, Popup, and 2 tabs', async ({ context, extension, extensionId }) => {
+  test('MV3-03: Cross-context live reactive sync across Options, Popup, and 2 tabs', async ({
+    context,
+    extension,
+    extensionId,
+  }) => {
     const options = await context.newPage()
     await options.goto(`chrome-extension://${extensionId}/options.html`)
     const tabRepo = await context.newPage()
@@ -293,7 +297,10 @@ test.describe('Wave 7 11 Mandatory MV3 Lifecycle Integration Tests', () => {
     }
   })
 
-  test('MV3-08: Duplicate content-script injection idempotency & clean single restore', async ({ context, extension }) => {
+  test('MV3-08: Duplicate content-script injection idempotency & clean single restore', async ({
+    context,
+    extension,
+  }) => {
     const page = await context.newPage()
     await page.goto(FIXTURE_URL.repo)
     await expect(repoTab(page, 'pull-requests')).toHaveText('拉取请求')
@@ -317,7 +324,10 @@ test.describe('Wave 7 11 Mandatory MV3 Lifecycle Integration Tests', () => {
     await expect(fx(page, 'search')).toHaveAttribute('placeholder', 'Search')
   })
 
-  test('MV3-09: Dynamic excluded-path live byte-for-byte text and attribute rollback', async ({ context, extension }) => {
+  test('MV3-09: Dynamic excluded-path live byte-for-byte text and attribute rollback', async ({
+    context,
+    extension,
+  }) => {
     const page = await context.newPage()
     await extension.setSettings({ enabled: false })
     await page.goto(FIXTURE_URL.repo)
@@ -396,9 +406,7 @@ test.describe('Wave 7 11 Mandatory MV3 Lifecycle Integration Tests', () => {
     expect(editorState).toEqual({ value: 'Initial draft', start: 3, end: 7 })
   })
 
-  test('MV3-11: Upgrading from 0.4.10 to the built version migrates and preserves user data', async ({
-    headless,
-  }) => {
+  test('MV3-11: Upgrading from 0.4.10 to the built version migrates and preserves user data', async ({ headless }) => {
     const tempRoot = await mkdtemp(resolve(tmpdir(), 'mv3-upgrade-'))
     const extDir = resolve(tempRoot, 'ext')
     const userDataDir = resolve(tempRoot, 'profile')

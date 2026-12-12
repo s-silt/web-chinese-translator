@@ -7,7 +7,13 @@ import { sentenceKey, splitTemplate } from '../../src/core/inline-key'
 import { createMatcher } from '../../src/core/matcher'
 import { detectPages } from '../../src/core/page'
 import { createTranslator } from '../../src/core/translator'
-import { installTurboBridge, TURBO_RESET_EVENT, TURBO_REVISIT_EVENT, TURBO_TRANSLATING_EVENT, type BridgeWindow } from '../../src/core/turbo-bridge'
+import {
+  installTurboBridge,
+  TURBO_RESET_EVENT,
+  TURBO_REVISIT_EVENT,
+  TURBO_TRANSLATING_EVENT,
+  type BridgeWindow,
+} from '../../src/core/turbo-bridge'
 import { inlineUnitFor, parseInlineResult } from '../../src/translation/inline-units'
 import { defineFakeRelativeTime, settleTime } from '../unit/core/time-element'
 import {
@@ -69,33 +75,37 @@ describe('Formal Invariants I1–I6 (Bounded Model Checking + fast-check)', () =
     history.replaceState(null, '', '/vuejs/core/issues')
   })
 
-  it(`I1 (Round-Trip Identity): Restore(Translate(D)) === D on bounded trees and ${DOM_RUNS} random DOM trees`, { timeout: 60_000 }, async () => {
-    const matcher = createMatcher(FORMAL_TEST_BUNDLE)
+  it(
+    `I1 (Round-Trip Identity): Restore(Translate(D)) === D on bounded trees and ${DOM_RUNS} random DOM trees`,
+    { timeout: 60_000 },
+    async () => {
+      const matcher = createMatcher(FORMAL_TEST_BUNDLE)
 
-    const verifyTree = async (tree: AlgElement): Promise<void> => {
-      const root = mountTree(tree)
-      const hasTime = root.querySelector('relative-time') !== null
-      const initialSnap = snapshotNode(root)
-      const translator = createTranslator({ matcher, host: makeHost() })
-      try {
-        translator.start()
+      const verifyTree = async (tree: AlgElement): Promise<void> => {
+        const root = mountTree(tree)
+        const hasTime = root.querySelector('relative-time') !== null
+        const initialSnap = snapshotNode(root)
+        const translator = createTranslator({ matcher, host: makeHost() })
+        try {
+          translator.start()
+          if (hasTime) await settleTime()
+        } finally {
+          translator.stop()
+        }
         if (hasTime) await settleTime()
-      } finally {
-        translator.stop()
+        expect(snapshotNode(root)).toEqual(initialSnap)
       }
-      if (hasTime) await settleTime()
-      expect(snapshotNode(root)).toEqual(initialSnap)
-    }
 
-    for (const tree of BOUNDED_TREES) await verifyTree(tree)
+      for (const tree of BOUNDED_TREES) await verifyTree(tree)
 
-    await fc.assert(
-      fc.asyncProperty(algTreeArb, async (tree) => {
-        await verifyTree(tree)
-      }),
-      { numRuns: DOM_RUNS },
-    )
-  })
+      await fc.assert(
+        fc.asyncProperty(algTreeArb, async (tree) => {
+          await verifyTree(tree)
+        }),
+        { numRuns: DOM_RUNS },
+      )
+    },
+  )
 
   it('I2 (Translation Idempotency): Translate(Translate(D)) === Translate(D)', { timeout: 60_000 }, () => {
     const matcher = createMatcher(FORMAL_TEST_BUNDLE)
@@ -127,249 +137,269 @@ describe('Formal Invariants I1–I6 (Bounded Model Checking + fast-check)', () =
     )
   })
 
-  it('I3 (Host Reference & Event Conservation): Zero DOM node replacements/destructions and event listeners stay bound', { timeout: 60_000 }, () => {
-    const matcher = createMatcher(FORMAL_TEST_BUNDLE)
+  it(
+    'I3 (Host Reference & Event Conservation): Zero DOM node replacements/destructions and event listeners stay bound',
+    { timeout: 60_000 },
+    () => {
+      const matcher = createMatcher(FORMAL_TEST_BUNDLE)
 
-    const assertSameRefs = (root: Element, expected: readonly Node[]): void => {
-      expect(document.body.firstElementChild).toBe(root)
-      const liveIds = collectNodeIdentities(root)
-      expect(liveIds).toHaveLength(expected.length)
-      for (let i = 0; i < expected.length; i++) {
-        expect(liveIds[i]).toBe(expected[i])
-      }
-    }
-
-    const verifyConservation = (tree: AlgElement): void => {
-      const root = mountTree(tree)
-      const beforeIds = collectNodeIdentities(root)
-      const clickCounts = new Map<Element, number>()
-      for (const node of beforeIds) {
-        if (node.nodeType === 1) {
-          const el = node as Element
-          el.addEventListener('click', () => clickCounts.set(el, (clickCounts.get(el) ?? 0) + 1))
-        }
-      }
-      const translator = createTranslator({ matcher, host: makeHost() })
-      try {
-        translator.start()
-        assertSameRefs(root, beforeIds)
-        translator.setMatcher(matcher)
-        assertSameRefs(root, beforeIds)
-      } finally {
-        translator.stop()
-      }
-      assertSameRefs(root, beforeIds)
-
-      const liveIds = collectNodeIdentities(root)
-      for (const node of liveIds) {
-        if (node.nodeType === 1) {
-          const el = node as Element
-          el.dispatchEvent(new Event('click'))
-          expect(clickCounts.get(el)).toBe(1)
-        }
-      }
-    }
-
-    for (const tree of BOUNDED_TREES) verifyConservation(tree)
-
-    fc.assert(
-      fc.property(algTreeArb, (tree) => {
-        verifyConservation(tree)
-      }),
-      { numRuns: DOM_RUNS },
-    )
-  })
-
-  it('I4 (Ignore-Zone Monotonicity): Ignored subtrees never mutate (text or attributes) except valid PR re-entry outside .blob-wrapper', { timeout: 60_000 }, () => {
-    const matcher = createMatcher(FORMAL_TEST_BUNDLE)
-
-    const verifyIgnore = (tree: AlgElement): void => {
-      const root = mountTree(tree)
-      const initialTexts = new Map<Text, string>()
-      const initialAttrs = new Map<Element, readonly (readonly [string, string])[]>()
-      const recordElement = (el: Element): void => {
-        const strictDescendant = el.parentElement !== null && el.parentElement.closest(IGNORED_SUBTREE_SELECTOR) !== null
-        const explicitExit =
-          el.matches('[translate="no"], .notranslate, [contenteditable=""], [contenteditable="true"], [data-gcn-ignore], .user-ignored, .issue-user-content, .blob-wrapper')
-        if (strictDescendant || explicitExit) {
-          initialAttrs.set(
-            el,
-            [...el.attributes].map((a) => [a.name, a.value]),
-          )
-        }
-      }
-      recordElement(root)
-      const walk = document.createTreeWalker(root, 0x1 | 0x4)
-      for (let n = walk.nextNode(); n; n = walk.nextNode()) {
-        if (n.nodeType === 3) {
-          const parent = n.parentElement
-          if (parent && parent.closest(IGNORED_SUBTREE_SELECTOR) !== null) {
-            initialTexts.set(n as Text, (n as Text).data)
-          }
-        } else if (n.nodeType === 1) {
-          recordElement(n as Element)
-        }
-      }
-
-      const translator = createTranslator({ matcher, host: makeHost() })
-      try {
-        translator.start()
+      const assertSameRefs = (root: Element, expected: readonly Node[]): void => {
         expect(document.body.firstElementChild).toBe(root)
-
-        for (const [node, original] of initialTexts) {
-          expect(node.data).toBe(original)
+        const liveIds = collectNodeIdentities(root)
+        expect(liveIds).toHaveLength(expected.length)
+        for (let i = 0; i < expected.length; i++) {
+          expect(liveIds[i]).toBe(expected[i])
         }
-        for (const [el, originalAttrs] of initialAttrs) {
-          expect([...el.attributes].map((a) => [a.name, a.value])).toEqual(originalAttrs)
-        }
-        // Verify PR suggestion re-entry translates header while protecting .blob-wrapper
-        for (const header of root.querySelectorAll('.js-suggested-changes-blob > .blob-header')) {
-          expect(header.textContent).toBe('建议更改')
-        }
-        for (const codeCell of root.querySelectorAll('.js-suggested-changes-blob > .blob-wrapper')) {
-          expect(codeCell.textContent).toBe('Open')
-        }
-      } finally {
-        translator.stop()
       }
-    }
 
-    for (const tree of BOUNDED_TREES) verifyIgnore(tree)
+      const verifyConservation = (tree: AlgElement): void => {
+        const root = mountTree(tree)
+        const beforeIds = collectNodeIdentities(root)
+        const clickCounts = new Map<Element, number>()
+        for (const node of beforeIds) {
+          if (node.nodeType === 1) {
+            const el = node as Element
+            el.addEventListener('click', () => clickCounts.set(el, (clickCounts.get(el) ?? 0) + 1))
+          }
+        }
+        const translator = createTranslator({ matcher, host: makeHost() })
+        try {
+          translator.start()
+          assertSameRefs(root, beforeIds)
+          translator.setMatcher(matcher)
+          assertSameRefs(root, beforeIds)
+        } finally {
+          translator.stop()
+        }
+        assertSameRefs(root, beforeIds)
 
-    // Dynamic translate-then-ignore via [translate="no"] restores both text and attributes
-    document.body.innerHTML = '<div id="dyn"><button aria-label="Open menu">Open</button></div>'
-    const dynTranslator = createTranslator({ matcher, host: makeHost() })
-    try {
-      dynTranslator.start()
-      const dynBtn = document.querySelector('#dyn button')!
-      expect(dynBtn.textContent).toBe('未解决')
-      expect(dynBtn.getAttribute('aria-label')).toBe('打开 menu')
-      dynBtn.parentElement!.setAttribute('translate', 'no')
-      dynTranslator.flush()
-      expect(dynBtn.textContent).toBe('Open')
-      expect(dynBtn.getAttribute('aria-label')).toBe('Open menu')
-    } finally {
-      dynTranslator.stop()
-    }
+        const liveIds = collectNodeIdentities(root)
+        for (const node of liveIds) {
+          if (node.nodeType === 1) {
+            const el = node as Element
+            el.dispatchEvent(new Event('click'))
+            expect(clickCounts.get(el)).toBe(1)
+          }
+        }
+      }
 
-    fc.assert(
-      fc.property(algTreeArb, (tree) => {
-        verifyIgnore(tree)
-      }),
-      { numRuns: DOM_RUNS },
-    )
-  })
+      for (const tree of BOUNDED_TREES) verifyConservation(tree)
 
-  it('I5 (Inline Placeholder Bijection): Core & LLM inline serializers strictly conserve element slots and reject permutations', { timeout: 60_000 }, () => {
-    const matcher = createMatcher(FORMAL_TEST_BUNDLE)
+      fc.assert(
+        fc.property(algTreeArb, (tree) => {
+          verifyConservation(tree)
+        }),
+        { numRuns: DOM_RUNS },
+      )
+    },
+  )
 
-    // Deterministic inline slot bijection oracle: requires real core match & exact element conservation
-    document.body.innerHTML = '<p id="fixed-inline">View <a href="#1">Open</a> or <a href="#2">Close</a></p>'
-    const fixedHost = document.getElementById('fixed-inline')!
-    const fixedEls = [...fixedHost.children]
-    const fixedTranslator = createTranslator({ matcher, host: makeHost() })
-    try {
-      fixedTranslator.start()
-      expect(fixedHost.children).toHaveLength(2)
+  it(
+    'I4 (Ignore-Zone Monotonicity): Ignored subtrees never mutate (text or attributes) except valid PR re-entry outside .blob-wrapper',
+    { timeout: 60_000 },
+    () => {
+      const matcher = createMatcher(FORMAL_TEST_BUNDLE)
+
+      const verifyIgnore = (tree: AlgElement): void => {
+        const root = mountTree(tree)
+        const initialTexts = new Map<Text, string>()
+        const initialAttrs = new Map<Element, readonly (readonly [string, string])[]>()
+        const recordElement = (el: Element): void => {
+          const strictDescendant =
+            el.parentElement !== null && el.parentElement.closest(IGNORED_SUBTREE_SELECTOR) !== null
+          const explicitExit = el.matches(
+            '[translate="no"], .notranslate, [contenteditable=""], [contenteditable="true"], [data-gcn-ignore], .user-ignored, .issue-user-content, .blob-wrapper',
+          )
+          if (strictDescendant || explicitExit) {
+            initialAttrs.set(
+              el,
+              [...el.attributes].map((a) => [a.name, a.value]),
+            )
+          }
+        }
+        recordElement(root)
+        const walk = document.createTreeWalker(root, 0x1 | 0x4)
+        for (let n = walk.nextNode(); n; n = walk.nextNode()) {
+          if (n.nodeType === 3) {
+            const parent = n.parentElement
+            if (parent && parent.closest(IGNORED_SUBTREE_SELECTOR) !== null) {
+              initialTexts.set(n as Text, (n as Text).data)
+            }
+          } else if (n.nodeType === 1) {
+            recordElement(n as Element)
+          }
+        }
+
+        const translator = createTranslator({ matcher, host: makeHost() })
+        try {
+          translator.start()
+          expect(document.body.firstElementChild).toBe(root)
+
+          for (const [node, original] of initialTexts) {
+            expect(node.data).toBe(original)
+          }
+          for (const [el, originalAttrs] of initialAttrs) {
+            expect([...el.attributes].map((a) => [a.name, a.value])).toEqual(originalAttrs)
+          }
+          // Verify PR suggestion re-entry translates header while protecting .blob-wrapper
+          for (const header of root.querySelectorAll('.js-suggested-changes-blob > .blob-header')) {
+            expect(header.textContent).toBe('建议更改')
+          }
+          for (const codeCell of root.querySelectorAll('.js-suggested-changes-blob > .blob-wrapper')) {
+            expect(codeCell.textContent).toBe('Open')
+          }
+        } finally {
+          translator.stop()
+        }
+      }
+
+      for (const tree of BOUNDED_TREES) verifyIgnore(tree)
+
+      // Dynamic translate-then-ignore via [translate="no"] restores both text and attributes
+      document.body.innerHTML = '<div id="dyn"><button aria-label="Open menu">Open</button></div>'
+      const dynTranslator = createTranslator({ matcher, host: makeHost() })
+      try {
+        dynTranslator.start()
+        const dynBtn = document.querySelector('#dyn button')!
+        expect(dynBtn.textContent).toBe('未解决')
+        expect(dynBtn.getAttribute('aria-label')).toBe('打开 menu')
+        dynBtn.parentElement!.setAttribute('translate', 'no')
+        dynTranslator.flush()
+        expect(dynBtn.textContent).toBe('Open')
+        expect(dynBtn.getAttribute('aria-label')).toBe('Open menu')
+      } finally {
+        dynTranslator.stop()
+      }
+
+      fc.assert(
+        fc.property(algTreeArb, (tree) => {
+          verifyIgnore(tree)
+        }),
+        { numRuns: DOM_RUNS },
+      )
+    },
+  )
+
+  it(
+    'I5 (Inline Placeholder Bijection): Core & LLM inline serializers strictly conserve element slots and reject permutations',
+    { timeout: 60_000 },
+    () => {
+      const matcher = createMatcher(FORMAL_TEST_BUNDLE)
+
+      // Deterministic inline slot bijection oracle: requires real core match & exact element conservation
+      document.body.innerHTML = '<p id="fixed-inline">View <a href="#1">Open</a> or <a href="#2">Close</a></p>'
+      const fixedHost = document.getElementById('fixed-inline')!
+      const fixedEls = [...fixedHost.children]
+      const fixedTranslator = createTranslator({ matcher, host: makeHost() })
+      try {
+        fixedTranslator.start()
+        expect(fixedHost.children).toHaveLength(2)
+        expect(fixedHost.children[0]).toBe(fixedEls[0])
+        expect(fixedHost.children[1]).toBe(fixedEls[1])
+        expect(fixedHost.firstChild?.nodeValue).toBe('查看 ')
+        expect(fixedEls[0]!.nextSibling?.nodeValue).toBe(' 或 ')
+      } finally {
+        fixedTranslator.stop()
+      }
       expect(fixedHost.children[0]).toBe(fixedEls[0])
       expect(fixedHost.children[1]).toBe(fixedEls[1])
-      expect(fixedHost.firstChild?.nodeValue).toBe('查看 ')
-      expect(fixedEls[0]!.nextSibling?.nodeValue).toBe(' 或 ')
-    } finally {
-      fixedTranslator.stop()
-    }
-    expect(fixedHost.children[0]).toBe(fixedEls[0])
-    expect(fixedHost.children[1]).toBe(fixedEls[1])
-    expect(fixedHost.textContent).toBe('View Open or Close')
+      expect(fixedHost.textContent).toBe('View Open or Close')
 
-    // Part A: Core inline sentence slot bijection
-    fc.assert(
-      fc.property(
-        fc.array(
-          fc.record({
-            before: fc.constantFrom('View ', ' ', 'Fixed '),
-            tag: fc.constantFrom<'a' | 'span' | 'strong'>('a', 'span', 'strong'),
-            slotText: fc.constantFrom('Open', 'Close', '42', '1,234'),
-          }),
-          { minLength: 1, maxLength: 4 },
-        ),
-        fc.constantFrom(' or ', ' and ', ' via '),
-        (slots, tail) => {
-          document.body.innerHTML = ''
-          const host = document.createElement('p')
-          const originalEls: Element[] = []
-          const texts: string[] = []
-          const marks: string[] = []
-          for (let i = 0; i < slots.length; i++) {
-            const s = slots[i]!
-            const prefix = i === 0 ? s.before : tail
-            host.appendChild(document.createTextNode(prefix))
-            texts.push(prefix)
-            const el = document.createElement(s.tag)
-            el.textContent = s.slotText
-            host.appendChild(el)
-            originalEls.push(el)
-            marks.push(/^\d[\d,]*$/.test(s.slotText) ? '\ue001' : '\ue000')
-          }
-          host.appendChild(document.createTextNode(''))
-          texts.push('')
-          document.body.appendChild(host)
+      // Part A: Core inline sentence slot bijection
+      fc.assert(
+        fc.property(
+          fc.array(
+            fc.record({
+              before: fc.constantFrom('View ', ' ', 'Fixed '),
+              tag: fc.constantFrom<'a' | 'span' | 'strong'>('a', 'span', 'strong'),
+              slotText: fc.constantFrom('Open', 'Close', '42', '1,234'),
+            }),
+            { minLength: 1, maxLength: 4 },
+          ),
+          fc.constantFrom(' or ', ' and ', ' via '),
+          (slots, tail) => {
+            document.body.innerHTML = ''
+            const host = document.createElement('p')
+            const originalEls: Element[] = []
+            const texts: string[] = []
+            const marks: string[] = []
+            for (let i = 0; i < slots.length; i++) {
+              const s = slots[i]!
+              const prefix = i === 0 ? s.before : tail
+              host.appendChild(document.createTextNode(prefix))
+              texts.push(prefix)
+              const el = document.createElement(s.tag)
+              el.textContent = s.slotText
+              host.appendChild(el)
+              originalEls.push(el)
+              marks.push(/^\d[\d,]*$/.test(s.slotText) ? '\ue001' : '\ue000')
+            }
+            host.appendChild(document.createTextNode(''))
+            texts.push('')
+            document.body.appendChild(host)
 
-          const translator = createTranslator({ matcher, host: makeHost() })
-          try {
-            translator.start()
+            const translator = createTranslator({ matcher, host: makeHost() })
+            try {
+              translator.start()
 
-            // Child Element sequence must be strictly reference-identical (bijection)
+              // Child Element sequence must be strictly reference-identical (bijection)
+              expect(host.children).toHaveLength(originalEls.length)
+              originalEls.forEach((el, idx) => expect(host.children[idx]).toBe(el))
+              const key = sentenceKey(texts, marks)
+              const tmpl = matcher.translateInline(key, ['common'])
+              if (tmpl !== undefined) {
+                const parts = splitTemplate(tmpl, slots.length)
+                expect(parts).toBeDefined()
+              }
+            } finally {
+              translator.stop()
+            }
             expect(host.children).toHaveLength(originalEls.length)
             originalEls.forEach((el, idx) => expect(host.children[idx]).toBe(el))
-            const key = sentenceKey(texts, marks)
-            const tmpl = matcher.translateInline(key, ['common'])
-            if (tmpl !== undefined) {
-              const parts = splitTemplate(tmpl, slots.length)
-              expect(parts).toBeDefined()
-            }
-          } finally {
-            translator.stop()
-          }
-          expect(host.children).toHaveLength(originalEls.length)
-          originalEls.forEach((el, idx) => expect(host.children[idx]).toBe(el))
-        },
-      ),
-      { numRuns: DOM_RUNS },
-    )
+          },
+        ),
+        { numRuns: DOM_RUNS },
+      )
 
-    // Part B: Translation LLM inline-units tag bijection & permutation rejection
-    fc.assert(
-      fc.property(
-        fc.record({
-          seg0: fc.constantFrom('Click ', 'Open '),
-          seg1: fc.constantFrom('here', 'link'),
-          seg2: fc.constantFrom(' and ', ' to '),
-          seg3: fc.constantFrom('save', 'continue'),
-          mutation: fc.constantFrom<'valid' | 'drop' | 'dup' | 'swap' | 'extra'>('valid', 'drop', 'dup', 'swap', 'extra'),
-        }),
-        ({ seg0, seg1, seg2, seg3, mutation }) => {
-          document.body.innerHTML = `<p>${seg0}<a href="#">${seg1}</a>${seg2}<strong>${seg3}</strong></p>`
-          const firstText = document.querySelector('p')!.firstChild as Text
-          const unit = inlineUnitFor(firstText, { isExcluded: () => false })!
-          expect(unit).toBeDefined()
-          if (mutation === 'valid') {
-            const out = parseInlineResult('点击 <1>这里</1> 然后 <2>保存</2>', unit)
-            expect(out).toEqual(['点击 ', '这里', ' 然后 ', '保存'])
-          } else if (mutation === 'drop') {
-            expect(parseInlineResult('点击 <1>这里</1> 然后 保存', unit)).toBeUndefined()
-          } else if (mutation === 'dup') {
-            expect(parseInlineResult('点击 <1>这里</1> <1>再</1> <2>保存</2>', unit)).toBeUndefined()
-          } else if (mutation === 'swap') {
-            expect(parseInlineResult('点击 <2>保存</2> 然后 <1>这里</1>', unit)).toBeUndefined()
-          } else {
-            expect(parseInlineResult('点击 <1>这里</1> <3>多</3> <2>保存</2>', unit)).toBeUndefined()
-          }
-        },
-      ),
-      { numRuns: FULL_RUNS },
-    )
-  })
+      // Part B: Translation LLM inline-units tag bijection & permutation rejection
+      fc.assert(
+        fc.property(
+          fc.record({
+            seg0: fc.constantFrom('Click ', 'Open '),
+            seg1: fc.constantFrom('here', 'link'),
+            seg2: fc.constantFrom(' and ', ' to '),
+            seg3: fc.constantFrom('save', 'continue'),
+            mutation: fc.constantFrom<'valid' | 'drop' | 'dup' | 'swap' | 'extra'>(
+              'valid',
+              'drop',
+              'dup',
+              'swap',
+              'extra',
+            ),
+          }),
+          ({ seg0, seg1, seg2, seg3, mutation }) => {
+            document.body.innerHTML = `<p>${seg0}<a href="#">${seg1}</a>${seg2}<strong>${seg3}</strong></p>`
+            const firstText = document.querySelector('p')!.firstChild as Text
+            const unit = inlineUnitFor(firstText, { isExcluded: () => false })!
+            expect(unit).toBeDefined()
+            if (mutation === 'valid') {
+              const out = parseInlineResult('点击 <1>这里</1> 然后 <2>保存</2>', unit)
+              expect(out).toEqual(['点击 ', '这里', ' 然后 ', '保存'])
+            } else if (mutation === 'drop') {
+              expect(parseInlineResult('点击 <1>这里</1> 然后 保存', unit)).toBeUndefined()
+            } else if (mutation === 'dup') {
+              expect(parseInlineResult('点击 <1>这里</1> <1>再</1> <2>保存</2>', unit)).toBeUndefined()
+            } else if (mutation === 'swap') {
+              expect(parseInlineResult('点击 <2>保存</2> 然后 <1>这里</1>', unit)).toBeUndefined()
+            } else {
+              expect(parseInlineResult('点击 <1>这里</1> <3>多</3> <2>保存</2>', unit)).toBeUndefined()
+            }
+          },
+        ),
+        { numRuns: FULL_RUNS },
+      )
+    },
+  )
 
   describe('I6 (Navigation Epoch Linearizability): Turbo/Controller transition traces remain consistent', () => {
     const routes = ['/vuejs/core/issues', '/vuejs/core/pulls', '/settings/profile']
@@ -492,7 +522,9 @@ describe('Formal Invariants I1–I6 (Bounded Model Checking + fast-check)', () =
             visiting = true
             pendingServerRefresh = true
             activeVisit = { epoch: ++visitSeq, url: location.href }
-            document.dispatchEvent(new CustomEvent('turbo:visit', { detail: { url: location.href, action: 'advance' } }))
+            document.dispatchEvent(
+              new CustomEvent('turbo:visit', { detail: { url: location.href, action: 'advance' } }),
+            )
           } else if (op === 'visit_load') {
             sawResetOnTranslatedClone = false
             finishVisit()
@@ -504,7 +536,9 @@ describe('Formal Invariants I1–I6 (Bounded Model Checking + fast-check)', () =
             visiting = true
             pendingServerRefresh = true
             activeVisit = { epoch: ++visitSeq, url: location.href }
-            document.dispatchEvent(new CustomEvent('turbo:visit', { detail: { url: location.href, action: 'advance' } }))
+            document.dispatchEvent(
+              new CustomEvent('turbo:visit', { detail: { url: location.href, action: 'advance' } }),
+            )
           } else if (op === 'visit_stale_load') {
             const stale = abandonedVisits.shift()
             if (stale) {
@@ -592,7 +626,15 @@ describe('Formal Invariants I1–I6 (Bounded Model Checking + fast-check)', () =
 
     it('covers all bounded traces and known navigation sequences', { timeout: 60_000 }, () => {
       // Exhaustive bounded trace check: all length-3 sequences over representative subset
-      const coreOps: readonly Op[] = ['nav_issues', 'nav_excluded', 'visit_start', 'visit_load', 'visit_abort', 'clone_render', 'disable']
+      const coreOps: readonly Op[] = [
+        'nav_issues',
+        'nav_excluded',
+        'visit_start',
+        'visit_load',
+        'visit_abort',
+        'clone_render',
+        'disable',
+      ]
       for (const a of coreOps) {
         for (const b of coreOps) {
           for (const c of coreOps) {

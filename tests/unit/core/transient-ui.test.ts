@@ -6,7 +6,9 @@ import { collectTransientUi } from '../../../src/core/transient-ui'
 import * as transientUi from '../../../src/core/transient-ui'
 import { testMatcher } from './helpers'
 
-afterEach(() => { document.body.replaceChildren() })
+afterEach(() => {
+  document.body.replaceChildren()
+})
 
 it('discovers overlays only on newly mounted branches, once for nested mutation records', () => {
   document.body.innerHTML = '<section translate="no"><button>Issues</button></section><dialog>Issues</dialog>'
@@ -51,11 +53,12 @@ it('avoids a JS walk of broad ordinary additions and still finds a later nested 
 })
 
 it('never inspects the descendants of an excluded editor to discover nested menus', () => {
-  document.body.innerHTML = '<div class="cm-editor"><section id="protected"><dialog></dialog></section></div>' +
+  document.body.innerHTML =
+    '<div class="cm-editor"><section id="protected"><dialog></dialog></section></div>' +
     '<section id="public"><div><dialog id="menu"><div role="tooltip"></div></dialog></div></section>'
   const visited = new Set<Element>()
   const menus = new Set<Element>()
-  collectTransientUi(document.body, menus, el => {
+  collectTransientUi(document.body, menus, (el) => {
     visited.add(el)
     return el.classList.contains('cm-editor')
   })
@@ -96,8 +99,8 @@ it('prioritizes every transient UI shape across portal wrappers and keeps all or
       if (index % 2) document.body.append(background, wrapper)
       else document.body.append(wrapper)
       translator.flush()
-      expect(writes.takeRecords().map(r => r.target)[0], name).toBe(text)
-      expect(ordinary.map(node => node.data)).toEqual(Array(24).fill('议题'))
+      expect(writes.takeRecords().map((r) => r.target)[0], name).toBe(text)
+      expect(ordinary.map((node) => node.data)).toEqual(Array(24).fill('议题'))
       expect(ui.firstChild).toBe(text)
       expect(text.data).toBe('议题')
       expect(code.textContent).toBe('Issues')
@@ -106,7 +109,7 @@ it('prioritizes every transient UI shape across portal wrappers and keeps all or
       document.body.replaceChildren()
       translator.flush()
       expect(text.data).toBe('Issues')
-      expect(ordinary.every(node => node.data === 'Issues')).toBe(true)
+      expect(ordinary.every((node) => node.data === 'Issues')).toBe(true)
       translator.setLocale(testMatcher(), 'zh-CN')
     }
   } finally {

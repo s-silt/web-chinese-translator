@@ -34,7 +34,7 @@ describe('input-hotkey 解析与规范化', () => {
     expect(normalizeHotkey('alt+arrowup')).toBe('Alt+ArrowUp')
     expect(normalizeHotkey('')).toBe('')
     expect(normalizeHotkey('   ')).toBe('')
-    expect( parseHotkey('')).toBeUndefined()
+    expect(parseHotkey('')).toBeUndefined()
   })
 
   it('合法性校验：拒绝无修饰键的普通字符/Enter/Space/Backspace/Escape、Shift+可打印字符及重复或未知修饰键', () => {
@@ -90,11 +90,21 @@ describe('input-hotkey 解析与规范化', () => {
   })
 
   it('hotkeyFromEvent 提取组合键，只按修饰键或处于 IME 合成时返回 undefined', () => {
-    expect(hotkeyFromEvent({ key: 'Control', ctrlKey: true, altKey: false, shiftKey: false, metaKey: false })).toBeUndefined()
-    expect(hotkeyFromEvent({ key: 'Shift', ctrlKey: false, altKey: false, shiftKey: true, metaKey: false })).toBeUndefined()
-    expect(hotkeyFromEvent({ key: 'Alt', ctrlKey: false, altKey: true, shiftKey: false, metaKey: false })).toBeUndefined()
-    expect(hotkeyFromEvent({ key: 'Meta', ctrlKey: false, altKey: false, shiftKey: false, metaKey: true })).toBeUndefined()
-    expect(hotkeyFromEvent({ key: 'Process', ctrlKey: false, altKey: false, shiftKey: false, metaKey: false })).toBeUndefined()
+    expect(
+      hotkeyFromEvent({ key: 'Control', ctrlKey: true, altKey: false, shiftKey: false, metaKey: false }),
+    ).toBeUndefined()
+    expect(
+      hotkeyFromEvent({ key: 'Shift', ctrlKey: false, altKey: false, shiftKey: true, metaKey: false }),
+    ).toBeUndefined()
+    expect(
+      hotkeyFromEvent({ key: 'Alt', ctrlKey: false, altKey: true, shiftKey: false, metaKey: false }),
+    ).toBeUndefined()
+    expect(
+      hotkeyFromEvent({ key: 'Meta', ctrlKey: false, altKey: false, shiftKey: false, metaKey: true }),
+    ).toBeUndefined()
+    expect(
+      hotkeyFromEvent({ key: 'Process', ctrlKey: false, altKey: false, shiftKey: false, metaKey: false }),
+    ).toBeUndefined()
     expect(
       hotkeyFromEvent({
         key: 'Enter',
@@ -116,38 +126,30 @@ describe('input-hotkey 解析与规范化', () => {
       }),
     ).toBeUndefined()
 
-    expect(hotkeyFromEvent({ key: 'r', ctrlKey: true, altKey: false, shiftKey: true, metaKey: false })).toBe('Ctrl+Shift+R')
-    expect(hotkeyFromEvent({ key: ' ', ctrlKey: true, altKey: false, shiftKey: false, metaKey: false })).toBe('Ctrl+Space')
+    expect(hotkeyFromEvent({ key: 'r', ctrlKey: true, altKey: false, shiftKey: true, metaKey: false })).toBe(
+      'Ctrl+Shift+R',
+    )
+    expect(hotkeyFromEvent({ key: ' ', ctrlKey: true, altKey: false, shiftKey: false, metaKey: false })).toBe(
+      'Ctrl+Space',
+    )
     expect(hotkeyFromEvent({ key: 'Tab', ctrlKey: false, altKey: false, shiftKey: false, metaKey: false })).toBe('Tab')
     expect(hotkeyFromEvent({ key: 'a', ctrlKey: false, altKey: false, shiftKey: false, metaKey: false })).toBe('A')
   })
 
   it('matchesHotkey 精确匹配修饰键并拦截 IME 合成、keyCode 229 与 repeat', () => {
     expect(
-      matchesHotkey(
-        { key: 'Enter', ctrlKey: true, altKey: false, shiftKey: false, metaKey: false },
-        'Ctrl+Enter',
-      ),
+      matchesHotkey({ key: 'Enter', ctrlKey: true, altKey: false, shiftKey: false, metaKey: false }, 'Ctrl+Enter'),
     ).toBe(true)
     expect(
-      matchesHotkey(
-        { key: 'r', ctrlKey: true, altKey: true, shiftKey: false, metaKey: false },
-        'Ctrl+Alt+R',
-      ),
+      matchesHotkey({ key: 'r', ctrlKey: true, altKey: true, shiftKey: false, metaKey: false }, 'Ctrl+Alt+R'),
     ).toBe(true)
     // 多按了修饰键不算
     expect(
-      matchesHotkey(
-        { key: 'Enter', ctrlKey: true, altKey: false, shiftKey: true, metaKey: false },
-        'Ctrl+Enter',
-      ),
+      matchesHotkey({ key: 'Enter', ctrlKey: true, altKey: false, shiftKey: true, metaKey: false }, 'Ctrl+Enter'),
     ).toBe(false)
-    expect(
-      matchesHotkey(
-        { key: 'Tab', ctrlKey: false, altKey: false, shiftKey: true, metaKey: false },
-        'Tab',
-      ),
-    ).toBe(false)
+    expect(matchesHotkey({ key: 'Tab', ctrlKey: false, altKey: false, shiftKey: true, metaKey: false }, 'Tab')).toBe(
+      false,
+    )
     // IME 合成、229、repeat 一律不匹配
     expect(
       matchesHotkey(
@@ -168,18 +170,10 @@ describe('input-hotkey 解析与规范化', () => {
       ),
     ).toBe(false)
     // 空串或非法快捷键一律不匹配
-    expect(
-      matchesHotkey(
-        { key: 'Tab', ctrlKey: false, altKey: false, shiftKey: false, metaKey: false },
-        '',
-      ),
-    ).toBe(false)
-    expect(
-      matchesHotkey(
-        { key: 'a', ctrlKey: false, altKey: false, shiftKey: false, metaKey: false },
-        'a',
-      ),
-    ).toBe(false)
+    expect(matchesHotkey({ key: 'Tab', ctrlKey: false, altKey: false, shiftKey: false, metaKey: false }, '')).toBe(
+      false,
+    )
+    expect(matchesHotkey({ key: 'a', ctrlKey: false, altKey: false, shiftKey: false, metaKey: false }, 'a')).toBe(false)
   })
 
   it('formatHotkey 按平台格式化显示', () => {
@@ -200,8 +194,17 @@ describe('input-hotkey 解析与规范化', () => {
       expect(matchesHotkey({ ...event, key: 'z', code: 'KeyY' }, 'Alt+Z')).toBe(true)
       expect(matchesHotkey({ ...event, keyCode: 89 }, 'Alt+Z')).toBe(false)
       expect(matchesHotkey({ ...event, keyCode: 90, code: 'KeyY' }, 'Alt+Z')).toBe(true)
-      for (const change of [{ key: 'Dead' }, { key: 'Process' }, { keyCode: 229 }, { isComposing: true },
-        { repeat: true }, { ctrlKey: true }, { shiftKey: true }, { metaKey: true }, { code: '' }]) {
+      for (const change of [
+        { key: 'Dead' },
+        { key: 'Process' },
+        { keyCode: 229 },
+        { isComposing: true },
+        { repeat: true },
+        { ctrlKey: true },
+        { shiftKey: true },
+        { metaKey: true },
+        { code: '' },
+      ]) {
         expect(matchesHotkey({ ...event, ...change }, 'Alt+Z')).toBe(false)
       }
       vi.stubGlobal('navigator', { platform: 'Win32' })
@@ -219,8 +222,12 @@ describe('加号键', () => {
     expect(normalizeHotkey('Ctrl+Plus')).toBe('Ctrl+Plus')
     expect(normalizeHotkey('Ctrl++')).toBe('Ctrl+Plus')
     expect(parseHotkey('Ctrl+Plus')).toEqual({ ctrl: true, alt: false, shift: false, meta: false, key: 'Plus' })
-    expect(matchesHotkey({ key: '+', ctrlKey: true, altKey: false, shiftKey: false, metaKey: false }, 'Ctrl+Plus')).toBe(true)
-    expect(matchesHotkey({ key: '=', ctrlKey: true, altKey: false, shiftKey: false, metaKey: false }, 'Ctrl+Plus')).toBe(false)
+    expect(
+      matchesHotkey({ key: '+', ctrlKey: true, altKey: false, shiftKey: false, metaKey: false }, 'Ctrl+Plus'),
+    ).toBe(true)
+    expect(
+      matchesHotkey({ key: '=', ctrlKey: true, altKey: false, shiftKey: false, metaKey: false }, 'Ctrl+Plus'),
+    ).toBe(false)
     // 不带主修饰键的「+」仍属可打印字符，不允许
     expect(normalizeHotkey('Plus')).toBeUndefined()
     expect(normalizeHotkey('Shift+Plus')).toBeUndefined()

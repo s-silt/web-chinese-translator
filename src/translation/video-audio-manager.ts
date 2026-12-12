@@ -197,7 +197,10 @@ export function createVideoAudioManager(options: AudioOptions) {
   function checkCapture(s: Session) {
     if (session !== s || s.controller.signal.aborted) return
     s.healthTimer = setTimeout(async () => {
-      const alive = await contexts().then(found => found.length > 0, () => false)
+      const alive = await contexts().then(
+        (found) => found.length > 0,
+        () => false,
+      )
       if (session !== s || s.controller.signal.aborted) return
       if (alive) checkCapture(s)
       else void stop(s.tabId).catch(() => undefined)
@@ -341,7 +344,7 @@ export function createVideoAudioManager(options: AudioOptions) {
           justification: 'Capture and transcribe audio from the tab explicitly selected in the extension popup.',
         })
         const port = await waitFor(s.connected.promise, timeout)
-        const streamId = await browser.tabCapture.getMediaStreamId({ targetTabId: tabId }).catch(error=>{
+        const streamId = await browser.tabCapture.getMediaStreamId({ targetTabId: tabId }).catch((error) => {
           // The first toolbar invocation can precede Chrome's first optional tabCapture grant.
           if (error instanceof Error && /not been invoked.*activeTab/i.test(error.message))
             throw new TabInvocationRequired()

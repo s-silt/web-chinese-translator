@@ -154,7 +154,13 @@ async function exercise({ family, scenario }, index) {
           window.firstRealTranslation = { text: el.textContent, at: performance.now() }
           observer.disconnect()
         })
-        observer.observe(window.serverKeeper, { subtree: true, characterData: true, childList: true, attributes: true, attributeFilter: ['title'] })
+        observer.observe(window.serverKeeper, {
+          subtree: true,
+          characterData: true,
+          childList: true,
+          attributes: true,
+          attributeFilter: ['title'],
+        })
       }
     })
     await page.addScriptTag({ path: join(assets, family + '.js') })
@@ -167,20 +173,28 @@ async function exercise({ family, scenario }, index) {
       .catch(() => null)
     if (scenario.startsWith('unmarked')) {
       row.preHydrationTitle = await page.locator('#keeper').getAttribute('title')
-      await check(row.preHydrationText === 'Settings' && row.preHydrationTitle === 'Settings',
-        'Initial scan changed server text or title before hydration')
+      await check(
+        row.preHydrationText === 'Settings' && row.preHydrationTitle === 'Settings',
+        'Initial scan changed server text or title before hydration',
+      )
     }
     const atMount = await page.evaluate(async () => {
       const el = document.querySelector('#keeper')
-      const source = el && { text: el.textContent, title: el.title, elementIdentity: el === window.serverKeeper,
-        textIdentity: el.firstChild === window.serverText }
+      const source = el && {
+        text: el.textContent,
+        title: el.title,
+        elementIdentity: el === window.serverKeeper,
+        textIdentity: el.firstChild === window.serverText,
+      }
       window.fixture = await window.mountFixture()
       return source
     })
     if (scenario.startsWith('unmarked')) {
       row.atMount = atMount
-      await check(atMount?.text === 'Settings' && atMount.title === 'Settings' &&
-        atMount.elementIdentity && atMount.textIdentity, 'Server source changed at entry to the genuine framework mount')
+      await check(
+        atMount?.text === 'Settings' && atMount.title === 'Settings' && atMount.elementIdentity && atMount.textIdentity,
+        'Server source changed at entry to the genuine framework mount',
+      )
     }
     const hydration = await page.evaluate(() => {
       const same = !window.serverKeeper || window.serverKeeper === document.querySelector('#keeper')
@@ -384,7 +398,7 @@ async function exercise({ family, scenario }, index) {
           expected: expected.Settings,
           correct: observed.value && observed.identity,
           firstObservedMs: witness?.text === expected.Settings ? Math.round((witness.at - started) * 100) / 100 : null,
-          elapsedMs: Math.round(await isolated('performance.now() - scanBegan') * 100) / 100,
+          elapsedMs: Math.round((await isolated('performance.now() - scanBegan')) * 100) / 100,
         }
       }
       row.rounds++

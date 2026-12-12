@@ -5,7 +5,10 @@ import { build } from 'esbuild'
 const TRANSLATION_DIR = resolve(import.meta.dirname, '../../src/translation')
 
 /** Bundle each browser entry with its real transitive modules, including shared core selectors. */
-export async function createTranslationModuleUrls(page: Page, entryFiles: readonly string[]): Promise<Record<string, string>> {
+export async function createTranslationModuleUrls(
+  page: Page,
+  entryFiles: readonly string[],
+): Promise<Record<string, string>> {
   if (!entryFiles.length) return {}
   const { outputFiles } = await build({
     absWorkingDir: TRANSLATION_DIR,
@@ -19,8 +22,12 @@ export async function createTranslationModuleUrls(page: Page, entryFiles: readon
     write: false,
     logLevel: 'silent',
   })
-  const entries = outputFiles.map(file => ({ key: `./${basename(file.path, '.js')}`, code: file.text }))
-  return page.evaluate(modules => Object.fromEntries(modules.map(({ key, code }) =>
-    [key, URL.createObjectURL(new Blob([code], { type: 'text/javascript' }))],
-  )), entries)
+  const entries = outputFiles.map((file) => ({ key: `./${basename(file.path, '.js')}`, code: file.text }))
+  return page.evaluate(
+    (modules) =>
+      Object.fromEntries(
+        modules.map(({ key, code }) => [key, URL.createObjectURL(new Blob([code], { type: 'text/javascript' }))]),
+      ),
+    entries,
+  )
 }

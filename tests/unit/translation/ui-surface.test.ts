@@ -14,7 +14,9 @@ beforeEach(() => {
   surface.style.setProperty('--gcn-duration-exit', '100ms')
   host.append(surface)
   document.body.append(host)
-  const finished = new Promise<void>(resolve => { finishAnimation = resolve })
+  const finished = new Promise<void>((resolve) => {
+    finishAnimation = resolve
+  })
   Object.defineProperty(surface, 'getAnimations', {
     configurable: true,
     value: () => [{ animationName: 'wt-surface-exit', finished }],
@@ -31,7 +33,9 @@ afterEach(() => {
 describe('浮层关闭的视觉收尾', () => {
   it('立即失去交互和无障碍可见性，动画结束后才清空内容', async () => {
     const exit = createSurfaceExit(surface, host)
-    const finalize = vi.fn(() => { surface.textContent = '' })
+    const finalize = vi.fn(() => {
+      surface.textContent = ''
+    })
     exit.hide(finalize)
     expect(surface.inert).toBe(true)
     expect(surface.getAttribute('aria-hidden')).toBe('true')
@@ -47,7 +51,9 @@ describe('浮层关闭的视觉收尾', () => {
 
   it('关闭后立即重开，旧动画和兜底计时器不能清掉新内容', async () => {
     const exit = createSurfaceExit(surface, host)
-    const finalize = vi.fn(() => { surface.textContent = '' })
+    const finalize = vi.fn(() => {
+      surface.textContent = ''
+    })
     exit.hide(finalize)
     exit.show()
     surface.textContent = 'New result'

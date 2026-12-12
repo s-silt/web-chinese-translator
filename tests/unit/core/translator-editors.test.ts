@@ -7,7 +7,10 @@ import { settle, testMatcher } from './helpers'
 import { editorMarkers, exposeTextSlot } from '../shared/editor-markers'
 
 let translator: Translator | undefined
-afterEach(() => { translator?.stop(); document.body.replaceChildren() })
+afterEach(() => {
+  translator?.stop()
+  document.body.replaceChildren()
+})
 function start(): Translator {
   translator = createTranslator({ host: window, matcher: testMatcher() })
   translator.start()
@@ -19,11 +22,22 @@ describe('passive editing boundaries', () => {
     const host = document.body.appendChild(document.createElement('x-test-editor'))
     const slot = host.attachShadow({ mode: 'open' }).appendChild(document.createElement('slot'))
     const wrapper = host.appendChild(document.createElement('span'))
-    if (!('assignedSlot' in wrapper)) Object.defineProperty(wrapper, 'assignedSlot', {
-      configurable: true, get: () => slot.assignedElements().includes(wrapper) ? slot : null,
-    })
+    if (!('assignedSlot' in wrapper))
+      Object.defineProperty(wrapper, 'assignedSlot', {
+        configurable: true,
+        get: () => (slot.assignedElements().includes(wrapper) ? slot : null),
+      })
     const nested = wrapper.appendChild(document.createElement('i'))
-    for (const name of ['monaco-editor', 'CodeMirror', 'cm-editor', 'ProseMirror', 'tiptap', 'ql-editor', 'ace_editor', 'xterm']) {
+    for (const name of [
+      'monaco-editor',
+      'CodeMirror',
+      'cm-editor',
+      'ProseMirror',
+      'tiptap',
+      'ql-editor',
+      'ace_editor',
+      'xterm',
+    ]) {
       for (const space of [' ', '\t', '\r', '\n', '\f']) {
         const classes = 'widget' + space + name + space + 'active'
         expect(isEditorMarker('class', classes)).toBe(true)
@@ -56,16 +70,18 @@ describe('passive editing boundaries', () => {
     editor.className = 'one cm-editor two'
     editor.innerHTML = '<section><button title="Copy">Settings</button></section>'
     const draft = editor.querySelector('button')!
-    const observed = ordinary.map(el => vi.spyOn(el, 'getAttribute'))
+    const observed = ordinary.map((el) => vi.spyOn(el, 'getAttribute'))
     const protectedRead = vi.spyOn(editor.firstElementChild!, 'attributes', 'get')
     try {
       start()
-      expect(ordinary.map(el => el.textContent)).toEqual(ordinary.map(() => '设置'))
+      expect(ordinary.map((el) => el.textContent)).toEqual(ordinary.map(() => '设置'))
       expect(editor.textContent).toBe('Settings')
       expect(draft.title).toBe('Copy')
       expect(protectedRead).not.toHaveBeenCalled()
       for (const read of observed) {
-        expect(read.mock.calls.filter(([name]) => name === 'data-slate-editor' || name === 'data-lexical-editor')).toEqual([])
+        expect(
+          read.mock.calls.filter(([name]) => name === 'data-slate-editor' || name === 'data-lexical-editor'),
+        ).toEqual([])
       }
     } finally {
       vi.restoreAllMocks()
@@ -82,7 +98,7 @@ describe('passive editing boundaries', () => {
     const sibling = document.body.appendChild(document.createElement('button'))
     sibling.textContent = 'Search'
     const running = start()
-    expect(regions.map(region => region.textContent)).toEqual(regions.map(() => '设置'))
+    expect(regions.map((region) => region.textContent)).toEqual(regions.map(() => '设置'))
     editorMarkers.forEach(([name, value], i) => regions[i]!.setAttribute(name, value))
     await settle()
     for (const region of regions) {
@@ -119,7 +135,8 @@ describe('passive editing boundaries', () => {
   })
 
   it('preserves pristine and dirty native values during type changes, refresh and stop', async () => {
-    document.body.innerHTML = '<input type="text" value="Submit" title="Copy" aria-label="Edit" placeholder="Search" data-confirm="Close">' +
+    document.body.innerHTML =
+      '<input type="text" value="Submit" title="Copy" aria-label="Edit" placeholder="Search" data-confirm="Close">' +
       '<textarea title="Copy" aria-label="Edit" placeholder="Search" data-confirm="Close">Submit</textarea>' +
       '<input type="button" value="Submit"><input disabled value="Cancel">'
     const fields = [...document.querySelectorAll('input,textarea')] as (HTMLInputElement | HTMLTextAreaElement)[]
@@ -127,14 +144,23 @@ describe('passive editing boundaries', () => {
     fields[1]!.value = 'notes'
     fields[0]!.setSelectionRange(1, 3, 'backward')
     fields[1]!.setSelectionRange(0, 2, 'forward')
-    const state = () => fields.map(el => [el.value, el.defaultValue, el.getAttribute('value'), el.textContent])
+    const state = () => fields.map((el) => [el.value, el.defaultValue, el.getAttribute('value'), el.textContent])
     const initial = state()
     const running = start()
     expect(state()).toEqual(initial)
     for (const field of fields.slice(0, 2)) {
-      expect([field.title, field.getAttribute('aria-label'), field.placeholder, field.dataset.confirm]).toEqual(['复制', '编辑', '搜索', 'Close'])
+      expect([field.title, field.getAttribute('aria-label'), field.placeholder, field.dataset.confirm]).toEqual([
+        '复制',
+        '编辑',
+        '搜索',
+        'Close',
+      ])
     }
-    expect([fields[0]!.selectionStart, fields[0]!.selectionEnd, fields[0]!.selectionDirection]).toEqual([1, 3, 'backward'])
+    expect([fields[0]!.selectionStart, fields[0]!.selectionEnd, fields[0]!.selectionDirection]).toEqual([
+      1,
+      3,
+      'backward',
+    ])
     const button = fields[2] as HTMLInputElement
     button.type = 'text'
     button.value = 'edited after transition'

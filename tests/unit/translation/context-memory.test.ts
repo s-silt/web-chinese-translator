@@ -75,7 +75,9 @@ describe('context-memory', () => {
   })
 
   it('安装设置 TRUSTED_CONTEXTS', async () => {
-    const session = fakeBrowser.storage.session as unknown as { setAccessLevel?: (o: { accessLevel: string }) => Promise<void> }
+    const session = fakeBrowser.storage.session as unknown as {
+      setAccessLevel?: (o: { accessLevel: string }) => Promise<void>
+    }
     const setLevel = vi.fn(async () => undefined)
     session.setAccessLevel = setLevel
     installContextExpiry()

@@ -51,10 +51,7 @@ interface Cm6View {
     readonly doc: { toString(): string; readonly length: number }
     readonly readOnly?: boolean
   }
-  dispatch(spec: {
-    changes: { from: number; to: number; insert: string }
-    selection: { anchor: number }
-  }): void
+  dispatch(spec: { changes: { from: number; to: number; insert: string }; selection: { anchor: number } }): void
   readonly editable?: boolean
   readonly parent?: unknown
   readonly view?: unknown
@@ -92,15 +89,79 @@ export function documentEditorInMainWorld(request: DocumentEditorRequest): Docum
     /(?:pass(?:word|code|phrase)?|pwd|token|secret|api[-_\s]?key|private[-_\s]?key|access[-_\s]?key|auth(?:entication)?[-_\s]?(?:code|key|token)?|otp|totp|2fa|mfa|verif(?:y|ication)[-_\s]?code|security[-_\s]?code|card[-_\s]?(?:number|no|num)|credit[-_\s]?card|debit[-_\s]?card|cvv|cvc|csc|pin(?:\b|[-_\s]?code)|ssn|tax[-_\s]?id|bank[-_\s]?account|routing[-_\s]?number|iban|swift|mnemonic|seed[-_\s]?phrase|密码|口令|密钥|秘钥|私钥|令牌|验证码|动态码|安全码|校验码|银行卡|信用卡|卡号|身份证|社保|支付密码|助记词|パスワード|暗証番号|トークン|シークレット|秘密鍵|APIキー|認証コード|確認コード|ワンタイム|セキュリティコード|カード番号|クレジットカード|口座番号)/i
   const SENSITIVE_FIELD_ATTRIBUTES = ['name', 'id', 'aria-label', 'placeholder', 'title', 'autocomplete', 'role']
   const TINYMCE_FORMATTING_TAGS = new Set([
-    'A', 'B', 'STRONG', 'I', 'EM', 'U', 'S', 'STRIKE', 'SUB', 'SUP', 'FONT', 'SPAN',
-    'CODE', 'PRE', 'CITE', 'Q', 'ABBR', 'ACRONYM', 'MARK', 'SMALL', 'BIG', 'TT',
+    'A',
+    'B',
+    'STRONG',
+    'I',
+    'EM',
+    'U',
+    'S',
+    'STRIKE',
+    'SUB',
+    'SUP',
+    'FONT',
+    'SPAN',
+    'CODE',
+    'PRE',
+    'CITE',
+    'Q',
+    'ABBR',
+    'ACRONYM',
+    'MARK',
+    'SMALL',
+    'BIG',
+    'TT',
   ])
   const TINYMCE_UNSUPPORTED_TAGS = new Set([
-    'IMG', 'VIDEO', 'AUDIO', 'IFRAME', 'OBJECT', 'EMBED', 'CANVAS', 'SVG', 'MATH',
-    'TABLE', 'THEAD', 'TBODY', 'TFOOT', 'TR', 'TD', 'TH', 'CAPTION', 'COLGROUP', 'COL',
-    'UL', 'OL', 'LI', 'DL', 'DT', 'DD', 'FORM', 'INPUT', 'TEXTAREA', 'SELECT', 'OPTION',
-    'BUTTON', 'SCRIPT', 'STYLE', 'LINK', 'META', 'HR', 'PICTURE', 'SOURCE', 'TRACK',
-    'FIGURE', 'FIGCAPTION', 'DETAILS', 'SUMMARY', 'H1', 'H2', 'H3', 'H4', 'H5', 'H6',
+    'IMG',
+    'VIDEO',
+    'AUDIO',
+    'IFRAME',
+    'OBJECT',
+    'EMBED',
+    'CANVAS',
+    'SVG',
+    'MATH',
+    'TABLE',
+    'THEAD',
+    'TBODY',
+    'TFOOT',
+    'TR',
+    'TD',
+    'TH',
+    'CAPTION',
+    'COLGROUP',
+    'COL',
+    'UL',
+    'OL',
+    'LI',
+    'DL',
+    'DT',
+    'DD',
+    'FORM',
+    'INPUT',
+    'TEXTAREA',
+    'SELECT',
+    'OPTION',
+    'BUTTON',
+    'SCRIPT',
+    'STYLE',
+    'LINK',
+    'META',
+    'HR',
+    'PICTURE',
+    'SOURCE',
+    'TRACK',
+    'FIGURE',
+    'FIGCAPTION',
+    'DETAILS',
+    'SUMMARY',
+    'H1',
+    'H2',
+    'H3',
+    'H4',
+    'H5',
+    'H6',
   ])
 
   function fail(status: 'changed' | 'unsupported' | 'failed'): DocumentEditorResult {
@@ -328,7 +389,8 @@ export function documentEditorInMainWorld(request: DocumentEditorRequest): Docum
     const editor = candidate as unknown as CkEditor
     try {
       const editable = typeof editor.ui?.getEditableElement === 'function' ? editor.ui.getEditableElement() : undefined
-      const domRoot = typeof editor.editing?.view?.getDomRoot === 'function' ? editor.editing.view.getDomRoot() : undefined
+      const domRoot =
+        typeof editor.editing?.view?.getDomRoot === 'function' ? editor.editing.view.getDomRoot() : undefined
       if (editable === root || domRoot === root) return editor
     } catch {
       return undefined
@@ -425,7 +487,12 @@ export function documentEditorInMainWorld(request: DocumentEditorRequest): Docum
     const editor = ckEditor(root)
     const change = editor?.model?.change
     const getRoot = editor?.model?.document?.getRoot
-    if (editor === undefined || editor.isReadOnly === true || typeof change !== 'function' || typeof getRoot !== 'function') {
+    if (
+      editor === undefined ||
+      editor.isReadOnly === true ||
+      typeof change !== 'function' ||
+      typeof getRoot !== 'function'
+    ) {
       return 'unsupported'
     }
     const before = ckModelText(editor)
@@ -628,7 +695,11 @@ export function documentEditorInMainWorld(request: DocumentEditorRequest): Docum
     if (!isRecord(candidate)) return undefined
     const cm = candidate as unknown as Cm5Editor
     try {
-      if (typeof cm.getWrapperElement === 'function' && cm.getWrapperElement() === root && typeof cm.getValue === 'function') {
+      if (
+        typeof cm.getWrapperElement === 'function' &&
+        cm.getWrapperElement() === root &&
+        typeof cm.getValue === 'function'
+      ) {
         return cm
       }
     } catch {
@@ -780,8 +851,10 @@ export function documentEditorInMainWorld(request: DocumentEditorRequest): Docum
   let expectedGuard = ''
 
   function detectAdapter(root: Element): EditorAdapter | undefined {
-    if (typeof (root as unknown as { ckeditorInstance?: unknown }).ckeditorInstance !== 'undefined' ||
-        root.classList?.contains('ck-editor__editable') === true) {
+    if (
+      typeof (root as unknown as { ckeditorInstance?: unknown }).ckeditorInstance !== 'undefined' ||
+      root.classList?.contains('ck-editor__editable') === true
+    ) {
       return {
         read: () => readCK(root),
         write: (next) => writeCK(root, expectedGuard, next),
@@ -827,7 +900,11 @@ export function documentEditorInMainWorld(request: DocumentEditorRequest): Docum
       return ok(snapshot.text, snapshot.canReplace)
     }
 
-    if (typeof request.expectedText !== 'string' || request.expectedText.length < 1 || request.expectedText.length > MAX_RESULT_TEXT) {
+    if (
+      typeof request.expectedText !== 'string' ||
+      request.expectedText.length < 1 ||
+      request.expectedText.length > MAX_RESULT_TEXT
+    ) {
       return fail('failed')
     }
     if (typeof request.text !== 'string' || request.text.length < 1 || request.text.length > MAX_RESULT_TEXT) {

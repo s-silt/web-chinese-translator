@@ -505,7 +505,9 @@ export function createFloatingEntry(
     menuObserver?.observe(menu)
     place()
     if (keyboard) {
-      const target = [translateButton, primary, pageButton, resumeButton, textButton, settingsButton, closeButton].find((button) => !button.hidden && !blocked(button))
+      const target = [translateButton, primary, pageButton, resumeButton, textButton, settingsButton, closeButton].find(
+        (button) => !button.hidden && !blocked(button),
+      )
       target?.focus({ preventScroll: true })
     }
   }
@@ -517,7 +519,9 @@ export function createFloatingEntry(
     }
     menuOpen = false
     focusReturn = undefined
-    menuExit.hide(() => { menu.hidden = true })
+    menuExit.hide(() => {
+      menu.hidden = true
+    })
     entry.classList.remove('is-covered')
     menuObserver?.unobserve(menu)
     entry.setAttribute('aria-expanded', 'false')
@@ -622,12 +626,8 @@ export function createFloatingEntry(
     const left = Number.parseFloat(entry.style.left) || 0
     const top = Number.parseFloat(entry.style.top) || 0
     const gap = AVOID / scale
-    const inner = position.side === 'right'
-      ? { left: left - width - gap, top }
-      : { left: left + size + gap, top }
-    const other = position.side === 'right'
-      ? { left: left + size + gap, top }
-      : { left: left - width - gap, top }
+    const inner = position.side === 'right' ? { left: left - width - gap, top } : { left: left + size + gap, top }
+    const other = position.side === 'right' ? { left: left + size + gap, top } : { left: left - width - gap, top }
     const candidates = [inner, other, { left, top: top - height - gap }, { left, top: top + size + gap }]
     const obstacles = geometry.avoidRects()
     let chosen = candidates[0]!
@@ -843,7 +843,10 @@ export function createFloatingEntry(
   }
 
   function onEntryKeyDown(event: KeyboardEvent): void {
-    if (!event.shiftKey || (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight' && event.key !== 'ArrowUp' && event.key !== 'ArrowDown')) {
+    if (
+      !event.shiftKey ||
+      (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight' && event.key !== 'ArrowUp' && event.key !== 'ArrowDown')
+    ) {
       if (event.key === 'Escape' && menuOpen) {
         event.preventDefault()
         closeMenu(true)

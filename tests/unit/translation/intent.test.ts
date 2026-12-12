@@ -1,5 +1,10 @@
 import { describe, expect, it, vi } from 'vitest'
-import { canonicalAssistInput, isAssistInput, parseAssistResult, type AssistInput } from '../../../src/translation/intent'
+import {
+  canonicalAssistInput,
+  isAssistInput,
+  parseAssistResult,
+  type AssistInput,
+} from '../../../src/translation/intent'
 import {
   assistSystemPrompt,
   clearAssistCache,
@@ -30,9 +35,7 @@ describe('parseAssistResult', () => {
     for (const intent of ['translate', 'define', 'explain'] as const) {
       expect(parseAssistResult({ decision: 'show', intent, translation: '译文', explanation: '' })).toBeTruthy()
     }
-    expect(
-      parseAssistResult({ decision: 'silent', intent: 'none', translation: '', explanation: '' }),
-    ).toBeTruthy()
+    expect(parseAssistResult({ decision: 'silent', intent: 'none', translation: '', explanation: '' })).toBeTruthy()
   })
 
   it('拒绝额外字段、类型错误、silent 带内容、show 空内容', () => {
@@ -75,7 +78,9 @@ describe('isAssistInput', () => {
 describe('inferAssistance', () => {
   it('请求体为固定提示词 + 规范化输入；一条 fetch', async () => {
     clearAssistCache()
-    const fetcher = vi.fn(async () => reply({ decision: 'show', intent: 'define', translation: '', explanation: '量子退相干' }))
+    const fetcher = vi.fn(async () =>
+      reply({ decision: 'show', intent: 'define', translation: '', explanation: '量子退相干' }),
+    )
     const result = await inferAssistance(CONFIG, INPUT, 'k', undefined, fetcher as never)
     expect(result.intent).toBe('define')
     expect(fetcher).toHaveBeenCalledTimes(1)
@@ -96,12 +101,22 @@ describe('inferAssistance', () => {
 
   it('本地操作方式与计数变化不外发，也不使相同语境缓存失效', async () => {
     clearAssistCache()
-    const fetcher = vi.fn(async () => reply({ decision: 'show', intent: 'define', translation: '退相干', explanation: '' }))
+    const fetcher = vi.fn(async () =>
+      reply({ decision: 'show', intent: 'define', translation: '退相干', explanation: '' }),
+    )
     const context = { currentPage: { title: 'Physics', heading: 'Decoherence', site: 'example.com' }, recentPages: [] }
     await inferAssistance(CONFIG, INPUT, 'k', undefined, fetcher as never, context)
-    await inferAssistance(CONFIG, {
-      ...INPUT, signals: { method: 'keyboard', dwellMs: 50_000, visits: 3 },
-    }, 'k', undefined, fetcher as never, context)
+    await inferAssistance(
+      CONFIG,
+      {
+        ...INPUT,
+        signals: { method: 'keyboard', dwellMs: 50_000, visits: 3 },
+      },
+      'k',
+      undefined,
+      fetcher as never,
+      context,
+    )
     expect(fetcher).toHaveBeenCalledTimes(1)
     const body = JSON.parse((fetcher.mock.calls[0] as unknown as [string, RequestInit])[1].body as string) as {
       messages: { content: string }[]
@@ -110,14 +125,17 @@ describe('inferAssistance', () => {
     expect(payload.currentPage).toEqual(context.currentPage)
     expect(payload).not.toHaveProperty('signals')
     await inferAssistance(CONFIG, INPUT, 'k', undefined, fetcher as never, {
-      ...context, currentPage: { ...context.currentPage, title: 'A different topic' },
+      ...context,
+      currentPage: { ...context.currentPage, title: 'A different topic' },
     })
     expect(fetcher).toHaveBeenCalledTimes(2)
   })
 
   it('缓存区分 context 不同的相同 text', async () => {
     clearAssistCache()
-    const fetcher = vi.fn(async () => reply({ decision: 'show', intent: 'translate', translation: '译', explanation: '' }))
+    const fetcher = vi.fn(async () =>
+      reply({ decision: 'show', intent: 'translate', translation: '译', explanation: '' }),
+    )
     await inferAssistance(CONFIG, INPUT, 'k', undefined, fetcher as never)
     await inferAssistance(CONFIG, INPUT, 'k', undefined, fetcher as never)
     expect(fetcher).toHaveBeenCalledTimes(1)
@@ -127,7 +145,9 @@ describe('inferAssistance', () => {
 
   it('相同文本不同源语言不命中同一缓存，不同目标语言也不串用', async () => {
     clearAssistCache()
-    const fetcher = vi.fn(async () => reply({ decision: 'show', intent: 'translate', translation: '译', explanation: '' }))
+    const fetcher = vi.fn(async () =>
+      reply({ decision: 'show', intent: 'translate', translation: '译', explanation: '' }),
+    )
     await inferAssistance(CONFIG, INPUT, 'k', undefined, fetcher as never)
     await inferAssistance({ ...CONFIG, sourceLanguage: 'ja' }, INPUT, 'k', undefined, fetcher as never)
     expect(fetcher).toHaveBeenCalledTimes(2)
@@ -144,8 +164,11 @@ describe('inferAssistance', () => {
 
   it('显式释义追加规则并拒绝不符的模型输出', async () => {
     clearAssistCache()
-    const defineRule = 'The reader explicitly requested a definition. Set decision to "show" and intent to "define". Give a concise definition of the selected term or phrase in the target language, using the supplied context to disambiguate it. Do not choose silence or another intent. If the text cannot be defined reliably, state that briefly in the explanation instead of inventing a meaning.'
-    const fetcher = vi.fn(async () => reply({ decision: 'show', intent: 'translate', translation: '译', explanation: '' }))
+    const defineRule =
+      'The reader explicitly requested a definition. Set decision to "show" and intent to "define". Give a concise definition of the selected term or phrase in the target language, using the supplied context to disambiguate it. Do not choose silence or another intent. If the text cannot be defined reliably, state that briefly in the explanation instead of inventing a meaning.'
+    const fetcher = vi.fn(async () =>
+      reply({ decision: 'show', intent: 'translate', translation: '译', explanation: '' }),
+    )
     await expect(
       inferAssistance(CONFIG, { ...INPUT, requestedIntent: 'define' }, 'k', undefined, fetcher as never),
     ).rejects.toMatchObject({ message: '翻译服务返回格式不正确' })
@@ -154,7 +177,9 @@ describe('inferAssistance', () => {
     }
     expect(body.messages[0]?.content).toBe(`${assistSystemPrompt('zh-CN')} ${defineRule}`)
     expect(JSON.parse(body.messages[1]?.content ?? '')).toMatchObject({ requestedIntent: 'define' })
-    fetcher.mockImplementationOnce(async () => reply({ decision: 'show', intent: 'define', translation: '', explanation: '定义' }))
+    fetcher.mockImplementationOnce(async () =>
+      reply({ decision: 'show', intent: 'define', translation: '', explanation: '定义' }),
+    )
     await expect(
       inferAssistance(CONFIG, { ...INPUT, requestedIntent: 'define' }, 'k', undefined, fetcher as never),
     ).resolves.toMatchObject({ decision: 'show', intent: 'define' })
@@ -167,8 +192,20 @@ describe('inferAssistance', () => {
     fetcher.mockResolvedValueOnce(reply({ decision: 'show', intent: 'define', translation: '', explanation: '定义' }))
     fetcher.mockResolvedValueOnce(reply({ decision: 'show', intent: 'explain', translation: '', explanation: '解释' }))
     const auto = await inferAssistance(CONFIG, INPUT, 'k', undefined, fetcher as never)
-    const defined = await inferAssistance(CONFIG, { ...INPUT, requestedIntent: 'define' }, 'k', undefined, fetcher as never)
-    const explained = await inferAssistance(CONFIG, { ...INPUT, requestedIntent: 'explain' }, 'k', undefined, fetcher as never)
+    const defined = await inferAssistance(
+      CONFIG,
+      { ...INPUT, requestedIntent: 'define' },
+      'k',
+      undefined,
+      fetcher as never,
+    )
+    const explained = await inferAssistance(
+      CONFIG,
+      { ...INPUT, requestedIntent: 'explain' },
+      'k',
+      undefined,
+      fetcher as never,
+    )
     expect(fetcher).toHaveBeenCalledTimes(3)
     expect(auto.intent).toBe('translate')
     expect(defined.intent).toBe('define')
@@ -186,7 +223,9 @@ describe('inferAssistance', () => {
       messages: { content: string }[]
     }
     expect(system.messages[0]?.content).toBe(assistSystemPrompt('zh-CN'))
-    await expect(inferAssistance(CONFIG, INPUT, 'k', undefined, fetcher as never)).resolves.toMatchObject({ intent: 'translate' })
+    await expect(inferAssistance(CONFIG, INPUT, 'k', undefined, fetcher as never)).resolves.toMatchObject({
+      intent: 'translate',
+    })
     await expect(
       inferAssistance(CONFIG, { ...INPUT, requestedIntent: 'define' }, 'k', undefined, fetcher as never),
     ).resolves.toMatchObject({ intent: 'define' })
@@ -236,22 +275,23 @@ describe('inferAssistance', () => {
 
     expect(await getCachedAssistance({ ...cfg0, customHeadersRevision: rev2 }, INPUT)).toBeUndefined()
 
-    const responsesFetcher = vi.fn(async () =>
-      new Response(
-        JSON.stringify({
-          status: 'completed',
-          output: [
-            { type: 'reasoning', summary: [] },
-            {
-              type: 'message',
-              role: 'assistant',
-              status: 'completed',
-              content: [{ type: 'output_text', text: JSON.stringify(showResult) }],
-            },
-          ],
-        }),
-        { status: 200 },
-      ),
+    const responsesFetcher = vi.fn(
+      async () =>
+        new Response(
+          JSON.stringify({
+            status: 'completed',
+            output: [
+              { type: 'reasoning', summary: [] },
+              {
+                type: 'message',
+                role: 'assistant',
+                status: 'completed',
+                content: [{ type: 'output_text', text: JSON.stringify(showResult) }],
+              },
+            ],
+          }),
+          { status: 200 },
+        ),
     )
     const responsesOut = await inferAssistance(
       { ...CONFIG, apiType: 'responses', requestParams: { reasoning: { effort: 'low' } } },
@@ -271,32 +311,38 @@ describe('inferAssistance', () => {
     const fetcher = vi.fn(async () => reply(result))
     const config = { ...CONFIG, requestParams: { metadata: { padding: 'x'.repeat(15000) } } }
     for (let i = 0; i < 20; i += 1) {
-      await expect(inferAssistance(config, { ...INPUT, text: `Term ${i}` }, '', undefined, fetcher as never))
-        .resolves.toEqual(result)
+      await expect(
+        inferAssistance(config, { ...INPUT, text: `Term ${i}` }, '', undefined, fetcher as never),
+      ).resolves.toEqual(result)
     }
     expect(await getCachedAssistance(config, { ...INPUT, text: 'Term 0' })).toEqual(result)
     await inferAssistance(config, { ...INPUT, text: 'Term 0' }, '', undefined, fetcher as never)
     expect(fetcher).toHaveBeenCalledTimes(20)
   })
 
-  it.each(['abort', 'clear'] as const)('请求摘要计算挂起期间 %s 会拒绝 CompletionCancelledError 且不发起 fetch', async (mode) => {
-    clearAssistCache()
-    const fetcher = vi.fn(async () => reply({ decision: 'show', intent: 'define', translation: '译', explanation: '' }))
-    let release!: (value: ArrayBuffer) => void
-    const gate = new Promise<ArrayBuffer>((resolve) => {
-      release = resolve
-    })
-    const digestSpy = vi.spyOn(crypto.subtle, 'digest').mockImplementationOnce(() => gate)
-    const controller = new AbortController()
-    try {
-      const pending = inferAssistance(CONFIG, INPUT, 'k', controller.signal, fetcher as never)
-      if (mode === 'abort') controller.abort()
-      else clearAssistCache()
-      release(new Uint8Array(32).buffer)
-      await expect(pending).rejects.toBeInstanceOf(CompletionCancelledError)
-      expect(fetcher).not.toHaveBeenCalled()
-    } finally {
-      digestSpy.mockRestore()
-    }
-  })
+  it.each(['abort', 'clear'] as const)(
+    '请求摘要计算挂起期间 %s 会拒绝 CompletionCancelledError 且不发起 fetch',
+    async (mode) => {
+      clearAssistCache()
+      const fetcher = vi.fn(async () =>
+        reply({ decision: 'show', intent: 'define', translation: '译', explanation: '' }),
+      )
+      let release!: (value: ArrayBuffer) => void
+      const gate = new Promise<ArrayBuffer>((resolve) => {
+        release = resolve
+      })
+      const digestSpy = vi.spyOn(crypto.subtle, 'digest').mockImplementationOnce(() => gate)
+      const controller = new AbortController()
+      try {
+        const pending = inferAssistance(CONFIG, INPUT, 'k', controller.signal, fetcher as never)
+        if (mode === 'abort') controller.abort()
+        else clearAssistCache()
+        release(new Uint8Array(32).buffer)
+        await expect(pending).rejects.toBeInstanceOf(CompletionCancelledError)
+        expect(fetcher).not.toHaveBeenCalled()
+      } finally {
+        digestSpy.mockRestore()
+      }
+    },
+  )
 })

@@ -13,7 +13,9 @@
         :disabled="disabled"
         :data-lang="code"
         @click="pick(code)"
-      >{{ CATALOG[code].autonym }}</button>
+      >
+        {{ CATALOG[code].autonym }}
+      </button>
       <button
         ref="moreButton"
         type="button"
@@ -24,7 +26,9 @@
         :disabled="disabled"
         data-action="more"
         @click="open ? close() : show()"
-      >{{ t('wtPickerMore') }} ▾</button>
+      >
+        {{ t('wtPickerMore') }} ▾
+      </button>
     </div>
     <div
       v-if="open"
@@ -48,7 +52,7 @@
         :aria-label="t('wtPickerSearch')"
         data-action="search"
         @keydown="onKey"
-      >
+      />
       <ul :id="listId" ref="list" class="ui-lang-list" role="listbox" :aria-label="label">
         <template v-for="group in groups" :key="group.key">
           <li class="ui-lang-group" role="presentation">{{ group.title }}</li>
@@ -72,9 +76,13 @@
               class="ui-lang-pin"
               tabindex="-1"
               :aria-pressed="prefs.pinned.includes(code)"
-              :aria-label="t(prefs.pinned.includes(code) ? 'wtPickerUnpin' : 'wtPickerPin', { name: CATALOG[code].autonym })"
+              :aria-label="
+                t(prefs.pinned.includes(code) ? 'wtPickerUnpin' : 'wtPickerPin', { name: CATALOG[code].autonym })
+              "
               @click.stop="pin(code)"
-            >{{ prefs.pinned.includes(code) ? '★' : '☆' }}</button>
+            >
+              {{ prefs.pinned.includes(code) ? '★' : '☆' }}
+            </button>
           </li>
         </template>
         <li v-if="flat.length === 0" class="ui-lang-empty" role="presentation">{{ t('wtPickerEmpty') }}</li>
@@ -172,7 +180,8 @@ function close(restoreFocus = false): void {
 
 function scrollActive(): void {
   const code = flat.value[active.value]
-  if (code !== undefined) list.value?.querySelector(`[data-lang="${code}"].is-active`)?.scrollIntoView({ block: 'nearest' })
+  if (code !== undefined)
+    list.value?.querySelector(`[data-lang="${code}"].is-active`)?.scrollIntoView({ block: 'nearest' })
 }
 
 function onKey(event: KeyboardEvent): void {
@@ -194,11 +203,17 @@ function onKey(event: KeyboardEvent): void {
 function pick(code: LanguageCode): void {
   close(open.value)
   if (code !== props.modelValue) emit('update:modelValue', code)
-  void recordLanguageUse(code, props.site).then((next) => (prefs.value = next), () => undefined)
+  void recordLanguageUse(code, props.site).then(
+    (next) => (prefs.value = next),
+    () => undefined,
+  )
 }
 
 function pin(code: LanguageCode): void {
-  void togglePinned(code).then((next) => (prefs.value = next), () => undefined)
+  void togglePinned(code).then(
+    (next) => (prefs.value = next),
+    () => undefined,
+  )
 }
 
 function onOutside(event: PointerEvent): void {
@@ -207,7 +222,10 @@ function onOutside(event: PointerEvent): void {
 
 let unwatch: (() => void) | undefined
 onMounted(() => {
-  void getLanguagePreferences().then((p) => (prefs.value = p), () => undefined)
+  void getLanguagePreferences().then(
+    (p) => (prefs.value = p),
+    () => undefined,
+  )
   unwatch = languagePreferencesItem.watch((next) => (prefs.value = sanitizeLanguagePreferences(next)))
   document.addEventListener('pointerdown', onOutside, true)
 })
@@ -218,30 +236,126 @@ onBeforeUnmount(() => {
 </script>
 
 <style scoped>
-.ui-lang-picker { position: relative; min-width: 0; max-width: 100%; }
-.ui-lang-chips { display: flex; flex-wrap: wrap; gap: 4px; min-width: 0; }
+.ui-lang-picker {
+  position: relative;
+  min-width: 0;
+  max-width: 100%;
+}
+.ui-lang-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  min-width: 0;
+}
 .ui-lang-chip {
-  font: inherit; font-size: 12px; line-height: 1.5; padding: 2px 10px; border-radius: 999px; cursor: pointer;
-  border: 1px solid var(--gcn-border, color-mix(in srgb, currentColor 22%, transparent)); background: transparent; color: inherit;
-  max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  font: inherit;
+  font-size: 12px;
+  line-height: 1.5;
+  padding: 2px 10px;
+  border-radius: 999px;
+  cursor: pointer;
+  border: 1px solid var(--gcn-border, color-mix(in srgb, currentColor 22%, transparent));
+  background: transparent;
+  color: inherit;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
-.ui-lang-chip[aria-pressed='true'] { background: color-mix(in srgb, var(--gcn-accent, currentColor) 16%, transparent); border-color: var(--gcn-accent, currentColor); font-weight: 600; }
-.ui-lang-chip:disabled { opacity: 0.5; cursor: default; }
+.ui-lang-chip[aria-pressed='true'] {
+  background: color-mix(in srgb, var(--gcn-accent, currentColor) 16%, transparent);
+  border-color: var(--gcn-accent, currentColor);
+  font-weight: 600;
+}
+.ui-lang-chip:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
 .ui-lang-panel {
-  position: absolute; z-index: 20; inset-inline: 0; top: calc(100% + 4px); box-sizing: border-box; width: 100%; min-width: min(260px, calc(100vw - 24px));
-  max-width: calc(100vw - 24px); padding: 6px; border-radius: 8px; background: var(--gcn-surface, Canvas); color: inherit;
-  border: 1px solid var(--gcn-surface-border, color-mix(in srgb, currentColor 20%, transparent)); box-shadow: 0 8px 24px rgb(0 0 0 / 18%);
+  position: absolute;
+  z-index: 20;
+  inset-inline: 0;
+  top: calc(100% + 4px);
+  box-sizing: border-box;
+  width: 100%;
+  min-width: min(260px, calc(100vw - 24px));
+  max-width: calc(100vw - 24px);
+  padding: 6px;
+  border-radius: 8px;
+  background: var(--gcn-surface, Canvas);
+  color: inherit;
+  border: 1px solid var(--gcn-surface-border, color-mix(in srgb, currentColor 20%, transparent));
+  box-shadow: 0 8px 24px rgb(0 0 0 / 18%);
 }
-.ui-lang-search { box-sizing: border-box; width: 100%; }
-.ui-lang-list { list-style: none; margin: 6px 0 0; padding: 0; max-height: 240px; overflow-y: auto; overscroll-behavior: contain; }
-.ui-lang-group { font-size: 11px; opacity: 0.65; padding: 6px 8px 2px; }
-.ui-lang-group:empty { display: none; }
-.ui-lang-option { display: flex; align-items: center; gap: 8px; padding: 5px 8px; border-radius: 6px; cursor: pointer; min-width: 0; }
-.ui-lang-option.is-active { background: color-mix(in srgb, currentColor 10%, transparent); }
-.ui-lang-option[aria-selected='true'] .ui-lang-autonym { font-weight: 600; }
-.ui-lang-autonym { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; unicode-bidi: isolate; }
-.ui-lang-sub { flex: 1 1 auto; min-width: 0; font-size: 12px; opacity: 0.65; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.ui-lang-pin { flex: none; border: 0; background: transparent; color: inherit; cursor: pointer; opacity: 0.55; font-size: 13px; padding: 0 2px; }
-.ui-lang-pin[aria-pressed='true'] { opacity: 1; color: var(--gcn-accent, currentColor); }
-.ui-lang-empty { padding: 8px; opacity: 0.7; font-size: 12px; }
+.ui-lang-search {
+  box-sizing: border-box;
+  width: 100%;
+}
+.ui-lang-list {
+  list-style: none;
+  margin: 6px 0 0;
+  padding: 0;
+  max-height: 240px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+.ui-lang-group {
+  font-size: 11px;
+  opacity: 0.65;
+  padding: 6px 8px 2px;
+}
+.ui-lang-group:empty {
+  display: none;
+}
+.ui-lang-option {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 5px 8px;
+  border-radius: 6px;
+  cursor: pointer;
+  min-width: 0;
+}
+.ui-lang-option.is-active {
+  background: color-mix(in srgb, currentColor 10%, transparent);
+}
+.ui-lang-option[aria-selected='true'] .ui-lang-autonym {
+  font-weight: 600;
+}
+.ui-lang-autonym {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  unicode-bidi: isolate;
+}
+.ui-lang-sub {
+  flex: 1 1 auto;
+  min-width: 0;
+  font-size: 12px;
+  opacity: 0.65;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.ui-lang-pin {
+  flex: none;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+  opacity: 0.55;
+  font-size: 13px;
+  padding: 0 2px;
+}
+.ui-lang-pin[aria-pressed='true'] {
+  opacity: 1;
+  color: var(--gcn-accent, currentColor);
+}
+.ui-lang-empty {
+  padding: 8px;
+  opacity: 0.7;
+  font-size: 12px;
+}
 </style>

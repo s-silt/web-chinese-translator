@@ -163,7 +163,11 @@ function collectTranslationTokens(dir: string, out: Set<string>, watch?: (file: 
   }
 }
 
-function loadI18nMessages(srcDir: string, browser: string, watch?: (file: string) => void): Record<string, Record<string, string>> {
+function loadI18nMessages(
+  srcDir: string,
+  browser: string,
+  watch?: (file: string) => void,
+): Record<string, Record<string, string>> {
   const built = esbuild.buildSync({
     entryPoints: [resolve(srcDir, 'i18n/index.ts')],
     define: { 'import.meta.env': JSON.stringify({ BROWSER: browser }) },
@@ -220,7 +224,12 @@ function packSurfaceI18n(srcDir: string, browser: string, watch?: (file: string)
 }
 
 function packLiteI18n(srcDir: string, browser: string, watch?: (file: string) => void): string {
-  const subset = pickI18nSubset(srcDir, ['entrypoints/popup', 'entrypoints/translate', 'components', 'shared'], browser, watch)
+  const subset = pickI18nSubset(
+    srcDir,
+    ['entrypoints/popup', 'entrypoints/translate', 'components', 'shared'],
+    browser,
+    watch,
+  )
   return `export const MESSAGES = ${JSON.stringify(subset)}\n`
 }
 
@@ -274,12 +283,19 @@ export function packTwBundle(twIndexFile: string, watch?: (file: string) => void
     const varName = slotVarNames[slot]
     const spec = varName ? importSpec.get(varName) : undefined
     if (!spec) return false
-    return !readFileSync(resolve(localesDir, 'zh-CN', `${spec.replace(/\.ts$/, '')}.ts`), 'utf8').includes('mergeDictionaries(')
+    return !readFileSync(resolve(localesDir, 'zh-CN', `${spec.replace(/\.ts$/, '')}.ts`), 'utf8').includes(
+      'mergeDictionaries(',
+    )
   })
 
   type ObjSection = 'static' | 'scoped'
   type Seg = { shared: boolean; items: (readonly [string, string])[] }
-  const rawTables: { slot: number; sec: ObjSection; entries: readonly (readonly [string, string])[]; packable: boolean }[] = []
+  const rawTables: {
+    slot: number
+    sec: ObjSection
+    entries: readonly (readonly [string, string])[]
+    packable: boolean
+  }[] = []
   const pairFreq = new Map<string, number>()
   for (let slot = 0; slot < zhTW.length; slot++) {
     const dict = zhTW[slot]![1]

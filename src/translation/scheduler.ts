@@ -129,7 +129,8 @@ export function describeFailure(error: unknown): { error: string; code: FailureC
     return { error: error.message, code: 'queue_paused', retryAfterMs: error.retryAfterMs }
   }
   if (!(error instanceof TranslationError)) return { error: '无法连接翻译服务', code: 'unknown' }
-  const retryAfterMs = error.code === 'rate_limited' ? automaticPauseRemainingMs() || error.retryAfterMs : error.retryAfterMs
+  const retryAfterMs =
+    error.code === 'rate_limited' ? automaticPauseRemainingMs() || error.retryAfterMs : error.retryAfterMs
   return { error: error.message, code: error.code, ...(retryAfterMs === undefined ? {} : { retryAfterMs }) }
 }
 
@@ -151,8 +152,8 @@ export function cancelModelTasks(): void {
 function schedule(): void {
   while (running.size < MAX_CONCURRENT && waiting.length > 0) {
     const automaticRunning = [...running].filter((item) => item.priority === 'automatic').length
-    const index = waiting.findIndex((item) =>
-      item.priority === 'interactive' || automaticRunning < MAX_AUTOMATIC_CONCURRENT,
+    const index = waiting.findIndex(
+      (item) => item.priority === 'interactive' || automaticRunning < MAX_AUTOMATIC_CONCURRENT,
     )
     if (index < 0) return
     const [job] = waiting.splice(index, 1)
@@ -209,7 +210,8 @@ export function scheduleModelTask<T>(
     }
     if (
       waiting.length >= MAX_WAITING ||
-      (priority === 'automatic' && waiting.filter((item) => item.priority === 'automatic').length >= MAX_AUTOMATIC_WAITING)
+      (priority === 'automatic' &&
+        waiting.filter((item) => item.priority === 'automatic').length >= MAX_AUTOMATIC_WAITING)
     ) {
       reject(new QueueFullError())
       return

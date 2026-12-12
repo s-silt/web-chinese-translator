@@ -33,7 +33,7 @@ const DRAFT_TIMEOUT_MS = 2_000
 function installed<T extends Session, O>(factory: Factory<T, O> | undefined, options: O) {
   return async (signal: AbortSignal) => {
     if (typeof factory?.availability !== 'function' || typeof factory.create !== 'function') return
-    if (await factory.availability(options) !== 'available' || signal.aborted) return
+    if ((await factory.availability(options)) !== 'available' || signal.aborted) return
     return factory.create({ ...options, signal })
   }
 }
@@ -75,7 +75,7 @@ function sessionSlot<T extends Session>() {
       if (current && request < current.latestRequest) return
       clear()
       const lifetime = new AbortController()
-      const ready = open(lifetime.signal).then(session => {
+      const ready = open(lifetime.signal).then((session) => {
         if (current?.lifetime === lifetime) {
           current.session = session
           return session
@@ -97,7 +97,7 @@ function sessionSlot<T extends Session>() {
     // Some native promises settle well after abort (availability has no signal).
     // Release our caller immediately and continue observing late failures.
     let onAbort: () => void
-    const cancelled = new Promise<undefined>(resolve => {
+    const cancelled = new Promise<undefined>((resolve) => {
       onAbort = () => {
         release()
         resolve(undefined)
@@ -106,7 +106,7 @@ function sessionSlot<T extends Session>() {
       if (operation.aborted) onAbort()
     })
     try {
-      const work = entry.ready.then(session => {
+      const work = entry.ready.then((session) => {
         if (session && !operation.aborted) return use(session, operation)
       })
       const result = await Promise.race([cancelled, work])
@@ -152,12 +152,18 @@ export function createNativeDraftTranslator(guessLanguage?: (text: string) => st
   const translator = sessionSlot<TranslatorSession>()
   let requestNumber = 0
 
-  async function autoSource(ai: NativeAI, text: string, target: string, signal: AbortSignal): Promise<string | undefined> {
+  async function autoSource(
+    ai: NativeAI,
+    text: string,
+    target: string,
+    signal: AbortSignal,
+  ): Promise<string | undefined> {
     if (ai.LanguageDetector) {
-      const results = await detector.run(
-        'detector', signal, installed(ai.LanguageDetector, {}),
-        (session, operation) => session.detect(text, { signal: operation }),
-      ).catch(() => undefined)
+      const results = await detector
+        .run('detector', signal, installed(ai.LanguageDetector, {}), (session, operation) =>
+          session.detect(text, { signal: operation }),
+        )
+        .catch(() => undefined)
       if (signal.aborted) return
       // The API ranks candidates. Never substitute a lower-ranked supported
       // language for an unsupported high-confidence result.
@@ -170,12 +176,22 @@ export function createNativeDraftTranslator(guessLanguage?: (text: string) => st
     return guess === undefined ? scriptLanguage(text, target) : detectorLanguage(guess)
   }
 
-  async function translate(text: string, source: string, target: string, signal: AbortSignal): Promise<string | undefined> {
+  async function translate(
+    text: string,
+    source: string,
+    target: string,
+    signal: AbortSignal,
+  ): Promise<string | undefined> {
     if (signal.aborted || lifetime.signal.aborted || source === target || !isTargetLanguage(target)) return
     if (source !== 'auto' && !isTargetLanguage(source)) return
     if (!/\p{L}/u.test(text)) return
     const ai: NativeAI = globalThis as typeof globalThis & NativeAI
-    if (!ai.Translator || typeof ai.Translator.availability !== 'function' || typeof ai.Translator.create !== 'function') return
+    if (
+      !ai.Translator ||
+      typeof ai.Translator.availability !== 'function' ||
+      typeof ai.Translator.create !== 'function'
+    )
+      return
 
     const deadline = new AbortController()
     const timer = setTimeout(() => deadline.abort(), DRAFT_TIMEOUT_MS)
@@ -187,8 +203,11 @@ export function createNativeDraftTranslator(guessLanguage?: (text: string) => st
       if (operation.aborted || !sourceLanguage || sourceLanguage === targetLanguage) return
       const pair = { sourceLanguage, targetLanguage }
       const result = await translator.run(
-        `${sourceLanguage}>${targetLanguage}`, operation, installed(ai.Translator, pair),
-        (session, active) => session.translate(text, { signal: active }), request,
+        `${sourceLanguage}>${targetLanguage}`,
+        operation,
+        installed(ai.Translator, pair),
+        (session, active) => session.translate(text, { signal: active }),
+        request,
       )
       return !operation.aborted && result?.trim() ? result : undefined
     } catch {

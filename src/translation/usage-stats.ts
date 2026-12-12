@@ -87,9 +87,9 @@ export function isUsageStatsSnapshot(value: unknown): value is UsageStatsSnapsho
   return (
     typeof record.todayDate === 'string' &&
     typeof record.monthKey === 'string' &&
-    [record.today, record.month, record.total].every(bucket => {
+    [record.today, record.month, record.total].every((bucket) => {
       if (typeof bucket !== 'object' || bucket === null || Array.isArray(bucket)) return false
-      return Object.keys(EMPTY_BUCKET).every(key => {
+      return Object.keys(EMPTY_BUCKET).every((key) => {
         const count = (bucket as Record<string, unknown>)[key]
         return isFiniteNonNegative(count) && Number.isSafeInteger(count)
       })

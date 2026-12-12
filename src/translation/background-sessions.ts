@@ -53,9 +53,7 @@ export function endPageSession(key: string, docScopePrefix?: string): void {
   for (const [requestKey, request] of requests) {
     const matchesSession = request.pageSession === key
     const matchesSessionlessDoc =
-      docScopePrefix !== undefined &&
-      request.pageSession === undefined &&
-      requestKey.startsWith(docScopePrefix)
+      docScopePrefix !== undefined && request.pageSession === undefined && requestKey.startsWith(docScopePrefix)
     if (!matchesSession && !matchesSessionlessDoc) continue
     request.abort()
     requests.delete(requestKey)
@@ -90,9 +88,7 @@ export function installPageSessions(): void {
     }
     const key = pageSessionKey(sender, session)!
     const docScopePrefix =
-      typeof sender.documentId === 'string' && sender.documentId !== ''
-        ? `${assistScope(sender)}:`
-        : undefined
+      typeof sender.documentId === 'string' && sender.documentId !== '' ? `${assistScope(sender)}:` : undefined
     let ports = activeSessionPorts.get(key)
     if (!ports) {
       ports = new Set()

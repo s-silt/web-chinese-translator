@@ -2,11 +2,15 @@ import type { PageDictionary } from '../../../core/types'
 import { joinCjk } from '../helpers'
 /** 贡献者图、代码频率图的指标名（数据系列名） */
 export const METRIC: Readonly<Record<string, string>> = {
-  Commits: '提交', Additions: '新增', Deletions: '删除',
+  Commits: '提交',
+  Additions: '新增',
+  Deletions: '删除',
 }
 /** 见解页 ChartCard 的固定标题 */
 const CHART_TITLE: Readonly<Record<string, string>> = {
-  'Top committers': '主要提交者', 'Code frequency': '代码频率', Commits: '提交',
+  'Top committers': '主要提交者',
+  'Code frequency': '代码频率',
+  Commits: '提交',
 }
 const OVER_TIME_RE = /^(Commits|Additions|Deletions) over time$/
 const AUTHOR_METRIC_RE = /^(.+)'s (Commits|Additions|Deletions)$/
@@ -22,19 +26,50 @@ export function translateChartTitle(title: string): string {
 }
 /** Highcharts 无障碍描述：图表类型 */
 const CHART_TYPE: Readonly<Record<string, string>> = {
-  'Combination chart': '组合图', 'Line chart': '折线图', 'Bar chart': '柱状图', 'Pie chart': '饼图', 'Scatter chart': '散点图', 'Bubble chart': '气泡图', Boxplot: '箱线图', Chart: '图表',
+  'Combination chart': '组合图',
+  'Line chart': '折线图',
+  'Bar chart': '柱状图',
+  'Pie chart': '饼图',
+  'Scatter chart': '散点图',
+  'Bubble chart': '气泡图',
+  Boxplot: '箱线图',
+  Chart: '图表',
 }
 /** Highcharts 无障碍描述：计数单位 */
 const CHART_UNIT: Readonly<Record<string, string>> = {
-  'data series': '个数据系列', 'data point': '个数据点', 'data points': '个数据点', line: '条线', lines: '条线', bar: '个柱', bars: '个柱', slice: '个扇区', slices: '个扇区', pie: '个饼图', pies: '个饼图', point: '个点', points: '个点', bubble: '个气泡',
-  bubbles: '个气泡', box: '个箱体', boxes: '个箱体',
+  'data series': '个数据系列',
+  'data point': '个数据点',
+  'data points': '个数据点',
+  line: '条线',
+  lines: '条线',
+  bar: '个柱',
+  bars: '个柱',
+  slice: '个扇区',
+  slices: '个扇区',
+  pie: '个饼图',
+  pies: '个饼图',
+  point: '个点',
+  points: '个点',
+  bubble: '个气泡',
+  bubbles: '个气泡',
+  box: '个箱体',
+  boxes: '个箱体',
 }
 /** Highcharts 无障碍描述：坐标轴名 */
 const AXIS_NAME: Readonly<Record<string, string>> = {
-  Time: '时间', Contributions: '贡献', Commits: '提交', Frequency: '频率', categories: '类别', 'navigator-x-axis': '导航 X 轴', 'navigator-y-axis': '导航 Y 轴',
+  Time: '时间',
+  Contributions: '贡献',
+  Commits: '提交',
+  Frequency: '频率',
+  categories: '类别',
+  'navigator-x-axis': '导航 X 轴',
+  'navigator-y-axis': '导航 Y 轴',
 }
 const RANGE_UNIT: Readonly<Record<string, string>> = {
-  days: '天', hours: '小时', minutes: '分钟', seconds: '秒',
+  days: '天',
+  hours: '小时',
+  minutes: '分钟',
+  seconds: '秒',
 }
 function axisName(name: string): string {
   return AXIS_NAME[name] ?? name
@@ -57,22 +92,49 @@ const AXIS_VALUE = '(-?[\\d,.]+|\\d{4}-\\d{2}-\\d{2}(?: \\d{2}:\\d{2}:\\d{2})?)'
 export default {
   static: {
     // 卡片菜单
-    'Chart options': '图表选项', 'Customization settings': '自定义设置', 'View as table': '以表格查看', 'Download CSV': '下载 CSV', 'Download PNG': '下载 PNG', DateTime: '日期时间',
+    'Chart options': '图表选项',
+    'Customization settings': '自定义设置',
+    'View as table': '以表格查看',
+    'Download CSV': '下载 CSV',
+    'Download PNG': '下载 PNG',
+    DateTime: '日期时间',
     // 自定义设置对话框
-    'Chart settings': '图表设置', 'Column & bar chart settings': '柱状图与条形图设置', 'Line chart settings': '折线图设置', 'Adds gradients and outlines to increase contrast in charts.': '为图表添加渐变和轮廓以提高对比度。', 'Show data labels': '显示数据标签',
-    'Show labels for each data point in column and bar charts.': '在柱状图和条形图中显示每个数据点的标签。', 'Show labels for each data point in line chart.': '在折线图中显示每个数据点的标签。',
-    'Show labels for each data point in chart.': '在图表中显示每个数据点的标签。', 'Differentiate by line style': '按线型区分', 'Use unique line styles (dashed, dotted, etc.) to differentiate lines in charts.': '使用不同线型（虚线、点线等）区分图表中的线条。',
+    'Chart settings': '图表设置',
+    'Column & bar chart settings': '柱状图与条形图设置',
+    'Line chart settings': '折线图设置',
+    'Adds gradients and outlines to increase contrast in charts.': '为图表添加渐变和轮廓以提高对比度。',
+    'Show data labels': '显示数据标签',
+    'Show labels for each data point in column and bar charts.': '在柱状图和条形图中显示每个数据点的标签。',
+    'Show labels for each data point in line chart.': '在折线图中显示每个数据点的标签。',
+    'Show labels for each data point in chart.': '在图表中显示每个数据点的标签。',
+    'Differentiate by line style': '按线型区分',
+    'Use unique line styles (dashed, dotted, etc.) to differentiate lines in charts.':
+      '使用不同线型（虚线、点线等）区分图表中的线条。',
     // 屏幕阅读器
-    'Interactive chart': '交互式图表', 'Interactive chart.': '交互式图表。', 'End of interactive chart.': '交互式图表结束。', 'View as data table, Chart': '以数据表查看，图表', 'Toggle series visibility, Chart': '切换数据系列显示，图表',
-    'Start of selected range': '所选范围起点', 'End of selected range': '所选范围终点',
+    'Interactive chart': '交互式图表',
+    'Interactive chart.': '交互式图表。',
+    'End of interactive chart.': '交互式图表结束。',
+    'View as data table, Chart': '以数据表查看，图表',
+    'Toggle series visibility, Chart': '切换数据系列显示，图表',
+    'Start of selected range': '所选范围起点',
+    'End of selected range': '所选范围终点',
   },
   scoped: {
     Category: '类别',
     // 自定义设置对话框：分组标题与开关状态
-    Chart: '图表', On: '开', Off: '关', 'Increase Contrast': '提高对比度',
+    Chart: '图表',
+    On: '开',
+    Off: '关',
+    'Increase Contrast': '提高对比度',
     // 图表加载 / 渲染失败
-    'Error loading data': '数据加载失败', 'Unable to render chart.': '无法渲染图表。', 'This chart data can only be accessed as a table.': '此图表数据只能以表格形式查看。', 'Malformed input. Failed to render component': '输入格式有误。无法渲染组件',
-    'Data cannot contain null values': '数据不能包含空值', 'Graph could not be drawn due to a network problem.': '因网络问题无法绘制图表。', Unlabeled: '无标签', 'Y value': 'Y 值',
+    'Error loading data': '数据加载失败',
+    'Unable to render chart.': '无法渲染图表。',
+    'This chart data can only be accessed as a table.': '此图表数据只能以表格形式查看。',
+    'Malformed input. Failed to render component': '输入格式有误。无法渲染组件',
+    'Data cannot contain null values': '数据不能包含空值',
+    'Graph could not be drawn due to a network problem.': '因网络问题无法绘制图表。',
+    Unlabeled: '无标签',
+    'Y value': 'Y 值',
   },
   regexp: [
     // 图表容器标签：Commits over time. Interactive chart.

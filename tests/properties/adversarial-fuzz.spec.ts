@@ -84,7 +84,10 @@ describe('Hostile Real-World DOM Stress & Adversarial Fuzzing Suite', () => {
     const rich = document.getElementById('rich-ed')!
     const stream = document.getElementById('assistant-stream')!
 
-    const translator = (activeTranslator = createTranslator({ matcher: createMatcher(STRESS_BUNDLE), host: makeHost() }))
+    const translator = (activeTranslator = createTranslator({
+      matcher: createMatcher(STRESS_BUNDLE),
+      host: makeHost(),
+    }))
     try {
       translator.start()
 
@@ -208,7 +211,10 @@ describe('Hostile Real-World DOM Stress & Adversarial Fuzzing Suite', () => {
     const rt1 = document.getElementById('rt1')!
     const expectStripped = -new Date(Date.parse('2026-10-26T02:03:00Z')).getTimezoneOffset() === 480
 
-    const translator = (activeTranslator = createTranslator({ matcher: createMatcher(STRESS_BUNDLE), host: makeHost() }))
+    const translator = (activeTranslator = createTranslator({
+      matcher: createMatcher(STRESS_BUNDLE),
+      host: makeHost(),
+    }))
     try {
       translator.start()
       await settleTime()
@@ -217,7 +223,9 @@ describe('Hostile Real-World DOM Stress & Adversarial Fuzzing Suite', () => {
       expect(attrBtn.textContent).toBe('关闭')
       expect(plainTitle.getAttribute('title')).toBe('开启中')
       expect(rt1.getAttribute('lang')).toBe('zh-CN')
-      expect(rt1.getAttribute('title')).toBe(expectStripped ? '2026 年 10 月 26 日 10:03' : '2026 年 10 月 26 日 [GMT+8] 10:03')
+      expect(rt1.getAttribute('title')).toBe(
+        expectStripped ? '2026 年 10 月 26 日 10:03' : '2026 年 10 月 26 日 [GMT+8] 10:03',
+      )
       expect(document.getElementById('a1')).toBe(a1)
       expect(document.getElementById('s1')).toBe(s1)
 
@@ -287,11 +295,7 @@ describe('Hostile Real-World DOM Stress & Adversarial Fuzzing Suite', () => {
       v8.setFlagsFromString('--expose_gc')
       nodeGc = vm.runInNewContext('gc') as typeof nodeGc
     }
-    const fullGc = bunGc
-      ? () => bunGc(true)
-      : nodeGc
-        ? () => nodeGc({ type: 'major', execution: 'sync' })
-        : undefined
+    const fullGc = bunGc ? () => bunGc(true) : nodeGc ? () => nodeGc({ type: 'major', execution: 'sync' }) : undefined
     expect(fullGc).toBeDefined()
 
     for (let round = 0; round < 3; round++) {

@@ -27,26 +27,59 @@ function customAmountReward(amount: string, frequency: string): string {
 export default {
   static: {
     // 头部
-    'Become a sponsor to': '赞助', 'Current sponsors': '当前赞助者', 'Past sponsors': '过往赞助者', 'Meet the team': '团队成员', 'Featured work': '精选作品', 'Learn more about sponsoring developers and organizations': '了解如何赞助开发者和组织',
-    'You are previewing your GitHub Sponsors profile.': '你正在预览自己的 GitHub 赞助个人资料。', 'Edit your profile.': '编辑个人资料。',
+    'Become a sponsor to': '赞助',
+    'Current sponsors': '当前赞助者',
+    'Past sponsors': '过往赞助者',
+    'Meet the team': '团队成员',
+    'Featured work': '精选作品',
+    'Learn more about sponsoring developers and organizations': '了解如何赞助开发者和组织',
+    'You are previewing your GitHub Sponsors profile.': '你正在预览自己的 GitHub 赞助个人资料。',
+    'Edit your profile.': '编辑个人资料。',
     // 赞助目标
     'Be the first to sponsor this goal!': '成为首位支持此目标的赞助者！',
     // 等级
-    'Select a tier': '选择等级', 'Choose a custom amount': '自定义金额',
+    'Select a tier': '选择等级',
+    'Choose a custom amount': '自定义金额',
     // 自定义金额提示的另两种状态：未输入或低于最低金额 / 未达任何等级，
     // 与下方正则同在 #sponsors-custom-amount-message
     'Choose a custom amount.': '选择自定义金额。',
     'A Public Sponsor achievement will be added to your profile.': PUBLIC_SPONSOR_ACHIEVEMENT,
     // 后接加粗的「你是赞助者。」；原文没有逗号，译文不加
-    'Hover over your avatar to review the badge you’ll get that shows': '将鼠标悬停在头像上可预览你将获得的徽章并看到它表明', "Hover over your avatar to review the badge you'll get that shows": '将鼠标悬停在头像上可预览你将获得的徽章并看到它表明',
+    'Hover over your avatar to review the badge you’ll get that shows':
+      '将鼠标悬停在头像上可预览你将获得的徽章并看到它表明',
+    "Hover over your avatar to review the badge you'll get that shows":
+      '将鼠标悬停在头像上可预览你将获得的徽章并看到它表明',
     // 结账
-    'Sponsor as': '赞助身份', 'Sponsoring as': '赞助身份', 'Set a sponsorship end date': '设置赞助结束日期', 'Update sponsorship': '更新赞助', "Receive email updates from the maintainers you're sponsoring": '接收所赞助维护者的电子邮件动态',
-    'Receive email updates from the maintainers you’re sponsoring': '接收所赞助维护者的电子邮件动态', 'Your sponsorships': '你的赞助', 'Sponsorship log': '赞助日志', 'Switch to invoiced billing': '切换到开票计费',
+    'Sponsor as': '赞助身份',
+    'Sponsoring as': '赞助身份',
+    'Set a sponsorship end date': '设置赞助结束日期',
+    'Update sponsorship': '更新赞助',
+    "Receive email updates from the maintainers you're sponsoring": '接收所赞助维护者的电子邮件动态',
+    'Receive email updates from the maintainers you’re sponsoring': '接收所赞助维护者的电子邮件动态',
+    'Your sponsorships': '你的赞助',
+    'Sponsorship log': '赞助日志',
+    'Switch to invoiced billing': '切换到开票计费',
     'GitHub Invoiced Sponsor Agreement': 'GitHub 发票赞助协议',
   },
   scoped: {
-    Invoices: '发票', Monthly: '每月', 'One-time': '一次性', 'a month': '每月', 'one time': '一次性', towards: '/', goal: '目标', 'Billing information': '账单信息', 'Payment method': '付款方式', 'Pay later': '稍后付款', 'Full amount': '全额',
-    'Invoice balance': '发票余额', 'Create invoice': '创建发票', 'Create an invoice': '创建发票', 'sponsors this goal': '支持此目标', 'sponsor this goal': '支持此目标', 'you’re a sponsor.': '你是赞助者。', "you're a sponsor.": '你是赞助者。',
+    Invoices: '发票',
+    Monthly: '每月',
+    'One-time': '一次性',
+    'a month': '每月',
+    'one time': '一次性',
+    towards: '/',
+    goal: '目标',
+    'Billing information': '账单信息',
+    'Payment method': '付款方式',
+    'Pay later': '稍后付款',
+    'Full amount': '全额',
+    'Invoice balance': '发票余额',
+    'Create invoice': '创建发票',
+    'Create an invoice': '创建发票',
+    'sponsors this goal': '支持此目标',
+    'sponsor this goal': '支持此目标',
+    'you’re a sponsor.': '你是赞助者。',
+    "you're a sponsor.": '你是赞助者。',
   },
   regexp: [
     // 页面标题与按钮

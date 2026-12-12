@@ -12,7 +12,13 @@ import { createNavigationWatcher } from '../../src/core/location'
 import { createMatcher } from '../../src/core/matcher'
 import { CONTESTED, createRecordStore, FIGHT_LIMIT } from '../../src/core/records'
 import { createRegExpLookup } from '../../src/core/regexp-index'
-import { attributeMatches, compileIgnoreIndex, elementMatches, selectorKeys, splitSelectorList } from '../../src/core/selectors'
+import {
+  attributeMatches,
+  compileIgnoreIndex,
+  elementMatches,
+  selectorKeys,
+  splitSelectorList,
+} from '../../src/core/selectors'
 import { inputFrameUrl, readInputFrameSnapshot } from '../../src/translation/input-frame'
 import { isChatPlainEditor } from '../../src/translation/chat-input-detect'
 import { createTranslator } from '../../src/core/translator'
@@ -107,7 +113,13 @@ describe('Wave 7 dual-review regressions', () => {
     )
     const deltas: string[] = []
     const out = await requestCompletionStream(
-      { baseUrl: 'https://stream.example/v1', model: 'fixture', apiType: 'responses', temperature: null, requestParams: {} },
+      {
+        baseUrl: 'https://stream.example/v1',
+        model: 'fixture',
+        apiType: 'responses',
+        temperature: null,
+        requestParams: {},
+      },
       'sys',
       'hello',
       '',
@@ -238,7 +250,10 @@ describe('Wave 7 dual-review regressions', () => {
     p.append(victim, n1, n2)
     document.body.append(p)
 
-    const store = createRecordStore(() => 1000, () => true)
+    const store = createRecordStore(
+      () => 1000,
+      () => true,
+    )
     store.writeText(n1, 'Open', '打开')
     store.writeText(n2, 'Close', '关闭')
     store.writeAttribute(victim, 'title', 'Tip', 'Tip', '提示')
@@ -261,14 +276,17 @@ describe('Wave 7 dual-review regressions', () => {
     const nav = new EventTarget() as EventTarget & { currentEntry: { id: string; key: string } }
     nav.currentEntry = { id: 'e1', key: 'k1' }
     const onChange = vi.fn()
-    const watcher = createNavigationWatcher({
-      document,
-      location,
-      MutationObserver,
-      navigation: nav,
-      addEventListener: window.addEventListener.bind(window),
-      removeEventListener: window.removeEventListener.bind(window),
-    } as never, onChange)
+    const watcher = createNavigationWatcher(
+      {
+        document,
+        location,
+        MutationObserver,
+        navigation: nav,
+        addEventListener: window.addEventListener.bind(window),
+        removeEventListener: window.removeEventListener.bind(window),
+      } as never,
+      onChange,
+    )
     watcher.start()
     nav.currentEntry = { id: 'e2', key: 'k1' }
     nav.dispatchEvent(new Event('currententrychange'))
@@ -373,7 +391,10 @@ describe('Wave 7 dual-review regressions', () => {
     const form = document.querySelector('form')!
     const t = form.querySelector('span')!.firstChild as Text
     let now = 100
-    const store = createRecordStore(() => now, () => true)
+    const store = createRecordStore(
+      () => now,
+      () => true,
+    )
     for (let i = 0; i <= FIGHT_LIMIT; i++) {
       now += 10
       const src = i % 2 === 0 ? 'Open' : 'Close'
@@ -402,9 +423,7 @@ describe('Wave 7 dual-review regressions', () => {
   })
 
   it('matcher rejects inline backreference probe misses and regexp-index handles frozen RegExp and custom exec', () => {
-    const bundle: LocaleBundle = [
-      ['common', { inline: [[`/^(${SLOT}) before (\\1)$/`, '$2 $1']] }],
-    ]
+    const bundle: LocaleBundle = [['common', { inline: [[`/^(${SLOT}) before (\\1)$/`, '$2 $1']] }]]
     const matcher = createMatcher(bundle)
     expect(matcher.translateInline(`${SLOT} before ${SLOT}`, ['common'])).toBeUndefined()
     class SubRegExp extends RegExp {}
@@ -412,7 +431,10 @@ describe('Wave 7 dual-review regressions', () => {
     const customExec = Object.assign(/custom/, {
       exec: () => Object.assign(['custom', 'world'], { index: 0, input: 'custom' }) as RegExpExecArray,
     })
-    const lookup = createRegExpLookup([[frozen, '你好 $1'], [customExec, 'ok $1']])
+    const lookup = createRegExpLookup([
+      [frozen, '你好 $1'],
+      [customExec, 'ok $1'],
+    ])
     expect(lookup.match('hello dev')).toBe('你好 dev')
     expect(lookup.match('custom')).toBe('ok world')
   })
@@ -478,7 +500,10 @@ describe('Wave 7 dual-review regressions', () => {
     expect(lookup.match('xx')).toBe('译译')
 
     const t = document.querySelector('form span')!.firstChild as Text
-    const store = createRecordStore(() => 100, () => false)
+    const store = createRecordStore(
+      () => 100,
+      () => false,
+    )
     store.writeText(t, 'Open', '打开')
     store.restoreAll(document.querySelector('form')!)
     expect(t.data).toBe('Open')
@@ -507,7 +532,10 @@ describe('Wave 7 dual-review regressions', () => {
     expect(selectorKeys('[data-label=\u00A0draft]')).toEqual([
       { kind: 'attribute', condition: { name: 'data-label', operator: '=', value: '\u00A0draft' } },
     ])
-    const idx = compileIgnoreIndex(['[data-label="\u00A0draft"] > span', ':is(.keep, .other)', ':is([a)'], document.body)
+    const idx = compileIgnoreIndex(
+      ['[data-label="\u00A0draft"] > span', ':is(.keep, .other)', ':is([a)'],
+      document.body,
+    )
     expect(idx.invalid).toEqual([':is([a)'])
     expect(elementMatches(idx, document.getElementById('nb')!)).toBe(true)
     expect(elementMatches(idx, document.getElementById('keep')!)).toBe(true)

@@ -30,10 +30,18 @@
     <main class="options-main">
       <div v-if="noticeKey && !noticeDismissed" class="section wt-page-notice" role="alert" data-test="wt-page-notice">
         <span>{{ t(noticeKey) }}</span>
-        <UiButton size="sm" data-test="wt-notice-dismiss" @click="noticeDismissed = true">{{ t('wtNoticeDismiss') }}</UiButton>
+        <UiButton size="sm" data-test="wt-notice-dismiss" @click="noticeDismissed = true">{{
+          t('wtNoticeDismiss')
+        }}</UiButton>
       </div>
       <DictionarySection v-if="translationSupported" v-show="currentNav === 'wt-dictionary-title'" />
-      <TranslationSection v-if="translationSupported" v-show="showTranslation" ref="translationSection" :view="translationView" @config-loaded="savedConfig = $event" />
+      <TranslationSection
+        v-if="translationSupported"
+        v-show="showTranslation"
+        ref="translationSection"
+        :view="translationView"
+        @config-loaded="savedConfig = $event"
+      />
       <ToolsSection
         v-if="translationSupported && toolsView"
         :view="toolsView"
@@ -41,7 +49,13 @@
         @saved="translationSection?.refreshSavedSettings()"
         @configure-profile="configureProfile"
       />
-      <div v-show="currentNav === 'github-title'" id="github-title" class="wt-github-group" role="region" :aria-label="t('navGithub')">
+      <div
+        v-show="currentNav === 'github-title'"
+        id="github-title"
+        class="wt-github-group"
+        role="region"
+        :aria-label="t('navGithub')"
+      >
         <div class="section wt-github-preferences">
           <h2 id="github-preferences-title" class="section-title">{{ t('navGithub') }}</h2>
           <GeneralSection />
@@ -108,21 +122,26 @@ const { t } = useI18n()
 const version = getExtensionVersion()
 
 type NavLink = { target: string; key: MessageKey }
-const taskLinks: NavLink[] = translationSupported ? [
-  { target: 'appearance-title', key: 'optFlowAppearance' },
-  { target: 'wt-general-title', key: 'optFlowWeb' },
-  { target: 'wt-video-title', key: 'optFlowVideo' },
-  { target: 'wt-learning-title', key: 'wtLearnSection' },
-  { target: 'wt-title', key: 'optFlowProfiles' },
-  { target: 'wt-dictionary-title', key: 'optFlowDictionary' },
-] : []
+const taskLinks: NavLink[] = translationSupported
+  ? [
+      { target: 'appearance-title', key: 'optFlowAppearance' },
+      { target: 'wt-general-title', key: 'optFlowWeb' },
+      { target: 'wt-video-title', key: 'optFlowVideo' },
+      { target: 'wt-learning-title', key: 'wtLearnSection' },
+      { target: 'wt-title', key: 'optFlowProfiles' },
+      { target: 'wt-dictionary-title', key: 'optFlowDictionary' },
+    ]
+  : []
 const advancedLinks: NavLink[] = [
   ...(translationSupported ? [{ target: 'wt-tools-title', key: 'navTools' } as const] : []),
   { target: 'github-title', key: 'navGithub' },
   { target: 'about-title', key: 'navAbout' },
 ]
 const navigation: { key: MessageKey; links: NavLink[] }[] = translationSupported
-  ? [{ key: 'navSections', links: taskLinks }, { key: 'navGroupAdvanced', links: advancedLinks }]
+  ? [
+      { key: 'navSections', links: taskLinks },
+      { key: 'navGroupAdvanced', links: advancedLinks },
+    ]
   : [{ key: 'navSections', links: advancedLinks }]
 const navLinks = [...taskLinks, ...advancedLinks]
 const defaultNav = translationSupported ? 'wt-general-title' : 'github-title'
@@ -139,33 +158,42 @@ const showTranslation = computed(() =>
 )
 const translationView = computed<'general' | 'video' | 'model' | 'sites'>(() => {
   switch (currentNav.value) {
-    case 'wt-title': return 'model'
-    case 'wt-video-title': return 'video'
-    case 'wt-dictionary-title': return 'sites'
-    default: return 'general'
+    case 'wt-title':
+      return 'model'
+    case 'wt-video-title':
+      return 'video'
+    case 'wt-dictionary-title':
+      return 'sites'
+    default:
+      return 'general'
   }
 })
 const toolsView = computed<'style' | 'profiles' | 'glossary' | 'all' | undefined>(() => {
   switch (currentNav.value) {
-    case 'wt-general-title': return 'style'
-    case 'wt-title': return 'profiles'
-    case 'wt-dictionary-title': return 'glossary'
-    case 'wt-tools-title': return 'all'
-    default: return undefined
+    case 'wt-general-title':
+      return 'style'
+    case 'wt-title':
+      return 'profiles'
+    case 'wt-dictionary-title':
+      return 'glossary'
+    case 'wt-tools-title':
+      return 'all'
+    default:
+      return undefined
   }
 })
 const notice = new URLSearchParams(window.location.search).get('notice')
-const noticeKey: MessageKey | undefined = notice === 'disabled'
-  ? 'wtPageDisabled'
-  : notice === 'page-unavailable' ? 'wtPageUnavailable' : undefined
+const noticeKey: MessageKey | undefined =
+  notice === 'disabled' ? 'wtPageDisabled' : notice === 'page-unavailable' ? 'wtPageUnavailable' : undefined
 const noticeDismissed = ref(false)
 
 async function focusSection(target: string): Promise<void> {
   await nextTick()
   if (target !== currentNav.value) return
-  const focusId = target === 'wt-dictionary-title' && window.location.hash === '#wt-site-settings-title'
-    ? 'wt-site-settings-title'
-    : target
+  const focusId =
+    target === 'wt-dictionary-title' && window.location.hash === '#wt-site-settings-title'
+      ? 'wt-site-settings-title'
+      : target
   const element = document.getElementById(focusId)
   if (!(element instanceof HTMLElement)) return
   element.setAttribute('tabindex', '-1')
@@ -279,7 +307,9 @@ onBeforeUnmount(() => window.removeEventListener('hashchange', onHashChange))
 
   @media (prefers-reduced-motion: no-preference) {
     html:root:not([data-style]) .options .options-nav a::before {
-      transition: transform var(--gcn-duration-base) var(--gcn-ease-out), opacity var(--gcn-duration-fast) var(--gcn-ease-out);
+      transition:
+        transform var(--gcn-duration-base) var(--gcn-ease-out),
+        opacity var(--gcn-duration-fast) var(--gcn-ease-out);
     }
   }
 

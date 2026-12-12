@@ -16,7 +16,16 @@ import {
   type WalkMode,
 } from './applier'
 import { EDITOR_MARKERS, editorMarkerChanged, isEditorMarker, lightDomOwner } from '../shared/editor-surface'
-import { ELEMENT_NODE, FILTER_ACCEPT, FILTER_REJECT, SHOW_ELEMENT, SHOW_TEXT, TEXT_NODE, TIME_TAGS, isTextNode } from './dom'
+import {
+  ELEMENT_NODE,
+  FILTER_ACCEPT,
+  FILTER_REJECT,
+  SHOW_ELEMENT,
+  SHOW_TEXT,
+  TEXT_NODE,
+  TIME_TAGS,
+  isTextNode,
+} from './dom'
 import {
   CLASSIC_PREVIEW_SELECTOR,
   CODE_CONTAINER_SELECTORS,
@@ -95,7 +104,8 @@ export function createScanner(s: EngineState, applier: Applier) {
   let shadowObserver: MutationObserver | undefined
   let shadows: WeakSet<ShadowRoot> | undefined
 
-  const containsSlot = (node: Node): boolean => node.nodeType === ELEMENT_NODE &&
+  const containsSlot = (node: Node): boolean =>
+    node.nodeType === ELEMENT_NODE &&
     ((node as Element).localName === 'slot' || (node as Element).querySelector('slot') !== null)
 
   // GitHub translates light DOM. Only changes to slot assignment or an editor around a slot
@@ -113,7 +123,12 @@ export function createScanner(s: EngineState, applier: Applier) {
         } else {
           const name = mutation.attributeName
           if (!name || !containsSlot(target)) continue
-          if (name !== 'name' && name !== 'slot' && !editorMarkerChanged(name, mutation.oldValue, (target as Element).getAttribute(name))) continue
+          if (
+            name !== 'name' &&
+            name !== 'slot' &&
+            !editorMarkerChanged(name, mutation.oldValue, (target as Element).getAttribute(name))
+          )
+            continue
         }
         const host = (target.getRootNode() as Partial<ShadowRoot>).host
         if (host?.isConnected) hosts.add(lightDomOwner(host))
@@ -128,7 +143,10 @@ export function createScanner(s: EngineState, applier: Applier) {
       }
     })
     shadowObserver.observe(root, {
-      childList: true, subtree: true, attributes: true, attributeOldValue: true,
+      childList: true,
+      subtree: true,
+      attributes: true,
+      attributeOldValue: true,
       attributeFilter: ['class', 'slot', 'name', ...EDITOR_MARKERS],
     })
     shadows ??= new WeakSet()
@@ -291,7 +309,8 @@ export function createScanner(s: EngineState, applier: Applier) {
   function processSingle(node: Text, beside: boolean): void {
     const parent = node.parentElement ?? null
     // The tree filter checked the light parent and the Text's own slot before forming this run.
-    if (applier.webOwned(node) || (beside ? applier.kbdHasWebOwned(parent) : applier.sentenceHasWebOwned(parent))) return
+    if (applier.webOwned(node) || (beside ? applier.kbdHasWebOwned(parent) : applier.sentenceHasWebOwned(parent)))
+      return
     singleScratch[0] = node
     const claimed = s.inline.claimRun(singleScratch, beside)
     singleScratch[0] = null as unknown as Text
@@ -330,8 +349,18 @@ export function createScanner(s: EngineState, applier: Applier) {
     if (classes && hasCodeContainerClass(classes)) {
       // Enumerate only the names actually on the cell, not one DOM query per possible rule.
       // Its descendants are known ignored, including any title under the code container.
-      if (!element.getAttributeNames().some(name => name === 'data-reactroot' || name === 'data-v-app' ||
-        name === 'data-target' || s.attributeRules.has(name))) return FILTER_REJECT
+      if (
+        !element
+          .getAttributeNames()
+          .some(
+            (name) =>
+              name === 'data-reactroot' ||
+              name === 'data-v-app' ||
+              name === 'data-target' ||
+              s.attributeRules.has(name),
+          )
+      )
+        return FILTER_REJECT
     }
     const attributes = hasAttributes ? element.attributes : undefined
     let ignored = tagMatches(s.ignore, element, localName)
@@ -344,7 +373,8 @@ export function createScanner(s: EngineState, applier: Applier) {
     for (let i = 0; attributes && i < attributes.length; i++) {
       const attribute = attributes[i]!
       const name = attribute.name
-      if ((name === 'data-reactroot' || name === 'data-v-app') && s.discoverHydrationRoot?.(element)) return FILTER_REJECT
+      if ((name === 'data-reactroot' || name === 'data-v-app') && s.discoverHydrationRoot?.(element))
+        return FILTER_REJECT
       if (isEditorMarker(name, attribute.value)) {
         if (mode === 'retranslate') applier.restoreIfWritten(element)
         return FILTER_REJECT
@@ -376,7 +406,11 @@ export function createScanner(s: EngineState, applier: Applier) {
       if (!codeSkip) {
         const placeholder = placeholderNode(element)
         if (placeholder) translatePlaceholder(element, placeholder)
-        if (s.labelsEnabled && (!SKIP_TAGS.has(localName) || isReleasedTag(element)) && elementMatches(s.labelIndex, element)) {
+        if (
+          s.labelsEnabled &&
+          (!SKIP_TAGS.has(localName) || isReleasedTag(element)) &&
+          elementMatches(s.labelIndex, element)
+        ) {
           translateLabelRoot(element)
         }
         if (element.firstElementChild !== null) s.rejectedPending?.push(element)

@@ -23,7 +23,8 @@
         @toggle="onToggle(group.category, $event)"
       >
         <summary :id="`wt-dict-heading-${group.category}`" class="wt-builtin-heading">
-          {{ t(group.label) }}<span class="wt-builtin-count">{{ t('wtDictionaryGroupItems', { count: group.rows.length }) }}</span>
+          {{ t(group.label)
+          }}<span class="wt-builtin-count">{{ t('wtDictionaryGroupItems', { count: group.rows.length }) }}</span>
         </summary>
         <ul class="wt-builtins" role="group" :aria-labelledby="`wt-dict-heading-${group.category}`">
           <li v-for="row in group.rows" :key="row.id" class="wt-builtin-card">
@@ -40,7 +41,9 @@
           </li>
         </ul>
       </details>
-      <p v-if="builtinGroups.length === 0" class="ui-hint" data-test="wt-dict-no-match">{{ t('wtDictionaryNoMatch') }}</p>
+      <p v-if="builtinGroups.length === 0" class="ui-hint" data-test="wt-dict-no-match">
+        {{ t('wtDictionaryNoMatch') }}
+      </p>
     </div>
 
     <div class="wt-custom-group ui-group">
@@ -63,10 +66,21 @@
             <UiButton size="sm" :disabled="busy" :data-test="`wt-dict-edit-${row.id}`" @click="startEdit(row)">
               {{ t('wtDictionaryEdit') }}
             </UiButton>
-            <UiButton size="sm" :disabled="busy" :data-dict-id="row.id" data-test="wt-dict-export" @click="exportDictionary(row)">
+            <UiButton
+              size="sm"
+              :disabled="busy"
+              :data-dict-id="row.id"
+              data-test="wt-dict-export"
+              @click="exportDictionary(row)"
+            >
               {{ t('wtDictionaryExport') }}
             </UiButton>
-            <UiButton size="sm" :disabled="busy" :data-test="`wt-dict-remove-${row.id}`" @click="removeDictionary(row.id)">
+            <UiButton
+              size="sm"
+              :disabled="busy"
+              :data-test="`wt-dict-remove-${row.id}`"
+              @click="removeDictionary(row.id)"
+            >
               {{ t('delete') }}
             </UiButton>
           </div>
@@ -81,11 +95,24 @@
         <UiButton :disabled="!ready || busy || editing !== undefined" data-test="wt-dict-import" @click="chooseImport">
           {{ t('wtDictionaryImport') }}
         </UiButton>
-        <input ref="fileInput" type="file" accept=".json,application/json" hidden data-test="wt-dict-file" @change="onImportPicked" />
+        <input
+          ref="fileInput"
+          type="file"
+          accept=".json,application/json"
+          hidden
+          data-test="wt-dict-file"
+          @change="onImportPicked"
+        />
       </div>
     </div>
 
-    <form v-if="editing !== undefined" ref="formEl" class="wt-dict-form" data-test="wt-dict-form" @submit.prevent="saveDraft">
+    <form
+      v-if="editing !== undefined"
+      ref="formEl"
+      class="wt-dict-form"
+      data-test="wt-dict-form"
+      @submit.prevent="saveDraft"
+    >
       <UiNotice v-if="importedPendingSave" live="polite" data-test="wt-dict-import-save-hint">
         <p>{{ t('wtDictionaryImportSaveHint') }}</p>
       </UiNotice>
@@ -98,7 +125,12 @@
         @blur="normalizeDraftHosts"
       />
       <div class="wt-dict-entry-tools">
-        <UiButton size="sm" :disabled="busy" data-test="wt-dict-fill-example" @click="fillExampleEntries(t('wtDictionaryEntriesExample'))">
+        <UiButton
+          size="sm"
+          :disabled="busy"
+          data-test="wt-dict-fill-example"
+          @click="fillExampleEntries(t('wtDictionaryEntriesExample'))"
+        >
           {{ t('wtDictionaryFillExample') }}
         </UiButton>
         <UiButton
@@ -120,7 +152,12 @@
         :placeholder="t('wtDictionaryEntriesPlaceholder')"
         data-test="wt-dict-entries"
       />
-      <div v-if="invalidEntryLines.length > 0" class="wt-dict-invalid-box" role="status" data-test="wt-dict-invalid-lines">
+      <div
+        v-if="invalidEntryLines.length > 0"
+        class="wt-dict-invalid-box"
+        role="status"
+        data-test="wt-dict-invalid-lines"
+      >
         <p class="wt-dict-invalid-title">{{ t('wtDictionaryInvalidLines', { count: invalidEntryLines.length }) }}</p>
         <ul class="wt-dict-invalid-list">
           <li v-for="item in shownInvalidLines" :key="item.line" data-test="wt-dict-invalid-line-item">
@@ -154,11 +191,28 @@ import type { CustomDictionary } from '../../translation/custom-dictionaries'
 
 const { t } = useI18n()
 const {
-  ready, busy, builtins, custom, editing,
-  draftLabel, draftHosts, draftEntries, importedPendingSave, invalidEntryLines,
-  setBuiltin, setCustomEnabled, startNew, startEdit, cancelEdit,
-  normalizeDraftHosts, stripInvalidLines, fillExampleEntries,
-  saveDraft, removeDictionary, exportDictionary, importFile,
+  ready,
+  busy,
+  builtins,
+  custom,
+  editing,
+  draftLabel,
+  draftHosts,
+  draftEntries,
+  importedPendingSave,
+  invalidEntryLines,
+  setBuiltin,
+  setCustomEnabled,
+  startNew,
+  startEdit,
+  cancelEdit,
+  normalizeDraftHosts,
+  stripInvalidLines,
+  fillExampleEntries,
+  saveDraft,
+  removeDictionary,
+  exportDictionary,
+  importFile,
 } = useCustomDictionaries()
 
 const CATEGORY_LABELS: Record<DictionaryCategory, MessageKey> = {
@@ -192,9 +246,10 @@ function onToggle(category: DictionaryCategory, event: Event): void {
 
 const builtinGroups = computed(() => {
   const needle = query.value.trim().toLowerCase()
-  const rows = needle === ''
-    ? builtins.value
-    : builtins.value.filter((row) => row.label.toLowerCase().includes(needle) || row.hosts.includes(needle))
+  const rows =
+    needle === ''
+      ? builtins.value
+      : builtins.value.filter((row) => row.label.toLowerCase().includes(needle) || row.hosts.includes(needle))
   return DICTIONARY_CATEGORIES.map((category) => ({
     category,
     label: CATEGORY_LABELS[category],
@@ -207,7 +262,9 @@ const formEl = ref<HTMLFormElement | undefined>()
 
 const MAX_SHOWN_INVALID_LINES = 4
 const shownInvalidLines = computed(() => invalidEntryLines.value.slice(0, MAX_SHOWN_INVALID_LINES))
-const moreInvalidLineCount = computed(() => Math.max(0, invalidEntryLines.value.length - shownInvalidLines.value.length))
+const moreInvalidLineCount = computed(() =>
+  Math.max(0, invalidEntryLines.value.length - shownInvalidLines.value.length),
+)
 
 function summarizeInvalidLine(raw: string): string {
   const trimmed = raw.trim()

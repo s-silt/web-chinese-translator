@@ -27,7 +27,8 @@ describe('reading-context', () => {
   })
 
   it('透明子树和透明祖先不进入上下文、标题或有效选区', () => {
-    document.body.innerHTML = '<h1 style="opacity:0">Private heading</h1><h1>Visible heading</h1><p>Visible text<span style="opacity:0">Private child</span><span style="opacity:0"><span id="secret">Private descendant</span></span></p>'
+    document.body.innerHTML =
+      '<h1 style="opacity:0">Private heading</h1><h1>Visible heading</h1><p>Visible text<span style="opacity:0">Private child</span><span style="opacity:0"><span id="secret">Private descendant</span></span></p>'
     expect(readVisibleContext(document.body, 1200)).not.toContain('Private')
     expect(collectPageContext().heading).toBe('Visible heading')
     const range = document.createRange()
@@ -60,12 +61,16 @@ describe('reading-context', () => {
   })
 
   it('无关段落不触发布局读取，排除祖先的标题不会进入模型请求', () => {
-    document.body.innerHTML = '<section data-sensitive><h1>Private heading</h1></section>' +
-      '<p>Background paragraph.</p>'.repeat(64) + '<header><h1>Visible heading</h1></header>'
+    document.body.innerHTML =
+      '<section data-sensitive><h1>Private heading</h1></section>' +
+      '<p>Background paragraph.</p>'.repeat(64) +
+      '<header><h1>Visible heading</h1></header>'
     expect(collectPageContext().heading).toBe('Visible heading')
     document.querySelector('header')!.remove()
     expect(collectPageContext().heading).toBe('')
-    expect(vi.mocked(Element.prototype.getClientRects).mock.contexts.some(el => (el as Element).localName === 'p')).toBe(false)
+    expect(
+      vi.mocked(Element.prototype.getClientRects).mock.contexts.some((el) => (el as Element).localName === 'p'),
+    ).toBe(false)
   })
 
   it('超大单文本 context 以选中位置为中心且 ≤1200', () => {

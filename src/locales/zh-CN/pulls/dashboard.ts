@@ -10,7 +10,13 @@ import {
 } from '../organization/repos-filter'
 /** 收件箱分区名（全局 /pulls） */
 const INBOX_SECTION: Readonly<Record<string, string>> = {
-  'Needs your review': '需要你审查', "Needs your teams' review": '需要你的团队审查', 'Your drafts': '你的草稿', 'Waiting for review or checks': '等待审查或检查', 'Needs action': '需要操作', 'Ready to merge': '可以合并', Merging: '合并中',
+  'Needs your review': '需要你审查',
+  "Needs your teams' review": '需要你的团队审查',
+  'Your drafts': '你的草稿',
+  'Waiting for review or checks': '等待审查或检查',
+  'Needs action': '需要操作',
+  'Ready to merge': '可以合并',
+  Merging: '合并中',
 }
 /** 分区名中的撇号可能是直撇号或弯撇号 */
 const INBOX_SECTION_SOURCE = Object.keys(INBOX_SECTION)
@@ -21,7 +27,11 @@ function inboxSection(name: string): string {
 }
 /** 更新时间筛选（与提交活动页的时间筛选同译） */
 const AGE: Readonly<Record<string, string>> = {
-  'Any time': '任意时间', 'Last week': '过去一周', 'Last month': '过去一个月', 'Last 3 months': '过去 3 个月', 'Last year': '过去一年',
+  'Any time': '任意时间',
+  'Last week': '过去一周',
+  'Last month': '过去一个月',
+  'Last 3 months': '过去 3 个月',
+  'Last year': '过去一年',
 }
 const AGE_SOURCE = Object.keys(AGE).join('|')
 /** 正则备选：转义元字符，长的在前 */
@@ -60,40 +70,91 @@ const REPO_FILTER_VALUE: Readonly<Record<string, string>> = {
 export default {
   static: {
     // 分区空状态
-    'Pull requests that need your review will appear here.': '需要你审查的拉取请求会显示在这里。', "Pull requests that need your teams' review will appear here.": '需要你的团队审查的拉取请求会显示在这里。',
-    'Pull requests that you have started but not yet submitted for review will appear here.': '你已开始但尚未提交审查的拉取请求会显示在这里。',
-    'Pull requests that are waiting for review but have not had a review will appear here.': '等待审查但尚未获得审查的拉取请求会显示在这里。',
-    'Pull requests with failing checks, merge conflicts, or required changes will appear here.': '检查失败、存在合并冲突或需要更改的拉取请求会显示在这里。', 'Pull requests that are ready to merge will appear here.': '可以合并的拉取请求会显示在这里。',
+    'Pull requests that need your review will appear here.': '需要你审查的拉取请求会显示在这里。',
+    "Pull requests that need your teams' review will appear here.": '需要你的团队审查的拉取请求会显示在这里。',
+    'Pull requests that you have started but not yet submitted for review will appear here.':
+      '你已开始但尚未提交审查的拉取请求会显示在这里。',
+    'Pull requests that are waiting for review but have not had a review will appear here.':
+      '等待审查但尚未获得审查的拉取请求会显示在这里。',
+    'Pull requests with failing checks, merge conflicts, or required changes will appear here.':
+      '检查失败、存在合并冲突或需要更改的拉取请求会显示在这里。',
+    'Pull requests that are ready to merge will appear here.': '可以合并的拉取请求会显示在这里。',
     // 自定义分区对话框
-    'Loading customize sections...': '正在加载自定义分区...', 'Pull requests that are waiting for your review': '等待你审查的拉取请求', 'Pull requests that are waiting for reviews from your team': '等待你的团队审查的拉取请求',
-    'Your pull requests that you have started but not yet submitted for review': '你已开始但尚未提交审查的拉取请求', 'Your pull requests that are waiting for a review or have running checks': '你创建的等待审查或检查运行中的拉取请求',
-    'Your pull requests with failing checks, merge conflicts, outdated branches, or requested changes': '你创建的检查失败、存在合并冲突、分支过时或被请求更改的拉取请求', 'Your pull requests that are ready to merge': '你创建的可以合并的拉取请求',
-    'Your pull requests that are currently merging or are in the merge queue': '你创建的正在合并或在合并队列中的拉取请求',
+    'Loading customize sections...': '正在加载自定义分区...',
+    'Pull requests that are waiting for your review': '等待你审查的拉取请求',
+    'Pull requests that are waiting for reviews from your team': '等待你的团队审查的拉取请求',
+    'Your pull requests that you have started but not yet submitted for review': '你已开始但尚未提交审查的拉取请求',
+    'Your pull requests that are waiting for a review or have running checks': '你创建的等待审查或检查运行中的拉取请求',
+    'Your pull requests with failing checks, merge conflicts, outdated branches, or requested changes':
+      '你创建的检查失败、存在合并冲突、分支过时或被请求更改的拉取请求',
+    'Your pull requests that are ready to merge': '你创建的可以合并的拉取请求',
+    'Your pull requests that are currently merging or are in the merge queue':
+      '你创建的正在合并或在合并队列中的拉取请求',
     // 视图选项
-    'Default view options': '默认视图选项', 'Tailor your Inbox to fit your workflow, or pick a different view to open by default at github.com/pulls': '按你的工作流自定义收件箱，或选择在 github.com/pulls 默认打开的其他视图',
+    'Default view options': '默认视图选项',
+    'Tailor your Inbox to fit your workflow, or pick a different view to open by default at github.com/pulls':
+      '按你的工作流自定义收件箱，或选择在 github.com/pulls 默认打开的其他视图',
   },
   scoped: {
-    'Needs your review': '需要你审查', "Needs your teams' review": '需要你的团队审查', 'Needs your teams’ review': '需要你的团队审查', 'Your drafts': '你的草稿', 'Waiting for review or checks': '等待审查或检查', 'Needs action': '需要操作',
+    'Needs your review': '需要你审查',
+    "Needs your teams' review": '需要你的团队审查',
+    'Needs your teams’ review': '需要你的团队审查',
+    'Your drafts': '你的草稿',
+    'Waiting for review or checks': '等待审查或检查',
+    'Needs action': '需要操作',
     // 自定义分区对话框
-    Visible: '已显示', 'Move up': '上移', 'Move down': '下移',
+    Visible: '已显示',
+    'Move up': '上移',
+    'Move down': '下移',
     // 视图切换对话框标题；视图图标与颜色选择
-    Views: '视图', Icon: '图标', Color: '颜色',
+    Views: '视图',
+    Icon: '图标',
+    Color: '颜色',
     // 更新时间筛选项（指时间段，不是上一个自然月 / 年）
-    'Last week': '过去一周', 'Last month': '过去一个月', 'Last year': '过去一年',
+    'Last week': '过去一周',
+    'Last month': '过去一个月',
+    'Last year': '过去一年',
     // 结果计数：<1> result
     result: '个结果',
     // 选择存储库筛选框的筛选键与说明（与 organization 词典同译）；Created 与 list.ts 经典 /pulls 标签同键，
     // 两处都是单独一段文字，按结构区分不了，不收
-    'Admin Access': '管理员权限', Contributions: '贡献', Topic: '主题', 'Total stars': '星标总数', 'Total help-wanted issues': '需要帮助的议题总数', 'Total good-first issues': '适合新手的议题总数', 'Total forks': '复刻总数', 'Size (Kb)': '大小 (Kb)',
-    'Total topics': '主题总数', 'Custom properties': '自定义属性', 'Order of results': '结果顺序', 'Filter by custom properties': '按自定义属性筛选', 'Programming language': '编程语言',
+    'Admin Access': '管理员权限',
+    Contributions: '贡献',
+    Topic: '主题',
+    'Total stars': '星标总数',
+    'Total help-wanted issues': '需要帮助的议题总数',
+    'Total good-first issues': '适合新手的议题总数',
+    'Total forks': '复刻总数',
+    'Size (Kb)': '大小 (Kb)',
+    'Total topics': '主题总数',
+    'Custom properties': '自定义属性',
+    'Order of results': '结果顺序',
+    'Filter by custom properties': '按自定义属性筛选',
+    'Programming language': '编程语言',
     // 选择存储库筛选框的取值
     ...REPO_FILTER_VALUE,
     // 选择存储库筛选框的建议项 Exclude <key>（key 小写，与 organization 词典的 EXCLUDE_KEY 同译）；
     // archived 由 search 词典的全局词条翻译，计数筛选器不出这一项，org / owner / user 只在不限范围时出现。
     // 拉取请求列表的筛选框（与议题列表同一组件）也出 Exclude created，名称是 Creation date，两处同译
-    'Exclude fork': '排除复刻', 'Exclude mirror': '排除镜像', 'Exclude license': '排除许可证', 'Exclude visibility': '排除可见性', 'Exclude has': '排除有', 'Exclude in': '排除范围', 'Exclude is': '排除是', 'Exclude topic': '排除主题',
-    'Exclude sponsorable': '排除可赞助', 'Exclude template': '排除模板', 'Exclude sort': '排除排序', 'Exclude admin': '排除管理员权限', 'Exclude contributed-by': '排除贡献', 'Exclude created': '排除创建日期', 'Exclude pushed': '排除最后更新',
-    'Exclude language': '排除语言', 'Exclude org': '排除组织', 'Exclude owner': '排除所有者', 'Exclude user': '排除用户',
+    'Exclude fork': '排除复刻',
+    'Exclude mirror': '排除镜像',
+    'Exclude license': '排除许可证',
+    'Exclude visibility': '排除可见性',
+    'Exclude has': '排除有',
+    'Exclude in': '排除范围',
+    'Exclude is': '排除是',
+    'Exclude topic': '排除主题',
+    'Exclude sponsorable': '排除可赞助',
+    'Exclude template': '排除模板',
+    'Exclude sort': '排除排序',
+    'Exclude admin': '排除管理员权限',
+    'Exclude contributed-by': '排除贡献',
+    'Exclude created': '排除创建日期',
+    'Exclude pushed': '排除最后更新',
+    'Exclude language': '排除语言',
+    'Exclude org': '排除组织',
+    'Exclude owner': '排除所有者',
+    'Exclude user': '排除用户',
     // 不带 key 的建议项与输入 - 时的建议分组标题（同 organization、issues 词典）
     Exclude: '排除',
   },

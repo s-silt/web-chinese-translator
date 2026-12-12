@@ -3,7 +3,9 @@ import { FRAMEWORK_COMMITTED_EVENT, REACT_HYDRATING_EVENT } from './framework-ow
 const SCRIPT_TYPE = /^(?:module|(?:(?:text|application)\/(?:java|ecma)script)(?:\s*;.*)?)$/i
 const SUSPENSE_START = new Set(['$', '$?', '$!', '$~'])
 const ROOT_IDS = ['root', 'app', '__next', '___gatsby']
-const ROOT_SELECTOR = ROOT_IDS.map(id => '#' + id).concat('[data-reactroot]', '[data-v-app]').join(',')
+const ROOT_SELECTOR = ROOT_IDS.map((id) => '#' + id)
+  .concat('[data-reactroot]', '[data-v-app]')
+  .join(',')
 // Chromium's network-idle convention uses 500 ms of continuous quiet. Quiet is confirmed at
 // the following render/idle opportunity. Neither condition declares a known renderer committed.
 export const STARTUP_QUIET_MS = 500
@@ -23,17 +25,21 @@ function answers(node: Node, event: string): boolean {
 }
 
 function declaresRoot(el: Element): boolean {
-  return ROOT_IDS.includes(el.getAttribute('id') ?? '') || el.hasAttribute('data-reactroot') || el.hasAttribute('data-v-app')
+  return (
+    ROOT_IDS.includes(el.getAttribute('id') ?? '') || el.hasAttribute('data-reactroot') || el.hasAttribute('data-v-app')
+  )
 }
 
 /** Parser chunks can arrive before the bootstrap script. Only a newly declared, added or newly
  * populated container can change an earlier negative lookup. Character data cannot create one. */
 function introducesRoot(record: MutationRecord): boolean {
-  const target = record.target.nodeType === 1 ? record.target as Element : null
+  const target = record.target.nodeType === 1 ? (record.target as Element) : null
   if (record.type === 'attributes') {
     const name = record.attributeName
-    return (name === 'id' || name === 'data-reactroot' || name === 'data-v-app') &&
+    return (
+      (name === 'id' || name === 'data-reactroot' || name === 'data-v-app') &&
       Boolean(target?.firstChild && declaresRoot(target))
+    )
   }
   if (record.type !== 'childList' || !record.addedNodes.length) return false
   if (target?.firstChild && declaresRoot(target)) return true
@@ -48,7 +54,9 @@ function introducesRoot(record: MutationRecord): boolean {
 /** Common boot containers only schedule one initial yield. Actual outstanding React work is
  * checked separately; an elapsed timer or an application-like ID cannot declare ownership. */
 export function createHydrationStart(
-  doc: Document, ready: () => void, protectedElement: (el: Element) => boolean,
+  doc: Document,
+  ready: () => void,
+  protectedElement: (el: Element) => boolean,
   outside?: (blocked: ReadonlySet<Element>) => void,
 ) {
   const win = doc.defaultView
@@ -102,11 +110,18 @@ export function createHydrationStart(
         comments.add(new WeakRef(comment))
       }
     }
-    if (node.nodeType === 8) { note(node as Comment); return }
+    if (node.nodeType === 8) {
+      note(node as Comment)
+      return
+    }
     if (node.nodeType !== 1 || protectedElement(node as Element)) return
     const walker = doc.createTreeWalker(node, NodeFilter.SHOW_ELEMENT | NodeFilter.SHOW_COMMENT, {
-      acceptNode: child => child.nodeType === 8 ? NodeFilter.FILTER_ACCEPT :
-        protectedElement(child as Element) ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_SKIP,
+      acceptNode: (child) =>
+        child.nodeType === 8
+          ? NodeFilter.FILTER_ACCEPT
+          : protectedElement(child as Element)
+            ? NodeFilter.FILTER_REJECT
+            : NodeFilter.FILTER_SKIP,
     })
     for (let child = walker.nextNode(); child; child = walker.nextNode()) note(child as Comment)
   }
@@ -122,23 +137,33 @@ export function createHydrationStart(
     }
     // Ordinary apps can log or fetch indefinitely. Only a verified pending renderer, boundary
     // or outstanding bootstrap download may hold server text past the initial five seconds.
-    const releaseUnclaimed = !networkWaiting && (now - started >= UNCLAIMED_LIMIT_MS ||
-      (now - lastActivity >= STARTUP_QUIET_MS && confirmation === generation))
+    const releaseUnclaimed =
+      !networkWaiting &&
+      (now - started >= UNCLAIMED_LIMIT_MS || (now - lastActivity >= STARTUP_QUIET_MS && confirmation === generation))
     unclaimed = false
     for (const ref of scopes) {
       const el = ref.deref()
-      if (!el?.isConnected) { scopes.delete(ref); continue }
+      if (!el?.isConnected) {
+        scopes.delete(ref)
+        continue
+      }
       if (!indexed) index(el)
       if (answers(el, REACT_HYDRATING_EVENT)) blocked.add(el)
       else if (!settledShells.has(el)) {
         if (answers(el, FRAMEWORK_COMMITTED_EVENT) || releaseUnclaimed) settledShells.add(el)
-        else { blocked.add(el); unclaimed = true }
+        else {
+          blocked.add(el)
+          unclaimed = true
+        }
       }
     }
     indexed = true
     for (const ref of comments) {
       const comment = ref.deref()
-      if (!comment?.isConnected || !comment.parentElement) { comments.delete(ref); continue }
+      if (!comment?.isConnected || !comment.parentElement) {
+        comments.delete(ref)
+        continue
+      }
       if (answers(comment, REACT_HYDRATING_EVENT)) blocked.add(comment.parentElement)
     }
     return blocked
@@ -166,8 +191,8 @@ export function createHydrationStart(
     idle = timer = undefined
     const blocked = blockedRegions()
     confirmation = undefined
-    const changed = blocked.size !== held.size || Array.from(held).some(ref => !blocked.has(ref.deref()!))
-    held = new Set(Array.from(blocked, el => new WeakRef(el)))
+    const changed = blocked.size !== held.size || Array.from(held).some((ref) => !blocked.has(ref.deref()!))
+    held = new Set(Array.from(blocked, (el) => new WeakRef(el)))
     if (blocked.size) {
       if (changed) outside?.(blocked)
       const now = win.performance.now()
@@ -203,7 +228,8 @@ export function createHydrationStart(
   function afterPaint(): void {
     if (!win || state !== 'waiting') return
     frame = undefined
-    if (typeof win.requestIdleCallback === 'function') idle = win.requestIdleCallback(inspect, { timeout: STARTUP_IDLE_TIMEOUT_MS })
+    if (typeof win.requestIdleCallback === 'function')
+      idle = win.requestIdleCallback(inspect, { timeout: STARTUP_IDLE_TIMEOUT_MS })
     else timer = win.setTimeout(inspect)
   }
 
@@ -213,17 +239,23 @@ export function createHydrationStart(
     confirmation = undefined
     doc.addEventListener('visibilitychange', afterLoad)
     if (doc.hidden) afterPaint()
-    else frame = win.requestAnimationFrame(() => { frame = win.requestAnimationFrame(afterPaint) })
+    else
+      frame = win.requestAnimationFrame(() => {
+        frame = win.requestAnimationFrame(afterPaint)
+      })
   }
 
   function afterParse(): void {
     doc.removeEventListener('DOMContentLoaded', afterParse)
     // A parser chunk can introduce the application container before a later script tag. Once
     // parsing ends, a script-free document can be translated immediately.
-    if (!hasExecutableScript(doc)) { finish(); return }
+    if (!hasExecutableScript(doc)) {
+      finish()
+      return
+    }
     // Deferred and module scripts run before DOMContentLoaded. Async scripts can still execute
     // until load even though the parser has finished.
-    if (doc.readyState !== 'complete' && Array.from(doc.scripts).some(s => s.async && Boolean(s.src))) {
+    if (doc.readyState !== 'complete' && Array.from(doc.scripts).some((s) => s.async && Boolean(s.src))) {
       win?.addEventListener('load', afterLoad, { once: true })
     } else {
       afterLoad()
@@ -231,52 +263,64 @@ export function createHydrationStart(
   }
 
   function start(): boolean {
-      if (state === 'waiting') return true
-      if (state === 'done' || !win || typeof win.requestAnimationFrame !== 'function') return false
-      parsing = doc.readyState === 'loading'
-      if (!parsing && !hasExecutableScript(doc)) return false
-      const candidates = new Set<Element>()
-      const add = (el: Element | null): void => {
-        if (!el?.firstChild || protectedElement(el)) return
-        for (let parent = el.parentElement; parent; parent = parent.parentElement) if (protectedElement(parent)) return
-        candidates.add(el)
-      }
-      for (const id of ROOT_IDS) add(doc.getElementById(id))
-      // These are framework-published roots even when a site uses an arbitrary container ID.
-      for (const el of doc.querySelectorAll('[data-reactroot],[data-v-app]')) add(el)
-      if (candidates.size === 0) return false
-      parsing = false
-      state = 'waiting'
-      noteActivity()
-      started = lastActivity
-      for (const script of doc.scripts) knownScripts.add(script)
-      doc.addEventListener('load', onScript, true)
-      doc.addEventListener('error', onScript, true)
-      const entries = win.PerformanceObserver?.supportedEntryTypes
-      if (typeof win.PerformanceObserver === 'function' && entries) {
-        const types = ['resource', 'longtask'].filter(type => entries.includes(type))
-        resourceObserver = new win.PerformanceObserver(list => {
-          if (list.getEntries().some(entry => entry.entryType === 'longtask' ||
-              ['script', 'link', 'fetch'].includes((entry as PerformanceResourceTiming).initiatorType))) noteActivity()
-        })
-        if (types.length) resourceObserver.observe({ entryTypes: types })
-      }
-      for (const el of candidates) scopes.add(new WeakRef(el))
-      held = new Set(scopes)
-      outside?.(candidates)
-      if (doc.readyState === 'loading') doc.addEventListener('DOMContentLoaded', afterParse, { once: true })
-      else afterParse()
-      return true
+    if (state === 'waiting') return true
+    if (state === 'done' || !win || typeof win.requestAnimationFrame !== 'function') return false
+    parsing = doc.readyState === 'loading'
+    if (!parsing && !hasExecutableScript(doc)) return false
+    const candidates = new Set<Element>()
+    const add = (el: Element | null): void => {
+      if (!el?.firstChild || protectedElement(el)) return
+      for (let parent = el.parentElement; parent; parent = parent.parentElement) if (protectedElement(parent)) return
+      candidates.add(el)
+    }
+    for (const id of ROOT_IDS) add(doc.getElementById(id))
+    // These are framework-published roots even when a site uses an arbitrary container ID.
+    for (const el of doc.querySelectorAll('[data-reactroot],[data-v-app]')) add(el)
+    if (candidates.size === 0) return false
+    parsing = false
+    state = 'waiting'
+    noteActivity()
+    started = lastActivity
+    for (const script of doc.scripts) knownScripts.add(script)
+    doc.addEventListener('load', onScript, true)
+    doc.addEventListener('error', onScript, true)
+    const entries = win.PerformanceObserver?.supportedEntryTypes
+    if (typeof win.PerformanceObserver === 'function' && entries) {
+      const types = ['resource', 'longtask'].filter((type) => entries.includes(type))
+      resourceObserver = new win.PerformanceObserver((list) => {
+        if (
+          list
+            .getEntries()
+            .some(
+              (entry) =>
+                entry.entryType === 'longtask' ||
+                ['script', 'link', 'fetch'].includes((entry as PerformanceResourceTiming).initiatorType),
+            )
+        )
+          noteActivity()
+      })
+      if (types.length) resourceObserver.observe({ entryTypes: types })
+    }
+    for (const el of candidates) scopes.add(new WeakRef(el))
+    held = new Set(scopes)
+    outside?.(candidates)
+    if (doc.readyState === 'loading') doc.addEventListener('DOMContentLoaded', afterParse, { once: true })
+    else afterParse()
+    return true
   }
 
   return {
-    get pending(): boolean { return state === 'waiting' },
-    get watchingParser(): boolean { return parsing },
+    get pending(): boolean {
+      return state === 'waiting'
+    },
+    get watchingParser(): boolean {
+      return parsing
+    },
     /** The synchronous site scanner can discover published islands during its own traversal.
      * A conventional nonempty mount point still takes the full startup path before any writes. */
     discoverDuringWalk(): boolean {
       if (state !== 'new' || !win || typeof win.requestAnimationFrame !== 'function') return false
-      if (ROOT_IDS.some(id => doc.getElementById(id)?.firstChild)) return false
+      if (ROOT_IDS.some((id) => doc.getElementById(id)?.firstChild)) return false
       parsing = doc.readyState === 'loading'
       return true
     },
@@ -301,10 +345,13 @@ export function createHydrationStart(
           }
         }
         if (!holds(record.target)) continue
-        const parent = record.target.nodeType === 1 ? record.target as Element : record.target.parentElement
+        const parent = record.target.nodeType === 1 ? (record.target as Element) : record.target.parentElement
         let excluded = false
         for (let el = parent; el; el = el.parentElement) {
-          if (protectedElement(el)) { excluded = true; break }
+          if (protectedElement(el)) {
+            excluded = true
+            break
+          }
         }
         if (!excluded) {
           if (record.type === 'childList' || record.type === 'characterData') noteActivity()
@@ -313,11 +360,14 @@ export function createHydrationStart(
       }
     },
     queueOutside(node: Node, queue: (node: Node) => void): void {
-      if (state !== 'waiting') { queue(node); return }
-      const blocked = Array.from(held, ref => ref.deref()).filter((el): el is Element => el !== undefined)
+      if (state !== 'waiting') {
+        queue(node)
+        return
+      }
+      const blocked = Array.from(held, (ref) => ref.deref()).filter((el): el is Element => el !== undefined)
       const visit = (current: Node): void => {
         if (holds(current)) return
-        if (blocked.some(el => current.contains(el))) {
+        if (blocked.some((el) => current.contains(el))) {
           for (const child of current.childNodes) visit(child)
         } else queue(current)
       }

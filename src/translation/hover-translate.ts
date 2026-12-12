@@ -1,4 +1,10 @@
-import { attachBilingualBlock, inlineTranslationText, isBilingualElement, removeBilingualNode, updateBilingualVariant } from './bilingual'
+import {
+  attachBilingualBlock,
+  inlineTranslationText,
+  isBilingualElement,
+  removeBilingualNode,
+  updateBilingualVariant,
+} from './bilingual'
 import { acquireBlockDirection, setTranslationDirection } from './text-direction'
 import { inlineUnitFor, isInlineUnitCurrent, parseInlineResult } from './inline-units'
 import type { BilingualStyle, TranslationDisplayMode } from './preferences-extra'
@@ -113,7 +119,10 @@ function restoreMarker(el: HTMLElement, attr: string, priors: WeakMap<HTMLElemen
  */
 export function createHoverTranslator(options: HoverTranslatorOptions): HoverTranslator {
   const translated = new Map<HTMLElement, HoverRecord>()
-  const nodeRecords = new WeakMap<Text, { readonly element: HTMLElement; readonly original: string; readonly applied: string }>()
+  const nodeRecords = new WeakMap<
+    Text,
+    { readonly element: HTMLElement; readonly original: string; readonly applied: string }
+  >()
   const bilingualNodes = new WeakMap<Text, { readonly element: HTMLElement; readonly data: string }>()
   const markerPriors = new WeakMap<HTMLElement, Map<string, string | null>>()
   const activeRequests = new Map<HTMLElement, { readonly controller: AbortController }>()
@@ -206,7 +215,12 @@ export function createHoverTranslator(options: HoverTranslatorOptions): HoverTra
       if (internalDomMutation && isBilingualMutation(rec)) continue
       const onlyInternalBi = isBilingualMutation(rec)
       for (const [el, r] of translated) {
-        if (onlyInternalBi && r.bilingualEl !== undefined && r.bilingualEl.parentElement === el && r.bilingualEl.isConnected) {
+        if (
+          onlyInternalBi &&
+          r.bilingualEl !== undefined &&
+          r.bilingualEl.parentElement === el &&
+          r.bilingualEl.isConnected
+        ) {
           continue
         }
         if (el === rec.target || el.contains(rec.target)) dropElements.add(el)
@@ -216,7 +230,12 @@ export function createHoverTranslator(options: HoverTranslatorOptions): HoverTra
     disconnectIdleObserver()
   }
   const ensureObserver = (): void => {
-    if (disposed || mutationObserver !== undefined || typeof MutationObserver !== 'function' || typeof document === 'undefined') {
+    if (
+      disposed ||
+      mutationObserver !== undefined ||
+      typeof MutationObserver !== 'function' ||
+      typeof document === 'undefined'
+    ) {
       return
     }
     mutationObserver = new MutationObserver(processMutationRecords)
@@ -251,7 +270,15 @@ export function createHoverTranslator(options: HoverTranslatorOptions): HoverTra
   }
 
   async function translateBlock(el: HTMLElement, startedNavEpoch: number): Promise<void> {
-    if (disposed || document.hidden || !options.isEnabled() || !el.isConnected || el.getRootNode() !== document || translated.has(el)) return
+    if (
+      disposed ||
+      document.hidden ||
+      !options.isEnabled() ||
+      !el.isConnected ||
+      el.getRootNode() !== document ||
+      translated.has(el)
+    )
+      return
     if (syncNavEpoch() !== startedNavEpoch) return
     const snapshot = paragraphSource(el, options.isPageTranslated, (n) => nodeRecords.has(n))
     if (!snapshot) return
@@ -279,7 +306,13 @@ export function createHoverTranslator(options: HoverTranslatorOptions): HoverTra
         return
       }
       const current = paragraphSource(el, options.isPageTranslated, (n) => nodeRecords.has(n))
-      if (!current || current.first !== first || current.source !== source || (unit && !isInlineUnitCurrent(unit, inlineOptions))) return
+      if (
+        !current ||
+        current.first !== first ||
+        current.source !== source ||
+        (unit && !isInlineUnitCurrent(unit, inlineOptions))
+      )
+        return
       const segments = unit ? parseInlineResult(result, unit) : [result.trim()]
       if (!segments) return
       if (options.displayMode() === 'bilingual') {
@@ -319,9 +352,9 @@ export function createHoverTranslator(options: HoverTranslatorOptions): HoverTra
           changes,
           releaseDirection: acquireBlockDirection(
             el,
-            changes.map(change => change.node),
+            changes.map((change) => change.node),
             undefined,
-            changes.map(change => change.original).join(' '),
+            changes.map((change) => change.original).join(' '),
           ),
         })
       }
@@ -381,21 +414,31 @@ export function createHoverTranslator(options: HoverTranslatorOptions): HoverTra
     clearPreview(false)
     if (!block || translated.has(block) || activeRequests.has(block)) return
     lastTarget = block
-    const { signal } = previewTask = new AbortController()
+    const { signal } = (previewTask = new AbortController())
     const due = Date.now() + HOVER_DELAY_MS
-    const onError = (error: unknown): void => { if (!signal.aborted) throw error }
+    const onError = (error: unknown): void => {
+      if (!signal.aborted) throw error
+    }
     void postUiTask(() => {
-      if (signal.aborted || document.hidden || !options.isEnabled() || !block.isConnected ||
-          !paragraphSource(block, options.isPageTranslated, (n) => nodeRecords.has(n))) {
+      if (
+        signal.aborted ||
+        document.hidden ||
+        !options.isEnabled() ||
+        !block.isConnected ||
+        !paragraphSource(block, options.isPageTranslated, (n) => nodeRecords.has(n))
+      ) {
         if (!signal.aborted) clearPreview(false)
         return
       }
       acquireStyle()
       setMarker(block, 'data-wt-hover-preview', markerPriors)
-      timer = setTimeout(() => {
-        timer = undefined
-        void postUiTask(() => translateBlock(block, nav), signal).catch(onError)
-      }, Math.max(0, due - Date.now()))
+      timer = setTimeout(
+        () => {
+          timer = undefined
+          void postUiTask(() => translateBlock(block, nav), signal).catch(onError)
+        },
+        Math.max(0, due - Date.now()),
+      )
     }, signal).catch(onError)
   }
 
@@ -441,13 +484,18 @@ export function createHoverTranslator(options: HoverTranslatorOptions): HoverTra
     styleTask?.abort()
     pendingStyle = style
     if (disposed || document.hidden || !translated.size) return
-    const task = styleTask = new AbortController()
-    visitUiItems(translated.values(), ({ bilingualEl }) => {
-      if (bilingualEl) updateBilingualVariant(bilingualEl, style)
-    }, () => {
-      pendingStyle = undefined
-      styleTask = undefined
-    }, task.signal)
+    const task = (styleTask = new AbortController())
+    visitUiItems(
+      translated.values(),
+      ({ bilingualEl }) => {
+        if (bilingualEl) updateBilingualVariant(bilingualEl, style)
+      },
+      () => {
+        pendingStyle = undefined
+        styleTask = undefined
+      },
+      task.signal,
+    )
   }
 
   function dispose(): void {

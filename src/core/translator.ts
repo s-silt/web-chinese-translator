@@ -93,17 +93,32 @@ export function createTranslator(options: TranslatorOptions): Translator {
 
   function onOpening(event: Event): void {
     atNativeOpen(event, s.doc, (root, opening) => {
-      if (!s.active || hydration.pending || s.doc.readyState === 'loading' || s.roundSources !== null ||
-          root.getRootNode() !== s.doc || s.lastHref !== s.host.location.href ||
-          root.closest('[hidden],[inert],[aria-hidden="true" i]') || applier.insideSkipped(root) ||
-          (root.parentElement && applier.closestMerge(root.parentElement))) return
+      if (
+        !s.active ||
+        hydration.pending ||
+        s.doc.readyState === 'loading' ||
+        s.roundSources !== null ||
+        root.getRootNode() !== s.doc ||
+        s.lastHref !== s.host.location.href ||
+        root.closest('[hidden],[inert],[aria-hidden="true" i]') ||
+        applier.insideSkipped(root) ||
+        (root.parentElement && applier.closestMerge(root.parentElement))
+      )
+        return
       // The external ancestry was checked above. Inside this bounded light tree each parent
       // precedes its children; a protected element ends this fast path before its text is read.
-      const excludedHere = (el: Element): boolean => elementMatches(s.hardSkipIndex, el) ||
-        elementMatches(s.ignore, el) || isPendingFrameworkRoot(el)
+      const excludedHere = (el: Element): boolean =>
+        elementMatches(s.hardSkipIndex, el) || elementMatches(s.ignore, el) || isPendingFrameworkRoot(el)
       const nodes = smallOverlayNodes(root, excludedHere, true)
-      if (!nodes || nodes.some(node => node.nodeType === 3 ? s.records.hasText(node as Text) :
-          node.nodeType === 1 && s.records.translatedNames(node as Element).length > 0)) return
+      if (
+        !nodes ||
+        nodes.some((node) =>
+          node.nodeType === 3
+            ? s.records.hasText(node as Text)
+            : node.nodeType === 1 && s.records.translatedNames(node as Element).length > 0,
+        )
+      )
+        return
       const observer = s.observer
       applier.beginRound()
       try {
@@ -113,8 +128,15 @@ export function createTranslator(options: TranslatorOptions): Translator {
       }
       // A later handler registered during dispatch can still cancel. Only this fresh panel was written.
       queueMicrotask(() => {
-        if (!s.active || observer !== s.observer ||
-            (!opening.defaultPrevented && root.isConnected && !applier.insideSkipped(root) && smallOverlayNodes(root, excludedHere))) return
+        if (
+          !s.active ||
+          observer !== s.observer ||
+          (!opening.defaultPrevented &&
+            root.isConnected &&
+            !applier.insideSkipped(root) &&
+            smallOverlayNodes(root, excludedHere))
+        )
+          return
         for (const node of nodes) {
           if (node.nodeType === 3) s.records.restoreText(node as Text)
           else if (node.nodeType === 1) s.records.restoreAttributes(node as Element)

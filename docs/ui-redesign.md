@@ -28,12 +28,12 @@ Toast
 
 ### Options 导航分组
 
-| 分组 | 条目（沿用现有锚点） |
-| --- | --- |
-| 常规 | 常用设置 `wt-general-title`、外观 `appearance-title` |
-| 翻译 | 模型连接 `wt-title` |
+| 分组 | 条目（沿用现有锚点）                                         |
+| ---- | ------------------------------------------------------------ |
+| 常规 | 常用设置 `wt-general-title`、外观 `appearance-title`         |
+| 翻译 | 模型连接 `wt-title`                                          |
 | 词典 | 网站与词典 `wt-dictionary-title`、GitHub 规则 `github-title` |
-| 高级 | 关于 `about-title` |
+| 高级 | 关于 `about-title`                                           |
 
 Firefox 构建只有 GitHub 规则与关于，分组标题照常显示，空组不显示。
 
@@ -87,14 +87,14 @@ Firefox 构建只有 GitHub 规则与关于，分组标题照常显示，空组�
 
 ## 5. 组件
 
-| 文件 | 作用 |
-| --- | --- |
-| `src/entrypoints/popup/App.vue` | 新布局，总开关进 Header |
-| `src/entrypoints/popup/PageStatusCard.vue` | 新：状态卡，主按钮、排除本站、失败重试、敏感/范围外说明 |
-| `src/entrypoints/popup/TranslationControls.vue` | 改：双引擎行 + 「更多」折叠 + 禁用原因 |
-| `src/components/ui/UiBadge.vue` | 新：状态徽章（tone: neutral / success / attention / danger / accent），从 Popup 原 `.state` 样式抽出 |
-| `src/entrypoints/options/ModelPresets.vue` | 新：服务商预设卡片 |
-| `src/entrypoints/options/ConnectionStatus.vue` | 新：连接状态徽章 + 测试连接按钮 |
+| 文件                                            | 作用                                                                                                 |
+| ----------------------------------------------- | ---------------------------------------------------------------------------------------------------- |
+| `src/entrypoints/popup/App.vue`                 | 新布局，总开关进 Header                                                                              |
+| `src/entrypoints/popup/PageStatusCard.vue`      | 新：状态卡，主按钮、排除本站、失败重试、敏感/范围外说明                                              |
+| `src/entrypoints/popup/TranslationControls.vue` | 改：双引擎行 + 「更多」折叠 + 禁用原因                                                               |
+| `src/components/ui/UiBadge.vue`                 | 新：状态徽章（tone: neutral / success / attention / danger / accent），从 Popup 原 `.state` 样式抽出 |
+| `src/entrypoints/options/ModelPresets.vue`      | 新：服务商预设卡片                                                                                   |
+| `src/entrypoints/options/ConnectionStatus.vue`  | 新：连接状态徽章 + 测试连接按钮                                                                      |
 
 逻辑仍在 `usePopup.ts` / `useTranslationControls.ts`；新增：
 
@@ -124,7 +124,7 @@ Firefox 构建只有 GitHub 规则与关于，分组标题照常显示，空组�
    - OpenAI：`https://api.openai.com/v1`
    - Claude：`https://api.anthropic.com/v1`（Anthropic 的 OpenAI 兼容端点）【待验证：模型列表接口是否可用】
    - 自定义：清空 Base URL，聚焦输入框
-   只写 Base URL 和接口类型（chat-completions），模型名留空，提示用「获取模型」。不预填模型名，避免模型下线后出错。
+     只写 Base URL 和接口类型（chat-completions），模型名留空，提示用「获取模型」。不预填模型名，避免模型下线后出错。
 3. 用户填 API Key → 点「获取模型」或手动填写 → 「保存并连接」（已有）。
 4. 保存后自动 `wt:test`：
    - 成功：徽章「已连接 · 280ms」。单独点「测试连接」时另弹 Toast「模型连接成功，延迟 280ms」；「保存并连接」已有行内结果，不再弹 Toast。

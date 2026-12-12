@@ -43,24 +43,41 @@ $positive=Invoke-OwnedCaptionActivation -TargetPid ${targetPid} -TargetHwnd $tar
 `
     const result = await withNativeForegroundLock(async () => {
       await page.bringToFront()
-      return JSON.parse(execFileSync('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', script], {
-        encoding: 'utf8', timeout: 25_000, windowsHide: true,
-      })) as {
-        target: number; before: number; afterRejected: number
+      return JSON.parse(
+        execFileSync('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', script], {
+          encoding: 'utf8',
+          timeout: 25_000,
+          windowsHide: true,
+        }),
+      ) as {
+        target: number
+        before: number
+        afterRejected: number
         wrongPid: { visibleOwnedCaption: boolean; mouseEventsSent: number }
         invalidWindow: { visibleOwnedCaption: boolean; mouseEventsSent: number }
         nonCaptionEvents: number
         positive: { visibleOwnedCaption: boolean; mouseEventsSent: number; foregroundAfter: number }
       }
     })
-    await test.info().attach('native-activation-results', { body: Buffer.from(JSON.stringify(result)), contentType: 'application/json' })
+    await test
+      .info()
+      .attach('native-activation-results', {
+        body: Buffer.from(JSON.stringify(result)),
+        contentType: 'application/json',
+      })
     expect(result.wrongPid).toMatchObject({ visibleOwnedCaption: false, mouseEventsSent: 0 })
     expect(result.invalidWindow).toMatchObject({ visibleOwnedCaption: false, mouseEventsSent: 0 })
     expect(result.nonCaptionEvents).toBe(0)
     expect(result.afterRejected).toBe(result.before)
-    test.skip(result.before === 0 && result.positive.foregroundAfter === 0 && result.positive.mouseEventsSent === 0,
-      'Windows 没有前台窗口，无法验证原生标题栏激活')
-    expect(result.positive).toMatchObject({ visibleOwnedCaption: true, mouseEventsSent: 3, foregroundAfter: result.target })
+    test.skip(
+      result.before === 0 && result.positive.foregroundAfter === 0 && result.positive.mouseEventsSent === 0,
+      'Windows 没有前台窗口，无法验证原生标题栏激活',
+    )
+    expect(result.positive).toMatchObject({
+      visibleOwnedCaption: true,
+      mouseEventsSent: 3,
+      foregroundAfter: result.target,
+    })
     await expect(page.locator('input')).toHaveValue('Synthetic draft')
   } finally {
     await closePersistentContext(context)

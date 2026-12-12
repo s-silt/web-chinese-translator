@@ -37,9 +37,16 @@ import {
 import { writeApiKey } from '../../../src/translation/secrets'
 import { mergeFixedEntries } from '../../../src/translation/dictionaries/entries'
 import { BUILTIN_DICTIONARY_META } from '../../../src/translation/dictionaries/index'
-import { SITE_SCOPE_BLOCKED_ERROR, SITE_SCOPE_INVALID_ERROR, SITE_SCOPE_LIMIT_ERROR } from '../../../src/translation/site-scope'
 import {
-  clearManualPages, getManualPageGrant, putManualPageGrant, revokeManualPageGrant,
+  SITE_SCOPE_BLOCKED_ERROR,
+  SITE_SCOPE_INVALID_ERROR,
+  SITE_SCOPE_LIMIT_ERROR,
+} from '../../../src/translation/site-scope'
+import {
+  clearManualPages,
+  getManualPageGrant,
+  putManualPageGrant,
+  revokeManualPageGrant,
 } from '../../../src/translation/manual-page'
 import { readFileSync } from 'node:fs'
 
@@ -55,17 +62,14 @@ vi.mock('../../../src/translation/dictionaries/entries', async (importOriginal) 
   return {
     ...actual,
     builtinTranslations: localLoader,
-    mergeFixedEntries: vi.fn(
-      (...[ids, custom, language, load = localLoader, page]: Parameters<Merge>) =>
-        actual.mergeFixedEntries(ids, custom, language, load, page),
+    mergeFixedEntries: vi.fn((...[ids, custom, language, load = localLoader, page]: Parameters<Merge>) =>
+      actual.mergeFixedEntries(ids, custom, language, load, page),
     ),
   }
 })
 
 let apiKeyStore: { key: string; origin: string } | undefined = { key: 'sk-live', origin: 'https://api.example.com' }
-let customHeadersStore:
-  | { headers: Readonly<Record<string, string>>; origin: string; revision: string }
-  | undefined
+let customHeadersStore: { headers: Readonly<Record<string, string>>; origin: string; revision: string } | undefined
 vi.mock('../../../src/translation/secrets', async (importOriginal) => {
   const actual = await importOriginal<typeof import('../../../src/translation/secrets')>()
   return {
@@ -185,9 +189,9 @@ describe('模型隐私边界真实消息入口', () => {
     const url = 'https://www.youtube.com/watch?v=sample'
     const sender = { ...contentSender, url }
     const message = { type: 'wt:video-track' } as const
-    const run = vi.spyOn(fakeBrowser.scripting, 'executeScript').mockResolvedValue([
-      { documentId: sender.documentId, frameId: 0, result: 'track' },
-    ] as never)
+    const run = vi
+      .spyOn(fakeBrowser.scripting, 'executeScript')
+      .mockResolvedValue([{ documentId: sender.documentId, frameId: 0, result: 'track' }] as never)
     expect(isTranslationMessage({ ...message, url })).toBe(false)
     expect(isTranslationReply({ ok: true }, message)).toBe(false)
     expect(await trigger(message, sender)).toEqual({ ok: true, track: null })
@@ -196,19 +200,36 @@ describe('模型隐私边界真实消息入口', () => {
     expect(await trigger(message, { ...sender, documentId: undefined })).toMatchObject({ ok: false })
     expect(run).not.toHaveBeenCalled()
     expect(await trigger(message, sender)).toEqual({ ok: true, track: 'track' })
-    expect(run).toHaveBeenCalledWith(expect.objectContaining({
-      target: { tabId: sender.tab.id, documentIds: [sender.documentId] }, world: 'MAIN', args: [url],
-    }))
+    expect(run).toHaveBeenCalledWith(
+      expect.objectContaining({
+        target: { tabId: sender.tab.id, documentIds: [sender.documentId] },
+        world: 'MAIN',
+        args: [url],
+      }),
+    )
     run.mockResolvedValueOnce([{ documentId: 'previous-document', frameId: 0, result: 'old-track' }] as never)
     expect(await trigger(message, sender)).toEqual({ ok: true, track: null })
   })
 
-    it('工具页翻译偏好从后台写入并可重新读取，悬停需要站点授权', async () => {
+  it('工具页翻译偏好从后台写入并可重新读取，悬停需要站点授权', async () => {
     vi.spyOn(fakeBrowser.tabs, 'query').mockImplementation(async () => [] as never)
-    const profile = { id: 'terms', name: 'Terms', baseUrl: 'https://model.example/v1', model: 'sample', apiType: 'responses', temperature: null }
+    const profile = {
+      id: 'terms',
+      name: 'Terms',
+      baseUrl: 'https://model.example/v1',
+      model: 'sample',
+      apiType: 'responses',
+      temperature: null,
+    }
     const patch = {
-        displayMode: 'bilingual', bilingualStyle: 'highlight', translationStyle: 'technical', promptGlossary: [{ source: 'Tab', target: '标签页' }],
-      modelProfiles: [profile], activeProfileId: profile.id, selectionProfileId: profile.id, hoverTranslateEnabled: true,
+      displayMode: 'bilingual',
+      bilingualStyle: 'highlight',
+      translationStyle: 'technical',
+      promptGlossary: [{ source: 'Tab', target: '标签页' }],
+      modelProfiles: [profile],
+      activeProfileId: profile.id,
+      selectionProfileId: profile.id,
+      hoverTranslateEnabled: true,
     }
     vi.mocked(fakeBrowser.permissions.contains).mockImplementation(async () => false)
     expect(await trigger({ type: 'wt:save-config', patch }, extSender)).toMatchObject({ ok: false })
@@ -220,12 +241,25 @@ describe('模型隐私边界真实消息入口', () => {
 
   it('保存自动弹窗偏好经真实消息入口持久化，不改连接、语言和其他开关', async () => {
     vi.spyOn(fakeBrowser.tabs, 'query').mockImplementation(async () => [] as never)
-    const original = { ...DEFAULT_TRANSLATION_CONFIG, baseUrl: 'https://api.example.com/v1', model: 'synthetic-model', targetLanguage: 'ja' as const, sourceLanguage: 'en' as const, temperature: 0.2, selectionPopupEnabled: true, proactiveAssistEnabled: true }
+    const original = {
+      ...DEFAULT_TRANSLATION_CONFIG,
+      baseUrl: 'https://api.example.com/v1',
+      model: 'synthetic-model',
+      targetLanguage: 'ja' as const,
+      sourceLanguage: 'en' as const,
+      temperature: 0.2,
+      selectionPopupEnabled: true,
+      proactiveAssistEnabled: true,
+    }
     await translationConfigItem.setValue(original)
-    expect(await trigger({ type: 'wt:save-config', patch: { autoInteractionEnabled: false } }, extSender))
-      .toMatchObject({ ok: true, config: { ...original, autoInteractionEnabled: false } })
+    expect(
+      await trigger({ type: 'wt:save-config', patch: { autoInteractionEnabled: false } }, extSender),
+    ).toMatchObject({ ok: true, config: { ...original, autoInteractionEnabled: false } })
     expect(await translationConfigItem.getValue()).toEqual({ ...original, autoInteractionEnabled: false })
-    expect(await trigger({ type: 'wt:get-config' }, extSender)).toMatchObject({ ok: true, config: { autoInteractionEnabled: false } })
+    expect(await trigger({ type: 'wt:get-config' }, extSender)).toMatchObject({
+      ok: true,
+      config: { autoInteractionEnabled: false },
+    })
   })
 
   const text = 'A deliberately selected synthetic sentence about physics.'
@@ -233,19 +267,30 @@ describe('模型隐私边界真实消息入口', () => {
     const first = { source: 'agent', target: '助手' }
     const second = { source: 'tool', target: '工具' }
     const edit = (term: typeof first) => ({
-      type: 'wt:save-config', expectedGlossary: [], patch: { promptGlossary: [term] },
+      type: 'wt:save-config',
+      expectedGlossary: [],
+      patch: { promptGlossary: [term] },
     })
     const results = await Promise.all([trigger(edit(first), extSender), trigger(edit(second), extSender)])
-    expect(results).toEqual(expect.arrayContaining([
-      expect.objectContaining({ ok: true }),
-      expect.objectContaining({ ok: false, code: 'glossary-conflict' }),
-    ]))
+    expect(results).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ ok: true }),
+        expect.objectContaining({ ok: false, code: 'glossary-conflict' }),
+      ]),
+    )
     const { promptGlossary } = await translationConfigItem.getValue()
     expect(promptGlossary).toHaveLength(1)
     const combined = [first, second]
-    expect(await trigger({
-      type: 'wt:save-config', expectedGlossary: promptGlossary, patch: { promptGlossary: combined },
-    }, extSender)).toMatchObject({ ok: true, config: { promptGlossary: combined } })
+    expect(
+      await trigger(
+        {
+          type: 'wt:save-config',
+          expectedGlossary: promptGlossary,
+          patch: { promptGlossary: combined },
+        },
+        extSender,
+      ),
+    ).toMatchObject({ ok: true, config: { promptGlossary: combined } })
     expect(isTranslationMessage({ ...edit(first), expectedGlossary: 'invalid' })).toBe(false)
   })
 
@@ -262,16 +307,30 @@ describe('模型隐私边界真实消息入口', () => {
   async function enableSmart(): Promise<void> {
     vi.spyOn(fakeBrowser.tabs, 'query').mockImplementation(async () => [] as never)
     vi.spyOn(fakeBrowser.tabs, 'sendMessage').mockImplementation(async () => ({ ok: true }) as never)
-    expect(await trigger({
-      type: 'wt:save-config',
-      patch: {
-        baseUrl: VALID_CONFIG.baseUrl, model: VALID_CONFIG.model,
-        selectionPopupEnabled: true, proactiveAssistEnabled: true,
-      },
-    }, extSender)).toMatchObject({ ok: true })
-    expect(await trigger({
-      type: 'wt:set-site-auto', origin: 'https://app.devin.ai', enabled: true,
-    }, extSender)).toMatchObject({ ok: true })
+    expect(
+      await trigger(
+        {
+          type: 'wt:save-config',
+          patch: {
+            baseUrl: VALID_CONFIG.baseUrl,
+            model: VALID_CONFIG.model,
+            selectionPopupEnabled: true,
+            proactiveAssistEnabled: true,
+          },
+        },
+        extSender,
+      ),
+    ).toMatchObject({ ok: true })
+    expect(
+      await trigger(
+        {
+          type: 'wt:set-site-auto',
+          origin: 'https://app.devin.ai',
+          enabled: true,
+        },
+        extSender,
+      ),
+    ).toMatchObject({ ok: true })
   }
 
   async function grant(url: string, selected = text, documentId = 'doc-top', menuText = selected): Promise<string> {
@@ -286,11 +345,13 @@ describe('模型隐私边界真实消息入口', () => {
       if (opts.target?.documentIds !== undefined) {
         return [{ frameId: 0, documentId, result: url }]
       }
-      return [{
-        frameId: 0,
-        documentId,
-        result: { url, focused: true, text: selected, frameFocused: false },
-      }]
+      return [
+        {
+          frameId: 0,
+          documentId,
+          result: { url, focused: true, text: selected, frameFocused: false },
+        },
+      ]
     }) as never)
     vi.spyOn(fakeBrowser.tabs, 'sendMessage').mockImplementation((async (_tabId: number, message: unknown) => {
       const msg = message as { type?: string; text?: string; manualSelectionId?: string }
@@ -300,10 +361,10 @@ describe('模型隐私边界真实消息入口', () => {
       }
       return { ok: true }
     }) as never)
-    menuClick!(
-      { menuItemId: 'wt-selection', selectionText: menuText, pageUrl: url, frameId: 0, editable: false },
-      { id: contentSender.tab.id, url } as never,
-    )
+    menuClick!({ menuItemId: 'wt-selection', selectionText: menuText, pageUrl: url, frameId: 0, editable: false }, {
+      id: contentSender.tab.id,
+      url,
+    } as never)
     await vi.waitFor(() => expect(manualSelectionId).not.toBe(''))
     expect(shownText).toBe(selected)
     execSpy.mockImplementation((async (opts: {
@@ -323,20 +384,34 @@ describe('模型隐私边界真实消息入口', () => {
     const sender = { ...sensitiveSender, id: contentSender.id }
     const fetcher = vi.spyOn(globalThis, 'fetch').mockImplementation(async () => completionReply(['译文']))
     expect(await trigger({ type: 'wt:page-modes' }, sender)).toMatchObject({
-      ok: true, modes: { fixed: true, auto: false, selection: false, smart: false },
+      ok: true,
+      modes: { fixed: true, auto: false, selection: false, smart: false },
     })
     for (const mode of ['auto', 'selection']) {
       expect(await trigger({ type: 'wt:translate', mode, texts: [text] }, sender)).toMatchObject({ ok: false })
     }
     for (const action of ['selection', 'revisit']) {
-      expect(await trigger({
-        type: 'wt:assist', requestId: `sensitive-${action}`, input: { ...input, trigger: action },
-      }, sender)).toMatchObject({ ok: false })
+      expect(
+        await trigger(
+          {
+            type: 'wt:assist',
+            requestId: `sensitive-${action}`,
+            input: { ...input, trigger: action },
+          },
+          sender,
+        ),
+      ).toMatchObject({ ok: false })
     }
-    expect(await trigger({
-      type: 'wt:page-context', pageId: 'sensitive-page',
-      page: { site: 'app.devin.ai', title: input.pageTitle, heading: input.context },
-    }, sender)).toMatchObject({ ok: false })
+    expect(
+      await trigger(
+        {
+          type: 'wt:page-context',
+          pageId: 'sensitive-page',
+          page: { site: 'app.devin.ai', title: input.pageTitle, heading: input.context },
+        },
+        sender,
+      ),
+    ).toMatchObject({ ok: false })
     expect(fetcher).not.toHaveBeenCalled()
     expect((await fakeBrowser.storage.session.get('wtReadingContext')).wtReadingContext).toBeUndefined()
   })
@@ -345,23 +420,48 @@ describe('模型隐私边界真实消息入口', () => {
     await enableSmart()
     const sender = { ...sensitiveSender, id: contentSender.id }
     const fetcher = vi.spyOn(globalThis, 'fetch').mockImplementation(async () => completionReply(['手动译文']))
-    expect(await trigger({
-      type: 'wt:page-context', pageId: 'prior-page',
-      page: { site: 'app.devin.ai', title: 'RECENT_PRIVATE_MARKER', heading: 'Previous topic' },
-    }, contentSender)).toMatchObject({ ok: true })
+    expect(
+      await trigger(
+        {
+          type: 'wt:page-context',
+          pageId: 'prior-page',
+          page: { site: 'app.devin.ai', title: 'RECENT_PRIVATE_MARKER', heading: 'Previous topic' },
+        },
+        contentSender,
+      ),
+    ).toMatchObject({ ok: true })
     const manualSelectionId = await grant(sender.url)
-    expect(await trigger({
-      type: 'wt:translate', mode: 'selection', texts: ['A different selected sentence.'], manualSelectionId,
-    }, sender)).toMatchObject({ ok: false })
+    expect(
+      await trigger(
+        {
+          type: 'wt:translate',
+          mode: 'selection',
+          texts: ['A different selected sentence.'],
+          manualSelectionId,
+        },
+        sender,
+      ),
+    ).toMatchObject({ ok: false })
     expect(fetcher).not.toHaveBeenCalled()
-    expect(await trigger({
-      type: 'wt:translate', mode: 'selection', texts: [text], manualSelectionId, pageId: 'sensitive-page',
-      page: { site: 'app.devin.ai', title: input.pageTitle, heading: input.context },
-    }, sender)).toMatchObject({ ok: true, texts: ['手动译文'] })
+    expect(
+      await trigger(
+        {
+          type: 'wt:translate',
+          mode: 'selection',
+          texts: [text],
+          manualSelectionId,
+          pageId: 'sensitive-page',
+          page: { site: 'app.devin.ai', title: input.pageTitle, heading: input.context },
+        },
+        sender,
+      ),
+    ).toMatchObject({ ok: true, texts: ['手动译文'] })
     expect(fetcher).toHaveBeenCalledTimes(1)
     const body = JSON.parse(fetcher.mock.calls[0]![1]!.body as string) as { messages: { content: string }[] }
     expect(JSON.parse(body.messages[1]!.content)).toEqual({
-      texts: [text], currentPage: { title: '', heading: '', site: '' }, recentPages: [],
+      texts: [text],
+      currentPage: { title: '', heading: '', site: '' },
+      recentPages: [],
     })
   })
 
@@ -372,12 +472,21 @@ describe('模型隐私边界真实消息入口', () => {
     const sender = { ...sensitiveSender, id: contentSender.id }
     vi.spyOn(globalThis, 'fetch').mockImplementation(async () => completionReply(['译文']))
     const manualSelectionId = await grant(sender.url)
-    expect(await trigger({ type: 'wt:translate', mode: 'selection', texts: [text], manualSelectionId }, sender)).toMatchObject({ ok: true })
+    expect(
+      await trigger({ type: 'wt:translate', mode: 'selection', texts: [text], manualSelectionId }, sender),
+    ).toMatchObject({ ok: true })
     expect(readPersistentTranslations).not.toHaveBeenCalled()
     expect(writePersistentTranslations).not.toHaveBeenCalled()
-    expect(await trigger({
-      type: 'wt:translate', mode: 'auto', texts: ['A public persistable sentence.'],
-    }, contentSender)).toMatchObject({ ok: true })
+    expect(
+      await trigger(
+        {
+          type: 'wt:translate',
+          mode: 'auto',
+          texts: ['A public persistable sentence.'],
+        },
+        contentSender,
+      ),
+    ).toMatchObject({ ok: true })
     expect(readPersistentTranslations).toHaveBeenCalledTimes(1)
     expect(writePersistentTranslations).toHaveBeenCalledTimes(1)
   })
@@ -395,7 +504,10 @@ describe('模型隐私边界真实消息入口', () => {
     vi.mocked(writePersistentTranslations).mockClear()
 
     const message = {
-      type: 'wt:translate', mode: 'selection', texts: [text], manualSelectionId,
+      type: 'wt:translate',
+      mode: 'selection',
+      texts: [text],
+      manualSelectionId,
       page: { site: 'app.devin.ai', title: input.pageTitle, heading: input.context },
     }
     expect(await trigger(message, { ...sender, documentId: 'replaced-document' })).toMatchObject({ ok: false })
@@ -406,7 +518,9 @@ describe('模型隐私边界真实消息入口', () => {
     expect(fetcher).toHaveBeenCalledTimes(1)
     const body = JSON.parse(fetcher.mock.calls[0]![1]!.body as string)
     expect(JSON.parse(body.messages[1].content)).toEqual({
-      texts: [text], currentPage: { title: '', heading: '', site: '' }, recentPages: [],
+      texts: [text],
+      currentPage: { title: '', heading: '', site: '' },
+      recentPages: [],
     })
     expect(readPersistentTranslations).not.toHaveBeenCalled()
     expect(writePersistentTranslations).not.toHaveBeenCalled()
@@ -439,9 +553,17 @@ describe('模型隐私边界真实消息入口', () => {
     const clock = vi.spyOn(Date, 'now').mockReturnValue(now + 16_000)
     const fetcher = vi.spyOn(globalThis, 'fetch')
     try {
-      expect(await trigger({
-        type: 'wt:translate', mode: 'selection', texts: [`${text} Expired.`], manualSelectionId,
-      }, sender)).toMatchObject({ ok: false })
+      expect(
+        await trigger(
+          {
+            type: 'wt:translate',
+            mode: 'selection',
+            texts: [`${text} Expired.`],
+            manualSelectionId,
+          },
+          sender,
+        ),
+      ).toMatchObject({ ok: false })
       expect(fetcher).not.toHaveBeenCalled()
     } finally {
       clock.mockRestore()
@@ -467,9 +589,15 @@ describe('模型隐私边界真实消息入口', () => {
       return completionReply(['慢响应译文'])
     })
     try {
-      const slowPending = trigger({
-        type: 'wt:translate', mode: 'selection', texts: [slowText], manualSelectionId: leasedTicket,
-      }, sender)
+      const slowPending = trigger(
+        {
+          type: 'wt:translate',
+          mode: 'selection',
+          texts: [slowText],
+          manualSelectionId: leasedTicket,
+        },
+        sender,
+      )
       await vi.waitFor(() => expect(fetchStarted).toBe(true))
       expect(fetcher).toHaveBeenCalledTimes(1)
       currentNow = baseNow + 16_000
@@ -477,18 +605,34 @@ describe('模型隐私边界真实消息入口', () => {
       expect(await slowPending).toMatchObject({ ok: true, texts: ['慢响应译文'] })
       expect(fetcher).toHaveBeenCalledTimes(1)
 
-      expect(await trigger({
-        type: 'wt:translate', mode: 'selection', texts: [slowText], manualSelectionId: leasedTicket,
-      }, sender)).toMatchObject({ ok: false, code: 'cancelled' })
+      expect(
+        await trigger(
+          {
+            type: 'wt:translate',
+            mode: 'selection',
+            texts: [slowText],
+            manualSelectionId: leasedTicket,
+          },
+          sender,
+        ),
+      ).toMatchObject({ ok: false, code: 'cancelled' })
       expect(fetcher).toHaveBeenCalledTimes(1)
 
       currentNow = baseNow
       const unclaimedText = `${text} Unclaimed expired.`
       const unclaimedTicket = await grant(sender.url, unclaimedText)
       currentNow = baseNow + 16_000
-      expect(await trigger({
-        type: 'wt:translate', mode: 'selection', texts: [unclaimedText], manualSelectionId: unclaimedTicket,
-      }, sender)).toMatchObject({ ok: false, code: 'cancelled' })
+      expect(
+        await trigger(
+          {
+            type: 'wt:translate',
+            mode: 'selection',
+            texts: [unclaimedText],
+            manualSelectionId: unclaimedTicket,
+          },
+          sender,
+        ),
+      ).toMatchObject({ ok: false, code: 'cancelled' })
       expect(fetcher).toHaveBeenCalledTimes(1)
 
       currentNow = baseNow
@@ -515,17 +659,31 @@ describe('模型隐私边界真实消息入口', () => {
         await navFetchGate
         return completionReply(['不应送达'])
       })
-      const navPending = trigger({
-        type: 'wt:translate', mode: 'selection', texts: [navText], manualSelectionId: navTicket,
-      }, sender)
+      const navPending = trigger(
+        {
+          type: 'wt:translate',
+          mode: 'selection',
+          texts: [navText],
+          manualSelectionId: navTicket,
+        },
+        sender,
+      )
       await vi.waitFor(() => expect(fetchStarted).toBe(true))
       currentNow = baseNow + 16_000
       liveUrl = 'https://app.devin.ai/#/other'
       releaseNavFetch()
       expect(await navPending).toMatchObject({ ok: false, code: 'cancelled' })
-      expect(await trigger({
-        type: 'wt:translate', mode: 'selection', texts: [navText], manualSelectionId: navTicket,
-      }, sender)).toMatchObject({ ok: false, code: 'cancelled' })
+      expect(
+        await trigger(
+          {
+            type: 'wt:translate',
+            mode: 'selection',
+            texts: [navText],
+            manualSelectionId: navTicket,
+          },
+          sender,
+        ),
+      ).toMatchObject({ ok: false, code: 'cancelled' })
       expect(fetcher).toHaveBeenCalledTimes(2)
     } finally {
       clock.mockRestore()
@@ -546,18 +704,26 @@ describe('模型隐私边界真实消息入口', () => {
       files?: string[]
     }) => {
       if (opts.files !== undefined) return []
-      return [{
-        frameId: 0,
-        documentId: 'doc-top',
-        result: { url: contentSender.url, focused: true, text: multiline, frameFocused: false },
-      }]
+      return [
+        {
+          frameId: 0,
+          documentId: 'doc-top',
+          result: { url: contentSender.url, focused: true, text: multiline, frameFocused: false },
+        },
+      ]
     }) as never)
     vi.spyOn(fakeBrowser.tabs, 'sendMessage').mockImplementation((async (_tabId: number, message: unknown) => {
       rejectedSent.push(message)
       return { ok: true }
     }) as never)
     menuClick!(
-      { menuItemId: 'wt-selection', selectionText: 'First fixture line. Different line.', pageUrl: contentSender.url, frameId: 0, editable: false },
+      {
+        menuItemId: 'wt-selection',
+        selectionText: 'First fixture line. Different line.',
+        pageUrl: contentSender.url,
+        frameId: 0,
+        editable: false,
+      },
       { id: contentSender.tab.id, url: contentSender.url } as never,
     )
     await vi.waitFor(() => expect(rejectedSent.length === 1).toBe(true))
@@ -579,14 +745,20 @@ describe('模型隐私边界真实消息入口', () => {
     })
 
     // 回归 1：pending 新鲜 manual top selection；fire { status: 'loading' }（同 URL/docId），release fetch → ok
-    const pendingOk = trigger({
-      type: 'wt:translate',
-      mode: 'selection',
-      texts: [multiline],
-      manualSelectionId: multilineTicket,
-    }, contentSender)
+    const pendingOk = trigger(
+      {
+        type: 'wt:translate',
+        mode: 'selection',
+        texts: [multiline],
+        manualSelectionId: multilineTicket,
+      },
+      contentSender,
+    )
     await vi.waitFor(() => expect(firstFetchStarted).toBe(true))
-    tabUpdated!(contentSender.tab.id, { status: 'loading' }, { id: contentSender.tab.id, url: contentSender.url } as never)
+    tabUpdated!(contentSender.tab.id, { status: 'loading' }, {
+      id: contentSender.tab.id,
+      url: contentSender.url,
+    } as never)
     releaseFirstFetch()
     expect(await pendingOk).toMatchObject({ ok: true, texts: ['多行译文'] })
     expect(fetcher).toHaveBeenCalledTimes(1)
@@ -606,18 +778,20 @@ describe('模型隐私边界真实消息入口', () => {
       await secondFetchGate
       return completionReply(['不应送达'])
     })
-    const pendingCancelled = trigger({
-      type: 'wt:translate',
-      mode: 'selection',
-      texts: [urlChangedText],
-      manualSelectionId: urlChangedTicket,
-    }, contentSender)
-    await vi.waitFor(() => expect(secondFetchStarted).toBe(true))
-    tabUpdated!(
-      contentSender.tab.id,
-      { url: 'https://app.devin.ai/other' },
-      { id: contentSender.tab.id, url: 'https://app.devin.ai/other' } as never,
+    const pendingCancelled = trigger(
+      {
+        type: 'wt:translate',
+        mode: 'selection',
+        texts: [urlChangedText],
+        manualSelectionId: urlChangedTicket,
+      },
+      contentSender,
     )
+    await vi.waitFor(() => expect(secondFetchStarted).toBe(true))
+    tabUpdated!(contentSender.tab.id, { url: 'https://app.devin.ai/other' }, {
+      id: contentSender.tab.id,
+      url: 'https://app.devin.ai/other',
+    } as never)
     releaseSecondFetch()
     expect(await pendingCancelled).toMatchObject({ ok: false, code: 'cancelled' })
   })
@@ -637,17 +811,23 @@ describe('模型隐私边界真实消息入口', () => {
       return completionReply(['不应送达'])
     })
 
-    const manualPending = trigger({
-      type: 'wt:translate',
-      mode: 'selection',
-      texts: [manualText],
-      manualSelectionId: manualTicket,
-    }, contentSender)
-    const plainPending = trigger({
-      type: 'wt:translate',
-      mode: 'selection',
-      texts: ['Plain selection before permission removal.'],
-    }, { ...contentSender, tab: { id: 8 }, documentId: 'doc-plain' })
+    const manualPending = trigger(
+      {
+        type: 'wt:translate',
+        mode: 'selection',
+        texts: [manualText],
+        manualSelectionId: manualTicket,
+      },
+      contentSender,
+    )
+    const plainPending = trigger(
+      {
+        type: 'wt:translate',
+        mode: 'selection',
+        texts: ['Plain selection before permission removal.'],
+      },
+      { ...contentSender, tab: { id: 8 }, documentId: 'doc-plain' },
+    )
     await vi.waitFor(() => expect(fetchCount).toBe(2))
 
     removedListeners[0]!({ origins: ['https://app.devin.ai/*'] })
@@ -670,11 +850,7 @@ describe('模型隐私边界真实消息入口', () => {
     expect(plainReply).not.toHaveProperty('texts')
   })
 
-  it.each([
-    { targetLanguage: 'ja' as const },
-    { temperature: 0.5 },
-    { requestParams: { reasoning_effort: 'low' } },
-  ])(
+  it.each([{ targetLanguage: 'ja' as const }, { temperature: 0.5 }, { requestParams: { reasoning_effort: 'low' } }])(
     '在途手动授权翻译期间保存配置变更（%o）先于权限撤销时仍返回设置变化取消提示且不返回旧译文，普通无票据请求保持通用取消',
     async (patch) => {
       await enableSmart()
@@ -691,23 +867,34 @@ describe('模型隐私边界真实消息入口', () => {
         return completionReply(['不应送达'])
       })
 
-      const manualPending = trigger({
-        type: 'wt:translate',
-        mode: 'selection',
-        texts: [manualText],
-        manualSelectionId: manualTicket,
-      }, contentSender)
-      const plainPending = trigger({
-        type: 'wt:translate',
-        mode: 'selection',
-        texts: ['Plain selection before config change.'],
-      }, { ...contentSender, tab: { id: 8 }, documentId: 'doc-plain' })
+      const manualPending = trigger(
+        {
+          type: 'wt:translate',
+          mode: 'selection',
+          texts: [manualText],
+          manualSelectionId: manualTicket,
+        },
+        contentSender,
+      )
+      const plainPending = trigger(
+        {
+          type: 'wt:translate',
+          mode: 'selection',
+          texts: ['Plain selection before config change.'],
+        },
+        { ...contentSender, tab: { id: 8 }, documentId: 'doc-plain' },
+      )
       await vi.waitFor(() => expect(fetchCount).toBe(2))
 
-      expect(await trigger({
-        type: 'wt:save-config',
-        patch,
-      }, extSender)).toMatchObject({ ok: true })
+      expect(
+        await trigger(
+          {
+            type: 'wt:save-config',
+            patch,
+          },
+          extSender,
+        ),
+      ).toMatchObject({ ok: true })
       removedListeners[0]!({ origins: ['https://app.devin.ai/*'] })
       releaseFetch()
 
@@ -761,11 +948,13 @@ describe('模型隐私边界真实消息入口', () => {
       if (opts.target?.documentIds !== undefined) {
         return [{ frameId: 0, documentId: 'doc-top', result: contentSender.url }]
       }
-      return [{
-        frameId: 0,
-        documentId: 'doc-top',
-        result: { url: contentSender.url, focused: true, text: snapshotText, frameFocused: false },
-      }]
+      return [
+        {
+          frameId: 0,
+          documentId: 'doc-top',
+          result: { url: contentSender.url, focused: true, text: snapshotText, frameFocused: false },
+        },
+      ]
     }) as never)
     vi.spyOn(fakeBrowser.tabs, 'sendMessage').mockImplementation((async (_tabId: number, message: unknown) => {
       sent.push(message)
@@ -791,21 +980,42 @@ describe('模型隐私边界真实消息入口', () => {
 
   it('排除网站禁止右键与线索发送，保留本地词库', async () => {
     await enableSmart()
-    expect(await trigger({
-      type: 'wt:save-config', patch: { excludedHosts: ['devin.ai'] },
-    }, extSender)).toMatchObject({ ok: true })
+    expect(
+      await trigger(
+        {
+          type: 'wt:save-config',
+          patch: { excludedHosts: ['devin.ai'] },
+        },
+        extSender,
+      ),
+    ).toMatchObject({ ok: true })
     const manualSelectionId = await grant(contentSender.url)
     const fetcher = vi.spyOn(globalThis, 'fetch')
     expect(await trigger({ type: 'wt:page-modes' }, contentSender)).toMatchObject({
-      ok: true, modes: { fixed: true, auto: false, selection: false, smart: false },
+      ok: true,
+      modes: { fixed: true, auto: false, selection: false, smart: false },
     })
-    expect(await trigger({
-      type: 'wt:translate', mode: 'selection', texts: [text], manualSelectionId,
-    }, contentSender)).toMatchObject({ ok: false, error: '该站点已排除模型处理' })
-    expect(await trigger({
-      type: 'wt:page-context', pageId: 'excluded-page',
-      page: { site: 'app.devin.ai', title: 'Excluded title', heading: 'Excluded heading' },
-    }, contentSender)).toMatchObject({ ok: false })
+    expect(
+      await trigger(
+        {
+          type: 'wt:translate',
+          mode: 'selection',
+          texts: [text],
+          manualSelectionId,
+        },
+        contentSender,
+      ),
+    ).toMatchObject({ ok: false, error: '该站点已排除模型处理' })
+    expect(
+      await trigger(
+        {
+          type: 'wt:page-context',
+          pageId: 'excluded-page',
+          page: { site: 'app.devin.ai', title: 'Excluded title', heading: 'Excluded heading' },
+        },
+        contentSender,
+      ),
+    ).toMatchObject({ ok: false })
     expect(fetcher).not.toHaveBeenCalled()
   })
 
@@ -821,9 +1031,17 @@ describe('模型隐私边界真实消息入口', () => {
     })
     const manualSelectionId = await grant(contentSender.url)
     const fetcher = vi.spyOn(globalThis, 'fetch')
-    expect(await trigger({
-      type: 'wt:translate', mode: 'selection', texts: [text], manualSelectionId,
-    }, contentSender)).toMatchObject({ ok: false, error: SITE_SCOPE_BLOCKED_ERROR })
+    expect(
+      await trigger(
+        {
+          type: 'wt:translate',
+          mode: 'selection',
+          texts: [text],
+          manualSelectionId,
+        },
+        contentSender,
+      ),
+    ).toMatchObject({ ok: false, error: SITE_SCOPE_BLOCKED_ERROR })
     expect(fetcher).not.toHaveBeenCalled()
   })
 
@@ -834,7 +1052,11 @@ describe('模型隐私边界真实消息入口', () => {
     for (const message of [
       { type: 'wt:translate', mode: 'selection', texts: [text] },
       { type: 'wt:assist', requestId: 'private-window', input },
-      { type: 'wt:page-context', pageId: 'private-window', page: { site: 'app.devin.ai', title: 'Private title', heading: '' } },
+      {
+        type: 'wt:page-context',
+        pageId: 'private-window',
+        page: { site: 'app.devin.ai', title: 'Private title', heading: '' },
+      },
     ]) {
       expect(await trigger(message, sender)).toMatchObject({ ok: false })
     }
@@ -845,18 +1067,27 @@ describe('模型隐私边界真实消息入口', () => {
   it('未配置模型时不开启选中即发送模式', async () => {
     await translationConfigItem.setValue({ ...DEFAULT_TRANSLATION_CONFIG, selectionPopupEnabled: true })
     expect(await trigger({ type: 'wt:page-modes' }, contentSender)).toMatchObject({
-      ok: true, modes: { fixed: true, selection: false, auto: false, smart: false },
+      ok: true,
+      modes: { fixed: true, selection: false, auto: false, smart: false },
     })
   })
 
   it.each([false, true])('排除旧线索后不得附带到其他站点，清理失败=%s', async (failRemove) => {
     await enableSmart()
     const prior = { ...contentSender, tab: { id: 8 }, url: 'https://project.example/guide' }
-    expect(await trigger({
-      type: 'wt:page-context', pageId: 'prior-project',
-      page: { site: 'project.example', title: 'EXCLUDED_CONTEXT_TITLE', heading: 'Prior project' },
-    }, prior)).toMatchObject({ ok: true })
-    expect(JSON.stringify(await fakeBrowser.storage.session.get('wtReadingContext'))).toContain('EXCLUDED_CONTEXT_TITLE')
+    expect(
+      await trigger(
+        {
+          type: 'wt:page-context',
+          pageId: 'prior-project',
+          page: { site: 'project.example', title: 'EXCLUDED_CONTEXT_TITLE', heading: 'Prior project' },
+        },
+        prior,
+      ),
+    ).toMatchObject({ ok: true })
+    expect(JSON.stringify(await fakeBrowser.storage.session.get('wtReadingContext'))).toContain(
+      'EXCLUDED_CONTEXT_TITLE',
+    )
     const remove = failRemove
       ? vi.spyOn(fakeBrowser.storage.session, 'remove').mockRejectedValueOnce(new Error('synthetic storage failure'))
       : undefined
@@ -866,10 +1097,18 @@ describe('模型隐私边界真实消息入口', () => {
     else expect((await fakeBrowser.storage.session.get('wtReadingContext')).wtReadingContext).toBeUndefined()
     remove?.mockRestore()
     const fetcher = vi.spyOn(globalThis, 'fetch').mockImplementation(async () => completionReply(['译文']))
-    expect(await trigger({
-      type: 'wt:translate', mode: 'selection', texts: ['A public sentence.'], pageId: 'current-page',
-      page: { site: 'app.devin.ai', title: 'Current page', heading: 'Current topic' },
-    }, contentSender)).toMatchObject({ ok: true })
+    expect(
+      await trigger(
+        {
+          type: 'wt:translate',
+          mode: 'selection',
+          texts: ['A public sentence.'],
+          pageId: 'current-page',
+          page: { site: 'app.devin.ai', title: 'Current page', heading: 'Current topic' },
+        },
+        contentSender,
+      ),
+    ).toMatchObject({ ok: true })
     expect(fetcher).toHaveBeenCalledTimes(1)
     expect(fetcher.mock.calls[0]![1]!.body).not.toContain('EXCLUDED_CONTEXT_TITLE')
   })
@@ -882,14 +1121,26 @@ describe('模型隐私边界真实消息入口', () => {
       documentId: 'doc-other',
       url: 'https://other.example/article',
     }
-    expect(await trigger({
-      type: 'wt:page-context', pageId: 'ctx-other',
-      page: { site: 'other.example', title: 'OTHER_SITE_TITLE', heading: 'Other heading' },
-    }, otherSender)).toMatchObject({ ok: true })
-    expect(await trigger({
-      type: 'wt:page-context', pageId: 'ctx-same',
-      page: { site: 'app.devin.ai', title: 'SAME_SITE_TITLE', heading: 'Same heading' },
-    }, contentSender)).toMatchObject({ ok: true })
+    expect(
+      await trigger(
+        {
+          type: 'wt:page-context',
+          pageId: 'ctx-other',
+          page: { site: 'other.example', title: 'OTHER_SITE_TITLE', heading: 'Other heading' },
+        },
+        otherSender,
+      ),
+    ).toMatchObject({ ok: true })
+    expect(
+      await trigger(
+        {
+          type: 'wt:page-context',
+          pageId: 'ctx-same',
+          page: { site: 'app.devin.ai', title: 'SAME_SITE_TITLE', heading: 'Same heading' },
+        },
+        contentSender,
+      ),
+    ).toMatchObject({ ok: true })
 
     const sameEntry = { site: 'app.devin.ai', title: 'SAME_SITE_TITLE', heading: 'Same heading' }
     const otherEntry = { site: 'other.example', title: 'OTHER_SITE_TITLE', heading: 'Other heading' }
@@ -902,76 +1153,148 @@ describe('模型隐私边界真实消息入口', () => {
     }
 
     // mode=auto：译文写回页面 DOM，只保留同站线索
-    expect(await trigger({
-      type: 'wt:translate', mode: 'auto', texts: ['A public sentence.'],
-    }, contentSender)).toMatchObject({ ok: true })
+    expect(
+      await trigger(
+        {
+          type: 'wt:translate',
+          mode: 'auto',
+          texts: ['A public sentence.'],
+        },
+        contentSender,
+      ),
+    ).toMatchObject({ ok: true })
     const autoCall = lastCall()
     expect(autoCall.context.recentPages).toEqual([sameEntry])
     expect(autoCall.body).toContain('SAME_SITE_TITLE')
     expect(autoCall.body).not.toContain('OTHER_SITE_TITLE')
 
-    const hoverRequest = { type: 'wt:translate', mode: 'hover', texts: ['Public hovered sentence.'], pageId: 'hover-page', requestId: 'hover-request' }
+    const hoverRequest = {
+      type: 'wt:translate',
+      mode: 'hover',
+      texts: ['Public hovered sentence.'],
+      pageId: 'hover-page',
+      requestId: 'hover-request',
+    }
     expect(await trigger(hoverRequest, contentSender)).toMatchObject({ ok: false })
     const current = await translationConfigItem.getValue()
     await translationConfigItem.setValue({ ...current, hoverTranslateEnabled: true })
-    const top = vi.spyOn(fakeBrowser.scripting, 'executeScript').mockImplementation(async () =>
-      [{ frameId: 0, documentId: contentSender.documentId, result: contentSender.url }] as never)
+    const top = vi
+      .spyOn(fakeBrowser.scripting, 'executeScript')
+      .mockImplementation(
+        async () => [{ frameId: 0, documentId: contentSender.documentId, result: contentSender.url }] as never,
+      )
     expect(await trigger(hoverRequest, contentSender)).toMatchObject({ ok: true })
     expect(lastCall().context.recentPages).toEqual([])
     expect(lastCall().body).not.toContain('OTHER_SITE_TITLE')
     expect(lastCall().body).not.toContain('SAME_SITE_TITLE')
     fetcher.mockClear()
-    top.mockImplementation(async () => [{ frameId: 0, documentId: contentSender.documentId, result: sensitiveSender.url }] as never)
+    top.mockImplementation(
+      async () => [{ frameId: 0, documentId: contentSender.documentId, result: sensitiveSender.url }] as never,
+    )
     expect(await trigger(hoverRequest, contentSender)).toMatchObject({ ok: false })
     expect(fetcher).not.toHaveBeenCalled()
     top.mockRestore()
-    for (const fields of [{ page: { site: 'app.devin.ai', title: 'extra', heading: '' } }, { manualSelectionId: 'ticket' }, { texts: ['a'.repeat(2001)] }]) {
+    for (const fields of [
+      { page: { site: 'app.devin.ai', title: 'extra', heading: '' } },
+      { manualSelectionId: 'ticket' },
+      { texts: ['a'.repeat(2001)] },
+    ]) {
       expect(isTranslationMessage({ ...hoverRequest, ...fields })).toBe(false)
     }
     // mode=selection：结果只进扩展面板，保留跨站线索
     fetcher.mockClear()
-    expect(await trigger({
-      type: 'wt:translate', mode: 'selection', texts: ['A public sentence.'],
-    }, contentSender)).toMatchObject({ ok: true })
+    expect(
+      await trigger(
+        {
+          type: 'wt:translate',
+          mode: 'selection',
+          texts: ['A public sentence.'],
+        },
+        contentSender,
+      ),
+    ).toMatchObject({ ok: true })
     expect(lastCall().context.recentPages).toEqual([sameEntry, otherEntry])
 
     // wt:assist：结果只进扩展面板，保留跨站线索
     fetcher.mockClear()
-    fetcher.mockImplementation(async () => new Response(
-      JSON.stringify({
-        choices: [{
-          message: { content: JSON.stringify({ decision: 'show', intent: 'translate', translation: '译文', explanation: '' }) },
-        }],
-      }),
-      { status: 200 },
-    ))
-    expect(await trigger({
-      type: 'wt:assist', requestId: 'cross-site', input,
-    }, contentSender)).toMatchObject({ ok: true })
+    fetcher.mockImplementation(
+      async () =>
+        new Response(
+          JSON.stringify({
+            choices: [
+              {
+                message: {
+                  content: JSON.stringify({
+                    decision: 'show',
+                    intent: 'translate',
+                    translation: '译文',
+                    explanation: '',
+                  }),
+                },
+              },
+            ],
+          }),
+          { status: 200 },
+        ),
+    )
+    expect(
+      await trigger(
+        {
+          type: 'wt:assist',
+          requestId: 'cross-site',
+          input,
+        },
+        contentSender,
+      ),
+    ).toMatchObject({ ok: true })
     expect(lastCall().context.recentPages).toEqual([sameEntry, otherEntry])
   })
 
   it('划词释义/解释按专用档案授权并发送，主动陪读仍走主接口', async () => {
     await enableSmart()
-    const profile = { id: 'selection', name: 'Alt', baseUrl: 'https://selection.example/v1', model: 'select-m', apiType: 'chat-completions' as const, temperature: null }
-    await translationConfigItem.setValue({ ...(await translationConfigItem.getValue()), modelProfiles: [profile], selectionProfileId: profile.id })
+    const profile = {
+      id: 'selection',
+      name: 'Alt',
+      baseUrl: 'https://selection.example/v1',
+      model: 'select-m',
+      apiType: 'chat-completions' as const,
+      temperature: null,
+    }
+    await translationConfigItem.setValue({
+      ...(await translationConfigItem.getValue()),
+      modelProfiles: [profile],
+      selectionProfileId: profile.id,
+    })
     const fetcher = vi.spyOn(globalThis, 'fetch').mockImplementation(async (_url, init) => {
       const body = JSON.parse(String(init?.body)) as { messages: { content: string }[] }
       const source = JSON.parse(body.messages[1]!.content) as { requestedIntent?: string }
-      const content = JSON.stringify({ decision: 'show', intent: source.requestedIntent ?? 'define', translation: '译文', explanation: '说明' })
+      const content = JSON.stringify({
+        decision: 'show',
+        intent: source.requestedIntent ?? 'define',
+        translation: '译文',
+        explanation: '说明',
+      })
       return new Response(JSON.stringify({ choices: [{ message: { content } }] }))
     })
-    const ask = (id: string, change: object) => trigger({ type: 'wt:assist', requestId: id, input: { ...input, ...change } }, contentSender)
-    const permission = vi.spyOn(fakeBrowser.permissions, 'contains').mockImplementation(async (query) =>
-      !(query.origins ?? []).some((pattern) => pattern.includes('selection.example')))
+    const ask = (id: string, change: object) =>
+      trigger({ type: 'wt:assist', requestId: id, input: { ...input, ...change } }, contentSender)
+    const permission = vi
+      .spyOn(fakeBrowser.permissions, 'contains')
+      .mockImplementation(
+        async (query) => !(query.origins ?? []).some((pattern) => pattern.includes('selection.example')),
+      )
     expect(await ask('denied-selection', {})).toMatchObject({ ok: false })
     expect(fetcher).not.toHaveBeenCalled()
     permission.mockImplementation(async () => true)
     expect(await ask('selection-define', { requestedIntent: 'define' })).toMatchObject({ ok: true })
     expect(await ask('selection-explain', { requestedIntent: 'explain' })).toMatchObject({ ok: true })
     expect(await ask('revisit', { trigger: 'revisit' })).toMatchObject({ ok: true })
-    expect(fetcher.mock.calls.map(([url, init]) => [new URL(String(url)).hostname, JSON.parse(String(init?.body)).model])).toEqual([
-      ['selection.example', profile.model], ['selection.example', profile.model], ['api.example.com', VALID_CONFIG.model],
+    expect(
+      fetcher.mock.calls.map(([url, init]) => [new URL(String(url)).hostname, JSON.parse(String(init?.body)).model]),
+    ).toEqual([
+      ['selection.example', profile.model],
+      ['selection.example', profile.model],
+      ['api.example.com', VALID_CONFIG.model],
     ])
   })
 
@@ -984,17 +1307,50 @@ describe('模型隐私边界真实消息入口', () => {
       expect(isTranslationMessage({ type: 'wt:page-action', action })).toBe(false)
       expect(isContentTranslationMessage({ type: 'wt:page-action', action })).toBe(false)
     }
-    expect(isTranslationMessage({ type: 'wt:page-action', action: 'restore', tabId: 7, url: 'https://page.example/a' })).toBe(true)
+    expect(
+      isTranslationMessage({ type: 'wt:page-action', action: 'restore', tabId: 7, url: 'https://page.example/a' }),
+    ).toBe(true)
     expect(isTranslationMessage({ type: 'wt:page-action', action: 'restore', tabId: 7 })).toBe(false)
-    expect(isTranslationMessage({ type: 'wt:page-action', action: 'restore', url: 'https://page.example/a' })).toBe(false)
-    expect(isTranslationMessage({ type: 'wt:page-action', action: 'restore', tabId: -1, url: 'https://page.example/a' })).toBe(false)
-    expect(isTranslationMessage({ type: 'wt:page-action', action: 'restore', tabId: 7, url: 'javascript:alert(1)' })).toBe(false)
-    expect(isTranslationMessage({ type: 'wt:page-action', action: 'restore', tabId: 7, url: `https://x.com/${'a'.repeat(8192)}` })).toBe(false)
-    expect(isContentTranslationMessage({ type: 'wt:page-action', action: 'restore', url: 'https://app.devin.ai/work/a' })).toBe(true)
-    expect(isContentTranslationMessage({ type: 'wt:page-action', action: 'restore', url: 'http://app.devin.ai/a' })).toBe(true)
-    expect(isContentTranslationMessage({ type: 'wt:page-action', action: 'restore', url: `http://x.com/${'a'.repeat(4083)}` })).toBe(true)
-    expect(isContentTranslationMessage({ type: 'wt:page-action', action: 'restore', url: 'javascript:alert(1)' })).toBe(false)
-    expect(isContentTranslationMessage({ type: 'wt:page-action', action: 'restore', url: `https://x.com/${'a'.repeat(8192)}` })).toBe(false)
+    expect(isTranslationMessage({ type: 'wt:page-action', action: 'restore', url: 'https://page.example/a' })).toBe(
+      false,
+    )
+    expect(
+      isTranslationMessage({ type: 'wt:page-action', action: 'restore', tabId: -1, url: 'https://page.example/a' }),
+    ).toBe(false)
+    expect(
+      isTranslationMessage({ type: 'wt:page-action', action: 'restore', tabId: 7, url: 'javascript:alert(1)' }),
+    ).toBe(false)
+    expect(
+      isTranslationMessage({
+        type: 'wt:page-action',
+        action: 'restore',
+        tabId: 7,
+        url: `https://x.com/${'a'.repeat(8192)}`,
+      }),
+    ).toBe(false)
+    expect(
+      isContentTranslationMessage({ type: 'wt:page-action', action: 'restore', url: 'https://app.devin.ai/work/a' }),
+    ).toBe(true)
+    expect(
+      isContentTranslationMessage({ type: 'wt:page-action', action: 'restore', url: 'http://app.devin.ai/a' }),
+    ).toBe(true)
+    expect(
+      isContentTranslationMessage({
+        type: 'wt:page-action',
+        action: 'restore',
+        url: `http://x.com/${'a'.repeat(4083)}`,
+      }),
+    ).toBe(true)
+    expect(isContentTranslationMessage({ type: 'wt:page-action', action: 'restore', url: 'javascript:alert(1)' })).toBe(
+      false,
+    )
+    expect(
+      isContentTranslationMessage({
+        type: 'wt:page-action',
+        action: 'restore',
+        url: `https://x.com/${'a'.repeat(8192)}`,
+      }),
+    ).toBe(false)
     expect(isContentTranslationMessage({ type: 'wt:page-action', action: 'restore', url: 'ftp://x.com/a' })).toBe(false)
     expect(isTranslationMessage({ type: 'wt:current-site-auto', enabled: true })).toBe(true)
     expect(isTranslationMessage({ type: 'wt:current-site-auto', enabled: 'yes' })).toBe(false)
@@ -1004,11 +1360,23 @@ describe('模型隐私边界真实消息入口', () => {
     const legacy = { active: false, paused: true }
     expect(isTranslationReply({ ok: true, legacy }, { type: 'wt:current-page-controls', action: 'status' })).toBe(true)
     expect(isTranslationReply({ ok: true }, { type: 'wt:current-page-controls', action: 'status' })).toBe(false)
-    expect(isTranslationReply({ ok: true, legacy: { active: 'no', paused: false } }, { type: 'wt:current-page-controls', action: 'resume' })).toBe(false)
+    expect(
+      isTranslationReply(
+        { ok: true, legacy: { active: 'no', paused: false } },
+        { type: 'wt:current-page-controls', action: 'resume' },
+      ),
+    ).toBe(false)
   })
 
   it('消息与回复校验拒绝损坏或超限的排除列表', () => {
-    for (const excludedHosts of [null, {}, [1], [''], ['x'.repeat(2049)], Array.from({ length: 51 }, () => 'a.example')]) {
+    for (const excludedHosts of [
+      null,
+      {},
+      [1],
+      [''],
+      ['x'.repeat(2049)],
+      Array.from({ length: 51 }, () => 'a.example'),
+    ]) {
       expect(isTranslationMessage({ type: 'wt:save-config', patch: { excludedHosts } })).toBe(false)
       expect(isTranslationReply({ ok: true, config: { ...VALID_CONFIG, excludedHosts } })).toBe(false)
     }
@@ -1038,10 +1406,12 @@ describe('模型隐私边界真实消息入口', () => {
     const dictionaryIds = BUILTIN_DICTIONARY_META.map((item) => item.id)
     expect(dictionaryIds.length).toBeGreaterThan(20)
     expect(isTranslationMessage({ type: 'wt:save-config', patch: { disabledDictionaries: dictionaryIds } })).toBe(true)
-    expect(isTranslationMessage({
-      type: 'wt:save-config',
-      patch: { disabledDictionaries: [...dictionaryIds, dictionaryIds[0]] },
-    })).toBe(false)
+    expect(
+      isTranslationMessage({
+        type: 'wt:save-config',
+        patch: { disabledDictionaries: [...dictionaryIds, dictionaryIds[0]] },
+      }),
+    ).toBe(false)
     const { siteScopeMode: _mode, siteScopeHosts: _hosts, ...missingScope } = VALID_CONFIG
     expect(isTranslationReply({ ok: true, config: missingScope })).toBe(false)
     expect(isTranslationMessage({ type: 'wt:save-config', patch: { selectionToolbarEnabled: true } })).toBe(true)
@@ -1127,12 +1497,21 @@ describe('wt:translate 门控', () => {
       })
     })
     const text = `Unique ${kind} request to verify duplicate cancellation.`
-    const message = kind === 'translate'
-      ? { type: 'wt:translate', mode: 'selection', requestId: 'duplicate', texts: [text] }
-      : {
-          type: 'wt:assist', requestId: 'duplicate',
-          input: { text, context: '', pageTitle: '', site: 'app.devin.ai', trigger: 'selection', signals: { method: 'mouse', dwellMs: 0, visits: 1 } },
-        }
+    const message =
+      kind === 'translate'
+        ? { type: 'wt:translate', mode: 'selection', requestId: 'duplicate', texts: [text] }
+        : {
+            type: 'wt:assist',
+            requestId: 'duplicate',
+            input: {
+              text,
+              context: '',
+              pageTitle: '',
+              site: 'app.devin.ai',
+              trigger: 'selection',
+              signals: { method: 'mouse', dwellMs: 0, visits: 1 },
+            },
+          }
     const original = trigger(message, contentSender)
     await vi.waitFor(() => expect(fetcher).toHaveBeenCalledTimes(1))
     expect(await trigger(message, contentSender)).toMatchObject({ ok: false, error: '请求 ID 重复' })
@@ -1204,7 +1583,10 @@ describe('wt:save-config 严格校验', () => {
     await translationConfigItem.setValue(VALID_CONFIG)
     const add = await trigger({ type: 'wt:set-site-auto', origin: 'https://app.devin.ai/x', enabled: true }, extSender)
     expect(add).toMatchObject({ ok: true })
-    const removed = await trigger({ type: 'wt:set-site-auto', origin: 'https://app.devin.ai', enabled: false }, extSender)
+    const removed = await trigger(
+      { type: 'wt:set-site-auto', origin: 'https://app.devin.ai', enabled: false },
+      extSender,
+    )
     expect(removed).toMatchObject({ ok: true })
   })
 
@@ -1341,7 +1723,11 @@ describe('wt:translate 失败代码', () => {
   })
 
   it('401/404 回复类型化代码且只请求一次', async () => {
-    for (const [status, code] of [[401, 'auth'], [403, 'auth'], [404, 'not_found']] as const) {
+    for (const [status, code] of [
+      [401, 'auth'],
+      [403, 'auth'],
+      [404, 'not_found'],
+    ] as const) {
       const fetcher = vi.spyOn(globalThis, 'fetch').mockImplementation(async () => new Response('x', { status }))
       fetcher.mockClear()
       const reply = await trigger({ type: 'wt:translate', mode: 'auto', texts: [`Hello ${status}`] }, contentSender)
@@ -1437,7 +1823,10 @@ describe('页面生命周期端口', () => {
     fetcher.mockClear()
   })
 
-  function openPort(session: string, sender: object = contentSender): { port: { disconnect: MockInstance }; close(): void } {
+  function openPort(
+    session: string,
+    sender: object = contentSender,
+  ): { port: { disconnect: MockInstance }; close(): void } {
     const listeners: ((port: unknown) => void)[] = []
     const port = {
       name: `wt:page:${session}`,
@@ -1481,13 +1870,22 @@ describe('页面生命周期端口', () => {
 
   it('端口断开同样中止划词辅助', async () => {
     const { close } = openPort('page-assist')
-    const pending = trigger({
-      type: 'wt:assist', requestId: 'assist-a', pageSession: 'page-assist',
-      input: {
-        text: 'A selected sentence.', context: '', pageTitle: '', site: 'app.devin.ai', trigger: 'selection',
-        signals: { method: 'mouse', dwellMs: 0, visits: 1 },
+    const pending = trigger(
+      {
+        type: 'wt:assist',
+        requestId: 'assist-a',
+        pageSession: 'page-assist',
+        input: {
+          text: 'A selected sentence.',
+          context: '',
+          pageTitle: '',
+          site: 'app.devin.ai',
+          trigger: 'selection',
+          signals: { method: 'mouse', dwellMs: 0, visits: 1 },
+        },
       },
-    }, contentSender)
+      contentSender,
+    )
     await vi.waitFor(() => expect(fetcher).toHaveBeenCalledTimes(1))
     close()
     expect(await pending).toMatchObject({ ok: false, code: 'cancelled' })
@@ -1496,9 +1894,12 @@ describe('页面生命周期端口', () => {
   it('中止后迟到的 429 不算失败，也不触发自动翻译暂停', async () => {
     fetcher.mockImplementation(async () => new Response('', { status: 429, headers: { 'retry-after': '30' } }))
     let respond!: (response: Response) => void
-    fetcher.mockImplementationOnce(async () => await new Promise<Response>((resolve) => {
-      respond = resolve
-    }))
+    fetcher.mockImplementationOnce(
+      async () =>
+        await new Promise<Response>((resolve) => {
+          respond = resolve
+        }),
+    )
     const { close } = openPort('page-429')
     const pending = translateAuto('Rate limited late', 'page-429')
     await vi.waitFor(() => expect(fetcher).toHaveBeenCalledTimes(1))
@@ -1513,14 +1914,22 @@ describe('页面生命周期端口', () => {
     openPort('page-new')
     close()
     const selection = trigger(
-      { type: 'wt:translate', mode: 'selection', texts: ['New page selection'], requestId: 'new-sel', pageSession: 'page-new' },
+      {
+        type: 'wt:translate',
+        mode: 'selection',
+        texts: ['New page selection'],
+        requestId: 'new-sel',
+        pageSession: 'page-new',
+      },
       contentSender,
     )
     await vi.waitFor(() => expect(fetcher).toHaveBeenCalledTimes(1))
-    expect(await trigger(
-      { type: 'wt:translate', mode: 'selection', texts: ['Late'], requestId: 'late-sel', pageSession: 'page-old' },
-      contentSender,
-    )).toMatchObject({ ok: false, code: 'cancelled' })
+    expect(
+      await trigger(
+        { type: 'wt:translate', mode: 'selection', texts: ['Late'], requestId: 'late-sel', pageSession: 'page-old' },
+        contentSender,
+      ),
+    ).toMatchObject({ ok: false, code: 'cancelled' })
     expect(await translateAuto('Late auto', 'page-old')).toMatchObject({ ok: false, code: 'cancelled' })
     expect(fetcher).toHaveBeenCalledTimes(1)
     release[0]!()
@@ -1586,7 +1995,10 @@ describe('配置变更的作废范围', () => {
   beforeEach(async () => {
     clearAutomaticPause()
     otherSender.id = fakeBrowser.runtime.id
-    await translationConfigItem.setValue({ ...VALID_CONFIG, autoOrigins: ['https://app.devin.ai', 'https://other.example'] })
+    await translationConfigItem.setValue({
+      ...VALID_CONFIG,
+      autoOrigins: ['https://app.devin.ai', 'https://other.example'],
+    })
     release = []
     signals = []
     fetcher = vi.spyOn(globalThis, 'fetch').mockImplementation(async (_input, init) => {
@@ -1661,12 +2073,15 @@ describe('配置变更的作废范围', () => {
     const text = `Review stale-save ${_name}`
     const { reply: pending } = await inFlight(text)
     try {
-      const saved = await trigger({
-        type: 'wt:save-config',
-        patch: { baseUrl: VALID_CONFIG.baseUrl, model: VALID_CONFIG.model },
-        ...(apiKey === undefined ? {} : { apiKey }),
-        expectedConnection: { baseUrl: 'https://stale.example/v1', model: 'old' },
-      }, extSender)
+      const saved = await trigger(
+        {
+          type: 'wt:save-config',
+          patch: { baseUrl: VALID_CONFIG.baseUrl, model: VALID_CONFIG.model },
+          ...(apiKey === undefined ? {} : { apiKey }),
+          expectedConnection: { baseUrl: 'https://stale.example/v1', model: 'old' },
+        },
+        extSender,
+      )
       expect(saved).toMatchObject({ ok: false, error: '接口配置已在其他窗口更改，请重新加载' })
       expect(await translationConfigItem.getValue()).toEqual(before)
       expect(apiKeyStore).toEqual(beforeKey)
@@ -1684,8 +2099,9 @@ describe('配置变更的作废范围', () => {
     const beforeKey = apiKeyStore
     const { reply: pending } = await inFlight('Invalid empty model draft')
     try {
-      expect(await trigger({ type: 'wt:save-config', patch: { model: '' }, apiKey: 'sk-review-valid' }, extSender))
-        .toMatchObject({ ok: false, error: '请先配置模型名称' })
+      expect(
+        await trigger({ type: 'wt:save-config', patch: { model: '' }, apiKey: 'sk-review-valid' }, extSender),
+      ).toMatchObject({ ok: false, error: '请先配置模型名称' })
       expect(await translationConfigItem.getValue()).toEqual(before)
       expect(apiKeyStore).toEqual(beforeKey)
       expect(signals[0]!.aborted).toBe(false)
@@ -1704,7 +2120,10 @@ describe('配置变更的作废范围', () => {
     ['固定词库开关', { type: 'wt:save-config', patch: { disabledDictionaries: ['cursor'] } }],
     ['划词辅助开关', { type: 'wt:save-config', patch: { selectionPopupEnabled: true } }],
     ['流式用量开关', { type: 'wt:save-config', patch: { requestParams: { stream_options: { include_usage: true } } } }],
-    ['连接字段原样重新保存', { type: 'wt:save-config', patch: { baseUrl: VALID_CONFIG.baseUrl, model: VALID_CONFIG.model } }],
+    [
+      '连接字段原样重新保存',
+      { type: 'wt:save-config', patch: { baseUrl: VALID_CONFIG.baseUrl, model: VALID_CONFIG.model } },
+    ],
   ])('无关保存（%s）不中止在途请求，也不清缓存', async (name, message) => {
     const text = `Unrelated ${name}`
     const { reply: pending } = await inFlight(text)
@@ -1718,7 +2137,10 @@ describe('配置变更的作废范围', () => {
 
   it('绕过保存入口的无关写入同样不中止；监听器按新旧值比较', async () => {
     const { reply: pending } = await inFlight('External write')
-    await translationConfigItem.setValue({ ...VALID_CONFIG, autoOrigins: ['https://app.devin.ai', 'https://new.example'] })
+    await translationConfigItem.setValue({
+      ...VALID_CONFIG,
+      autoOrigins: ['https://app.devin.ai', 'https://new.example'],
+    })
     await vi.waitFor(() => expect(signals[0]!.aborted).toBe(false))
     release[0]!()
     expect(await pending).toMatchObject({ ok: true })
@@ -1733,7 +2155,12 @@ describe('配置变更的作废范围', () => {
     expect(await warm).toMatchObject({ ok: true })
     const pending = select('Usage preference active selection')
     await vi.waitFor(() => expect(fetcher).toHaveBeenCalledTimes(2))
-    expect(await trigger({ type: 'wt:save-config', patch: { requestParams: { stream_options: { include_usage: false } } } }, extSender)).toMatchObject({ ok: true })
+    expect(
+      await trigger(
+        { type: 'wt:save-config', patch: { requestParams: { stream_options: { include_usage: false } } } },
+        extSender,
+      ),
+    ).toMatchObject({ ok: true })
     expect(signals[1]!.aborted).toBe(false)
     release[1]!()
     expect(await pending).toMatchObject({ ok: true })
@@ -1748,11 +2175,26 @@ describe('配置变更的作废范围', () => {
     expect(await warm.reply).toMatchObject({ ok: true })
     const page = translateAuto('Page work during profile switch')
     await vi.waitFor(() => expect(fetcher).toHaveBeenCalledTimes(2))
-    const selected = trigger({ type: 'wt:translate', mode: 'selection', texts: ['Selected word'], requestId: 'profile-selection' }, otherSender)
+    const selected = trigger(
+      { type: 'wt:translate', mode: 'selection', texts: ['Selected word'], requestId: 'profile-selection' },
+      otherSender,
+    )
     await vi.waitFor(() => expect(fetcher).toHaveBeenCalledTimes(3))
-    const profile = { id: 'secondary', name: 'Secondary', baseUrl: VALID_CONFIG.baseUrl, model: 'next', apiType: 'chat-completions', temperature: null }
+    const profile = {
+      id: 'secondary',
+      name: 'Secondary',
+      baseUrl: VALID_CONFIG.baseUrl,
+      model: 'next',
+      apiType: 'chat-completions',
+      temperature: null,
+    }
     try {
-      expect(await trigger({ type: 'wt:save-config', patch: { modelProfiles: [profile], selectionProfileId: profile.id } }, extSender)).toMatchObject({ ok: true })
+      expect(
+        await trigger(
+          { type: 'wt:save-config', patch: { modelProfiles: [profile], selectionProfileId: profile.id } },
+          extSender,
+        ),
+      ).toMatchObject({ ok: true })
       expect(signals[1]!.aborted).toBe(false)
       expect(signals[2]!.aborted).toBe(true)
       expect(await selected).toMatchObject({ ok: false, code: 'cancelled' })
@@ -1815,7 +2257,9 @@ describe('配置变更的作废范围', () => {
     const queued = translateAuto('Tab B text', otherSender)
     await vi.waitFor(() => expect(fetcher).toHaveBeenCalledTimes(1))
     await new Promise((resolve) => setTimeout(resolve, 0))
-    expect(await trigger({ type: 'wt:set-site-auto', origin: 'https://other.example', enabled: false }, extSender)).toMatchObject({ ok: true })
+    expect(
+      await trigger({ type: 'wt:set-site-auto', origin: 'https://other.example', enabled: false }, extSender),
+    ).toMatchObject({ ok: true })
     expect(await queued).toMatchObject({ ok: false, code: 'cancelled' })
     expect(signals[0]!.aborted).toBe(false)
     release[0]!()
@@ -1832,10 +2276,12 @@ describe('配置变更的作废范围', () => {
     })
     const { reply: pending } = await inFlight('Scope limit in flight')
     try {
-      expect(await trigger({ type: 'wt:set-site-scope-host', host: 'site0.example', listed: true }, extSender))
-        .toMatchObject({ ok: true })
-      expect(await trigger({ type: 'wt:set-site-scope-host', host: 'extra.example', listed: true }, extSender))
-        .toMatchObject({ ok: false, error: SITE_SCOPE_LIMIT_ERROR })
+      expect(
+        await trigger({ type: 'wt:set-site-scope-host', host: 'site0.example', listed: true }, extSender),
+      ).toMatchObject({ ok: true })
+      expect(
+        await trigger({ type: 'wt:set-site-scope-host', host: 'extra.example', listed: true }, extSender),
+      ).toMatchObject({ ok: false, error: SITE_SCOPE_LIMIT_ERROR })
       expect((await translationConfigItem.getValue()).siteScopeHosts).toEqual(fifty)
       expect(signals[0]!.aborted).toBe(false)
       release[0]!()
@@ -1848,7 +2294,9 @@ describe('配置变更的作废范围', () => {
 
   it('排除本页时立即中止本页请求；排除其他站点不影响', async () => {
     const { reply: pending } = await inFlight('Excluded page text')
-    expect(await trigger({ type: 'wt:save-config', patch: { excludedHosts: ['devin.ai'] } }, extSender)).toMatchObject({ ok: true })
+    expect(await trigger({ type: 'wt:save-config', patch: { excludedHosts: ['devin.ai'] } }, extSender)).toMatchObject({
+      ok: true,
+    })
     expect(signals[0]!.aborted).toBe(true)
     expect(await pending).toMatchObject({ ok: false, code: 'cancelled' })
     expect(await translateAuto('Excluded page text')).toMatchObject({ ok: false, error: '该站点已排除模型处理' })
@@ -1876,9 +2324,16 @@ describe('配置变更的作废范围', () => {
   it.each([true, false])('补丁回归_清缓存完成前新请求等待屏障（%s）', async (cleared) => {
     let releaseClear!: (value: boolean) => void
     let entered!: () => void
-    const gate = new Promise<boolean>((resolve) => { releaseClear = resolve })
-    const started = new Promise<void>((resolve) => { entered = resolve })
-    vi.mocked(clearPersistentTranslations).mockImplementationOnce(async () => { entered(); return gate })
+    const gate = new Promise<boolean>((resolve) => {
+      releaseClear = resolve
+    })
+    const started = new Promise<void>((resolve) => {
+      entered = resolve
+    })
+    vi.mocked(clearPersistentTranslations).mockImplementationOnce(async () => {
+      entered()
+      return gate
+    })
     vi.mocked(readPersistentTranslations).mockClear()
     const clearing = trigger({ type: 'wt:clear-cache' }, extSender)
     let pending: Promise<unknown> | undefined
@@ -1886,7 +2341,9 @@ describe('配置变更的作废范围', () => {
       await started
       pending = translateAuto('New request during cache clear')
       let settled = false
-      void pending.then(() => { settled = true })
+      void pending.then(() => {
+        settled = true
+      })
       await new Promise((resolve) => setTimeout(resolve, 0))
       expect(readPersistentTranslations).not.toHaveBeenCalled()
       expect(fetcher).not.toHaveBeenCalled()
@@ -1942,7 +2399,13 @@ describe('wt:assist 门控', () => {
     ).toMatchObject({ ok: true })
     const assistReply = new Response(
       JSON.stringify({
-        choices: [{ message: { content: JSON.stringify({ decision: 'show', intent: 'translate', translation: '译文', explanation: '' }) } }],
+        choices: [
+          {
+            message: {
+              content: JSON.stringify({ decision: 'show', intent: 'translate', translation: '译文', explanation: '' }),
+            },
+          },
+        ],
       }),
       { status: 200 },
     )
@@ -2062,11 +2525,7 @@ describe('wt:page-context 记忆门控 (R4)', () => {
       ['app.devin.ai', 7],
       ['other.example', 8],
     ] as const) {
-      await recordPageContext(
-        { site, title: `t-${site}`, heading: `h-${site}` },
-        `page-${tab}`,
-        tab,
-      )
+      await recordPageContext({ site, title: `t-${site}`, heading: `h-${site}` }, `page-${tab}`, tab)
     }
     expect((await recentPageContexts('none', -1)).length).toBe(2)
     expect(removedListeners).toHaveLength(2)
@@ -2087,26 +2546,37 @@ describe('单站点排除操作', () => {
     const addB = { type: 'wt:set-site-excluded', host: 'other.example', excluded: true }
     expect(await trigger(addA, extSender)).toMatchObject({ ok: true })
     expect(await trigger({ type: 'wt:page-modes' }, contentSender)).toMatchObject({ ok: true, modes: { auto: false } })
-    expect(await trigger(addB, extSender)).toMatchObject({ ok: true, config: { excludedHosts: ['devin.ai', 'other.example'] } })
+    expect(await trigger(addB, extSender)).toMatchObject({
+      ok: true,
+      config: { excludedHosts: ['devin.ai', 'other.example'] },
+    })
     expect(await trigger({ type: 'wt:page-modes' }, contentSender)).toMatchObject({ ok: true, modes: { auto: false } })
-    expect(await trigger(addA, extSender)).toMatchObject({ ok: true, config: { excludedHosts: ['devin.ai', 'other.example'] } })
-    expect(await trigger({ type: 'wt:set-site-excluded', host: 'other.example', excluded: false }, extSender))
-      .toMatchObject({ ok: true, config: { excludedHosts: ['devin.ai'] } })
+    expect(await trigger(addA, extSender)).toMatchObject({
+      ok: true,
+      config: { excludedHosts: ['devin.ai', 'other.example'] },
+    })
+    expect(
+      await trigger({ type: 'wt:set-site-excluded', host: 'other.example', excluded: false }, extSender),
+    ).toMatchObject({ ok: true, config: { excludedHosts: ['devin.ai'] } })
     expect(await trigger({ type: 'wt:page-modes' }, contentSender)).toMatchObject({ ok: true, modes: { auto: false } })
   })
 
   it('非设置页来源不能调用 set-site-excluded', async () => {
     for (const sender of [contentSender, pageSender]) {
-      expect(await trigger({ type: 'wt:set-site-excluded', host: 'a.example', excluded: true }, sender))
-        .toMatchObject({ ok: false, error: '无权访问' })
+      expect(await trigger({ type: 'wt:set-site-excluded', host: 'a.example', excluded: true }, sender)).toMatchObject({
+        ok: false,
+        error: '无权访问',
+      })
     }
   })
 
   it('无效主机报错误且不改变配置', async () => {
     await translationConfigItem.setValue(VALID_CONFIG)
     for (const host of ['ftp://x.example/', 'https://user:pw@evil.example/']) {
-      expect(await trigger({ type: 'wt:set-site-excluded', host, excluded: true }, extSender))
-        .toMatchObject({ ok: false, error: '排除网站地址无效' })
+      expect(await trigger({ type: 'wt:set-site-excluded', host, excluded: true }, extSender)).toMatchObject({
+        ok: false,
+        error: '排除网站地址无效',
+      })
     }
     expect((await translationConfigItem.getValue()).excludedHosts).toEqual(VALID_CONFIG.excludedHosts)
   })
@@ -2114,14 +2584,18 @@ describe('单站点排除操作', () => {
   it('最多 50 个排除网站', async () => {
     const fifty = Array.from({ length: 50 }, (_, i) => `site${i}.example`)
     await translationConfigItem.setValue({ ...VALID_CONFIG, excludedHosts: fifty })
-    expect(await trigger({ type: 'wt:set-site-excluded', host: 'extra.example', excluded: true }, extSender))
-      .toMatchObject({ ok: false, error: '排除网站最多 50 个' })
-    expect(await trigger({ type: 'wt:set-site-excluded', host: 'site0.example', excluded: true }, extSender))
-      .toMatchObject({ ok: true })
-    expect(await trigger({ type: 'wt:set-site-excluded', host: 'site0.example', excluded: false }, extSender))
-      .toMatchObject({ ok: true })
-    expect(await trigger({ type: 'wt:set-site-excluded', host: 'extra.example', excluded: true }, extSender))
-      .toMatchObject({ ok: true })
+    expect(
+      await trigger({ type: 'wt:set-site-excluded', host: 'extra.example', excluded: true }, extSender),
+    ).toMatchObject({ ok: false, error: '排除网站最多 50 个' })
+    expect(
+      await trigger({ type: 'wt:set-site-excluded', host: 'site0.example', excluded: true }, extSender),
+    ).toMatchObject({ ok: true })
+    expect(
+      await trigger({ type: 'wt:set-site-excluded', host: 'site0.example', excluded: false }, extSender),
+    ).toMatchObject({ ok: true })
+    expect(
+      await trigger({ type: 'wt:set-site-excluded', host: 'extra.example', excluded: true }, extSender),
+    ).toMatchObject({ ok: true })
   })
 
   it('拒绝缺 host、空 host、超长 host、非字符串 host 和非布尔 excluded', () => {
@@ -2135,7 +2609,10 @@ describe('单站点排除操作', () => {
 
   it('两个排除操作同时排队时从最新状态合并', async () => {
     const other = { ...contentSender, tab: { id: 8 }, url: 'https://other.example/page' }
-    await translationConfigItem.setValue({ ...VALID_CONFIG, autoOrigins: ['https://app.devin.ai', 'https://other.example'] })
+    await translationConfigItem.setValue({
+      ...VALID_CONFIG,
+      autoOrigins: ['https://app.devin.ai', 'https://other.example'],
+    })
     for (const sender of [contentSender, other]) {
       expect(await trigger({ type: 'wt:page-modes' }, sender)).toMatchObject({ ok: true, modes: { auto: true } })
     }
@@ -2181,7 +2658,10 @@ describe('单站点排除操作', () => {
 
 describe('wt:page-modes 词典 fixedEntries', () => {
   it('devin 主机命中内置词典：fixed=true 且带词条', async () => {
-    const reply = await trigger({ type: 'wt:page-modes' }, contentSender) as { ok: boolean; modes?: { fixed: boolean; fixedEntries?: Record<string, string> } }
+    const reply = (await trigger({ type: 'wt:page-modes' }, contentSender)) as {
+      ok: boolean
+      modes?: { fixed: boolean; fixedEntries?: Record<string, string> }
+    }
     expect(reply.ok).toBe(true)
     expect(reply.modes?.fixed).toBe(true)
     expect(reply.modes?.fixedEntries?.['Settings']).toBe('设置')
@@ -2190,7 +2670,10 @@ describe('wt:page-modes 词典 fixedEntries', () => {
 
   it('禁用 devin 词典后 fixed=false 且无 fixedEntries', async () => {
     await translationConfigItem.setValue({ ...VALID_CONFIG, disabledDictionaries: ['devin'] })
-    const reply = await trigger({ type: 'wt:page-modes' }, contentSender) as { ok: boolean; modes?: { fixed: boolean; fixedEntries?: Record<string, string> } }
+    const reply = (await trigger({ type: 'wt:page-modes' }, contentSender)) as {
+      ok: boolean
+      modes?: { fixed: boolean; fixedEntries?: Record<string, string> }
+    }
     expect(reply.modes?.fixed).toBe(false)
     expect(reply.modes?.fixedEntries).toBeUndefined()
   })
@@ -2199,7 +2682,10 @@ describe('wt:page-modes 词典 fixedEntries', () => {
     await customDictionariesItem.setValue([
       { id: 'custom:d12345', label: 'T', hosts: ['devin.ai'], entries: { Settings: '自定义设置' }, enabled: true },
     ])
-    const reply = await trigger({ type: 'wt:page-modes' }, contentSender) as { ok: boolean; modes?: { fixed: boolean; fixedEntries?: Record<string, string> } }
+    const reply = (await trigger({ type: 'wt:page-modes' }, contentSender)) as {
+      ok: boolean
+      modes?: { fixed: boolean; fixedEntries?: Record<string, string> }
+    }
     expect(reply.modes?.fixed).toBe(true)
     expect(reply.modes?.fixedEntries?.['Settings']).toBe('自定义设置')
     await customDictionariesItem.setValue([])
@@ -2207,7 +2693,10 @@ describe('wt:page-modes 词典 fixedEntries', () => {
 
   it('en 目标且无自定义词典时 fixed=false', async () => {
     await translationConfigItem.setValue({ ...VALID_CONFIG, targetLanguage: 'en' })
-    const reply = await trigger({ type: 'wt:page-modes' }, contentSender) as { ok: boolean; modes?: { fixed: boolean; fixedEntries?: Record<string, string> } }
+    const reply = (await trigger({ type: 'wt:page-modes' }, contentSender)) as {
+      ok: boolean
+      modes?: { fixed: boolean; fixedEntries?: Record<string, string> }
+    }
     expect(reply.modes?.fixed).toBe(false)
     expect(reply.modes?.fixedEntries).toBeUndefined()
   })
@@ -2227,7 +2716,8 @@ describe('wt:page-modes 词典加载门控', () => {
       const site = { host: 'app.devin.ai', slot: 'reading' } as const
       await recordLanguageUse('ja', site)
       expect(await pageModes()).toMatchObject({
-        ok: true, modes: { fixed: true, readingLanguage: 'ja', fixedEntries: { Settings: '設定' } },
+        ok: true,
+        modes: { fixed: true, readingLanguage: 'ja', fixedEntries: { Settings: '設定' } },
       })
       expect(read).not.toHaveBeenCalled()
       await recordLanguageUse('zh-TW', site)
@@ -2239,10 +2729,7 @@ describe('wt:page-modes 词典加载门控', () => {
   })
 
   it('save-config targetLanguage=ja 真实保存并下发日语词条', async () => {
-    const save = await trigger(
-      { type: 'wt:save-config', patch: { targetLanguage: 'ja' } },
-      extSender,
-    )
+    const save = await trigger({ type: 'wt:save-config', patch: { targetLanguage: 'ja' } }, extSender)
     expect(save).toMatchObject({ ok: true })
     expect((save as { config?: { targetLanguage?: string } }).config?.targetLanguage).toBe('ja')
     expect((await translationConfigItem.getValue()).targetLanguage).toBe('ja')
@@ -2251,16 +2738,16 @@ describe('wt:page-modes 词典加载门控', () => {
     expect((await translationConfigItem.getValue()).sourceLanguage).toBe('ja')
     const reply = await trigger({ type: 'wt:page-modes' }, contentSender)
     expect(reply).toMatchObject({ ok: true })
-    expect((reply as { modes?: { fixedEntries?: Record<string, string> } }).modes?.fixedEntries?.['Settings']).toBe('設定')
+    expect((reply as { modes?: { fixedEntries?: Record<string, string> } }).modes?.fixedEntries?.['Settings']).toBe(
+      '設定',
+    )
     expect(vi.mocked(mergeFixedEntries).mock.calls.length).toBeGreaterThan(0)
   })
 
   it.each(['permission', 'master'])('%s 不允许时 page-modes 不调用 loader', async (mode) => {
     await translationConfigItem.setValue(DEFAULT_TRANSLATION_CONFIG)
     await settingsItem.setValue({ ...DEFAULT_SETTINGS, enabled: mode === 'permission' })
-    vi.spyOn(fakeBrowser.permissions, 'contains').mockImplementation(
-      async () => mode !== 'permission',
-    )
+    vi.spyOn(fakeBrowser.permissions, 'contains').mockImplementation(async () => mode !== 'permission')
     vi.mocked(mergeFixedEntries).mockClear()
     const reply = await trigger({ type: 'wt:page-modes' }, contentSender)
     expect(reply).toMatchObject({ ok: true })
@@ -2280,10 +2767,14 @@ describe('右键菜单语言', () => {
       await settingsItem.setValue({ ...DEFAULT_SETTINGS, uiLanguage: language })
       await vi.waitFor(() => {
         expect(update).toHaveBeenCalledWith('wt-selection', {
-          title: selection, contexts: ['selection'], documentUrlPatterns: ['http://*/*', 'https://*/*'],
+          title: selection,
+          contexts: ['selection'],
+          documentUrlPatterns: ['http://*/*', 'https://*/*'],
         })
         expect(update).toHaveBeenCalledWith('wt-page', {
-          title: page, contexts: ['page', 'link', 'image'], documentUrlPatterns: ['http://*/*', 'https://*/*'],
+          title: page,
+          contexts: ['page', 'link', 'image'],
+          documentUrlPatterns: ['http://*/*', 'https://*/*'],
         })
       })
     }
@@ -2303,23 +2794,29 @@ describe('网站运行范围', () => {
 
   it('非设置页不能改名单', async () => {
     for (const sender of [contentSender, pageSender]) {
-      expect(await trigger({ type: 'wt:set-site-scope-host', host: 'a.example', listed: true }, sender))
-        .toMatchObject({ ok: false, error: '无权访问' })
+      expect(await trigger({ type: 'wt:set-site-scope-host', host: 'a.example', listed: true }, sender)).toMatchObject({
+        ok: false,
+        error: '无权访问',
+      })
     }
   })
 
   it('添加、删除、非法地址和 50 个上限', async () => {
     await translationConfigItem.setValue(VALID_CONFIG)
-    expect(await trigger({ type: 'wt:set-site-scope-host', host: 'https://Docs.Example/path', listed: true }, extSender))
-      .toMatchObject({ ok: true, config: { siteScopeHosts: ['docs.example'] } })
-    expect(await trigger({ type: 'wt:set-site-scope-host', host: 'docs.example', listed: false }, extSender))
-      .toMatchObject({ ok: true, config: { siteScopeHosts: [] } })
-    expect(await trigger({ type: 'wt:set-site-scope-host', host: 'ftp://x.example/', listed: true }, extSender))
-      .toMatchObject({ ok: false, error: SITE_SCOPE_INVALID_ERROR })
+    expect(
+      await trigger({ type: 'wt:set-site-scope-host', host: 'https://Docs.Example/path', listed: true }, extSender),
+    ).toMatchObject({ ok: true, config: { siteScopeHosts: ['docs.example'] } })
+    expect(
+      await trigger({ type: 'wt:set-site-scope-host', host: 'docs.example', listed: false }, extSender),
+    ).toMatchObject({ ok: true, config: { siteScopeHosts: [] } })
+    expect(
+      await trigger({ type: 'wt:set-site-scope-host', host: 'ftp://x.example/', listed: true }, extSender),
+    ).toMatchObject({ ok: false, error: SITE_SCOPE_INVALID_ERROR })
     const fifty = Array.from({ length: 50 }, (_, i) => `site${i}.example`)
     await translationConfigItem.setValue({ ...VALID_CONFIG, siteScopeHosts: fifty })
-    expect(await trigger({ type: 'wt:set-site-scope-host', host: 'extra.example', listed: true }, extSender))
-      .toMatchObject({ ok: false, error: SITE_SCOPE_LIMIT_ERROR })
+    expect(
+      await trigger({ type: 'wt:set-site-scope-host', host: 'extra.example', listed: true }, extSender),
+    ).toMatchObject({ ok: false, error: SITE_SCOPE_LIMIT_ERROR })
     expect((await translationConfigItem.getValue()).siteScopeHosts).toEqual(fifty)
   })
 
@@ -2330,23 +2827,35 @@ describe('网站运行范围', () => {
       selectionPopupEnabled: true,
       proactiveAssistEnabled: true,
     })
-    expect(await trigger({
-      type: 'wt:page-context',
-      pageId: 'scope-clue',
-      page: { site: 'app.devin.ai', title: 'SCOPE_CONTEXT_TITLE', heading: 'h' },
-    }, contentSender)).toMatchObject({ ok: true })
+    expect(
+      await trigger(
+        {
+          type: 'wt:page-context',
+          pageId: 'scope-clue',
+          page: { site: 'app.devin.ai', title: 'SCOPE_CONTEXT_TITLE', heading: 'h' },
+        },
+        contentSender,
+      ),
+    ).toMatchObject({ ok: true })
     expect(JSON.stringify(await fakeBrowser.storage.session.get('wtReadingContext'))).toContain('SCOPE_CONTEXT_TITLE')
     const saved = await trigger({ type: 'wt:save-config', patch: { siteScopeMode: 'include' } }, extSender)
     expect(saved).toMatchObject({ ok: true, config: { siteScopeMode: 'include' } })
     expect((await fakeBrowser.storage.session.get('wtReadingContext')).wtReadingContext).toBeUndefined()
 
-    expect(await trigger({
-      type: 'wt:page-context',
-      pageId: 'scope-clue-2',
-      page: { site: 'app.devin.ai', title: 'SCOPE_CONTEXT_AGAIN', heading: 'h' },
-    }, contentSender)).toMatchObject({ ok: false, error: SITE_SCOPE_BLOCKED_ERROR })
+    expect(
+      await trigger(
+        {
+          type: 'wt:page-context',
+          pageId: 'scope-clue-2',
+          page: { site: 'app.devin.ai', title: 'SCOPE_CONTEXT_AGAIN', heading: 'h' },
+        },
+        contentSender,
+      ),
+    ).toMatchObject({ ok: false, error: SITE_SCOPE_BLOCKED_ERROR })
 
-    const remove = vi.spyOn(fakeBrowser.storage.session, 'remove').mockRejectedValueOnce(new Error('synthetic storage failure'))
+    const remove = vi
+      .spyOn(fakeBrowser.storage.session, 'remove')
+      .mockRejectedValueOnce(new Error('synthetic storage failure'))
     try {
       const warned = await trigger({ type: 'wt:set-site-scope-host', host: 'extra.example', listed: true }, extSender)
       expect(warned).toMatchObject({
@@ -2388,8 +2897,10 @@ describe('网站运行范围', () => {
       siteScopeHosts: [],
     })
     const fetcher = vi.spyOn(globalThis, 'fetch')
-    expect(await trigger({ type: 'wt:translate', mode: 'selection', texts: ['Hello'] }, contentSender))
-      .toMatchObject({ ok: false, error: SITE_SCOPE_BLOCKED_ERROR })
+    expect(await trigger({ type: 'wt:translate', mode: 'selection', texts: ['Hello'] }, contentSender)).toMatchObject({
+      ok: false,
+      error: SITE_SCOPE_BLOCKED_ERROR,
+    })
     expect(fetcher).not.toHaveBeenCalled()
   })
 
@@ -2415,13 +2926,27 @@ describe('网站运行范围', () => {
       siteScopeMode: 'include',
       siteScopeHosts: [],
     })
-    expect(await trigger({
-      type: 'wt:set-site-auto', origin: 'https://app.devin.ai', enabled: true,
-    }, extSender)).toMatchObject({ ok: false, error: SITE_SCOPE_BLOCKED_ERROR })
+    expect(
+      await trigger(
+        {
+          type: 'wt:set-site-auto',
+          origin: 'https://app.devin.ai',
+          enabled: true,
+        },
+        extSender,
+      ),
+    ).toMatchObject({ ok: false, error: SITE_SCOPE_BLOCKED_ERROR })
     expect((await translationConfigItem.getValue()).autoOrigins).toEqual(['https://app.devin.ai'])
-    expect(await trigger({
-      type: 'wt:set-site-auto', origin: 'https://app.devin.ai', enabled: false,
-    }, extSender)).toMatchObject({ ok: true, config: { autoOrigins: [] } })
+    expect(
+      await trigger(
+        {
+          type: 'wt:set-site-auto',
+          origin: 'https://app.devin.ai',
+          enabled: false,
+        },
+        extSender,
+      ),
+    ).toMatchObject({ ok: true, config: { autoOrigins: [] } })
   })
 
   it('两个范围添加同时排队时都保留，删除后旧窗口再加成功', async () => {
@@ -2463,10 +2988,12 @@ describe('网站运行范围', () => {
       await Promise.allSettled([first, second])
       writer.mockRestore()
     }
-    expect(await trigger({ type: 'wt:set-site-scope-host', host: 'docs.example', listed: false }, extSender))
-      .toMatchObject({ ok: true, config: { siteScopeHosts: ['other.example'] } })
-    expect(await trigger({ type: 'wt:set-site-scope-host', host: 'docs.example', listed: true }, extSender))
-      .toMatchObject({ ok: true, config: { siteScopeHosts: ['other.example', 'docs.example'] } })
+    expect(
+      await trigger({ type: 'wt:set-site-scope-host', host: 'docs.example', listed: false }, extSender),
+    ).toMatchObject({ ok: true, config: { siteScopeHosts: ['other.example'] } })
+    expect(
+      await trigger({ type: 'wt:set-site-scope-host', host: 'docs.example', listed: true }, extSender),
+    ).toMatchObject({ ok: true, config: { siteScopeHosts: ['other.example', 'docs.example'] } })
   })
 })
 
@@ -2512,12 +3039,9 @@ describe('选择工具栏配置与门控', () => {
       ok: true,
       config: { selectionPopupEnabled: true, selectionToolbarEnabled: true, proactiveAssistEnabled: false },
     })
-    expect(
-      await trigger(
-        { type: 'wt:save-config', patch: { proactiveAssistEnabled: true } },
-        extSender,
-      ),
-    ).toMatchObject({ ok: false, error: '需先开启划词辅助并配置模型' })
+    expect(await trigger({ type: 'wt:save-config', patch: { proactiveAssistEnabled: true } }, extSender)).toMatchObject(
+      { ok: false, error: '需先开启划词辅助并配置模型' },
+    )
   })
 
   it('工具栏模式下拒绝无意图的划词辅助和回读，允许显式释义', async () => {
@@ -2540,8 +3064,10 @@ describe('选择工具栏配置与门控', () => {
       ),
     ).toMatchObject({ ok: true })
     const fetcher = vi.spyOn(globalThis, 'fetch')
-    expect(await trigger({ type: 'wt:assist', requestId: 'r1', input: INPUT }, contentSender))
-      .toMatchObject({ ok: false, error: '未开启相应阅读辅助' })
+    expect(await trigger({ type: 'wt:assist', requestId: 'r1', input: INPUT }, contentSender)).toMatchObject({
+      ok: false,
+      error: '未开启相应阅读辅助',
+    })
     expect(
       await trigger(
         {
@@ -2560,9 +3086,13 @@ describe('选择工具栏配置与门控', () => {
     ).toMatchObject({ ok: false, error: '未开启主动阅读提示' })
     const assistReply = new Response(
       JSON.stringify({
-        choices: [{
-          message: { content: JSON.stringify({ decision: 'show', intent: 'define', translation: '', explanation: '定义' }) },
-        }],
+        choices: [
+          {
+            message: {
+              content: JSON.stringify({ decision: 'show', intent: 'define', translation: '', explanation: '定义' }),
+            },
+          },
+        ],
       }),
       { status: 200 },
     )
@@ -2621,14 +3151,15 @@ describe('悬浮入口桥接', () => {
   })
 
   it('总开关、范围、排除、敏感页、权限和浮钮关闭都挡住且无副作用', async () => {
-    const cases: Array<{ patch?: Record<string, unknown>; sender?: object; permission?: boolean; enabled?: boolean }> = [
-      { enabled: false },
-      { patch: { siteScopeMode: 'include', siteScopeHosts: ['other.example'] } },
-      { patch: { excludedHosts: ['app.devin.ai'] } },
-      { sender: { ...contentSender, url: 'https://app.devin.ai/settings/tokens' } },
-      { permission: false },
-      { patch: { floatingButtonEnabled: false } },
-    ]
+    const cases: Array<{ patch?: Record<string, unknown>; sender?: object; permission?: boolean; enabled?: boolean }> =
+      [
+        { enabled: false },
+        { patch: { siteScopeMode: 'include', siteScopeHosts: ['other.example'] } },
+        { patch: { excludedHosts: ['app.devin.ai'] } },
+        { sender: { ...contentSender, url: 'https://app.devin.ai/settings/tokens' } },
+        { permission: false },
+        { patch: { floatingButtonEnabled: false } },
+      ]
     for (const item of cases) {
       fakeBrowser.reset()
       extSender.id = fakeBrowser.runtime.id
@@ -2679,11 +3210,16 @@ describe('悬浮入口桥接', () => {
 
   it('current-site-auto 忽略伪造 origin，只保存 sender 的站点', async () => {
     await translationConfigItem.setValue({ ...VALID_CONFIG, floatingButtonEnabled: true, autoOrigins: [] })
-    expect(await trigger({
-      type: 'wt:current-site-auto',
-      enabled: true,
-      origin: 'https://evil.example',
-    }, contentSender)).toEqual({ ok: true })
+    expect(
+      await trigger(
+        {
+          type: 'wt:current-site-auto',
+          enabled: true,
+          origin: 'https://evil.example',
+        },
+        contentSender,
+      ),
+    ).toEqual({ ok: true })
     expect(await trigger({ type: 'wt:get-config' }, extSender)).toMatchObject({
       ok: true,
       config: { autoOrigins: ['https://app.devin.ai'] },
@@ -2710,11 +3246,14 @@ describe('悬浮入口桥接', () => {
     let second: Promise<unknown> | undefined
     try {
       await entered
-      second = trigger({
-        type: 'wt:current-site-auto',
-        enabled: true,
-        origin: 'https://evil.example',
-      }, contentSender)
+      second = trigger(
+        {
+          type: 'wt:current-site-auto',
+          enabled: true,
+          origin: 'https://evil.example',
+        },
+        contentSender,
+      )
       releaseWrite()
       expect(await first).toMatchObject({ ok: true })
       expect(await second).toMatchObject({ ok: false, error: SITE_SCOPE_BLOCKED_ERROR })
@@ -2900,7 +3439,9 @@ describe('浏览器快捷键', () => {
       commandTrigger!('toggle-page-translation', { id: 7, url: contentSender.url } as never)
       await new Promise((resolve) => setTimeout(resolve, 10))
       // 关总开关时后台会向标签页发 wt:stop，那是设置监听的职责，不属于快捷键路径
-      const shortcutMessages = send.mock.calls.map((call) => call[1] as { type: string }).filter((message) => message.type !== 'wt:stop')
+      const shortcutMessages = send.mock.calls
+        .map((call) => call[1] as { type: string })
+        .filter((message) => message.type !== 'wt:stop')
       expect(shortcutMessages, JSON.stringify(item)).toEqual([])
     }
   })
@@ -2935,10 +3476,7 @@ describe('浏览器快捷键', () => {
     })
     commandTrigger!('toggle-page-translation', { id: 7, url: contentSender.url } as never)
     await vi.waitFor(() => expect(calls).toHaveLength(2))
-    expect(calls).toEqual([
-      { type: 'wt:status' },
-      { type: 'wt:page-action', action: 'resume', url: contentSender.url },
-    ])
+    expect(calls).toEqual([{ type: 'wt:status' }, { type: 'wt:page-action', action: 'resume', url: contentSender.url }])
   })
 
   it('GitHub 页 legacy.active=true 且 generic 空时先 wt:page-action restore 再 gcn:page-translation restore', async () => {
@@ -2973,10 +3511,7 @@ describe('浏览器快捷键', () => {
     })
     commandTrigger!('toggle-page-translation', { id: 7, url: githubUrl } as never)
     await new Promise((resolve) => setTimeout(resolve, 10))
-    expect(calls).toEqual([
-      { type: 'wt:status' },
-      { type: 'gcn:page-translation', action: 'status', url: githubUrl },
-    ])
+    expect(calls).toEqual([{ type: 'wt:status' }, { type: 'gcn:page-translation', action: 'status', url: githubUrl }])
   })
 
   it('GitHub 页只有词典脚本时，Alt+T 跳过通用引擎直接恢复 GitHub 词典', async () => {
@@ -2987,7 +3522,9 @@ describe('浏览器快捷键', () => {
       calls.push(message)
       const typed = message as { type: string; action?: string }
       if (typed.type === 'gcn:page-translation') {
-        return typed.action === 'status' ? { ok: true, active: true, paused: false } : { ok: true, active: false, paused: true }
+        return typed.action === 'status'
+          ? { ok: true, active: true, paused: false }
+          : { ok: true, active: false, paused: true }
       }
       throw new Error('Could not establish connection. Receiving end does not exist.')
     })
@@ -3033,11 +3570,13 @@ describe('浏览器快捷键', () => {
       if (opts.target?.documentIds !== undefined) {
         return [{ frameId: 0, documentId: 'doc-top', result: contentSender.url }]
       }
-      return [{
-        frameId: 0,
-        documentId: 'doc-top',
-        result: { url: contentSender.url, focused: true, text: selectionReply, frameFocused: false },
-      }]
+      return [
+        {
+          frameId: 0,
+          documentId: 'doc-top',
+          result: { url: contentSender.url, focused: true, text: selectionReply, frameFocused: false },
+        },
+      ]
     }) as never)
     const sent: Array<{ message: unknown; options: unknown }> = []
     vi.spyOn(fakeBrowser.tabs, 'sendMessage').mockImplementation(async (_tabId, message, options) => {
@@ -3087,7 +3626,11 @@ describe('浏览器快捷键', () => {
     )
 
     sent.length = 0
-    commandTrigger!('translate-selection', { id: contentSender.tab.id, url: contentSender.url, incognito: true } as never)
+    commandTrigger!('translate-selection', {
+      id: contentSender.tab.id,
+      url: contentSender.url,
+      incognito: true,
+    } as never)
     await new Promise((resolve) => setTimeout(resolve, 10))
     expect(sent).toEqual([])
   })
@@ -3098,7 +3641,7 @@ describe('浏览器快捷键', () => {
     const send = vi.spyOn(fakeBrowser.tabs, 'sendMessage')
     const open = vi.spyOn(fakeBrowser.windows, 'create')
     commandTrigger!('translate-input', { id: contentSender.tab.id, url: contentSender.url } as never)
-    await new Promise(resolve => setTimeout(resolve, 20))
+    await new Promise((resolve) => setTimeout(resolve, 20))
     expect(inject).not.toHaveBeenCalled()
     expect(send).not.toHaveBeenCalled()
     expect(open).not.toHaveBeenCalled()
@@ -3110,11 +3653,16 @@ describe('浏览器快捷键', () => {
       selectionPopupEnabled: true,
       proactiveAssistEnabled: true,
     })
-    expect(await trigger({
-      type: 'wt:page-context',
-      pageId: 'recent-page',
-      page: { site: 'app.devin.ai', title: 'RECENT_TOP_MARKER', heading: 'Recent heading' },
-    }, contentSender)).toMatchObject({ ok: true })
+    expect(
+      await trigger(
+        {
+          type: 'wt:page-context',
+          pageId: 'recent-page',
+          page: { site: 'app.devin.ai', title: 'RECENT_TOP_MARKER', heading: 'Recent heading' },
+        },
+        contentSender,
+      ),
+    ).toMatchObject({ ok: true })
 
     const frameUrl = 'https://docs.example/embed/guide'
     vi.spyOn(fakeBrowser.scripting, 'executeScript').mockImplementation((async (opts: {
@@ -3129,9 +3677,26 @@ describe('浏览器快捷键', () => {
         ]
       }
       return [
-        { frameId: 0, documentId: 'doc-top', result: { url: contentSender.url, focused: false, text: '', frameFocused: true } },
-        { frameId: 1, documentId: 'doc-sibling', result: { url: 'https://sibling.example/a', focused: false, text: 'Unfocused sibling text', frameFocused: false } },
-        { frameId: 2, documentId: 'doc-sub', result: { url: frameUrl, focused: true, text: 'Focused iframe text', frameFocused: false } },
+        {
+          frameId: 0,
+          documentId: 'doc-top',
+          result: { url: contentSender.url, focused: false, text: '', frameFocused: true },
+        },
+        {
+          frameId: 1,
+          documentId: 'doc-sibling',
+          result: {
+            url: 'https://sibling.example/a',
+            focused: false,
+            text: 'Unfocused sibling text',
+            frameFocused: false,
+          },
+        },
+        {
+          frameId: 2,
+          documentId: 'doc-sub',
+          result: { url: frameUrl, focused: true, text: 'Focused iframe text', frameFocused: false },
+        },
       ]
     }) as never)
     const sent: Array<{ message: unknown; options: unknown }> = []
@@ -3148,14 +3713,17 @@ describe('浏览器快捷键', () => {
     expect(sent[0]?.options).toEqual({ frameId: 0, documentId: 'doc-top' })
 
     const fetcher = vi.spyOn(globalThis, 'fetch').mockImplementation(async () => completionReply(['子框架译文']))
-    const reply = await trigger({
-      type: 'wt:translate',
-      mode: 'selection',
-      texts: ['Focused iframe text'],
-      manualSelectionId: shown.manualSelectionId,
-      pageId: 'top-page',
-      page: { site: 'app.devin.ai', title: 'TOP_TITLE_MARKER', heading: 'TOP_HEADING_MARKER' },
-    }, contentSender)
+    const reply = await trigger(
+      {
+        type: 'wt:translate',
+        mode: 'selection',
+        texts: ['Focused iframe text'],
+        manualSelectionId: shown.manualSelectionId,
+        pageId: 'top-page',
+        page: { site: 'app.devin.ai', title: 'TOP_TITLE_MARKER', heading: 'TOP_HEADING_MARKER' },
+      },
+      contentSender,
+    )
     expect(reply).toMatchObject({ ok: true, texts: ['子框架译文'] })
     expect(fetcher).toHaveBeenCalledTimes(1)
     const body = JSON.parse(fetcher.mock.calls[0]![1]!.body as string) as { messages: { content: string }[] }
@@ -3185,7 +3753,13 @@ describe('浏览器快捷键', () => {
     }) => {
       if (opts.files !== undefined) return []
       if (opts.target?.allFrames === true) throw new Error('Cannot access contents of the page')
-      return [{ frameId: 0, documentId: 'doc-top', result: { url: contentSender.url, focused: false, text: '', frameFocused: true } }]
+      return [
+        {
+          frameId: 0,
+          documentId: 'doc-top',
+          result: { url: contentSender.url, focused: false, text: '', frameFocused: true },
+        },
+      ]
     }) as never)
     commandTrigger!('translate-selection', { id: contentSender.tab.id, url: contentSender.url } as never)
     await vi.waitFor(() => expect(sent).toHaveLength(1))
@@ -3217,12 +3791,27 @@ describe('浏览器快捷键', () => {
       }) => {
         if (opts.files !== undefined) return []
         return [
-          { frameId: 0, documentId: 'doc-top', result: { url: contentSender.url, focused: false, text: '', frameFocused: true } },
-          { frameId: 4, documentId: 'doc-sub-4', result: { url: frameUrl, focused: true, text: 'Frame text', frameFocused: false } },
+          {
+            frameId: 0,
+            documentId: 'doc-top',
+            result: { url: contentSender.url, focused: false, text: '', frameFocused: true },
+          },
+          {
+            frameId: 4,
+            documentId: 'doc-sub-4',
+            result: { url: frameUrl, focused: true, text: 'Frame text', frameFocused: false },
+          },
         ]
       }) as never)
       menuClick!(
-        { menuItemId: 'wt-selection', selectionText: 'Frame text', pageUrl: contentSender.url, frameUrl, frameId: 4, editable: false },
+        {
+          menuItemId: 'wt-selection',
+          selectionText: 'Frame text',
+          pageUrl: contentSender.url,
+          frameUrl,
+          frameId: 4,
+          editable: false,
+        },
         { id: contentSender.tab.id, url: contentSender.url } as never,
       )
       await vi.waitFor(() => expect(sent).toHaveLength(1))
@@ -3254,24 +3843,44 @@ describe('浏览器快捷键', () => {
         ]
       }
       return [
-        { frameId: 0, documentId: 'doc-top', result: { url: contentSender.url, focused: false, text: '', frameFocused: true } },
-        { frameId: 3, documentId: 'doc-same', result: { url: sameOriginFrame, focused: true, text: 'Same origin frame text', frameFocused: false } },
+        {
+          frameId: 0,
+          documentId: 'doc-top',
+          result: { url: contentSender.url, focused: false, text: '', frameFocused: true },
+        },
+        {
+          frameId: 3,
+          documentId: 'doc-same',
+          result: { url: sameOriginFrame, focused: true, text: 'Same origin frame text', frameFocused: false },
+        },
       ]
     }) as never)
     menuClick!(
-      { menuItemId: 'wt-selection', selectionText: 'Same origin frame text', pageUrl: contentSender.url, frameUrl: sameOriginFrame, frameId: 3, editable: false },
+      {
+        menuItemId: 'wt-selection',
+        selectionText: 'Same origin frame text',
+        pageUrl: contentSender.url,
+        frameUrl: sameOriginFrame,
+        frameId: 3,
+        editable: false,
+      },
       { id: contentSender.tab.id, url: contentSender.url } as never,
     )
     await vi.waitFor(() => expect(sent).toHaveLength(1))
     const okMsg = sent[0]?.message as { text: string; manualSelectionId: string }
     expect(okMsg.text).toBe('Same origin frame text')
     expect(typeof okMsg.manualSelectionId).toBe('string')
-    expect(await trigger({
-      type: 'wt:translate',
-      mode: 'selection',
-      texts: ['Same origin frame text'],
-      manualSelectionId: okMsg.manualSelectionId,
-    }, contentSender)).toMatchObject({ ok: true, texts: ['译文'] })
+    expect(
+      await trigger(
+        {
+          type: 'wt:translate',
+          mode: 'selection',
+          texts: ['Same origin frame text'],
+          manualSelectionId: okMsg.manualSelectionId,
+        },
+        contentSender,
+      ),
+    ).toMatchObject({ ok: true, texts: ['译文'] })
     expect(fetcher).toHaveBeenCalledTimes(1)
   })
 
@@ -3311,7 +3920,13 @@ describe('浏览器快捷键', () => {
           ? [{ frameId: 0, documentId: topDocId, result: contentSender.url }]
           : []
       }
-      return [{ frameId: 0, documentId: 'doc-top-1', result: { url: contentSender.url, focused: true, text: 'Reloaded text', frameFocused: false } }]
+      return [
+        {
+          frameId: 0,
+          documentId: 'doc-top-1',
+          result: { url: contentSender.url, focused: true, text: 'Reloaded text', frameFocused: false },
+        },
+      ]
     }) as never)
     commandTrigger!('translate-selection', { id: contentSender.tab.id, url: contentSender.url } as never)
     await vi.waitFor(() => expect(verified).toBe(true))
@@ -3322,12 +3937,17 @@ describe('浏览器快捷键', () => {
     expect(sent).toEqual([])
 
     // 2. 携带不存在/失效的 manualSelectionId 时，即使顶层拥有完整权限也返回 cancelled，绝不按普通 selection 回退发送
-    expect(await trigger({
-      type: 'wt:translate',
-      mode: 'selection',
-      texts: ['Normal looking text'],
-      manualSelectionId: 'expired-or-forged-ticket',
-    }, contentSender)).toMatchObject({ ok: false, code: 'cancelled' })
+    expect(
+      await trigger(
+        {
+          type: 'wt:translate',
+          mode: 'selection',
+          texts: ['Normal looking text'],
+          manualSelectionId: 'expired-or-forged-ticket',
+        },
+        contentSender,
+      ),
+    ).toMatchObject({ ok: false, code: 'cancelled' })
     expect(fetcher).not.toHaveBeenCalled()
 
     // 3. 排队阶段（queued phase）源 frame 导航/被删，或顶层同 URL 重载为新 documentId：零模型请求
@@ -3353,8 +3973,16 @@ describe('浏览器快捷键', () => {
           return results
         }
         return [
-          { frameId: 0, documentId: liveTopDoc, result: { url: contentSender.url, focused: false, text: '', frameFocused: true } },
-          { frameId: 2, documentId: liveSourceDoc!, result: { url: liveSourceUrl, focused: true, text: `Queued text ${raceMode}`, frameFocused: false } },
+          {
+            frameId: 0,
+            documentId: liveTopDoc,
+            result: { url: contentSender.url, focused: false, text: '', frameFocused: true },
+          },
+          {
+            frameId: 2,
+            documentId: liveSourceDoc!,
+            result: { url: liveSourceUrl, focused: true, text: `Queued text ${raceMode}`, frameFocused: false },
+          },
         ]
       }) as never)
 
@@ -3384,12 +4012,15 @@ describe('浏览器快捷键', () => {
         .spyOn(scheduler, 'scheduleModelTask')
         .mockImplementation((...args) => realSchedule(...args))
       try {
-        const translatePromise = trigger({
-          type: 'wt:translate',
-          mode: 'selection',
-          texts: [`Queued text ${raceMode}`],
-          manualSelectionId: ticket,
-        }, contentSender)
+        const translatePromise = trigger(
+          {
+            type: 'wt:translate',
+            mode: 'selection',
+            texts: [`Queued text ${raceMode}`],
+            manualSelectionId: ticket,
+          },
+          contentSender,
+        )
         await vi.waitFor(() => expect(scheduleSpy).toHaveBeenCalledTimes(1))
 
         // 在队列等待期间发生导航/删除/同 URL 重载
@@ -3447,10 +4078,10 @@ describe('高级接口设置与自定义请求头事务边界', () => {
     expect(JSON.stringify(getReply)).not.toContain('synthetic-header-secret')
 
     // 省略 customHeaders 保留原修订号与私有存储
-    const keepReply = (await trigger(
-      { type: 'wt:save-config', patch: { temperature: 0.3 } },
-      extSender,
-    )) as { ok: boolean; config?: { customHeadersRevision: string; temperature: number | null } }
+    const keepReply = (await trigger({ type: 'wt:save-config', patch: { temperature: 0.3 } }, extSender)) as {
+      ok: boolean
+      config?: { customHeadersRevision: string; temperature: number | null }
+    }
     expect(keepReply).toMatchObject({
       ok: true,
       config: { customHeadersRevision: rev1, temperature: 0.3 },
@@ -3543,10 +4174,7 @@ describe('高级接口设置与自定义请求头事务边界', () => {
     setSpyInvalid.mockRestore()
 
     // {} 清空请求头
-    const cleared = await trigger(
-      { type: 'wt:save-config', patch: {}, customHeaders: {} },
-      extSender,
-    )
+    const cleared = await trigger({ type: 'wt:save-config', patch: {}, customHeaders: {} }, extSender)
     expect(cleared).toMatchObject({
       ok: true,
       config: { customHeadersRevision: '' },
@@ -3590,10 +4218,18 @@ describe('高级接口设置与自定义请求头事务边界', () => {
 
   it('单独保存流式用量偏好后，旧窗口仍不能用原配置键覆盖它', async () => {
     await translationConfigItem.setValue(VALID_CONFIG)
-    const expectedConnection = { baseUrl: VALID_CONFIG.baseUrl, model: VALID_CONFIG.model, requestOptionsKey: requestOptionsKey(VALID_CONFIG) }
+    const expectedConnection = {
+      baseUrl: VALID_CONFIG.baseUrl,
+      model: VALID_CONFIG.model,
+      requestOptionsKey: requestOptionsKey(VALID_CONFIG),
+    }
     const requestParams = { stream_options: { include_usage: true } }
-    expect(await trigger({ type: 'wt:save-config', patch: { requestParams }, expectedConnection }, extSender)).toMatchObject({ ok: true })
-    expect(await trigger({ type: 'wt:save-config', patch: { requestParams: {} }, expectedConnection }, extSender)).toMatchObject({ ok: false, error: '接口配置已在其他窗口更改，请重新加载' })
+    expect(
+      await trigger({ type: 'wt:save-config', patch: { requestParams }, expectedConnection }, extSender),
+    ).toMatchObject({ ok: true })
+    expect(
+      await trigger({ type: 'wt:save-config', patch: { requestParams: {} }, expectedConnection }, extSender),
+    ).toMatchObject({ ok: false, error: '接口配置已在其他窗口更改，请重新加载' })
     expect((await translationConfigItem.getValue()).requestParams).toEqual(requestParams)
   })
 
@@ -3606,37 +4242,25 @@ describe('高级接口设置与自定义请求头事务边界', () => {
     })
     customHeadersStore = undefined
 
-    const unrelated = await trigger(
-      { type: 'wt:save-config', patch: { selectionPopupEnabled: false } },
-      extSender,
-    )
+    const unrelated = await trigger({ type: 'wt:save-config', patch: { selectionPopupEnabled: false } }, extSender)
     expect(unrelated).toMatchObject({
       ok: true,
       config: { selectionPopupEnabled: false, customHeadersRevision: rev },
       customHeadersState: 'unavailable',
     })
 
-    const connectionEdit = await trigger(
-      { type: 'wt:save-config', patch: { temperature: 0.5 } },
-      extSender,
-    )
+    const connectionEdit = await trigger({ type: 'wt:save-config', patch: { temperature: 0.5 } }, extSender)
     expect(connectionEdit).toMatchObject({
       ok: false,
       error: '自定义请求头与当前接口不匹配，请重新填写或清空',
     })
 
     const fetcher = vi.spyOn(globalThis, 'fetch').mockImplementation(async () => completionReply(['恢复成功']))
-    const translated = await trigger(
-      { type: 'wt:translate', mode: 'auto', texts: ['Hello'] },
-      contentSender,
-    )
+    const translated = await trigger({ type: 'wt:translate', mode: 'auto', texts: ['Hello'] }, contentSender)
     expect(translated).toEqual({ ok: false, error: '无法读取接口配置或密钥，请在设置中检查' })
     expect(fetcher).not.toHaveBeenCalled()
 
-    const recovered = await trigger(
-      { type: 'wt:save-config', patch: {}, customHeaders: {} },
-      extSender,
-    )
+    const recovered = await trigger({ type: 'wt:save-config', patch: {}, customHeaders: {} }, extSender)
     expect(recovered).toMatchObject({
       ok: true,
       config: { customHeadersRevision: '' },
@@ -3676,15 +4300,18 @@ describe('高级接口设置与自定义请求头事务边界', () => {
     const registration = await import('../../../src/translation/registration')
     const sync = vi.spyOn(registration, 'syncSiteScript').mockRejectedValueOnce(new Error('synthetic sync failure'))
     try {
-      const saved = await trigger({
-        type: 'wt:save-config',
-        patch: { temperature: 0.5 },
-        expectedConnection: {
-          baseUrl: VALID_CONFIG.baseUrl,
-          model: VALID_CONFIG.model,
-          requestOptionsKey: requestOptionsKey(VALID_CONFIG),
+      const saved = await trigger(
+        {
+          type: 'wt:save-config',
+          patch: { temperature: 0.5 },
+          expectedConnection: {
+            baseUrl: VALID_CONFIG.baseUrl,
+            model: VALID_CONFIG.model,
+            requestOptionsKey: requestOptionsKey(VALID_CONFIG),
+          },
         },
-      }, extSender)
+        extSender,
+      )
       expect(saved).toMatchObject({
         ok: true,
         config: { temperature: 0.5 },
@@ -3693,15 +4320,18 @@ describe('高级接口设置与自定义请求头事务边界', () => {
       expect(isTranslationReply(saved, { type: 'wt:save-config', patch: {} })).toBe(true)
       const committed = await translationConfigItem.getValue()
       expect(committed.temperature).toBe(0.5)
-      const retried = await trigger({
-        type: 'wt:save-config',
-        patch: { temperature: 0.6 },
-        expectedConnection: {
-          baseUrl: committed.baseUrl,
-          model: committed.model,
-          requestOptionsKey: requestOptionsKey(committed),
+      const retried = await trigger(
+        {
+          type: 'wt:save-config',
+          patch: { temperature: 0.6 },
+          expectedConnection: {
+            baseUrl: committed.baseUrl,
+            model: committed.model,
+            requestOptionsKey: requestOptionsKey(committed),
+          },
         },
-      }, extSender)
+        extSender,
+      )
       expect(retried).toMatchObject({ ok: true, config: { temperature: 0.6 } })
       expect(retried).not.toHaveProperty('warning')
     } finally {
@@ -3735,10 +4365,7 @@ describe('高级接口设置与自定义请求头事务边界', () => {
 
     // 内容脚本不能调用 list-models 或 cancel-models
     expect(
-      await trigger(
-        { type: 'wt:list-models', baseUrl: 'https://api.example.com/v1', requestId: 'c1' },
-        contentSender,
-      ),
+      await trigger({ type: 'wt:list-models', baseUrl: 'https://api.example.com/v1', requestId: 'c1' }, contentSender),
     ).toEqual({ ok: false, error: '无权访问' })
     expect(await trigger({ type: 'wt:cancel-models', requestId: 'c1' }, contentSender)).toEqual({
       ok: false,
@@ -3913,7 +4540,10 @@ async function prepareManualPage(url = 'https://page.example/article') {
   clearAutomaticPause()
   await settingsItem.setValue({ ...DEFAULT_SETTINGS, enabled: true })
   await translationConfigItem.setValue({
-    ...VALID_CONFIG, autoOrigins: [], selectionPopupEnabled: false, proactiveAssistEnabled: false,
+    ...VALID_CONFIG,
+    autoOrigins: [],
+    selectionPopupEnabled: false,
+    proactiveAssistEnabled: false,
   })
   vi.mocked(fakeBrowser.permissions.contains).mockImplementation(async (query) => {
     const origins = (query as { origins?: string[] }).origins ?? []
@@ -3933,12 +4563,11 @@ async function prepareManualPage(url = 'https://page.example/article') {
     if (options.target.documentIds !== undefined && !options.target.documentIds.includes(state.documentId)) {
       throw new Error('Synthetic document no longer exists')
     }
-    return options.files === undefined
-      ? [{ frameId: 0, documentId: state.documentId, result: state.url }]
-      : []
+    return options.files === undefined ? [{ frameId: 0, documentId: state.documentId, result: state.url }] : []
   }) as never)
   const send = vi.spyOn(fakeBrowser.tabs, 'sendMessage').mockImplementation((async (
-    _tabId: number, message: { type: string; action?: string },
+    _tabId: number,
+    message: { type: string; action?: string },
   ) => {
     if (message.type === 'gcn:page-translation') throw new Error('Receiving end does not exist')
     if (message.type === 'wt:status') return { ok: true, status: { ...state.status } }
@@ -3963,12 +4592,17 @@ async function prepareManualPage(url = 'https://page.example/article') {
 
 describe('仅本页翻译与会话授权', () => {
   it.each(['extension', 'menu'] as const)('%s 明确操作后才翻译普通设置页，并限制在当前页面', async (entry) => {
-    const { state, sender, send, fetcher } = await prepareManualPage('https://app.devin.ai/org/fixture-org/settings/review')
+    const { state, sender, send, fetcher } = await prepareManualPage(
+      'https://app.devin.ai/org/fixture-org/settings/review',
+    )
     state.status.fixed = true
     vi.mocked(fakeBrowser.permissions.contains).mockImplementation(async () => true)
     await translationConfigItem.setValue({
-      ...VALID_CONFIG, selectionPopupEnabled: true, proactiveAssistEnabled: true,
-      floatingButtonEnabled: true, inputTranslationEnabled: true,
+      ...VALID_CONFIG,
+      selectionPopupEnabled: true,
+      proactiveAssistEnabled: true,
+      floatingButtonEnabled: true,
+      inputTranslationEnabled: true,
     })
     vi.mocked(readPersistentTranslations).mockClear()
     vi.mocked(writePersistentTranslations).mockClear()
@@ -3978,33 +4612,41 @@ describe('仅本页翻译与会话授权', () => {
     const blockedModes = { fixed: true, selection: false, smart: false, floating: false, input: false }
 
     expect(await trigger({ type: 'wt:page-modes' }, sender)).toMatchObject({
-      ok: true, modes: { ...blockedModes, auto: false },
+      ok: true,
+      modes: { ...blockedModes, auto: false },
     })
     expect(await trigger(batch, sender)).toMatchObject({ ok: false })
     expect(fetcher).not.toHaveBeenCalled()
 
     if (entry === 'extension') {
-      expect(await trigger({ type: 'wt:translate-page', tabId: sender.tab.id, url: sender.url }, extSender))
-        .toMatchObject({ ok: true })
+      expect(
+        await trigger({ type: 'wt:translate-page', tabId: sender.tab.id, url: sender.url }, extSender),
+      ).toMatchObject({ ok: true })
     } else {
-      menuClick!(
-        { menuItemId: 'wt-page', pageUrl: sender.url, frameId: 0, editable: false },
-        { id: sender.tab.id, url: sender.url } as never,
+      menuClick!({ menuItemId: 'wt-page', pageUrl: sender.url, frameId: 0, editable: false }, {
+        id: sender.tab.id,
+        url: sender.url,
+      } as never)
+      await vi.waitFor(() =>
+        expect(send).toHaveBeenCalledWith(
+          sender.tab.id,
+          expect.objectContaining({ type: 'wt:page-action', action: 'resume' }),
+          { frameId: 0, documentId: sender.documentId },
+        ),
       )
-      await vi.waitFor(() => expect(send).toHaveBeenCalledWith(
-        sender.tab.id, expect.objectContaining({ type: 'wt:page-action', action: 'resume' }),
-        { frameId: 0, documentId: sender.documentId },
-      ))
     }
 
     expect(await trigger({ type: 'wt:page-modes' }, sender)).toMatchObject({
-      ok: true, modes: { ...blockedModes, auto: true },
+      ok: true,
+      modes: { ...blockedModes, auto: true },
     })
     expect(await trigger(batch, sender)).toMatchObject({ ok: true, texts: ['译文'] })
     expect(fetcher).toHaveBeenCalledTimes(1)
     const body = JSON.parse(fetcher.mock.calls[0]![1]!.body as string) as { messages: { content: string }[] }
     expect(JSON.parse(body.messages[1]!.content)).toEqual({
-      texts: [text], currentPage: { title: '', heading: '', site: '' }, recentPages: [],
+      texts: [text],
+      currentPage: { title: '', heading: '', site: '' },
+      recentPages: [],
     })
     expect(readPersistentTranslations).not.toHaveBeenCalled()
     expect(writePersistentTranslations).not.toHaveBeenCalled()
@@ -4012,8 +4654,7 @@ describe('仅本页翻译与会话授权', () => {
 
     // The actual top document can navigate before Chrome delivers tabs.onUpdated.
     state.url = `${sender.url}#%252Fbilling`
-    expect(await trigger({ ...batch, texts: ['Synthetic protected page batch.'] }, sender))
-      .toMatchObject({ ok: false })
+    expect(await trigger({ ...batch, texts: ['Synthetic protected page batch.'] }, sender)).toMatchObject({ ok: false })
     expect(fetcher).toHaveBeenCalledTimes(1)
   })
 
@@ -4021,8 +4662,14 @@ describe('仅本页翻译与会话授权', () => {
     { name: '仅有固定词库', authorized: false },
     { name: '已有模型授权', authorized: true },
   ])('$name的普通设置页右键继续时不新建模型授权', async ({ authorized }) => {
-    const { state, sender, send, fetcher } = await prepareManualPage('https://app.devin.ai/org/fixture-org/settings/review')
-    const { documentId, url, tab: { id: tabId } } = sender
+    const { state, sender, send, fetcher } = await prepareManualPage(
+      'https://app.devin.ai/org/fixture-org/settings/review',
+    )
+    const {
+      documentId,
+      url,
+      tab: { id: tabId },
+    } = sender
     state.status.fixed = true
     if (authorized) {
       expect(await trigger({ type: 'wt:translate-page', tabId, url }, extSender)).toMatchObject({ ok: true })
@@ -4030,26 +4677,31 @@ describe('仅本页翻译与会话授权', () => {
     const grant = await getManualPageGrant(tabId, documentId, url)
     expect(grant !== undefined).toBe(authorized)
 
-    expect(await trigger({ type: 'wt:page-action', action: 'restore', tabId, url }, extSender))
-      .toMatchObject({ ok: true })
+    expect(await trigger({ type: 'wt:page-action', action: 'restore', tabId, url }, extSender)).toMatchObject({
+      ok: true,
+    })
     expect(state.status.paused).toBe(true)
     expect(await getManualPageGrant(tabId, documentId, url)).toEqual(grant)
     send.mockClear()
 
-    menuClick!(
-      { menuItemId: 'wt-page', pageUrl: url, frameId: 0, editable: false },
-      { id: tabId, url } as never,
+    menuClick!({ menuItemId: 'wt-page', pageUrl: url, frameId: 0, editable: false }, { id: tabId, url } as never)
+    await vi.waitFor(() =>
+      expect(send).toHaveBeenCalledWith(tabId, expect.objectContaining({ type: 'wt:page-action', action: 'resume' }), {
+        frameId: 0,
+        documentId,
+      }),
     )
-    await vi.waitFor(() => expect(send).toHaveBeenCalledWith(
-      tabId, expect.objectContaining({ type: 'wt:page-action', action: 'resume' }),
-      { frameId: 0, documentId },
-    ))
 
     expect(await getManualPageGrant(tabId, documentId, url)).toEqual(grant)
     expect(state.status).toMatchObject({ paused: false, auto: authorized })
-    const reply = await trigger({
-      type: 'wt:translate', mode: 'auto', texts: ['An additional settings description is ready to translate.'],
-    }, sender)
+    const reply = await trigger(
+      {
+        type: 'wt:translate',
+        mode: 'auto',
+        texts: ['An additional settings description is ready to translate.'],
+      },
+      sender,
+    )
     expect(reply).toMatchObject(authorized ? { ok: true, texts: ['译文'] } : { ok: false })
     expect(fetcher).toHaveBeenCalledTimes(Number(authorized))
   })
@@ -4065,15 +4717,25 @@ describe('仅本页翻译与会话授权', () => {
   it.each(['content', 'extension'] as const)('%s 入口仅授权当前文档，不改自动站点或永久权限', async (entry) => {
     const { sender, fetcher } = await prepareManualPage()
     expect(await fakeBrowser.permissions.contains({ origins: ['https://page.example/*'] })).toBe(false)
-    expect(await trigger({ type: 'wt:translate-page' }, entry === 'content' ? sender : extSender)).toMatchObject({ ok: true })
+    expect(await trigger({ type: 'wt:translate-page' }, entry === 'content' ? sender : extSender)).toMatchObject({
+      ok: true,
+    })
     expect((await translationConfigItem.getValue()).autoOrigins).toEqual([])
     expect(await fakeBrowser.permissions.contains({ origins: ['https://page.example/*'] })).toBe(false)
     expect(await trigger({ type: 'wt:page-modes' }, sender)).toMatchObject({
-      ok: true, modes: { auto: true, selection: false, smart: false },
+      ok: true,
+      modes: { auto: true, selection: false, smart: false },
     })
-    expect(await trigger({
-      type: 'wt:translate', mode: 'auto', texts: [`Authorized synthetic ${entry} page.`],
-    }, sender)).toMatchObject({ ok: true, texts: ['译文'] })
+    expect(
+      await trigger(
+        {
+          type: 'wt:translate',
+          mode: 'auto',
+          texts: [`Authorized synthetic ${entry} page.`],
+        },
+        sender,
+      ),
+    ).toMatchObject({ ok: true, texts: ['译文'] })
     expect(fetcher).toHaveBeenCalledTimes(1)
     for (const wrong of [
       { ...sender, tab: { id: 8 } },
@@ -4082,9 +4744,16 @@ describe('仅本页翻译与会话授权', () => {
       { ...sender, frameId: 1 },
       { ...sender, id: 'other-extension' },
     ]) {
-      expect(await trigger({
-        type: 'wt:translate', mode: 'auto', texts: [`Authorized synthetic ${entry} page.`],
-      }, wrong)).toMatchObject({ ok: false })
+      expect(
+        await trigger(
+          {
+            type: 'wt:translate',
+            mode: 'auto',
+            texts: [`Authorized synthetic ${entry} page.`],
+          },
+          wrong,
+        ),
+      ).toMatchObject({ ok: false })
     }
     expect(fetcher).toHaveBeenCalledTimes(1)
   })
@@ -4097,9 +4766,16 @@ describe('仅本页翻译与会话授权', () => {
     state.url = 'https://page.example/next?tab=overview'
     const spaNext = { ...sender, url: state.url }
     expect(await trigger({ type: 'wt:page-modes' }, spaNext)).toMatchObject({ ok: true, modes: { auto: true } })
-    expect(await trigger({
-      type: 'wt:translate', mode: 'auto', texts: ['SPA route continues authorized session.'],
-    }, spaNext)).toMatchObject({ ok: true, texts: ['译文'] })
+    expect(
+      await trigger(
+        {
+          type: 'wt:translate',
+          mode: 'auto',
+          texts: ['SPA route continues authorized session.'],
+        },
+        spaNext,
+      ),
+    ).toMatchObject({ ok: true, texts: ['译文'] })
     expect(fetcher).toHaveBeenCalledTimes(1)
     expect(await getManualPageGrant(7, state.documentId, state.url)).toBeDefined()
 
@@ -4107,9 +4783,16 @@ describe('仅本页翻译与会话授权', () => {
     state.url = 'https://page.example/settings/tokens'
     const sensitiveRoute = { ...sender, url: state.url }
     expect(await trigger({ type: 'wt:page-modes' }, sensitiveRoute)).toMatchObject({ ok: true, modes: { auto: false } })
-    expect(await trigger({
-      type: 'wt:translate', mode: 'auto', texts: ['Sensitive route must stop model requests.'],
-    }, sensitiveRoute)).toMatchObject({ ok: false })
+    expect(
+      await trigger(
+        {
+          type: 'wt:translate',
+          mode: 'auto',
+          texts: ['Sensitive route must stop model requests.'],
+        },
+        sensitiveRoute,
+      ),
+    ).toMatchObject({ ok: false })
     expect(fetcher).toHaveBeenCalledTimes(1)
 
     // 无持久主机权限时跨文档重载（新 documentId）：不替新文档授权
@@ -4118,9 +4801,16 @@ describe('仅本页翻译与会话授权', () => {
     const reloaded = { ...sender, url: state.url, documentId: state.documentId }
     expect(await trigger({ type: 'wt:page-modes' }, reloaded)).toMatchObject({ ok: true, modes: { auto: false } })
     expect(await trigger({ type: 'wt:translate-page' }, sender)).toMatchObject({ ok: false })
-    expect(await trigger({
-      type: 'wt:translate', mode: 'auto', texts: ['Reload without persistent host permission must not inherit.'],
-    }, reloaded)).toMatchObject({ ok: false })
+    expect(
+      await trigger(
+        {
+          type: 'wt:translate',
+          mode: 'auto',
+          texts: ['Reload without persistent host permission must not inherit.'],
+        },
+        reloaded,
+      ),
+    ).toMatchObject({ ok: false })
     expect(fetcher).toHaveBeenCalledTimes(1)
     expect(await getManualPageGrant(7, state.documentId, state.url)).toBeUndefined()
   })
@@ -4147,7 +4837,11 @@ describe('仅本页翻译与会话授权', () => {
     // 浏览器后退命中 BFCache（即使无持久权限、activeTab 过期导致 executeScript 报无主机权限）：原 documentId 仍返回 auto: true，不误抹已译中文
     state.url = sender.url
     tabUpdated!(7, { url: sender.url }, { id: 7, url: sender.url } as never)
-    execute.mockRejectedValueOnce(new Error('Cannot access contents of url "https://page.example/article". Extension manifest must request permission to access this host.'))
+    execute.mockRejectedValueOnce(
+      new Error(
+        'Cannot access contents of url "https://page.example/article". Extension manifest must request permission to access this host.',
+      ),
+    )
     expect(await trigger({ type: 'wt:page-modes' }, { ...sender, tab: { id: 7 } })).toMatchObject({
       ok: true,
       modes: { auto: true },
@@ -4185,9 +4879,16 @@ describe('仅本页翻译与会话授权', () => {
 
     const mpaSender = { ...sender, documentId: state.documentId, url: state.url, tab: { id: 7, url: state.url } }
     expect(await trigger({ type: 'wt:page-modes' }, mpaSender)).toMatchObject({ ok: true, modes: { auto: true } })
-    expect(await trigger({
-      type: 'wt:translate', mode: 'auto', texts: ['MPA page continues session automatically.'],
-    }, mpaSender)).toMatchObject({ ok: true, texts: ['译文'] })
+    expect(
+      await trigger(
+        {
+          type: 'wt:translate',
+          mode: 'auto',
+          texts: ['MPA page continues session automatically.'],
+        },
+        mpaSender,
+      ),
+    ).toMatchObject({ ok: true, texts: ['译文'] })
     expect(fetcher).toHaveBeenCalledTimes(1)
 
     // 用户主动点「恢复原文」后，再跳到同源第三页不再自动延续整页翻译
@@ -4195,20 +4896,37 @@ describe('仅本页翻译与会话授权', () => {
       if (message.type === 'gcn:page-translation') throw new Error('Receiving end does not exist')
       return { ok: true }
     }) as never)
-    expect(await trigger({
-      type: 'wt:page-action', action: 'restore', tabId: 7, url: state.url,
-    }, extSender)).toMatchObject({ ok: true })
+    expect(
+      await trigger(
+        {
+          type: 'wt:page-action',
+          action: 'restore',
+          tabId: 7,
+          url: state.url,
+        },
+        extSender,
+      ),
+    ).toMatchObject({ ok: true })
     state.documentId = 'doc-pulls'
     state.url = 'https://github.com/octo-org/hello-world/pulls'
     tabUpdated!(7, { status: 'complete', url: state.url }, { id: 7, url: state.url } as never)
-    const afterRestoreSender = { ...sender, documentId: state.documentId, url: state.url, tab: { id: 7, url: state.url } }
-    expect(await trigger({ type: 'wt:page-modes' }, afterRestoreSender)).toMatchObject({ ok: true, modes: { auto: false } })
+    const afterRestoreSender = {
+      ...sender,
+      documentId: state.documentId,
+      url: state.url,
+      tab: { id: 7, url: state.url },
+    }
+    expect(await trigger({ type: 'wt:page-modes' }, afterRestoreSender)).toMatchObject({
+      ok: true,
+      modes: { auto: false },
+    })
   })
 
   it.each(['permissions', 'master'] as const)('%s 撤销会清除会话授权', async (cause) => {
     const { sender } = await prepareManualPage()
     expect(await trigger({ type: 'wt:translate-page' }, sender)).toMatchObject({ ok: true })
-    if (cause === 'permissions') removedListeners.forEach((listener) => listener({ origins: ['https://page.example/*'] }))
+    if (cause === 'permissions')
+      removedListeners.forEach((listener) => listener({ origins: ['https://page.example/*'] }))
     else await settingsItem.setValue({ ...DEFAULT_SETTINGS, enabled: false })
     await vi.waitFor(async () => expect(await getManualPageGrant(7, sender.documentId, sender.url)).toBeUndefined())
     expect(await trigger({ type: 'wt:page-modes' }, sender)).toMatchObject({ ok: true, modes: { auto: false } })
@@ -4220,24 +4938,43 @@ describe('仅本页翻译与会话授权', () => {
       'wt:manual-pages:v1': [{ id: 'persisted', tabId: 7, documentId: sender.documentId, url: sender.url }],
     })
     expect(await trigger({ type: 'wt:page-modes' }, sender)).toMatchObject({ ok: true, modes: { auto: true } })
-    expect(await trigger({
-      type: 'wt:translate', mode: 'auto', texts: ['Session-only synthetic authorization.'],
-    }, sender)).toMatchObject({ ok: true, texts: ['译文'] })
+    expect(
+      await trigger(
+        {
+          type: 'wt:translate',
+          mode: 'auto',
+          texts: ['Session-only synthetic authorization.'],
+        },
+        sender,
+      ),
+    ).toMatchObject({ ok: true, texts: ['译文'] })
     expect(fetcher).toHaveBeenCalledTimes(1)
     await fakeBrowser.storage.session.set({
       'wt:manual-pages:v1': [{ id: '', tabId: 7, documentId: sender.documentId, url: sender.url }],
     })
     expect(await trigger({ type: 'wt:page-modes' }, sender)).toMatchObject({ ok: true, modes: { auto: false } })
-    expect(await trigger({
-      type: 'wt:translate', mode: 'auto', texts: ['Session-only synthetic authorization.'],
-    }, sender)).toMatchObject({ ok: false })
+    expect(
+      await trigger(
+        {
+          type: 'wt:translate',
+          mode: 'auto',
+          texts: ['Session-only synthetic authorization.'],
+        },
+        sender,
+      ),
+    ).toMatchObject({ ok: false })
     expect(fetcher).toHaveBeenCalledTimes(1)
   })
 
   it('会话数量有界，旧操作回滚不能删除后来的授权', async () => {
     await clearManualPages()
     for (let tabId = 0; tabId < 33; tabId += 1) {
-      await putManualPageGrant({ id: `g-${tabId}`, tabId, documentId: `doc-${tabId}`, url: `https://page.example/${tabId}` })
+      await putManualPageGrant({
+        id: `g-${tabId}`,
+        tabId,
+        documentId: `doc-${tabId}`,
+        url: `https://page.example/${tabId}`,
+      })
     }
     expect(await getManualPageGrant(0, 'doc-0', 'https://page.example/0')).toBeUndefined()
     const latest = { id: 'latest', tabId: 32, documentId: 'doc-32', url: 'https://page.example/32' }
@@ -4258,27 +4995,48 @@ describe('仅本页翻译与会话授权', () => {
     expect(await getManualPageGrant(7, sender.documentId, state.url)).toEqual(original)
     const anchored = { ...sender, url: state.url }
     expect(await trigger({ type: 'wt:page-modes' }, anchored)).toMatchObject({ ok: true, modes: { auto: true } })
-    expect(await trigger({
-      type: 'wt:translate', mode: 'auto', texts: ['A paragraph after an ordinary anchor remains authorized.'],
-    }, anchored)).toMatchObject({ ok: true, texts: ['译文'] })
+    expect(
+      await trigger(
+        {
+          type: 'wt:translate',
+          mode: 'auto',
+          texts: ['A paragraph after an ordinary anchor remains authorized.'],
+        },
+        anchored,
+      ),
+    ).toMatchObject({ ok: true, texts: ['译文'] })
     expect(fetcher).toHaveBeenCalledTimes(1)
 
     state.url = `${sender.url}#/other-route`
     tabUpdated!(7, { url: state.url }, { id: 7, url: state.url } as never)
     const otherRoute = { ...sender, url: state.url }
     expect(await trigger({ type: 'wt:page-modes' }, otherRoute)).toMatchObject({ ok: true, modes: { auto: true } })
-    expect(await trigger({
-      type: 'wt:translate', mode: 'auto', texts: ['Non-sensitive SPA hash route continues session.'],
-    }, otherRoute)).toMatchObject({ ok: true, texts: ['译文'] })
+    expect(
+      await trigger(
+        {
+          type: 'wt:translate',
+          mode: 'auto',
+          texts: ['Non-sensitive SPA hash route continues session.'],
+        },
+        otherRoute,
+      ),
+    ).toMatchObject({ ok: true, texts: ['译文'] })
     expect(fetcher).toHaveBeenCalledTimes(2)
 
     state.url = `${sender.url}#/settings/tokens`
     tabUpdated!(7, { url: state.url }, { id: 7, url: state.url } as never)
     const sensitiveHash = { ...sender, url: state.url }
     expect(await trigger({ type: 'wt:page-modes' }, sensitiveHash)).toMatchObject({ ok: true, modes: { auto: false } })
-    expect(await trigger({
-      type: 'wt:translate', mode: 'auto', texts: ['Sensitive hash route must stop model requests.'],
-    }, sensitiveHash)).toMatchObject({ ok: false })
+    expect(
+      await trigger(
+        {
+          type: 'wt:translate',
+          mode: 'auto',
+          texts: ['Sensitive hash route must stop model requests.'],
+        },
+        sensitiveHash,
+      ),
+    ).toMatchObject({ ok: false })
     expect(fetcher).toHaveBeenCalledTimes(2)
   })
 
@@ -4292,16 +5050,33 @@ describe('仅本页翻译与会话授权', () => {
 
 describe('普通页面菜单与启动边界', () => {
   it.each([
-    'master', 'scope', 'excluded', 'sensitive', 'missing-model', 'endpoint', 'metadata', 'sender', 'incognito',
+    'master',
+    'scope',
+    'excluded',
+    'sensitive',
+    'missing-model',
+    'endpoint',
+    'metadata',
+    'sender',
+    'incognito',
   ] as const)('%s 拒绝启动且没有模型请求', async (cause) => {
     const { sender, state, fetcher } = await prepareManualPage(
       cause === 'sensitive' ? 'https://app.devin.ai/#/settings/tokens' : undefined,
     )
-    const requestSender = cause === 'sender' ? { ...sender, id: 'other-extension' }
-      : cause === 'incognito' ? { ...sender, tab: { id: 7, incognito: true } } : sender
+    const requestSender =
+      cause === 'sender'
+        ? { ...sender, id: 'other-extension' }
+        : cause === 'incognito'
+          ? { ...sender, tab: { id: 7, incognito: true } }
+          : sender
     const config = await translationConfigItem.getValue()
     if (cause === 'master') await settingsItem.setValue({ ...DEFAULT_SETTINGS, enabled: false })
-    if (cause === 'scope') await translationConfigItem.setValue({ ...config, siteScopeMode: 'include', siteScopeHosts: ['elsewhere.example'] })
+    if (cause === 'scope')
+      await translationConfigItem.setValue({
+        ...config,
+        siteScopeMode: 'include',
+        siteScopeHosts: ['elsewhere.example'],
+      })
     if (cause === 'excluded') await translationConfigItem.setValue({ ...config, excludedHosts: ['page.example'] })
     if (cause === 'missing-model') await translationConfigItem.setValue({ ...config, model: '' })
     if (cause === 'endpoint') vi.mocked(fakeBrowser.permissions.contains).mockImplementation(async () => false)
@@ -4320,15 +5095,19 @@ describe('普通页面菜单与启动边界', () => {
 
   it('普通页面菜单实际开始、恢复、继续，不改自动名单', async () => {
     const { sender, state, send, fetcher } = await prepareManualPage()
-    const click = () => menuClick!(
-      { menuItemId: 'wt-page', pageUrl: sender.url, frameId: 0, editable: false },
-      { id: 7, url: sender.url } as never,
-    )
+    const click = () =>
+      menuClick!({ menuItemId: 'wt-page', pageUrl: sender.url, frameId: 0, editable: false }, {
+        id: 7,
+        url: sender.url,
+      } as never)
     click()
-    await vi.waitFor(() => expect(send).toHaveBeenCalledWith(
-      7, expect.objectContaining({ type: 'wt:page-action', action: 'resume', url: sender.url }),
-      { frameId: 0, documentId: sender.documentId },
-    ))
+    await vi.waitFor(() =>
+      expect(send).toHaveBeenCalledWith(
+        7,
+        expect.objectContaining({ type: 'wt:page-action', action: 'resume', url: sender.url }),
+        { frameId: 0, documentId: sender.documentId },
+      ),
+    )
     expect(await getManualPageGrant(7, sender.documentId, sender.url)).toBeDefined()
     click()
     await vi.waitFor(() => expect(state.status.paused).toBe(true))
@@ -4336,29 +5115,41 @@ describe('普通页面菜单与启动边界', () => {
     await vi.waitFor(() => expect(state.status.auto).toBe(true))
     expect((await translationConfigItem.getValue()).autoOrigins).toEqual([])
     expect(fakeBrowser.permissions.request).not.toHaveBeenCalled()
-    expect(await trigger({
-      type: 'wt:translate', mode: 'auto', texts: ['Native page menu synthetic text.'],
-    }, sender)).toMatchObject({ ok: true, texts: ['译文'] })
+    expect(
+      await trigger(
+        {
+          type: 'wt:translate',
+          mode: 'auto',
+          texts: ['Native page menu synthetic text.'],
+        },
+        sender,
+      ),
+    ).toMatchObject({ ok: true, texts: ['译文'] })
     expect(fetcher).toHaveBeenCalledTimes(1)
   })
 
   it.each(['未配置模型', '接口授权已撤回'])('%s时，内置词库仍能通过右键恢复和继续', async (cause) => {
     const { sender, state, send, fetcher } = await prepareManualPage('https://aistudio.google.com/projects')
     if (cause === '未配置模型') await translationConfigItem.setValue({ ...DEFAULT_TRANSLATION_CONFIG })
-    else vi.mocked(fakeBrowser.permissions.contains).mockImplementation(async (query) =>
-      Boolean(query.origins?.length && query.origins.every((origin) => origin === 'https://aistudio.google.com/*')),
-    )
+    else
+      vi.mocked(fakeBrowser.permissions.contains).mockImplementation(async (query) =>
+        Boolean(query.origins?.length && query.origins.every((origin) => origin === 'https://aistudio.google.com/*')),
+      )
     state.status.fixed = true
-    const click = () => menuClick!(
-      { menuItemId: 'wt-page', pageUrl: sender.url, frameId: 0, editable: false },
-      { id: sender.tab.id, url: sender.url } as never,
-    )
+    const click = () =>
+      menuClick!({ menuItemId: 'wt-page', pageUrl: sender.url, frameId: 0, editable: false }, {
+        id: sender.tab.id,
+        url: sender.url,
+      } as never)
     click()
     await vi.waitFor(() => expect(state.status.paused).toBe(true))
     click()
     await vi.waitFor(() => expect(state.status.paused).toBe(false))
     if (cause === '接口授权已撤回') {
-      expect(await trigger({ type: 'wt:page-modes' }, sender)).toMatchObject({ ok: true, modes: { fixed: true, auto: false } })
+      expect(await trigger({ type: 'wt:page-modes' }, sender)).toMatchObject({
+        ok: true,
+        modes: { fixed: true, auto: false },
+      })
     }
     expect(send).not.toHaveBeenCalledWith(sender.tab.id, { type: 'wt:refresh' }, expect.anything())
     expect(await getManualPageGrant(sender.tab.id, sender.documentId, sender.url)).toBeUndefined()
@@ -4371,15 +5162,23 @@ describe('普通页面菜单与启动边界', () => {
   ])('达到上限后右键恢复原文，不追加额度（$budgetCapped, $translated）', async ({ budgetCapped, translated }) => {
     const { sender, state, send, fetcher } = await prepareManualPage('https://aistudio.google.com/projects')
     Object.assign(state.status, {
-      fixed: true, auto: false, paused: false, capped: true, budgetCapped,
+      fixed: true,
+      auto: false,
+      paused: false,
+      capped: true,
+      budgetCapped,
       progress: { spent: 200, budget: 200, translated, queued: 0 },
     })
-    menuClick!(
-      { menuItemId: 'wt-page', pageUrl: sender.url, frameId: 0, editable: false },
-      { id: sender.tab.id, url: sender.url } as never,
-    )
+    menuClick!({ menuItemId: 'wt-page', pageUrl: sender.url, frameId: 0, editable: false }, {
+      id: sender.tab.id,
+      url: sender.url,
+    } as never)
     await vi.waitFor(() => expect(state.status.paused).toBe(true))
-    expect(send).not.toHaveBeenCalledWith(sender.tab.id, expect.objectContaining({ action: 'resume' }), expect.anything())
+    expect(send).not.toHaveBeenCalledWith(
+      sender.tab.id,
+      expect.objectContaining({ action: 'resume' }),
+      expect.anything(),
+    )
     expect(await getManualPageGrant(sender.tab.id, sender.documentId, sender.url)).toBeUndefined()
     expect(fetcher).not.toHaveBeenCalled()
   })
@@ -4388,20 +5187,36 @@ describe('普通页面菜单与启动边界', () => {
     const { sender, send, fetcher } = await prepareManualPage()
     const create = vi.spyOn(fakeBrowser.tabs, 'create').mockResolvedValue({ id: 90 } as never)
     await translationConfigItem.setValue({ ...VALID_CONFIG, model: '', autoOrigins: [] })
+    menuClick!({ menuItemId: 'wt-page', pageUrl: sender.url, frameId: 0, editable: false }, {
+      id: 7,
+      url: sender.url,
+    } as never)
+    await vi.waitFor(() =>
+      expect(create).toHaveBeenCalledWith({
+        url: fakeBrowser.runtime.getURL('/options.html') + '#wt-title',
+      }),
+    )
     menuClick!(
-      { menuItemId: 'wt-page', pageUrl: sender.url, frameId: 0, editable: false },
+      {
+        menuItemId: 'wt-page',
+        pageUrl: sender.url,
+        frameId: 2,
+        frameUrl: 'https://frame.example/private',
+        editable: false,
+      },
       { id: 7, url: sender.url } as never,
     )
-    await vi.waitFor(() => expect(create).toHaveBeenCalledWith({
-      url: fakeBrowser.runtime.getURL('/options.html') + '#wt-title',
-    }))
-    menuClick!(
-      { menuItemId: 'wt-page', pageUrl: sender.url, frameId: 2, frameUrl: 'https://frame.example/private', editable: false },
-      { id: 7, url: sender.url } as never,
+    await vi.waitFor(() =>
+      expect(send).toHaveBeenCalledWith(
+        7,
+        {
+          type: 'wt:show-selection',
+          text: '',
+          error: '嵌入页面暂不支持整页翻译，请在主页面操作',
+        },
+        { frameId: 0, documentId: sender.documentId },
+      ),
     )
-    await vi.waitFor(() => expect(send).toHaveBeenCalledWith(7, {
-      type: 'wt:show-selection', text: '', error: '嵌入页面暂不支持整页翻译，请在主页面操作',
-    }, { frameId: 0, documentId: sender.documentId }))
     expect(await getManualPageGrant(7, sender.documentId, sender.url)).toBeUndefined()
     expect(fetcher).not.toHaveBeenCalled()
   })
@@ -4410,13 +5225,15 @@ describe('普通页面菜单与启动边界', () => {
     const { sender, execute, fetcher } = await prepareManualPage()
     const create = vi.spyOn(fakeBrowser.tabs, 'create').mockResolvedValue({ id: 90 } as never)
     execute.mockImplementation((async () => []) as never)
-    menuClick!(
-      { menuItemId: 'wt-page', pageUrl: sender.url, frameId: 0, editable: false },
-      { id: 7, url: sender.url } as never,
+    menuClick!({ menuItemId: 'wt-page', pageUrl: sender.url, frameId: 0, editable: false }, {
+      id: 7,
+      url: sender.url,
+    } as never)
+    await vi.waitFor(() =>
+      expect(create).toHaveBeenCalledWith({
+        url: fakeBrowser.runtime.getURL('/options.html') + '?notice=page-unavailable',
+      }),
     )
-    await vi.waitFor(() => expect(create).toHaveBeenCalledWith({
-      url: fakeBrowser.runtime.getURL('/options.html') + '?notice=page-unavailable',
-    }))
     expect(await getManualPageGrant(7, sender.documentId, sender.url)).toBeUndefined()
     expect(fetcher).not.toHaveBeenCalled()
   })
@@ -4426,7 +5243,9 @@ describe('普通页面菜单与启动边界', () => {
     const original = execute.getMockImplementation()!
     let held = false
     let release: () => void = () => undefined
-    const gate = new Promise<void>((resolve) => { release = resolve })
+    const gate = new Promise<void>((resolve) => {
+      release = resolve
+    })
     execute.mockImplementation((async (options: Parameters<typeof fakeBrowser.scripting.executeScript>[0]) => {
       if (options.files !== undefined && !held) {
         held = true
@@ -4443,9 +5262,16 @@ describe('普通页面菜单与启动边界', () => {
     release()
     expect(await first).toMatchObject({ ok: false })
     expect(await getManualPageGrant(7, sender.documentId, sender.url)).toEqual(latest)
-    expect(await trigger({
-      type: 'wt:translate', mode: 'auto', texts: ['A newer page action remains authorized.'],
-    }, sender)).toMatchObject({ ok: true, texts: ['译文'] })
+    expect(
+      await trigger(
+        {
+          type: 'wt:translate',
+          mode: 'auto',
+          texts: ['A newer page action remains authorized.'],
+        },
+        sender,
+      ),
+    ).toMatchObject({ ok: true, texts: ['译文'] })
     expect(fetcher).toHaveBeenCalledTimes(1)
   })
 
@@ -4482,9 +5308,14 @@ describe('普通页面菜单与启动边界', () => {
     await vi.waitFor(() => expect(refreshes).toBe(2))
     expect(await getManualPageGrant(7, sender.documentId, sender.url)).toBeUndefined()
     expect(state.status.auto).toBe(false)
-    expect(send).toHaveBeenLastCalledWith(7, { type: 'wt:refresh' }, {
-      frameId: 0, documentId: sender.documentId,
-    })
+    expect(send).toHaveBeenLastCalledWith(
+      7,
+      { type: 'wt:refresh' },
+      {
+        frameId: 0,
+        documentId: sender.documentId,
+      },
+    )
     expect(fetcher).not.toHaveBeenCalled()
   })
 
@@ -4493,7 +5324,9 @@ describe('普通页面菜单与启动边界', () => {
     const original = execute.getMockImplementation()!
     let held = false
     let release: () => void = () => undefined
-    const gate = new Promise<void>((resolve) => { release = resolve })
+    const gate = new Promise<void>((resolve) => {
+      release = resolve
+    })
     execute.mockImplementation((async (options: Parameters<typeof fakeBrowser.scripting.executeScript>[0]) => {
       if (options.files !== undefined && !held) {
         held = true
@@ -4504,7 +5337,9 @@ describe('普通页面菜单与启动边界', () => {
     const pending = trigger({ type: 'wt:translate-page' }, sender)
     await vi.waitFor(() => expect(held).toBe(true))
     await translationConfigItem.setValue({
-      ...(await translationConfigItem.getValue()), siteScopeMode: 'include', siteScopeHosts: ['elsewhere.example'],
+      ...(await translationConfigItem.getValue()),
+      siteScopeMode: 'include',
+      siteScopeHosts: ['elsewhere.example'],
     })
     expect(await trigger({ type: 'wt:page-modes' }, sender)).toMatchObject({ ok: true, modes: { auto: false } })
     release()
@@ -4519,32 +5354,53 @@ describe('普通页面菜单与启动边界', () => {
     await clearManualPages()
     state.status.auto = false
     state.status.paused = true
-    menuClick!(
-      { menuItemId: 'wt-page', pageUrl: sender.url, frameId: 0, editable: false },
-      { id: 7, url: sender.url } as never,
-    )
+    menuClick!({ menuItemId: 'wt-page', pageUrl: sender.url, frameId: 0, editable: false }, {
+      id: 7,
+      url: sender.url,
+    } as never)
     await vi.waitFor(async () => expect(await getManualPageGrant(7, sender.documentId, sender.url)).toBeDefined())
-    expect(await trigger({
-      type: 'wt:translate', mode: 'auto', texts: ['Explicit resume on this document is authorized again.'],
-    }, sender)).toMatchObject({ ok: true, texts: ['译文'] })
+    expect(
+      await trigger(
+        {
+          type: 'wt:translate',
+          mode: 'auto',
+          texts: ['Explicit resume on this document is authorized again.'],
+        },
+        sender,
+      ),
+    ).toMatchObject({ ok: true, texts: ['译文'] })
     expect(fetcher).toHaveBeenCalledTimes(1)
     expect((await translationConfigItem.getValue()).autoOrigins).toEqual([])
   })
 
   it.each(['restore', 'resume', 'retry-failed'] as const)('指定页面的%s不跟随另一活动标签页', async (action) => {
     const { sender, send } = await prepareManualPage()
-    const query = vi.mocked(fakeBrowser.tabs.query).mockImplementation(async () => [
-      { id: 8, url: 'https://other.example/article' },
-    ] as never)
+    const query = vi
+      .mocked(fakeBrowser.tabs.query)
+      .mockImplementation(async () => [{ id: 8, url: 'https://other.example/article' }] as never)
     query.mockClear()
     send.mockClear()
-    expect(await trigger({
-      type: 'wt:page-action', action, tabId: 7, url: sender.url,
-    }, extSender)).toMatchObject({ ok: true })
+    expect(
+      await trigger(
+        {
+          type: 'wt:page-action',
+          action,
+          tabId: 7,
+          url: sender.url,
+        },
+        extSender,
+      ),
+    ).toMatchObject({ ok: true })
     expect(query).not.toHaveBeenCalled()
-    expect(send).toHaveBeenCalledWith(7, {
-      type: 'wt:page-action', action, url: sender.url,
-    }, { frameId: 0, documentId: sender.documentId })
+    expect(send).toHaveBeenCalledWith(
+      7,
+      {
+        type: 'wt:page-action',
+        action,
+        url: sender.url,
+      },
+      { frameId: 0, documentId: sender.documentId },
+    )
   })
 
   it.each(['restore', 'resume'] as const)('通用引擎接受 %s 后仍须处理 GitHub 词典脚本的失败回执', async (action) => {
@@ -4552,10 +5408,14 @@ describe('普通页面菜单与启动边界', () => {
     send.mockImplementation(async (_tabId, message: unknown) => ({
       ok: (message as { type: string }).type === 'wt:page-action',
     }))
-    expect(await trigger({ type: 'wt:page-action', action, tabId: 7, url: sender.url }, extSender))
-      .toMatchObject({ ok: false })
-    expect(send).toHaveBeenCalledWith(7, { type: 'gcn:page-translation', action, url: sender.url },
-      { frameId: 0, documentId: sender.documentId })
+    expect(await trigger({ type: 'wt:page-action', action, tabId: 7, url: sender.url }, extSender)).toMatchObject({
+      ok: false,
+    })
+    expect(send).toHaveBeenCalledWith(
+      7,
+      { type: 'gcn:page-translation', action, url: sender.url },
+      { frameId: 0, documentId: sender.documentId },
+    )
   })
 
   it('指定页面已经换页时不发送动作，普通锚点仍可恢复', async () => {
@@ -4567,20 +5427,39 @@ describe('普通页面菜单与启动边界', () => {
     expect(send).not.toHaveBeenCalled()
     state.url = `${sender.url}#section`
     expect(await trigger(message, extSender)).toMatchObject({ ok: true })
-    expect(send).toHaveBeenCalledWith(7, {
-      type: 'wt:page-action', action: 'restore', url: sender.url,
-    }, { frameId: 0, documentId: sender.documentId })
+    expect(send).toHaveBeenCalledWith(
+      7,
+      {
+        type: 'wt:page-action',
+        action: 'restore',
+        url: sender.url,
+      },
+      { frameId: 0, documentId: sender.documentId },
+    )
   })
 
   it('指定无痕标签页拒绝动作', async () => {
     const { sender, send } = await prepareManualPage()
-    vi.mocked(fakeBrowser.tabs.get).mockImplementation(async () => ({
-      id: 7, url: sender.url, incognito: true,
-    }) as never)
+    vi.mocked(fakeBrowser.tabs.get).mockImplementation(
+      async () =>
+        ({
+          id: 7,
+          url: sender.url,
+          incognito: true,
+        }) as never,
+    )
     send.mockClear()
-    expect(await trigger({
-      type: 'wt:page-action', action: 'restore', tabId: 7, url: sender.url,
-    }, extSender)).toMatchObject({ ok: false })
+    expect(
+      await trigger(
+        {
+          type: 'wt:page-action',
+          action: 'restore',
+          tabId: 7,
+          url: sender.url,
+        },
+        extSender,
+      ),
+    ).toMatchObject({ ok: false })
     expect(send).not.toHaveBeenCalled()
   })
 
@@ -4592,9 +5471,15 @@ describe('普通页面菜单与启动边界', () => {
     send.mockClear()
     commandTrigger!('toggle-page-translation', { id: 7, url: sender.url } as never)
     await vi.waitFor(() => expect(state.status.paused).toBe(true))
-    expect(send).toHaveBeenCalledWith(7, {
-      type: 'wt:page-action', action: 'restore', url: sender.url,
-    }, { frameId: 0 })
+    expect(send).toHaveBeenCalledWith(
+      7,
+      {
+        type: 'wt:page-action',
+        action: 'restore',
+        url: sender.url,
+      },
+      { frameId: 0 },
+    )
     expect(await getManualPageGrant(7, sender.documentId, state.url)).toBeDefined()
   })
 })
@@ -4602,33 +5487,52 @@ describe('普通页面菜单与启动边界', () => {
 describe('悬浮模型设置入口', () => {
   it('定向模型设置，且保留来源检查', async () => {
     await translationConfigItem.setValue({ ...DEFAULT_TRANSLATION_CONFIG, floatingButtonEnabled: true })
-    const create = vi.spyOn(fakeBrowser.tabs, 'create').mockImplementation(async () => ({ id: 90 } as never))
+    const create = vi.spyOn(fakeBrowser.tabs, 'create').mockImplementation(async () => ({ id: 90 }) as never)
     const open = vi.spyOn(fakeBrowser.runtime, 'openOptionsPage').mockImplementation(async () => undefined)
     expect(await trigger({ type: 'wt:open-options', section: 'model' }, contentSender)).toMatchObject({ ok: true })
     expect(create).toHaveBeenCalledTimes(1)
     expect(create).toHaveBeenCalledWith({ url: fakeBrowser.runtime.getURL('/options.html') + '#wt-title' })
     expect(open).not.toHaveBeenCalled()
-    expect(await trigger({ type: 'wt:open-options', section: 'model' }, { ...contentSender, id: 'foreign' })).toMatchObject({ ok: false })
+    expect(
+      await trigger({ type: 'wt:open-options', section: 'model' }, { ...contentSender, id: 'foreign' }),
+    ).toMatchObject({ ok: false })
     expect(create).toHaveBeenCalledTimes(1)
   })
 })
 
 describe('输入翻译自动处理边界与字幕移除', () => {
-  const profile = { id: 'input-local', name: 'Input', baseUrl: 'https://input.example/v1', model: 'input-model', apiType: 'chat-completions' as const, temperature: null }
+  const profile = {
+    id: 'input-local',
+    name: 'Input',
+    baseUrl: 'https://input.example/v1',
+    model: 'input-model',
+    apiType: 'chat-completions' as const,
+    temperature: null,
+  }
 
   it('仅扩展页保存输入触发设置，手动模式拒绝自动请求并保留页面权限检查', async () => {
     await translationConfigItem.setValue({ ...VALID_CONFIG, inputTranslationEnabled: true })
     const save = { type: 'wt:save-config', patch: { inputTriggerMode: 'manual', inputTriggerHotkey: 'ctrl+enter' } }
     expect(await trigger(save, contentSender)).toMatchObject({ ok: false })
     expect(await trigger(save, extSender)).toMatchObject({ ok: true })
-    expect(await translationConfigItem.getValue()).toMatchObject({ inputTriggerMode: 'manual', inputTriggerHotkey: 'Ctrl+Enter' })
+    expect(await translationConfigItem.getValue()).toMatchObject({
+      inputTriggerMode: 'manual',
+      inputTriggerHotkey: 'Ctrl+Enter',
+    })
     const fetcher = vi.spyOn(globalThis, 'fetch').mockImplementation(async () => completionReply(['Hello']))
     const message = { type: 'wt:translate', mode: 'input', texts: ['草稿'], requestId: 'manual-input' }
     expect(await trigger(message, contentSender)).toMatchObject({ ok: false })
-    expect(await trigger({ ...message, manualInput: true }, { ...contentSender, url: 'https://app.devin.ai/settings/tokens' })).toMatchObject({ ok: false })
+    expect(
+      await trigger(
+        { ...message, manualInput: true },
+        { ...contentSender, url: 'https://app.devin.ai/settings/tokens' },
+      ),
+    ).toMatchObject({ ok: false })
     expect(fetcher).not.toHaveBeenCalled()
     expect(await trigger({ ...message, manualInput: true }, contentSender)).toMatchObject({ ok: true })
-    vi.mocked(fakeBrowser.permissions.contains).mockImplementation(async (permission) => !permission.origins?.includes('https://app.devin.ai/*'))
+    vi.mocked(fakeBrowser.permissions.contains).mockImplementation(
+      async (permission) => !permission.origins?.includes('https://app.devin.ai/*'),
+    )
     expect(await trigger({ ...message, manualInput: true }, contentSender)).toMatchObject({ ok: false })
     expect(fetcher).toHaveBeenCalledTimes(1)
   })
@@ -4636,8 +5540,14 @@ describe('输入翻译自动处理边界与字幕移除', () => {
   it('输入实际端点授权后只接收本次语言，不继承跨源凭据或附加参数', async () => {
     const revision = '11111111-1111-4111-8111-111111111111'
     customHeadersStore = { origin: 'https://api.example.com', revision, headers: { 'X-Synthetic': 'fixture-only' } }
-    await translationConfigItem.setValue({ ...VALID_CONFIG, customHeadersRevision: revision, requestParams: { seed: 42 },
-      inputTranslationEnabled: true, modelProfiles: [profile], selectionProfileId: profile.id })
+    await translationConfigItem.setValue({
+      ...VALID_CONFIG,
+      customHeadersRevision: revision,
+      requestParams: { seed: 42 },
+      inputTranslationEnabled: true,
+      modelProfiles: [profile],
+      selectionProfileId: profile.id,
+    })
     const fetcher = vi.spyOn(globalThis, 'fetch').mockImplementation(async () => completionReply(['訳文']))
     const message = { type: 'wt:translate', mode: 'input', texts: ['输入草稿'], requestId: 'input-profile' }
     const permission = vi.mocked(fakeBrowser.permissions.contains)
@@ -4672,26 +5582,46 @@ describe('输入翻译自动处理边界与字幕移除', () => {
     expect(prompts[1]).toContain('into natural, accurate English')
     expect((await translationConfigItem.getValue()).inputTargetLanguage).toBe('en')
     const replacement = { ...profile, baseUrl: 'https://another.example/v1' }
-    expect(await trigger({ type: 'wt:save-config', patch: { modelProfiles: [replacement] } }, extSender))
-      .toMatchObject({ ok: true, config: { inputUsesSelectionProfile: false } })
-    expect(await trigger({ ...optIn, expectedInputProfile: { id: profile.id, baseUrl: profile.baseUrl } }, extSender)).toMatchObject({ ok: false })
+    expect(await trigger({ type: 'wt:save-config', patch: { modelProfiles: [replacement] } }, extSender)).toMatchObject(
+      { ok: true, config: { inputUsesSelectionProfile: false } },
+    )
+    expect(
+      await trigger({ ...optIn, expectedInputProfile: { id: profile.id, baseUrl: profile.baseUrl } }, extSender),
+    ).toMatchObject({ ok: false })
     expect((await translationConfigItem.getValue()).inputUsesSelectionProfile).toBe(false)
   })
 
   it.each(['mode', 'hotkey', 'profile', 'opt-out', 'permission'])('输入在途时 %s 改变会立即取消', async (change) => {
-    await translationConfigItem.setValue({ ...VALID_CONFIG, inputTranslationEnabled: true, modelProfiles: [profile], selectionProfileId: profile.id, inputUsesSelectionProfile: true })
+    await translationConfigItem.setValue({
+      ...VALID_CONFIG,
+      inputTranslationEnabled: true,
+      modelProfiles: [profile],
+      selectionProfileId: profile.id,
+      inputUsesSelectionProfile: true,
+    })
     let signal: AbortSignal | undefined
     vi.spyOn(globalThis, 'fetch').mockImplementation((_url, init) => {
       signal = init?.signal as AbortSignal
-      return new Promise<Response>((_resolve, reject) => signal!.addEventListener('abort', () => reject(new DOMException('Aborted', 'AbortError'))))
+      return new Promise<Response>((_resolve, reject) =>
+        signal!.addEventListener('abort', () => reject(new DOMException('Aborted', 'AbortError'))),
+      )
     })
-    const pending = trigger({ type: 'wt:translate', mode: 'input', requestId: 'input-change', texts: ['等待处理'] }, contentSender)
+    const pending = trigger(
+      { type: 'wt:translate', mode: 'input', requestId: 'input-change', texts: ['等待处理'] },
+      contentSender,
+    )
     await vi.waitFor(() => expect(signal).toBeDefined())
     if (change === 'permission') {
       for (const listener of removedListeners) listener({ origins: ['https://input.example/*'] })
     } else {
-      const patch = change === 'mode' ? { inputTriggerMode: 'manual' } : change === 'hotkey' ? { inputTriggerHotkey: 'Ctrl+Enter' }
-        : change === 'opt-out' ? { inputUsesSelectionProfile: false } : { selectionProfileId: '' }
+      const patch =
+        change === 'mode'
+          ? { inputTriggerMode: 'manual' }
+          : change === 'hotkey'
+            ? { inputTriggerHotkey: 'Ctrl+Enter' }
+            : change === 'opt-out'
+              ? { inputUsesSelectionProfile: false }
+              : { selectionProfileId: '' }
       expect(await trigger({ type: 'wt:save-config', patch }, extSender)).toMatchObject({ ok: true })
     }
     expect(signal?.aborted).toBe(true)
@@ -4699,19 +5629,30 @@ describe('输入翻译自动处理边界与字幕移除', () => {
   })
 
   it('仅保留 input 模式，自动弹窗关闭不阻断明确开启的自动输入', async () => {
-    await translationConfigItem.setValue({ ...VALID_CONFIG, inputTranslationEnabled: true, autoOrigins: [], autoInteractionEnabled: false })
+    await translationConfigItem.setValue({
+      ...VALID_CONFIG,
+      inputTranslationEnabled: true,
+      autoOrigins: [],
+      autoInteractionEnabled: false,
+    })
     const reply = await trigger({ type: 'wt:page-modes' }, contentSender)
     expect(reply).toMatchObject({ ok: true, modes: { auto: false, input: true } })
     expect(reply).not.toHaveProperty('modes.subtitles')
     const fetcher = vi.spyOn(globalThis, 'fetch').mockImplementation(async () => completionReply(['English']))
-    expect(await trigger({ type: 'wt:translate', mode: 'input', texts: ['中文'], requestId: 'auto-input-1' }, contentSender)).toEqual({ ok: true, texts: ['English'] })
+    expect(
+      await trigger({ type: 'wt:translate', mode: 'input', texts: ['中文'], requestId: 'auto-input-1' }, contentSender),
+    ).toEqual({ ok: true, texts: ['English'] })
     expect(fetcher).toHaveBeenCalledTimes(1)
   })
 
   it('已移除的字幕模式及输入命令被拒绝，不发起请求', async () => {
     const fetcher = vi.spyOn(globalThis, 'fetch')
     const reply = vi.fn()
-    const handled = await fakeBrowser.runtime.onMessage.trigger({ type: 'wt:translate', mode: 'subtitle', texts: ['English'], requestId: 'removed-sub' }, contentSender as Browser.runtime.MessageSender, reply)
+    const handled = await fakeBrowser.runtime.onMessage.trigger(
+      { type: 'wt:translate', mode: 'subtitle', texts: ['English'], requestId: 'removed-sub' },
+      contentSender as Browser.runtime.MessageSender,
+      reply,
+    )
     expect(handled).not.toContain(true)
     expect(reply).not.toHaveBeenCalled()
     expect(fetcher).not.toHaveBeenCalled()
@@ -4723,15 +5664,28 @@ describe('输入翻译自动处理边界与字幕移除', () => {
     await translationConfigItem.setValue({ ...VALID_CONFIG, inputTranslationEnabled: false })
     expect(await trigger(message, contentSender)).toMatchObject({ ok: false })
     await translationConfigItem.setValue({ ...VALID_CONFIG, inputTranslationEnabled: true })
-    expect(await trigger(message, { ...contentSender, url: 'https://app.devin.ai/settings/tokens' })).toMatchObject({ ok: false })
+    expect(await trigger(message, { ...contentSender, url: 'https://app.devin.ai/settings/tokens' })).toMatchObject({
+      ok: false,
+    })
     expect(await trigger(message, { ...contentSender, frameId: 1 })).toMatchObject({ ok: false })
-    await translationConfigItem.setValue({ ...VALID_CONFIG, inputTranslationEnabled: true, excludedHosts: ['app.devin.ai'] })
+    await translationConfigItem.setValue({
+      ...VALID_CONFIG,
+      inputTranslationEnabled: true,
+      excludedHosts: ['app.devin.ai'],
+    })
     expect(await trigger(message, contentSender)).toMatchObject({ ok: false })
-    await translationConfigItem.setValue({ ...VALID_CONFIG, inputTranslationEnabled: true, siteScopeMode: 'include', siteScopeHosts: ['other.example'] })
+    await translationConfigItem.setValue({
+      ...VALID_CONFIG,
+      inputTranslationEnabled: true,
+      siteScopeMode: 'include',
+      siteScopeHosts: ['other.example'],
+    })
     expect(await trigger(message, contentSender)).toMatchObject({ ok: false })
     await translationConfigItem.setValue({ ...VALID_CONFIG, inputTranslationEnabled: true })
     await putManualPageGrant({ id: 'manual-input-deny', tabId: 7, documentId: 'doc-top', url: contentSender.url })
-    vi.spyOn(fakeBrowser.permissions, 'contains').mockImplementation(async permission => !(permission.origins ?? []).includes('https://app.devin.ai/*'))
+    vi.spyOn(fakeBrowser.permissions, 'contains').mockImplementation(
+      async (permission) => !(permission.origins ?? []).includes('https://app.devin.ai/*'),
+    )
     expect(await trigger(message, contentSender)).toMatchObject({ ok: false })
     expect(fetcher).not.toHaveBeenCalled()
   })
@@ -4743,14 +5697,36 @@ describe('输入翻译自动处理边界与字幕移除', () => {
       prompts.push(body.messages?.[0]?.content ?? '')
       return completionReply(['Translated draft'])
     })
-    await translationConfigItem.setValue({ ...VALID_CONFIG, inputTranslationEnabled: true, autoOrigins: [], targetLanguage: 'ja', sourceLanguage: 'en' })
-    expect(await trigger({ type: 'wt:translate', mode: 'input', texts: ['中文草稿'], requestId: 'input-direction-1' }, contentSender)).toEqual({ ok: true, texts: ['Translated draft'] })
+    await translationConfigItem.setValue({
+      ...VALID_CONFIG,
+      inputTranslationEnabled: true,
+      autoOrigins: [],
+      targetLanguage: 'ja',
+      sourceLanguage: 'en',
+    })
+    expect(
+      await trigger(
+        { type: 'wt:translate', mode: 'input', texts: ['中文草稿'], requestId: 'input-direction-1' },
+        contentSender,
+      ),
+    ).toEqual({ ok: true, texts: ['Translated draft'] })
     expect(prompts.at(-1)).toContain('into natural, accurate English')
     expect(prompts.at(-1)).not.toContain('into natural, accurate Japanese')
     expect(prompts.at(-1)).not.toContain('The source language is English.')
     expect(prompts.at(-1)).not.toContain('app.devin.ai')
-    await translationConfigItem.setValue({ ...VALID_CONFIG, inputTranslationEnabled: true, targetLanguage: 'ja', inputSourceLanguage: 'fr', inputTargetLanguage: 'es' })
-    expect(await trigger({ type: 'wt:translate', mode: 'input', texts: ['Bonjour tout le monde'], requestId: 'input-direction-2' }, contentSender)).toEqual({ ok: true, texts: ['Translated draft'] })
+    await translationConfigItem.setValue({
+      ...VALID_CONFIG,
+      inputTranslationEnabled: true,
+      targetLanguage: 'ja',
+      inputSourceLanguage: 'fr',
+      inputTargetLanguage: 'es',
+    })
+    expect(
+      await trigger(
+        { type: 'wt:translate', mode: 'input', texts: ['Bonjour tout le monde'], requestId: 'input-direction-2' },
+        contentSender,
+      ),
+    ).toEqual({ ok: true, texts: ['Translated draft'] })
     expect(prompts.at(-1)).toContain('into natural, accurate Spanish')
     expect(prompts.at(-1)).toContain('The source language is French.')
     expect((await translationConfigItem.getValue()).targetLanguage).toBe('ja')
@@ -4764,13 +5740,23 @@ describe('输入翻译自动处理边界与字幕移除', () => {
     vi.spyOn(globalThis, 'fetch').mockImplementation((_url, init) => {
       const signal = init?.signal as AbortSignal
       signals.push(signal)
-      return new Promise<Response>((_resolve, reject) => signal.addEventListener('abort', () => {
-        const error = new Error('aborted'); error.name = 'AbortError'; reject(error)
-      }))
+      return new Promise<Response>((_resolve, reject) =>
+        signal.addEventListener('abort', () => {
+          const error = new Error('aborted')
+          error.name = 'AbortError'
+          reject(error)
+        }),
+      )
     })
-    const first = trigger({ type: 'wt:translate', mode: 'input', texts: ['第一段中文'], requestId: 'input-old' }, contentSender)
+    const first = trigger(
+      { type: 'wt:translate', mode: 'input', texts: ['第一段中文'], requestId: 'input-old' },
+      contentSender,
+    )
     await vi.waitFor(() => expect(signals).toHaveLength(1))
-    const second = trigger({ type: 'wt:translate', mode: 'input', texts: ['第二段中文'], requestId: 'input-new' }, contentSender)
+    const second = trigger(
+      { type: 'wt:translate', mode: 'input', texts: ['第二段中文'], requestId: 'input-new' },
+      contentSender,
+    )
     await vi.waitFor(() => expect(signals).toHaveLength(2))
     expect(signals[0]?.aborted).toBe(true)
     expect(signals[1]?.aborted).toBe(false)
@@ -4809,9 +5795,9 @@ describe('Discord 输入替换授权', () => {
       inputTranslationEnabled: true,
     })
     const fetcher = vi.spyOn(globalThis, 'fetch')
-    const exec = vi.spyOn(fakeBrowser.scripting, 'executeScript').mockImplementation(async () => ([
-      { frameId: 0, documentId: 'doc-discord', result: 'ok' },
-    ]) as never)
+    const exec = vi
+      .spyOn(fakeBrowser.scripting, 'executeScript')
+      .mockImplementation(async () => [{ frameId: 0, documentId: 'doc-discord', result: 'ok' }] as never)
     const reply = await trigger(discordMessage, discordSender())
     expect(reply).toEqual({ ok: true, inputReplacement: 'ok' })
     expect(exec).toHaveBeenCalledTimes(1)
@@ -4826,17 +5812,11 @@ describe('Discord 输入替换授权', () => {
     expect(fetcher).not.toHaveBeenCalled()
     expect(writePersistentTranslations).not.toHaveBeenCalled()
 
-    exec.mockImplementation(async () => ([
-      { frameId: 0, documentId: 'doc-discord', result: 'nope' },
-    ]) as never)
+    exec.mockImplementation(async () => [{ frameId: 0, documentId: 'doc-discord', result: 'nope' }] as never)
     expect(await trigger(discordMessage, discordSender())).toEqual({ ok: true, inputReplacement: 'failed' })
-    exec.mockImplementation(async () => ([
-      { frameId: 1, documentId: 'doc-discord', result: 'ok' },
-    ]) as never)
+    exec.mockImplementation(async () => [{ frameId: 1, documentId: 'doc-discord', result: 'ok' }] as never)
     expect(await trigger(discordMessage, discordSender())).toEqual({ ok: true, inputReplacement: 'failed' })
-    exec.mockImplementation(async () => ([
-      { frameId: 0, documentId: 'other-doc', result: 'ok' },
-    ]) as never)
+    exec.mockImplementation(async () => [{ frameId: 0, documentId: 'other-doc', result: 'ok' }] as never)
     expect(await trigger(discordMessage, discordSender())).toEqual({ ok: true, inputReplacement: 'failed' })
     exec.mockRejectedValue(new Error('draft 你好 should not leak'))
     const failed = await trigger(discordMessage, discordSender())
@@ -4854,7 +5834,9 @@ describe('Discord 输入替换授权', () => {
       inputTranslationEnabled: true,
     })
 
-    expect(await trigger(discordMessage, discordSender({ url: 'https://evil-discord.com/channels/@me/1' }))).toMatchObject({ ok: false })
+    expect(
+      await trigger(discordMessage, discordSender({ url: 'https://evil-discord.com/channels/@me/1' })),
+    ).toMatchObject({ ok: false })
     expect(await trigger(discordMessage, discordSender({ documentId: '' }))).toMatchObject({ ok: false })
     expect(await trigger(discordMessage, discordSender({ frameId: 1 }))).toMatchObject({ ok: false })
     expect(await trigger(discordMessage, extSender)).toMatchObject({ ok: false })
@@ -4947,9 +5929,9 @@ describe('聊天输入替换授权', () => {
       autoOrigins: [],
       inputTranslationEnabled: true,
     })
-    const exec = vi.spyOn(fakeBrowser.scripting, 'executeScript').mockImplementation(async () => ([
-      { frameId: 0, documentId: 'doc-chat', result: 'ok' },
-    ]) as never)
+    const exec = vi
+      .spyOn(fakeBrowser.scripting, 'executeScript')
+      .mockImplementation(async () => [{ frameId: 0, documentId: 'doc-chat', result: 'ok' }] as never)
     for (const url of [
       'https://chatgpt.com/c/1',
       'https://claude.ai/chat/1',
@@ -4988,21 +5970,40 @@ describe('聊天输入替换授权', () => {
       inputTranslationEnabled: true,
     })
     expect(await trigger(chatMessage, chatSender('https://chat.openai.com/'))).toMatchObject({ ok: false })
-    expect(await trigger(chatMessage, chatSender('https://claude.ai/chat/1', { documentId: '' }))).toMatchObject({ ok: false })
-    expect(await trigger(chatMessage, chatSender('https://claude.ai/chat/1', { frameId: 1 }))).toMatchObject({ ok: false })
+    expect(await trigger(chatMessage, chatSender('https://claude.ai/chat/1', { documentId: '' }))).toMatchObject({
+      ok: false,
+    })
+    expect(await trigger(chatMessage, chatSender('https://claude.ai/chat/1', { frameId: 1 }))).toMatchObject({
+      ok: false,
+    })
     expect(await trigger(chatMessage, extSender)).toMatchObject({ ok: false })
-    expect(await trigger(chatMessage, chatSender('https://claude.ai/chat/1', { tab: { id: 7, incognito: true } }))).toMatchObject({
+    expect(
+      await trigger(chatMessage, chatSender('https://claude.ai/chat/1', { tab: { id: 7, incognito: true } })),
+    ).toMatchObject({
       ok: false,
       error: '无痕窗口不启用模型功能',
     })
     await translationConfigItem.setValue({ ...VALID_CONFIG, autoOrigins: [], inputTranslationEnabled: false })
     expect(await trigger(chatMessage, chatSender('https://claude.ai/chat/1'))).toMatchObject({ ok: false })
-    await translationConfigItem.setValue({ ...VALID_CONFIG, autoOrigins: [], inputTranslationEnabled: true, autoInteractionEnabled: false })
+    await translationConfigItem.setValue({
+      ...VALID_CONFIG,
+      autoOrigins: [],
+      inputTranslationEnabled: true,
+      autoInteractionEnabled: false,
+    })
     exec.mockResolvedValueOnce([{ frameId: 0, documentId: 'doc-chat', result: 'ok' }] as never)
-    expect(await trigger(chatMessage, chatSender('https://claude.ai/chat/1'))).toMatchObject({ ok: true, inputReplacement: 'ok' })
+    expect(await trigger(chatMessage, chatSender('https://claude.ai/chat/1'))).toMatchObject({
+      ok: true,
+      inputReplacement: 'ok',
+    })
     expect(exec).toHaveBeenCalled()
     exec.mockClear()
-    await translationConfigItem.setValue({ ...VALID_CONFIG, autoOrigins: [], inputTranslationEnabled: true, excludedHosts: ['claude.ai'] })
+    await translationConfigItem.setValue({
+      ...VALID_CONFIG,
+      autoOrigins: [],
+      inputTranslationEnabled: true,
+      excludedHosts: ['claude.ai'],
+    })
     expect(await trigger(chatMessage, chatSender('https://claude.ai/chat/1'))).toMatchObject({ ok: false })
     await translationConfigItem.setValue({
       ...VALID_CONFIG,
@@ -5017,7 +6018,10 @@ describe('聊天输入替换授权', () => {
       const origins = perm.origins ?? []
       return !origins.includes('https://claude.ai/*')
     })
-    expect(await trigger(chatMessage, chatSender('https://claude.ai/chat/1'))).toMatchObject({ ok: false, error: '未授权访问该站点' })
+    expect(await trigger(chatMessage, chatSender('https://claude.ai/chat/1'))).toMatchObject({
+      ok: false,
+      error: '未授权访问该站点',
+    })
     expect(exec).not.toHaveBeenCalled()
   })
 })
@@ -5047,8 +6051,15 @@ describe('wt:translate-text 文本翻译窗口', () => {
   function openTextPort(sender: object = textSender) {
     let receive: ((value: unknown) => void) | undefined
     const port = {
-      name: 'wt:text-stream', sender, postMessage: vi.fn(), disconnect: vi.fn(),
-      onMessage: { addListener: (fn: (value: unknown) => void) => { receive = fn } },
+      name: 'wt:text-stream',
+      sender,
+      postMessage: vi.fn(),
+      disconnect: vi.fn(),
+      onMessage: {
+        addListener: (fn: (value: unknown) => void) => {
+          receive = fn
+        },
+      },
       onDisconnect: { addListener: vi.fn() },
     }
     for (const [listener] of vi.mocked(fakeBrowser.runtime.onConnect.addListener).mock.calls) {
@@ -5079,7 +6090,11 @@ describe('wt:translate-text 文本翻译窗口', () => {
     let signal!: AbortSignal
     vi.spyOn(globalThis, 'fetch').mockImplementation(async (_url, init) => {
       signal = init!.signal!
-      const stream = new ReadableStream<Uint8Array>({ start(c) { body = c } })
+      const stream = new ReadableStream<Uint8Array>({
+        start(c) {
+          body = c
+        },
+      })
       signal.addEventListener('abort', () => body.error(new DOMException('Aborted', 'AbortError')))
       return new Response(stream, { headers: { 'content-type': 'text/event-stream' } })
     })
@@ -5087,30 +6102,58 @@ describe('wt:translate-text 文本翻译窗口', () => {
     port.send(textMessage())
     await vi.waitFor(() => expect(body).toBeDefined())
     body.enqueue(encoder.encode('data: {"choices":[{"delta":{"content":"片段"}}]}\n\n'))
-    await vi.waitFor(() => expect(port.postMessage).toHaveBeenCalledWith(expect.objectContaining({ type: 'delta', text: '片段' })))
+    await vi.waitFor(() =>
+      expect(port.postMessage).toHaveBeenCalledWith(expect.objectContaining({ type: 'delta', text: '片段' })),
+    )
     removedListeners.forEach((listener) => listener({ origins: ['https://api.example.com/*'] }))
     expect(signal.aborted).toBe(true)
-    await vi.waitFor(() => expect(port.postMessage).toHaveBeenCalledWith(expect.objectContaining({
-      type: 'result', reply: expect.objectContaining({ ok: false, code: 'cancelled' }),
-    })))
+    await vi.waitFor(() =>
+      expect(port.postMessage).toHaveBeenCalledWith(
+        expect.objectContaining({
+          type: 'result',
+          reply: expect.objectContaining({ ok: false, code: 'cancelled' }),
+        }),
+      ),
+    )
     expect(port.postMessage).toHaveBeenCalledTimes(2)
   })
 
   it('按配置档的实际接口核验授权，仅同源接口复用连接凭据', async () => {
-    const profile = { id: 'secondary', name: 'Secondary', baseUrl: 'https://second.example/v1', model: 'other', apiType: 'chat-completions' as const, temperature: null }
+    const profile = {
+      id: 'secondary',
+      name: 'Secondary',
+      baseUrl: 'https://second.example/v1',
+      model: 'other',
+      apiType: 'chat-completions' as const,
+      temperature: null,
+    }
     customHeadersStore = { headers: { 'X-Fixture': 'A-only' }, origin: 'https://api.example.com', revision: 'r1' }
-    await translationConfigItem.setValue({ ...VALID_CONFIG, customHeadersRevision: 'r1', modelProfiles: [profile], selectionProfileId: profile.id })
-    const contains = vi.spyOn(fakeBrowser.permissions, 'contains').mockImplementation(async (query) =>
-      !(query.origins ?? []).some((pattern) => pattern.includes('second.example')))
-    const fetcher = vi.spyOn(globalThis, 'fetch').mockImplementation(async () => new Response(JSON.stringify({ choices: [{ message: { content: '译文' } }] })))
+    await translationConfigItem.setValue({
+      ...VALID_CONFIG,
+      customHeadersRevision: 'r1',
+      modelProfiles: [profile],
+      selectionProfileId: profile.id,
+    })
+    const contains = vi
+      .spyOn(fakeBrowser.permissions, 'contains')
+      .mockImplementation(async (query) => !(query.origins ?? []).some((pattern) => pattern.includes('second.example')))
+    const fetcher = vi
+      .spyOn(globalThis, 'fetch')
+      .mockImplementation(async () => new Response(JSON.stringify({ choices: [{ message: { content: '译文' } }] })))
     let port = openTextPort()
     port.send(textMessage())
-    await vi.waitFor(() => expect(port.postMessage).toHaveBeenCalledWith(expect.objectContaining({ reply: expect.objectContaining({ ok: false }) })))
+    await vi.waitFor(() =>
+      expect(port.postMessage).toHaveBeenCalledWith(
+        expect.objectContaining({ reply: expect.objectContaining({ ok: false }) }),
+      ),
+    )
     expect(fetcher).not.toHaveBeenCalled()
     contains.mockImplementation(async () => true)
     port = openTextPort()
     port.send(textMessage())
-    await vi.waitFor(() => expect(port.postMessage).toHaveBeenCalledWith(expect.objectContaining({ reply: { ok: true, texts: ['译文'] } })))
+    await vi.waitFor(() =>
+      expect(port.postMessage).toHaveBeenCalledWith(expect.objectContaining({ reply: { ok: true, texts: ['译文'] } })),
+    )
     const [url, init] = fetcher.mock.calls[0]!
     expect(url).toBe('https://second.example/v1/chat/completions')
     expect(new Headers(init?.headers).has('authorization')).toBe(false)
@@ -5297,7 +6340,10 @@ describe('wt:translate-text 文本翻译窗口', () => {
     portConnect!(port)
     listeners.forEach((listener) => listener(port))
     const fetcher = vi.spyOn(globalThis, 'fetch')
-    expect(await trigger(textMessage({ pageSession: session }), textSender)).toMatchObject({ ok: false, code: 'cancelled' })
+    expect(await trigger(textMessage({ pageSession: session }), textSender)).toMatchObject({
+      ok: false,
+      code: 'cancelled',
+    })
     expect(fetcher).not.toHaveBeenCalled()
   })
 })
@@ -5314,10 +6360,7 @@ describe('wt:document-input 桥接授权', () => {
     origin: 'https://app.devin.ai',
   }
 
-  function bridgeMock(
-    result: unknown = { status: 'ok', text: '文本', canReplace: true },
-    frameId = 0,
-  ) {
+  function bridgeMock(result: unknown = { status: 'ok', text: '文本', canReplace: true }, frameId = 0) {
     return vi.spyOn(fakeBrowser.scripting, 'executeScript').mockImplementation((async (opts: {
       world?: string
       target?: { documentIds?: string[] }
@@ -5326,11 +6369,13 @@ describe('wt:document-input 桥接授权', () => {
         const documentId = opts.target?.documentIds?.[0] ?? ''
         return [{ frameId, documentId, result }]
       }
-      return [{
-        frameId: 3,
-        documentId: 'doc-frame',
-        result: { url: 'about:blank', topUrl: 'https://app.devin.ai/work', focused: false },
-      }]
+      return [
+        {
+          frameId: 3,
+          documentId: 'doc-frame',
+          result: { url: 'about:blank', topUrl: 'https://app.devin.ai/work', focused: false },
+        },
+      ]
     }) as never)
   }
 
@@ -5347,7 +6392,9 @@ describe('wt:document-input 桥接授权', () => {
     const exec = bridgeMock()
     const reply = await trigger({ type: 'wt:document-input', elementId, action: 'read' }, topSender)
     expect(reply).toMatchObject({ ok: true, editor: { status: 'ok', text: '文本' } })
-    const mainCall = exec.mock.calls.map((call) => call[0] as { world?: string; args?: unknown[] }).find((o) => o.world === 'MAIN')
+    const mainCall = exec.mock.calls
+      .map((call) => call[0] as { world?: string; args?: unknown[] })
+      .find((o) => o.world === 'MAIN')
     expect(mainCall?.args?.[0]).toEqual({ elementId, action: 'read' })
   })
 
@@ -5363,15 +6410,71 @@ describe('wt:document-input 桥接授权', () => {
   })
 
   it.each([
-    ['输入翻译关闭', async () => { await translationConfigItem.setValue({ ...docConfig, inputTranslationEnabled: false }) }, [topSender]],
-    ['站点排除', async () => { await translationConfigItem.setValue({ ...docConfig, excludedHosts: ['app.devin.ai'] }) }, [topSender]],
-    ['主开关关闭', async () => { await settingsItem.setValue({ ...DEFAULT_SETTINGS, enabled: false }) }, [topSender]],
-    ['权限拒绝', async () => { vi.spyOn(fakeBrowser.permissions, 'contains').mockImplementation(async () => false) }, [topSender]],
-    ['跨源框架', async () => { void 0 }, [{ ...frameSender, url: 'https://evil.example/x', origin: 'https://evil.example' }]],
-    ['sandbox null origin', async () => { void 0 }, [{ ...frameSender, origin: 'null' }]],
-    ['扩展页面', async () => { void 0 }, [extSender]],
-    ['普通外部内容', async () => { void 0 }, [{ ...topSender, id: 'other-extension' }]],
-    ['标签页已变化', async () => { vi.spyOn(fakeBrowser.tabs, 'get').mockImplementation(async (id) => ({ id, url: 'https://other.example/' }) as never) }, [frameSender]],
+    [
+      '输入翻译关闭',
+      async () => {
+        await translationConfigItem.setValue({ ...docConfig, inputTranslationEnabled: false })
+      },
+      [topSender],
+    ],
+    [
+      '站点排除',
+      async () => {
+        await translationConfigItem.setValue({ ...docConfig, excludedHosts: ['app.devin.ai'] })
+      },
+      [topSender],
+    ],
+    [
+      '主开关关闭',
+      async () => {
+        await settingsItem.setValue({ ...DEFAULT_SETTINGS, enabled: false })
+      },
+      [topSender],
+    ],
+    [
+      '权限拒绝',
+      async () => {
+        vi.spyOn(fakeBrowser.permissions, 'contains').mockImplementation(async () => false)
+      },
+      [topSender],
+    ],
+    [
+      '跨源框架',
+      async () => {
+        void 0
+      },
+      [{ ...frameSender, url: 'https://evil.example/x', origin: 'https://evil.example' }],
+    ],
+    [
+      'sandbox null origin',
+      async () => {
+        void 0
+      },
+      [{ ...frameSender, origin: 'null' }],
+    ],
+    [
+      '扩展页面',
+      async () => {
+        void 0
+      },
+      [extSender],
+    ],
+    [
+      '普通外部内容',
+      async () => {
+        void 0
+      },
+      [{ ...topSender, id: 'other-extension' }],
+    ],
+    [
+      '标签页已变化',
+      async () => {
+        vi.spyOn(fakeBrowser.tabs, 'get').mockImplementation(
+          async (id) => ({ id, url: 'https://other.example/' }) as never,
+        )
+      },
+      [frameSender],
+    ],
   ])('%s 时拒绝且不执行桥接', async (_name, arrange, senders) => {
     await arrange()
     const exec = vi.spyOn(fakeBrowser.scripting, 'executeScript')
@@ -5482,11 +6585,13 @@ describe('0.4.8 文本片段链接、长 URL 与字符触顶恢复回归', () =>
     })
     vi.spyOn(fakeBrowser.scripting, 'executeScript').mockImplementation((async (opts: { func?: { name?: string } }) => {
       if (opts.func?.name === 'readManualSelection') {
-        return [{
-          frameId: 0,
-          documentId: 'doc-sens',
-          result: { url: docUrl, text: 'Selected token note', focused: true, frameFocused: false },
-        }]
+        return [
+          {
+            frameId: 0,
+            documentId: 'doc-sens',
+            result: { url: docUrl, text: 'Selected token note', focused: true, frameFocused: false },
+          },
+        ]
       }
       return [{ frameId: 0, documentId: 'doc-sens', result: docUrl }]
     }) as never)
@@ -5514,7 +6619,10 @@ describe('0.4.8 文本片段链接、长 URL 与字符触顶恢复回归', () =>
     const tabSend = vi.spyOn(fakeBrowser.tabs, 'sendMessage').mockImplementation(async (_tabId, msg: unknown) => {
       const m = msg as { type?: string }
       if (m.type === 'wt:status') {
-        return { ok: true, status: { supported: true, fixed: true, auto: false, paused: false, capped: false, failed: 0, error: '' } }
+        return {
+          ok: true,
+          status: { supported: true, fixed: true, auto: false, paused: false, capped: false, failed: 0, error: '' },
+        }
       }
       return { ok: true }
     })
@@ -5556,7 +6664,10 @@ describe('0.4.8 文本片段链接、长 URL 与字符触顶恢复回归', () =>
     const docUrl = 'https://app.devin.ai/start'
     const resolvers: Array<(value: unknown) => void> = []
     vi.spyOn(fakeBrowser.scripting, 'executeScript').mockImplementation(
-      () => new Promise((resolve) => { resolvers.push(resolve) }) as never,
+      () =>
+        new Promise((resolve) => {
+          resolvers.push(resolve)
+        }) as never,
     )
     const fetcher = vi.spyOn(globalThis, 'fetch').mockImplementation(async (_url, init) => {
       const payload = String(init?.body ?? '')
@@ -5606,18 +6717,22 @@ describe('0.4.8 文本片段链接、长 URL 与字符触顶恢复回归', () =>
       target?: { documentIds?: string[] }
     }) => {
       if (opts.func?.name === 'readInputFrameSnapshot') {
-        return [{
-          frameId: 3,
-          documentId: 'doc-frame',
-          result: { url: 'about:blank', topUrl: docUrl, focused: true },
-        }]
+        return [
+          {
+            frameId: 3,
+            documentId: 'doc-frame',
+            result: { url: 'about:blank', topUrl: docUrl, focused: true },
+          },
+        ]
       }
       if (opts.func?.name === 'readManualSelection') {
-        return [{
-          frameId: 0,
-          documentId: 'doc-top',
-          result: { url: docUrl, text: 'Guide paragraph', focused: true, frameFocused: false },
-        }]
+        return [
+          {
+            frameId: 0,
+            documentId: 'doc-top',
+            result: { url: docUrl, text: 'Guide paragraph', focused: true, frameFocused: false },
+          },
+        ]
       }
       return [{ frameId: 0, documentId: 'doc-top', result: docUrl }]
     }) as never)
@@ -5632,7 +6747,11 @@ describe('0.4.8 文本片段链接、长 URL 与字符触顶恢复回归', () =>
 
     await commandTrigger!('translate-selection', { id: 7, url: browserUrl } as Browser.tabs.Tab)
     await vi.waitFor(() => expect(shown).toHaveLength(1))
-    expect(shown[0]).toMatchObject({ type: 'wt:show-selection', text: 'Guide paragraph', manualSelectionId: expect.any(String) })
+    expect(shown[0]).toMatchObject({
+      type: 'wt:show-selection',
+      text: 'Guide paragraph',
+      manualSelectionId: expect.any(String),
+    })
 
     const frameSender = {
       id: fakeBrowser.runtime.id,
@@ -5651,8 +6770,14 @@ describe('0.4.8 文本片段链接、长 URL 与字符触顶恢复回归', () =>
   })
 
   it.each([
-    ['已有译文触顶', { capped: true, budgetCapped: true, progress: { spent: 20000, budget: 20000, translated: 4, queued: 0 } }],
-    ['尚未产出译文已触顶', { capped: true, budgetCapped: true, progress: { spent: 20000, budget: 20000, translated: 0, queued: 0 } }],
+    [
+      '已有译文触顶',
+      { capped: true, budgetCapped: true, progress: { spent: 20000, budget: 20000, translated: 4, queued: 0 } },
+    ],
+    [
+      '尚未产出译文已触顶',
+      { capped: true, budgetCapped: true, progress: { spent: 20000, budget: 20000, translated: 0, queued: 0 } },
+    ],
   ])('字符上限触顶后按 Alt+T 触发恢复原文且不发模型请求：%s', async (_label, extra) => {
     await translationConfigItem.setValue(VALID_CONFIG)
     const fetcher = vi.spyOn(globalThis, 'fetch')
@@ -5670,7 +6795,10 @@ describe('0.4.8 文本片段链接、长 URL 与字符触顶恢复回归', () =>
       if (m.type === 'wt:show-selection') errors.push(msg)
       return { ok: true }
     })
-    await commandTrigger!('toggle-page-translation', { id: 7, url: 'https://app.devin.ai/article#:~:text=Cap' } as Browser.tabs.Tab)
+    await commandTrigger!('toggle-page-translation', {
+      id: 7,
+      url: 'https://app.devin.ai/article#:~:text=Cap',
+    } as Browser.tabs.Tab)
     await vi.waitFor(() => expect(forwarded).toHaveLength(1))
     expect(forwarded[0]).toEqual({
       type: 'wt:page-action',
@@ -5697,11 +6825,13 @@ describe('0.4.8 文本片段链接、长 URL 与字符触顶恢复回归', () =>
     const hugeDirectiveUrl = `${shortDocUrl}#:~:text=${'x'.repeat(9000)}`
     vi.spyOn(fakeBrowser.scripting, 'executeScript').mockImplementation((async (opts: { func?: { name?: string } }) => {
       if (opts.func?.name === 'readManualSelection') {
-        return [{
-          frameId: 0,
-          documentId: 'doc-huge-frag',
-          result: { url: shortDocUrl, text: 'Short quote', focused: true, frameFocused: false },
-        }]
+        return [
+          {
+            frameId: 0,
+            documentId: 'doc-huge-frag',
+            result: { url: shortDocUrl, text: 'Short quote', focused: true, frameFocused: false },
+          },
+        ]
       }
       return [{ frameId: 0, documentId: 'doc-huge-frag', result: shortDocUrl }]
     }) as never)

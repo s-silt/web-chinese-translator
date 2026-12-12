@@ -3,8 +3,13 @@ import { parseGitHubUrl } from './github'
 import { isPageLocale, type PageLocale } from './locale'
 
 export type GitHubPageAction = 'status' | 'restore' | 'resume'
-export interface GitHubPageState { readonly active: boolean; readonly paused: boolean }
-export interface GitHubPageReply extends GitHubPageState { readonly ok: true }
+export interface GitHubPageState {
+  readonly active: boolean
+  readonly paused: boolean
+}
+export interface GitHubPageReply extends GitHubPageState {
+  readonly ok: true
+}
 
 /** popup、后台 → content script 的消息 */
 export type ContentMessage =

@@ -14,21 +14,36 @@ mkdirSync(SHOTS, { recursive: true })
 test.skip(process.env.WT_SHOTS !== '1', '仅手动截图时运行')
 
 interface ChromeLike {
-  storage: { local: { set(items: Record<string, unknown>): Promise<void> }; sync: { set(items: Record<string, unknown>): Promise<void> } }
+  storage: {
+    local: { set(items: Record<string, unknown>): Promise<void> }
+    sync: { set(items: Record<string, unknown>): Promise<void> }
+  }
   permissions: { request(query: { origins: string[] }): Promise<boolean> }
   tabs: { query(q: Record<string, unknown>): Promise<{ id?: number; url?: string }[]> }
 }
 
-async function seed(page: Page, settings: Record<string, unknown>, config: Record<string, unknown> | undefined): Promise<void> {
-  await page.evaluate(async ({ settings, config }) => {
-    const { chrome } = globalThis as unknown as { chrome: ChromeLike }
-    await chrome.storage.sync.set({ settings: { enabled: true, uiLanguage: 'zh-CN', ...settings } })
-    if (config) await chrome.storage.local.set({ translationConfig: config })
-  }, { settings, config })
+async function seed(
+  page: Page,
+  settings: Record<string, unknown>,
+  config: Record<string, unknown> | undefined,
+): Promise<void> {
+  await page.evaluate(
+    async ({ settings, config }) => {
+      const { chrome } = globalThis as unknown as { chrome: ChromeLike }
+      await chrome.storage.sync.set({ settings: { enabled: true, uiLanguage: 'zh-CN', ...settings } })
+      if (config) await chrome.storage.local.set({ translationConfig: config })
+    },
+    { settings, config },
+  )
 }
 
 /** 在新标签打开弹出页，并让它把 targetUrl 所在标签当作当前标签 */
-async function openPopupFor(context: BrowserContext, extensionId: string, targetUrl: string, width = 320): Promise<Page> {
+async function openPopupFor(
+  context: BrowserContext,
+  extensionId: string,
+  targetUrl: string,
+  width = 320,
+): Promise<Page> {
   const popup = await context.newPage()
   await popup.addInitScript((target) => {
     const c = (globalThis as unknown as { chrome: ChromeLike }).chrome
@@ -53,11 +68,19 @@ async function shot(page: Page, name: string): Promise<void> {
 }
 
 test.describe('界面截图', () => {
-  test('弹出页：GitHub 页面、普通网页（已配置 / 未配置模型）、三种风格', async ({ context, extension, extensionId }) => {
+  test('弹出页：GitHub 页面、普通网页（已配置 / 未配置模型）、三种风格', async ({
+    context,
+    extension,
+    extensionId,
+  }) => {
     test.setTimeout(240_000)
     const api = await startMock()
     try {
-      const readerUrl = (() => { const url = new URL(api.url); url.hostname = 'reader.fixture.test'; return url.origin })()
+      const readerUrl = (() => {
+        const url = new URL(api.url)
+        url.hostname = 'reader.fixture.test'
+        return url.origin
+      })()
       const control = extension.page
 
       // GitHub 页面，未配置模型
@@ -126,7 +149,11 @@ test.describe('界面截图', () => {
   test('设置页：分组导航与模型连接', async ({ page, extension, extensionId }) => {
     test.setTimeout(120_000)
     for (const style of ['classic', 'cyber', 'glass'] as const) {
-      await seed(extension.page, { uiStyle: style, theme: 'light' }, { enabled: true, baseUrl: 'https://api.deepseek.com', model: 'deepseek-chat' })
+      await seed(
+        extension.page,
+        { uiStyle: style, theme: 'light' },
+        { enabled: true, baseUrl: 'https://api.deepseek.com', model: 'deepseek-chat' },
+      )
       for (const width of [1280, 420]) {
         await page.setViewportSize({ width, height: 900 })
         await page.goto(`chrome-extension://${extensionId}/options.html#wt-title`)
@@ -142,13 +169,17 @@ test.describe('界面截图', () => {
     test.setTimeout(120_000)
     for (const style of ['classic', 'cyber', 'glass'] as const) {
       for (const theme of style === 'cyber' ? (['dark'] as const) : (['light', 'dark'] as const)) {
-        await seed(extension.page, { uiStyle: style, theme }, {
-          enabled: true,
-          baseUrl: 'https://api.deepseek.com',
-          model: 'deepseek-chat',
-          inputTranslationEnabled: true,
-          inputAutoReplaceDelayMs: 1500,
-        })
+        await seed(
+          extension.page,
+          { uiStyle: style, theme },
+          {
+            enabled: true,
+            baseUrl: 'https://api.deepseek.com',
+            model: 'deepseek-chat',
+            inputTranslationEnabled: true,
+            inputAutoReplaceDelayMs: 1500,
+          },
+        )
         for (const width of [1280, 420]) {
           await page.setViewportSize({ width, height: 900 })
           await page.goto(`chrome-extension://${extensionId}/options.html#wt-general-title`)

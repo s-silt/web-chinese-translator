@@ -29,12 +29,7 @@ import { isFailureCode, type FailureCode } from './failure'
 import type { ChatReplacementStatus } from './chat-input'
 import type { DiscordReplacementStatus } from './discord-input'
 import { isDocumentEditorResult, type DocumentEditorResult } from './document-editor'
-import {
-  isApiType,
-  isTemperature,
-  normalizeCustomHeaders,
-  normalizeRequestParams,
-} from './request-options'
+import { isApiType, isTemperature, normalizeCustomHeaders, normalizeRequestParams } from './request-options'
 
 export type TranslationConfigPatch = Partial<
   Omit<TranslationConfig, 'autoOrigins' | 'siteScopeHosts' | 'customHeadersRevision'>
@@ -72,7 +67,10 @@ export type MediaScene = 'github' | 'article' | 'vod' | 'live' | 'meeting'
 export interface MediaState extends MediaStatus {
   scene: MediaScene
 }
-export interface MediaActionResult { gestureRequired?: boolean; markdown?: string }
+export interface MediaActionResult {
+  gestureRequired?: boolean
+  markdown?: string
+}
 
 export type TranslationMessage =
   | { type: 'wt:media-scene' }
@@ -81,7 +79,14 @@ export type TranslationMessage =
   | { type: 'wt:page-modes' }
   | { type: 'wt:video-track' }
   | { type: 'wt:video-page-audio'; action: 'status' | 'stop' }
-  | { type: 'wt:video-audio'; action: 'status' | 'prepare' | 'cancel' | 'start' | 'stop'; tabId?: number; url?: string; requestId?: string; viewId?: string }
+  | {
+      type: 'wt:video-audio'
+      action: 'status' | 'prepare' | 'cancel' | 'start' | 'stop'
+      tabId?: number
+      url?: string
+      requestId?: string
+      viewId?: string
+    }
   | {
       type: 'wt:save-config'
       patch: TranslationConfigPatch
@@ -202,7 +207,12 @@ interface TranslationPayloads {
   'wt:media-scene': MediaState & { tabId?: number; url?: string; documentId?: string }
   'wt:media-action': MediaActionResult
   'wt:video-page-audio': { active: boolean }
-  'wt:video-audio': { active: boolean; tabId?: number; url?: string; problem?: 'overload' | 'service' | 'gesture' | 'fresh-tab' }
+  'wt:video-audio': {
+    active: boolean
+    tabId?: number
+    url?: string
+    problem?: 'overload' | 'service' | 'gesture' | 'fresh-tab'
+  }
   'wt:video-track': { track: string | null }
   'wt:get-config': ConfigPayload
   'wt:save-config': ConfigPayload
@@ -236,8 +246,7 @@ interface TranslationPayloads {
 }
 
 export type TranslationReply<T extends TranslationMessage['type'] = TranslationMessage['type']> =
-  | ({ ok: true } & ReplyFields & TranslationPayloads[T])
-  | TranslationFailure
+  ({ ok: true } & ReplyFields & TranslationPayloads[T]) | TranslationFailure
 
 export type ContentTranslationMessage =
   | { type: 'wt:video-audio-feed'; active: boolean; url: string; text?: string; problem?: 'overload' | 'service' }
@@ -295,8 +304,7 @@ interface ContentPayloads {
 }
 
 export type ContentTranslationReply<T extends ContentTranslationMessage['type'] = ContentTranslationMessage['type']> =
-  | ({ ok: true; status?: PageTranslationStatus; text?: string } & ContentPayloads[T])
-  | { ok: false; error: string }
+  ({ ok: true; status?: PageTranslationStatus; text?: string } & ContentPayloads[T]) | { ok: false; error: string }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value)
@@ -311,8 +319,11 @@ function isOptionalApiKey(value: unknown): boolean {
 }
 
 function isExcludedHosts(value: unknown): value is string[] {
-  return Array.isArray(value) && value.length <= 50 &&
+  return (
+    Array.isArray(value) &&
+    value.length <= 50 &&
     value.every((host) => typeof host === 'string' && host.length > 0 && host.length <= 2048)
+  )
 }
 
 const UUID_PATTERN = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/
@@ -391,7 +402,8 @@ function isSaveConfig(value: unknown): boolean {
     if (key === 'siteScopeMode' && !isSiteScopeMode((patch as Record<string, unknown>)[key])) return false
     if (key === 'inputSourceLanguage' && !isSourceLanguage((patch as Record<string, unknown>)[key])) return false
     if (key === 'inputReplaceMode' && !isInputReplaceMode((patch as Record<string, unknown>)[key])) return false
-    if (key === 'inputAutoReplaceDelayMs' && !isInputAutoReplaceDelay((patch as Record<string, unknown>)[key])) return false
+    if (key === 'inputAutoReplaceDelayMs' && !isInputAutoReplaceDelay((patch as Record<string, unknown>)[key]))
+      return false
     if (key === 'apiType' && !isApiType((patch as Record<string, unknown>)[key])) return false
     if (key === 'pageCharLimit' && !isPageCharLimit((patch as Record<string, unknown>)[key])) return false
     if (key === 'temperature' && !isTemperature((patch as Record<string, unknown>)[key])) return false
@@ -399,30 +411,68 @@ function isSaveConfig(value: unknown): boolean {
     if (key === 'displayMode' && !isDisplayMode((patch as Record<string, unknown>)[key])) return false
     if (key === 'bilingualStyle' && !isBilingualStyle((patch as Record<string, unknown>)[key])) return false
     if (key === 'inputTriggerMode' && !isInputTriggerMode((patch as Record<string, unknown>)[key])) return false
-    if (key === 'inputTriggerHotkey' && normalizeInputTriggerHotkey((patch as Record<string, unknown>)[key]) === undefined) return false
+    if (
+      key === 'inputTriggerHotkey' &&
+      normalizeInputTriggerHotkey((patch as Record<string, unknown>)[key]) === undefined
+    )
+      return false
     if (key === 'translationStyle' && !isTranslationStyle((patch as Record<string, unknown>)[key])) return false
     if (key === 'promptGlossary' && !isPromptGlossaryList((patch as Record<string, unknown>)[key])) return false
     if (key === 'modelProfiles' && !isModelProfileList((patch as Record<string, unknown>)[key])) return false
   }
   if (patch.baseUrl !== undefined && (typeof patch.baseUrl !== 'string' || patch.baseUrl.length > 2048)) return false
   if (patch.model !== undefined && (typeof patch.model !== 'string' || patch.model.length > 200)) return false
-  if (patch.activeProfileId !== undefined && (typeof patch.activeProfileId !== 'string' || patch.activeProfileId.length > 64)) return false
-  if (patch.selectionProfileId !== undefined && (typeof patch.selectionProfileId !== 'string' || patch.selectionProfileId.length > 64)) return false
-  for (const key of ['selectionPopupEnabled', 'selectionToolbarEnabled', 'proactiveAssistEnabled', 'floatingButtonEnabled', 'autoInteractionEnabled', 'inputTranslationEnabled', 'hoverTranslateEnabled', 'inputUsesSelectionProfile'] as const) {
+  if (
+    patch.activeProfileId !== undefined &&
+    (typeof patch.activeProfileId !== 'string' || patch.activeProfileId.length > 64)
+  )
+    return false
+  if (
+    patch.selectionProfileId !== undefined &&
+    (typeof patch.selectionProfileId !== 'string' || patch.selectionProfileId.length > 64)
+  )
+    return false
+  for (const key of [
+    'selectionPopupEnabled',
+    'selectionToolbarEnabled',
+    'proactiveAssistEnabled',
+    'floatingButtonEnabled',
+    'autoInteractionEnabled',
+    'inputTranslationEnabled',
+    'hoverTranslateEnabled',
+    'inputUsesSelectionProfile',
+  ] as const) {
     if (patch[key] !== undefined && typeof patch[key] !== 'boolean') return false
   }
   if (!isOptionalApiKey(value.apiKey)) return false
-  if (!isOptionalApiKey(value.asrApiKey) || (value.asrApiKey !== undefined && patch.asrBaseUrl === undefined)) return false
+  if (!isOptionalApiKey(value.asrApiKey) || (value.asrApiKey !== undefined && patch.asrBaseUrl === undefined))
+    return false
   if (patch.videoSubtitleEnabled !== undefined && typeof patch.videoSubtitleEnabled !== 'boolean') return false
-  if (patch.asrBaseUrl !== undefined && patch.asrBaseUrl !== '' &&
-    (typeof patch.asrBaseUrl !== 'string' || !normalizeBaseUrl(patch.asrBaseUrl))) return false
+  if (
+    patch.asrBaseUrl !== undefined &&
+    patch.asrBaseUrl !== '' &&
+    (typeof patch.asrBaseUrl !== 'string' || !normalizeBaseUrl(patch.asrBaseUrl))
+  )
+    return false
   if (patch.asrModel !== undefined && patch.asrModel !== '' && !isModelId(patch.asrModel)) return false
-  if (value.expectedGlossary !== undefined && (patch.promptGlossary === undefined || !isPromptGlossaryList(value.expectedGlossary))) return false
+  if (
+    value.expectedGlossary !== undefined &&
+    (patch.promptGlossary === undefined || !isPromptGlossaryList(value.expectedGlossary))
+  )
+    return false
   if (value.expectedInputProfile !== undefined) {
     const profile = value.expectedInputProfile
-    if (patch.inputUsesSelectionProfile !== true || !isRecord(profile) ||
-      typeof profile.id !== 'string' || !profile.id || profile.id.length > 64 ||
-      typeof profile.baseUrl !== 'string' || !profile.baseUrl || profile.baseUrl.length > 2048) return false
+    if (
+      patch.inputUsesSelectionProfile !== true ||
+      !isRecord(profile) ||
+      typeof profile.id !== 'string' ||
+      !profile.id ||
+      profile.id.length > 64 ||
+      typeof profile.baseUrl !== 'string' ||
+      !profile.baseUrl ||
+      profile.baseUrl.length > 2048
+    )
+      return false
   }
   if (value.customHeaders !== undefined && !isValidCustomHeaders(value.customHeaders)) return false
   const expected = value.expectedConnection
@@ -448,13 +498,23 @@ function isSetSiteAuto(value: unknown): boolean {
 }
 
 function isSetSiteExcluded(value: unknown): boolean {
-  return isRecord(value) && typeof value.host === 'string' && value.host.length > 0 &&
-    value.host.length <= 2048 && typeof value.excluded === 'boolean'
+  return (
+    isRecord(value) &&
+    typeof value.host === 'string' &&
+    value.host.length > 0 &&
+    value.host.length <= 2048 &&
+    typeof value.excluded === 'boolean'
+  )
 }
 
 function isSetSiteScopeHost(value: unknown): boolean {
-  return isRecord(value) && typeof value.host === 'string' && value.host.length > 0 &&
-    value.host.length <= 2048 && typeof value.listed === 'boolean'
+  return (
+    isRecord(value) &&
+    typeof value.host === 'string' &&
+    value.host.length > 0 &&
+    value.host.length <= 2048 &&
+    typeof value.listed === 'boolean'
+  )
 }
 
 function isRequestId(value: unknown): value is string {
@@ -472,22 +532,49 @@ function isTranslateTexts(value: unknown): value is string[] {
   return true
 }
 
-const FEATURE_TRANSLATE_KEYS = new Set(['type', 'mode', 'texts', 'requestId', 'pageSession', 'manualInput', 'inputTargetLanguage'])
+const FEATURE_TRANSLATE_KEYS = new Set([
+  'type',
+  'mode',
+  'texts',
+  'requestId',
+  'pageSession',
+  'manualInput',
+  'inputTargetLanguage',
+])
 const HOVER_TRANSLATE_KEYS = new Set(['type', 'mode', 'texts', 'requestId', 'pageSession', 'pageId'])
 
 function isInputTexts(value: unknown): value is string[] {
-  return Array.isArray(value) && value.length === 1 && typeof value[0] === 'string' && value[0].length >= 1 && value[0].length <= 6000
+  return (
+    Array.isArray(value) &&
+    value.length === 1 &&
+    typeof value[0] === 'string' &&
+    value[0].length >= 1 &&
+    value[0].length <= 6000
+  )
 }
 
 function isTranslateMessage(value: Record<string, unknown>): boolean {
-  if (value.captions !== undefined && (value.captions !== true || value.mode !== 'auto' ||
-    !isPageId(value.pageId) || !isRequestId(value.requestId) || value.page !== undefined)) return false
+  if (
+    value.captions !== undefined &&
+    (value.captions !== true ||
+      value.mode !== 'auto' ||
+      !isPageId(value.pageId) ||
+      !isRequestId(value.requestId) ||
+      value.page !== undefined)
+  )
+    return false
   if (value.mode === 'hover') {
-    return Object.keys(value).every((key) => HOVER_TRANSLATE_KEYS.has(key)) &&
-      isRequestId(value.requestId) && isPageId(value.pageId) &&
+    return (
+      Object.keys(value).every((key) => HOVER_TRANSLATE_KEYS.has(key)) &&
+      isRequestId(value.requestId) &&
+      isPageId(value.pageId) &&
       (value.pageSession === undefined || isPageId(value.pageSession)) &&
-      Array.isArray(value.texts) && value.texts.length === 1 &&
-      typeof value.texts[0] === 'string' && value.texts[0].trim() !== '' && value.texts[0].length <= 2000
+      Array.isArray(value.texts) &&
+      value.texts.length === 1 &&
+      typeof value.texts[0] === 'string' &&
+      value.texts[0].trim() !== '' &&
+      value.texts[0].length <= 2000
+    )
   }
   if ('targetLanguage' in value || 'sourceLanguage' in value) return false
   if (value.mode === 'input') {
@@ -543,19 +630,36 @@ function isOptionalPageTarget(value: Record<string, unknown>): boolean {
 }
 
 function isMediaAction(value: unknown): value is MediaAction {
-  return value === 'toggle' || value === 'pip' || value === 'transcript' || value === 'export' ||
-    value === 'bilingual' || value === 'font-increase' || value === 'font-decrease'
+  return (
+    value === 'toggle' ||
+    value === 'pip' ||
+    value === 'transcript' ||
+    value === 'export' ||
+    value === 'bilingual' ||
+    value === 'font-increase' ||
+    value === 'font-decrease'
+  )
 }
 
 function isMediaState(value: Record<string, unknown>): boolean {
-  return (value.scene === 'github' || value.scene === 'article' || value.scene === 'vod' ||
-    value.scene === 'live' || value.scene === 'meeting') && typeof value.enabled === 'boolean' &&
-    typeof value.pip === 'boolean' && typeof value.transcript === 'boolean'
+  return (
+    (value.scene === 'github' ||
+      value.scene === 'article' ||
+      value.scene === 'vod' ||
+      value.scene === 'live' ||
+      value.scene === 'meeting') &&
+    typeof value.enabled === 'boolean' &&
+    typeof value.pip === 'boolean' &&
+    typeof value.transcript === 'boolean'
+  )
 }
 
 function isMediaResult(value: Record<string, unknown>, action: MediaAction | undefined): boolean {
-  return (value.gestureRequired === undefined || (action === 'pip' && typeof value.gestureRequired === 'boolean')) &&
-    (value.markdown === undefined || (action === 'export' && typeof value.markdown === 'string' && value.markdown.length <= 8_000_000))
+  return (
+    (value.gestureRequired === undefined || (action === 'pip' && typeof value.gestureRequired === 'boolean')) &&
+    (value.markdown === undefined ||
+      (action === 'export' && typeof value.markdown === 'string' && value.markdown.length <= 8_000_000))
+  )
 }
 
 export function isTranslationMessage(value: unknown): value is TranslationMessage {
@@ -564,21 +668,35 @@ export function isTranslationMessage(value: unknown): value is TranslationMessag
     case 'wt:media-scene':
       return Object.keys(value).length === 1
     case 'wt:media-action':
-      return Object.keys(value).every(k => ['type','action','tabId','url','documentId','enabled'].includes(k)) &&
-        isMediaAction(value.action) && isAudioTarget(value) && isRequestId(value.documentId) &&
+      return (
+        Object.keys(value).every((k) => ['type', 'action', 'tabId', 'url', 'documentId', 'enabled'].includes(k)) &&
+        isMediaAction(value.action) &&
+        isAudioTarget(value) &&
+        isRequestId(value.documentId) &&
         (value.enabled === undefined || (value.action === 'toggle' && typeof value.enabled === 'boolean'))
+      )
     case 'wt:video-track':
       return Object.keys(value).length === 1
     case 'wt:video-page-audio':
       return Object.keys(value).length === 2 && (value.action === 'status' || value.action === 'stop')
     case 'wt:video-audio':
-      if (!Object.keys(value).every(key => ['type', 'action', 'tabId', 'url','requestId','viewId'].includes(key))) return false
+      if (!Object.keys(value).every((key) => ['type', 'action', 'tabId', 'url', 'requestId', 'viewId'].includes(key)))
+        return false
       if (value.viewId !== undefined && !isRequestId(value.viewId)) return false
-      if (value.requestId !== undefined && (!isRequestId(value.requestId) ||
-        !['start','prepare','cancel'].includes(String(value.action)))) return false
+      if (
+        value.requestId !== undefined &&
+        (!isRequestId(value.requestId) || !['start', 'prepare', 'cancel'].includes(String(value.action)))
+      )
+        return false
       if ((value.action === 'prepare' || value.action === 'cancel') && !isRequestId(value.requestId)) return false
-      return (value.action === 'status' || value.action === 'prepare' || value.action === 'cancel' || value.action === 'start' || value.action === 'stop') &&
-        (value.action === 'status' && value.tabId === undefined && value.url === undefined || isAudioTarget(value))
+      return (
+        (value.action === 'status' ||
+          value.action === 'prepare' ||
+          value.action === 'cancel' ||
+          value.action === 'start' ||
+          value.action === 'stop') &&
+        ((value.action === 'status' && value.tabId === undefined && value.url === undefined) || isAudioTarget(value))
+      )
     case 'wt:get-config':
     case 'wt:page-modes':
     case 'wt:clear-key':
@@ -653,19 +771,22 @@ function isRichInputReplacementMessage(value: Record<string, unknown>): boolean 
   for (const key of Object.keys(value)) {
     if (!RICH_REPLACEMENT_KEYS.has(key)) return false
   }
-  return typeof value.elementId === 'string' && RICH_ELEMENT_ID.test(value.elementId) &&
-    typeof value.expectedText === 'string' && value.expectedText.length >= 1 && value.expectedText.length <= 6000 &&
-    typeof value.text === 'string' && value.text.length >= 1 && value.text.length <= 6000
+  return (
+    typeof value.elementId === 'string' &&
+    RICH_ELEMENT_ID.test(value.elementId) &&
+    typeof value.expectedText === 'string' &&
+    value.expectedText.length >= 1 &&
+    value.expectedText.length <= 6000 &&
+    typeof value.text === 'string' &&
+    value.text.length >= 1 &&
+    value.text.length <= 6000
+  )
 }
 
 function isDocumentInputMessage(value: Record<string, unknown>): boolean {
   if (typeof value.elementId !== 'string' || !RICH_ELEMENT_ID.test(value.elementId)) return false
   if (value.action === 'read') {
-    return (
-      Object.keys(value).length === 3 &&
-      value.expectedText === undefined &&
-      value.text === undefined
-    )
+    return Object.keys(value).length === 3 && value.expectedText === undefined && value.text === undefined
   }
   if (value.action === 'replace') {
     return (
@@ -701,18 +822,26 @@ function isOptionalHttpUrl(value: unknown): boolean {
 }
 
 function isAudioTarget(value: Record<string, unknown>): boolean {
-  return typeof value.tabId === 'number' && Number.isSafeInteger(value.tabId) && value.tabId >= 0 &&
-    typeof value.url === 'string' && isOptionalHttpUrl(value.url)
+  return (
+    typeof value.tabId === 'number' &&
+    Number.isSafeInteger(value.tabId) &&
+    value.tabId >= 0 &&
+    typeof value.url === 'string' &&
+    isOptionalHttpUrl(value.url)
+  )
 }
 
 export function isContentTranslationMessage(value: unknown): value is ContentTranslationMessage {
   if (!isRecord(value) || typeof value.type !== 'string' || !value.type.startsWith('wt:')) return false
   switch (value.type) {
     case 'wt:media-view':
-      return Object.keys(value).every(k => k === 'type' || k === 'action' || k === 'url' || k === 'enabled') &&
-        typeof value.url === 'string' && isOptionalHttpUrl(value.url) &&
+      return (
+        Object.keys(value).every((k) => k === 'type' || k === 'action' || k === 'url' || k === 'enabled') &&
+        typeof value.url === 'string' &&
+        isOptionalHttpUrl(value.url) &&
         (value.action === undefined || isMediaAction(value.action)) &&
         (value.enabled === undefined || (value.action === 'toggle' && typeof value.enabled === 'boolean'))
+      )
     case 'wt:show-selection':
       return (
         isBoundedString(value.text, 6000) &&
@@ -720,10 +849,15 @@ export function isContentTranslationMessage(value: unknown): value is ContentTra
         (value.manualSelectionId === undefined || isRequestId(value.manualSelectionId))
       )
     case 'wt:video-audio-feed':
-      return Object.keys(value).every(key => ['type', 'url', 'active', 'text','problem'].includes(key)) &&
-        (value.problem === undefined || (!value.active && (value.problem === 'overload' || value.problem === 'service'))) &&
-        typeof value.url === 'string' && isOptionalHttpUrl(value.url) && typeof value.active === 'boolean' &&
+      return (
+        Object.keys(value).every((key) => ['type', 'url', 'active', 'text', 'problem'].includes(key)) &&
+        (value.problem === undefined ||
+          (!value.active && (value.problem === 'overload' || value.problem === 'service'))) &&
+        typeof value.url === 'string' &&
+        isOptionalHttpUrl(value.url) &&
+        typeof value.active === 'boolean' &&
         (value.text === undefined || (value.active && isBoundedString(value.text, 1500) && value.text.trim() !== ''))
+      )
     case 'wt:page-action':
       return isPageAction(value.action) && isOptionalHttpUrl(value.url)
     case 'wt:refresh':
@@ -789,7 +923,8 @@ export function isConfigShape(value: unknown): value is TranslationConfig {
     typeof value.floatingButtonEnabled === 'boolean' &&
     typeof value.autoInteractionEnabled === 'boolean' &&
     typeof value.videoSubtitleEnabled === 'boolean' &&
-    typeof value.asrBaseUrl === 'string' && (value.asrBaseUrl === '' || normalizeBaseUrl(value.asrBaseUrl) === value.asrBaseUrl) &&
+    typeof value.asrBaseUrl === 'string' &&
+    (value.asrBaseUrl === '' || normalizeBaseUrl(value.asrBaseUrl) === value.asrBaseUrl) &&
     (value.asrModel === '' || isModelId(value.asrModel)) &&
     typeof value.inputTranslationEnabled === 'boolean' &&
     isTargetLanguage(value.inputTargetLanguage) &&
@@ -817,8 +952,11 @@ export function isConfigShape(value: unknown): value is TranslationConfig {
 }
 
 function isDisabledDictionaries(value: unknown): value is string[] {
-  return Array.isArray(value) && value.length <= BUILTIN_DICTIONARY_META.length &&
+  return (
+    Array.isArray(value) &&
+    value.length <= BUILTIN_DICTIONARY_META.length &&
     value.every((id) => typeof id === 'string' && BUILTIN_DICTIONARY_META.some((d) => d.id === id))
+  )
 }
 
 function isModes(value: unknown): value is PageModes {
@@ -896,18 +1034,28 @@ export function isTranslationReply(value: unknown, message?: TranslationMessage)
   if (message === undefined) return true
   switch (message.type) {
     case 'wt:media-scene':
-      return isMediaState(value) && isOptionalPageTarget(value) &&
+      return (
+        isMediaState(value) &&
+        isOptionalPageTarget(value) &&
         (value.tabId === undefined ? value.documentId === undefined : isRequestId(value.documentId)) &&
-        Object.keys(value).every(key => ['ok','scene','enabled','pip','transcript','tabId','url','documentId'].includes(key))
+        Object.keys(value).every((key) =>
+          ['ok', 'scene', 'enabled', 'pip', 'transcript', 'tabId', 'url', 'documentId'].includes(key),
+        )
+      )
     case 'wt:media-action':
-      return isMediaResult(value, message.action) && Object.keys(value).every(key =>
-        key === 'ok' || key === 'gestureRequired' || key === 'markdown')
+      return (
+        isMediaResult(value, message.action) &&
+        Object.keys(value).every((key) => key === 'ok' || key === 'gestureRequired' || key === 'markdown')
+      )
     case 'wt:video-page-audio':
       return typeof value.active === 'boolean' && Object.keys(value).length === 2
     case 'wt:video-audio':
-      return (value.problem === undefined || ['overload','service','gesture','fresh-tab'].includes(String(value.problem))) &&
-        typeof value.active === 'boolean' && (isAudioTarget(value) ||
-        (!value.active && value.tabId === undefined && value.url === undefined))
+      return (
+        (value.problem === undefined ||
+          ['overload', 'service', 'gesture', 'fresh-tab'].includes(String(value.problem))) &&
+        typeof value.active === 'boolean' &&
+        (isAudioTarget(value) || (!value.active && value.tabId === undefined && value.url === undefined))
+      )
     case 'wt:video-track':
       return value.track === null || (typeof value.track === 'string' && value.track.length <= 8192)
     case 'wt:get-config':
@@ -936,9 +1084,7 @@ export function isTranslationReply(value: unknown, message?: TranslationMessage)
       if (!Array.isArray(value.texts) || value.texts.length !== message.texts.length) return false
       const texts = value.texts as string[]
       if (
-        message.mode !== 'auto'
-          ? texts.some((text) => text.trim() === '')
-          : !texts.some((text) => text.trim() !== '')
+        message.mode !== 'auto' ? texts.some((text) => text.trim() === '') : !texts.some((text) => text.trim() !== '')
       ) {
         return false
       }
@@ -967,8 +1113,12 @@ export function isTranslationReply(value: unknown, message?: TranslationMessage)
       return isLegacyState(value.legacy)
     case 'wt:replace-discord-input':
     case 'wt:replace-chat-input':
-      return value.inputReplacement === 'ok' || value.inputReplacement === 'changed' ||
-        value.inputReplacement === 'unsupported' || value.inputReplacement === 'failed'
+      return (
+        value.inputReplacement === 'ok' ||
+        value.inputReplacement === 'changed' ||
+        value.inputReplacement === 'unsupported' ||
+        value.inputReplacement === 'failed'
+      )
     case 'wt:document-input': {
       if (!isDocumentEditorResult(value.editor)) return false
       if (value.editor.status !== 'ok') return true
@@ -994,8 +1144,14 @@ export function isContentTranslationReply(
   if (!isRecord(value) || typeof value.ok !== 'boolean') return false
   if (!value.ok) return typeof value.error === 'string'
   if (message?.type === 'wt:status') return isPageTranslationStatus(value.status)
-  if (message?.type === 'wt:media-view') return isMediaState(value) && isMediaResult(value, message.action) &&
-    Object.keys(value).every(key => ['ok','scene','enabled','pip','transcript','gestureRequired','markdown'].includes(key))
+  if (message?.type === 'wt:media-view')
+    return (
+      isMediaState(value) &&
+      isMediaResult(value, message.action) &&
+      Object.keys(value).every((key) =>
+        ['ok', 'scene', 'enabled', 'pip', 'transcript', 'gestureRequired', 'markdown'].includes(key),
+      )
+    )
   if (message?.type === 'wt:read-selection') return typeof value.text === 'string'
   return (
     (value.status === undefined || isPageTranslationStatus(value.status)) &&

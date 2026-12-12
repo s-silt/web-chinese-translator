@@ -78,13 +78,16 @@ async function loadPages(rawDirs: readonly string[]): Promise<LoadedPage[]> {
     .flat()
     .flatMap(({ area, pages }) =>
       pages
-        .filter((page) => !page.redirected && page.strings.length > 0 && !pageFailure(page.url, page.finalUrl, page.status))
+        .filter(
+          (page) => !page.redirected && page.strings.length > 0 && !pageFailure(page.url, page.finalUrl, page.status),
+        )
         .map((page) => ({ area, page, scopes: detectPages(new URL(page.finalUrl)) })),
     )
 }
 
 export async function fixedColabTable(root = 'public/dictionaries/zh-CN'): Promise<Record<string, string>> {
-  const load = async (name: string) => JSON.parse(await readFile(resolve(root, name + '.json'), 'utf8')) as Record<string, string>
+  const load = async (name: string) =>
+    JSON.parse(await readFile(resolve(root, name + '.json'), 'utf8')) as Record<string, string>
   let colab: Record<string, string>
   try {
     colab = await load('colab')
@@ -92,7 +95,7 @@ export async function fixedColabTable(root = 'public/dictionaries/zh-CN'): Promi
     if ((error as NodeJS.ErrnoException).code === 'ENOENT') return {}
     throw error
   }
-  return { ...await load('common'), ...colab }
+  return { ...(await load('common')), ...colab }
 }
 
 /** 文本组按引擎的做法展开：整组命中计整组文字，否则计各段 */
@@ -248,23 +251,30 @@ async function main(): Promise<void> {
   const colab = await fixedColabTable()
   for (const hostname of new Set(pages.map(({ page }) => new URL(page.finalUrl).hostname))) {
     const sameHost = pages.filter(({ page }) => new URL(page.finalUrl).hostname === hostname)
-    const translate = hostname === COLAB_HOST ? (text: string) => fixedTranslationWith(colab, text) :
-      (text: string, scopes: readonly PageKey[]) => matcher.translate(text, scopes)
+    const translate =
+      hostname === COLAB_HOST
+        ? (text: string) => fixedTranslationWith(colab, text)
+        : (text: string, scopes: readonly PageKey[]) => matcher.translate(text, scopes)
     const siteStats = collect(sameHost, translate)
     let translated = 0
     for (const item of siteStats.values()) {
-      const hit = [...item.scopes.values()].every(scopes => translate(item.text, scopes) !== undefined)
+      const hit = [...item.scopes.values()].every((scopes) => translate(item.text, scopes) !== undefined)
       if (hit) translated++
       if (hostname === COLAB_HOST && (values.all || (!hit && isCollectable(item.text)))) {
         const lines = byArea.get('colab') ?? []
-        lines.push([item.pages.size, item.count, [...item.kinds].join(','), item.text, hit ? translate(item.text, []) : ''].join('\t'))
+        lines.push(
+          [item.pages.size, item.count, [...item.kinds].join(','), item.text, hit ? translate(item.text, []) : ''].join(
+            '\t',
+          ),
+        )
         byArea.set('colab', lines)
       }
     }
     const total = siteStats.size
     const coverage = total > 0 ? translated / total : null
     bySite[hostname] = { pages: new Set(sameHost.map(({ page }) => page.finalUrl)).size, total, translated, coverage }
-    if (hostname === COLAB_HOST && total > 0) summary.colab = { total, translated, missing: total - translated, coverage: coverage! }
+    if (hostname === COLAB_HOST && total > 0)
+      summary.colab = { total, translated, missing: total - translated, coverage: coverage! }
   }
   const outDir = resolve(values.out)
   await mkdir(outDir, { recursive: true })
@@ -282,10 +292,16 @@ async function main(): Promise<void> {
     )
   }
   const overall = total === 0 ? null : translated / total
-  process.stdout.write(`总计 ${translated} / ${total}  ${overall === null ? 'N/A' : (overall * 100).toFixed(1) + '%'}（${totalPages} 页）\n`)
+  process.stdout.write(
+    `总计 ${translated} / ${total}  ${overall === null ? 'N/A' : (overall * 100).toFixed(1) + '%'}（${totalPages} 页）\n`,
+  )
   await writeFile(
     resolve(outDir, 'coverage.json'),
-    JSON.stringify({ totalPages, overall, sites: bySite, areas: Object.fromEntries(Object.entries(summary).sort()) }, null, 2),
+    JSON.stringify(
+      { totalPages, overall, sites: bySite, areas: Object.fromEntries(Object.entries(summary).sort()) },
+      null,
+      2,
+    ),
   )
   if (values.unused) await reportUnused(collectTexts(githubPages), outDir)
 }

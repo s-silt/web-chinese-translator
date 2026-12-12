@@ -21,7 +21,11 @@ export function postUiTask<T>(fn: () => T | PromiseLike<T>, signal?: AbortSignal
     }
     const timer = setTimeout(() => {
       signal?.removeEventListener('abort', abort)
-      try { resolve(fn()) } catch (error) { reject(error) }
+      try {
+        resolve(fn())
+      } catch (error) {
+        reject(error)
+      }
     }, 0)
     signal?.addEventListener('abort', abort, { once: true })
   })
@@ -29,22 +33,31 @@ export function postUiTask<T>(fn: () => T | PromiseLike<T>, signal?: AbortSignal
 
 /** Each slice returns true only while work remains. A native yield inherits the posted task's priority. */
 export function runTaskSlices(
-  priority: Priority, slice: () => boolean, signal: AbortSignal,
+  priority: Priority,
+  slice: () => boolean,
+  signal: AbortSignal,
   fallbackStart: 'timer' | 'microtask' | 'inline' = 'timer',
 ): void {
   if (signal.aborted) return
   const scheduler = nativeScheduler()
   if (scheduler) {
     const post = (): void => {
-      void scheduler.postTask(async () => {
-        while (!signal.aborted && slice() && !signal.aborted) {
-          if (typeof scheduler.yield !== 'function') {
-            post()
-            return
-          }
-          await scheduler.yield()
-        }
-      }, { priority, signal }).catch(error => { if (!signal.aborted) throw error })
+      void scheduler
+        .postTask(
+          async () => {
+            while (!signal.aborted && slice() && !signal.aborted) {
+              if (typeof scheduler.yield !== 'function') {
+                post()
+                return
+              }
+              await scheduler.yield()
+            }
+          },
+          { priority, signal },
+        )
+        .catch((error) => {
+          if (!signal.aborted) throw error
+        })
     }
     post()
     return
@@ -69,7 +82,11 @@ export function runTaskSlices(
 
 /** Give the renderer a presentation opportunity between geometry-changing transactions.
  * The frame only posts work: every actual read/write remains a measured user-visible task. */
-export function runFrameWrites(slice: () => boolean, signal: AbortSignal, fallbackStart: 'inline' | 'timer' = 'timer'): void {
+export function runFrameWrites(
+  slice: () => boolean,
+  signal: AbortSignal,
+  fallbackStart: 'inline' | 'timer' = 'timer',
+): void {
   if (signal.aborted) return
   const scheduler = nativeScheduler()
   if (!scheduler || typeof requestAnimationFrame !== 'function') {
@@ -77,35 +94,52 @@ export function runFrameWrites(slice: () => boolean, signal: AbortSignal, fallba
     return
   }
   let frame: number | undefined
-  const abort = (): void => { if (frame !== undefined) cancelAnimationFrame(frame) }
+  const abort = (): void => {
+    if (frame !== undefined) cancelAnimationFrame(frame)
+  }
   const post = (): void => {
     frame = undefined
     if (signal.aborted) return
-    void scheduler.postTask(() => {
-      if (!signal.aborted && slice() && !signal.aborted) frame = requestAnimationFrame(post)
-      else signal.removeEventListener('abort', abort)
-    }, { priority: 'user-visible', signal }).catch(error => {
-      signal.removeEventListener('abort', abort)
-      if (!signal.aborted) throw error
-    })
+    void scheduler
+      .postTask(
+        () => {
+          if (!signal.aborted && slice() && !signal.aborted) frame = requestAnimationFrame(post)
+          else signal.removeEventListener('abort', abort)
+        },
+        { priority: 'user-visible', signal },
+      )
+      .catch((error) => {
+        signal.removeEventListener('abort', abort)
+        if (!signal.aborted) throw error
+      })
   }
   signal.addEventListener('abort', abort, { once: true })
   frame = requestAnimationFrame(post)
 }
 
 /** Visit live rendering records incrementally, without first copying a page-sized collection. */
-export function visitUiItems<T>(items: Iterator<T>, visit: (item: T) => void, done: () => void, signal: AbortSignal): void {
-  runTaskSlices('user-visible', () => {
-    const started = performance.now()
-    for (let count = 0; count < 20 && !signal.aborted; count++) {
-      const next = items.next()
-      if (next.done) {
-        done()
-        return false
+export function visitUiItems<T>(
+  items: Iterator<T>,
+  visit: (item: T) => void,
+  done: () => void,
+  signal: AbortSignal,
+): void {
+  runTaskSlices(
+    'user-visible',
+    () => {
+      const started = performance.now()
+      for (let count = 0; count < 20 && !signal.aborted; count++) {
+        const next = items.next()
+        if (next.done) {
+          done()
+          return false
+        }
+        visit(next.value)
+        if (performance.now() - started >= 4) break
       }
-      visit(next.value)
-      if (performance.now() - started >= 4) break
-    }
-    return !signal.aborted
-  }, signal, 'inline')
+      return !signal.aborted
+    },
+    signal,
+    'inline',
+  )
 }

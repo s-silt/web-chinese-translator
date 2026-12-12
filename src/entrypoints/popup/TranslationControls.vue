@@ -4,24 +4,45 @@
 
     <template v-if="translationSupported">
       <slot name="before-more" />
-      <UiButton v-if="!modelConfigured && (!canTranslate || sensitive || canRestore || canResume)" size="sm" data-test="wt-configure-now" @click="openOptionsAt('#wt-title')">
+      <UiButton
+        v-if="!modelConfigured && (!canTranslate || sensitive || canRestore || canResume)"
+        size="sm"
+        data-test="wt-configure-now"
+        @click="openOptionsAt('#wt-title')"
+      >
         {{ t('wtConfigureNow') }}
       </UiButton>
       <details class="popup-more" data-popup-more :open="moreOpen" @toggle="onMoreToggle">
         <summary>
           <svg class="popup-more-chevron" viewBox="0 0 16 16" aria-hidden="true" focusable="false">
-            <path d="m6 4 4 4-4 4" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" />
+            <path
+              d="m6 4 4 4-4 4"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="1.5"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+            />
           </svg>
           <span>{{ t('popupMoreControls') }}</span>
         </summary>
         <div class="popup-more-body">
           <slot />
-          <DictionaryStatus v-if="!primaryDictionary" :github-state="githubState" :github-page="githubPage" :dict-enabled="dictEnabled" @authorize="emit('authorize')" @reload="emit('reload')" />
+          <DictionaryStatus
+            v-if="!primaryDictionary"
+            :github-state="githubState"
+            :github-page="githubPage"
+            :dict-enabled="dictEnabled"
+            @authorize="emit('authorize')"
+            @reload="emit('reload')"
+          />
           <div class="popup-engine">
             <span class="engine-tag engine-tag-model">{{ t('wtEngineModel') }}</span>
             <div class="popup-engine-body">
               <div class="popup-engine-row">
-                <span class="popup-engine-name" :title="modelName || t('wtModelUnset')">{{ modelName || t('wtModelUnset') }}</span>
+                <span class="popup-engine-name" :title="modelName || t('wtModelUnset')">{{
+                  modelName || t('wtModelUnset')
+                }}</span>
               </div>
               <p class="ui-hint">{{ t('wtModelEndpointHint') }}</p>
               <template v-if="modelConfigured">
@@ -97,19 +118,25 @@ import { useProvidedTranslationControls } from './useTranslationControls'
 
 const POPUP_MORE_KEY = 'gcn:popup-more-open'
 const translationSupported = !isFirefoxBuild()
-const VideoControls = import.meta.env.BROWSER === 'firefox' ? () => null : defineAsyncComponent(() => import('../../components/video-controls.vue'))
+const VideoControls =
+  import.meta.env.BROWSER === 'firefox'
+    ? () => null
+    : defineAsyncComponent(() => import('../../components/video-controls.vue'))
 
-withDefaults(defineProps<{
-  githubState?: PageState
-  primaryDictionary?: boolean
-  primaryAudio?: boolean
-  githubPage?: boolean
-}>(), {
-  githubState: 'loading',
-  githubPage: false,
-  primaryDictionary: false,
-  primaryAudio: false,
-})
+withDefaults(
+  defineProps<{
+    githubState?: PageState
+    primaryDictionary?: boolean
+    primaryAudio?: boolean
+    githubPage?: boolean
+  }>(),
+  {
+    githubState: 'loading',
+    githubPage: false,
+    primaryDictionary: false,
+    primaryAudio: false,
+  },
+)
 
 const emit = defineEmits<{
   authorize: []
@@ -296,5 +323,4 @@ const autoReason = computed(() => {
   border: 1px solid var(--gcn-border-muted);
   border-radius: var(--gcn-radius);
 }
-
 </style>

@@ -16,8 +16,7 @@ interface StoredManualPageGrant extends ManualPageGrant {
 }
 
 export function sameManualPage(left: string, right: string): boolean {
-  return normalizeOrigin(left) !== '' && normalizeOrigin(right) !== '' &&
-    pageIdentity(left) === pageIdentity(right)
+  return normalizeOrigin(left) !== '' && normalizeOrigin(right) !== '' && pageIdentity(left) === pageIdentity(right)
 }
 
 export function sameManualOrigin(left: string, right: string): boolean {
@@ -36,19 +35,32 @@ let queue: Promise<void> = Promise.resolve()
 
 function exclusive<T>(work: () => Promise<T>): Promise<T> {
   const next = queue.then(work)
-  queue = next.then(() => undefined, () => undefined)
+  queue = next.then(
+    () => undefined,
+    () => undefined,
+  )
   return next
 }
 
 function validGrant(value: unknown): value is StoredManualPageGrant {
   if (typeof value !== 'object' || value === null) return false
   const item = value as Record<string, unknown>
-  return typeof item.id === 'string' && item.id.length > 0 && item.id.length <= 128 &&
-    typeof item.tabId === 'number' && Number.isSafeInteger(item.tabId) && item.tabId >= 0 &&
-    typeof item.documentId === 'string' && item.documentId.length > 0 && item.documentId.length <= 128 &&
-    typeof item.url === 'string' && item.url.length <= 8192 && normalizeOrigin(item.url) !== '' &&
+  return (
+    typeof item.id === 'string' &&
+    item.id.length > 0 &&
+    item.id.length <= 128 &&
+    typeof item.tabId === 'number' &&
+    Number.isSafeInteger(item.tabId) &&
+    item.tabId >= 0 &&
+    typeof item.documentId === 'string' &&
+    item.documentId.length > 0 &&
+    item.documentId.length <= 128 &&
+    typeof item.url === 'string' &&
+    item.url.length <= 8192 &&
+    normalizeOrigin(item.url) !== '' &&
     (item.active === undefined || typeof item.active === 'boolean') &&
     (item.restored === undefined || typeof item.restored === 'boolean')
+  )
 }
 
 function toPublicGrant(grant: StoredManualPageGrant): ManualPageGrant {
@@ -61,7 +73,11 @@ async function readGrants(): Promise<StoredManualPageGrant[]> {
   return Array.isArray(value) ? value.filter(validGrant).slice(-MAX_GRANTS) : []
 }
 
-function retainTabHistory(grants: readonly StoredManualPageGrant[], tabId: number, excludeDocumentId: string): StoredManualPageGrant[] {
+function retainTabHistory(
+  grants: readonly StoredManualPageGrant[],
+  tabId: number,
+  excludeDocumentId: string,
+): StoredManualPageGrant[] {
   const others = grants.filter((item) => item.tabId !== tabId)
   const history = grants
     .filter((item) => item.tabId === tabId && item.documentId !== excludeDocumentId && item.restored !== true)
@@ -70,7 +86,11 @@ function retainTabHistory(grants: readonly StoredManualPageGrant[], tabId: numbe
   return [...others, ...history]
 }
 
-export function getManualPageGrant(tabId: number, documentId: string, url: string): Promise<ManualPageGrant | undefined> {
+export function getManualPageGrant(
+  tabId: number,
+  documentId: string,
+  url: string,
+): Promise<ManualPageGrant | undefined> {
   return exclusive(async () => {
     const grants = await readGrants()
     for (let i = grants.length - 1; i >= 0; i -= 1) {
@@ -142,11 +162,7 @@ export function extendManualOriginGrant(
         const nextUrl = sameManualPage(existing.url, url) ? existing.url : url
         const updated: StoredManualPageGrant = { ...existing, url: nextUrl, active: true, restored: false }
         const next = grants.map((item, idx) =>
-          idx === i
-            ? updated
-            : item.tabId === tabId && item.active !== false
-              ? { ...item, active: false }
-              : item,
+          idx === i ? updated : item.tabId === tabId && item.active !== false ? { ...item, active: false } : item,
         )
         await browser.storage.session.set({ [KEY]: next })
         return toPublicGrant(updated)
@@ -202,11 +218,7 @@ export function pauseManualPageSession(tabId: number): Promise<void> {
   })
 }
 
-export function resumeManualPageSession(
-  tabId: number,
-  documentId?: string,
-  url?: string,
-): Promise<void> {
+export function resumeManualPageSession(tabId: number, documentId?: string, url?: string): Promise<void> {
   return exclusive(async () => {
     const current = await readGrants()
     let targetIndex = -1

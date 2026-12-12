@@ -34,10 +34,20 @@ it('keeps the forward surface check equivalent to the browser selector on contro
   const leaf = host.appendChild(document.createElement('span'))
   const surface = '[data-wt-bilingual="1"],' + GENERAL_EXCLUDE_SELECTOR
   const samples: ReadonlyArray<readonly [string, string]> = [
-    ...editorMarkers, ['class', 'user monaco-editor-preview'], ['class', 'one ytp-caption-window-container two'],
-    ['class', 'notranslate-v2'], ['class', 'player-timedtext-text-container'], ['role', 'button'],
-    ['contenteditable', 'false'], ['data-wt-bilingual', '0'], ['data-wt-bilingual', '1'], ['data-wt-root', ''],
-    ['translate', 'NO'], ['data-sensitive', 'false'], ['data-target', 'react-app.reactRoot'], ['title', 'Search'],
+    ...editorMarkers,
+    ['class', 'user monaco-editor-preview'],
+    ['class', 'one ytp-caption-window-container two'],
+    ['class', 'notranslate-v2'],
+    ['class', 'player-timedtext-text-container'],
+    ['role', 'button'],
+    ['contenteditable', 'false'],
+    ['data-wt-bilingual', '0'],
+    ['data-wt-bilingual', '1'],
+    ['data-wt-root', ''],
+    ['translate', 'NO'],
+    ['data-sensitive', 'false'],
+    ['data-target', 'react-app.reactRoot'],
+    ['title', 'Search'],
   ]
   for (const [name, value] of samples) {
     leaf.setAttribute(name, value)
@@ -97,7 +107,9 @@ describe('splitLongText', () => {
     const hard = splitLongText(emoji, 4)
     expect(rebuilt(hard)).toBe(emoji)
     expect(hard.separators.every((separator) => separator === '')).toBe(true)
-    expect(hard.chunks.every((chunk) => chunk.length <= 4 && !/^[\udc00-\udfff]|[\ud800-\udbff]$/.test(chunk))).toBe(true)
+    expect(hard.chunks.every((chunk) => chunk.length <= 4 && !/^[\udc00-\udfff]|[\ud800-\udbff]$/.test(chunk))).toBe(
+      true,
+    )
   })
 
   it('换行优先于句中空白并被保留', () => {

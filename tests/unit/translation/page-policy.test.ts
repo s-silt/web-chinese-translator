@@ -10,18 +10,32 @@ import {
 
 describe('isSensitivePage', () => {
   it.each([
-    '/settings/keys', '/settings/personal-access-tokens', '/settings/%74okens',
-    '/settings//tokens', '/settings%2ftokens', '/orgs/acme/settings/secrets',
-    '/repo/project/settings/hooks', '/settings/security.html', '/account', '/en/account/profile',
-    '/checkout/cart', '/billing/plan', '/inbox/42', '/api-keys', '/oauth/authorize',
+    '/settings/keys',
+    '/settings/personal-access-tokens',
+    '/settings/%74okens',
+    '/settings//tokens',
+    '/settings%2ftokens',
+    '/orgs/acme/settings/secrets',
+    '/repo/project/settings/hooks',
+    '/settings/security.html',
+    '/account',
+    '/en/account/profile',
+    '/checkout/cart',
+    '/billing/plan',
+    '/inbox/42',
+    '/api-keys',
+    '/oauth/authorize',
   ])('敏感路径 %s 被阻止', (path) => {
     expect(isSensitivePage(`https://example.com${path}`)).toBe(true)
   })
 
   it.each([
-    'https://example.com/work#a/section', 'https://example.com/work#section',
-    'https://docs.example.com/guide/physics', 'https://docs.example.com/docs/authentication',
-    'https://reader.fixture.test/page', 'http://reader.insecure.test/page',
+    'https://example.com/work#a/section',
+    'https://example.com/work#section',
+    'https://docs.example.com/guide/physics',
+    'https://docs.example.com/docs/authentication',
+    'https://reader.fixture.test/page',
+    'http://reader.insecure.test/page',
   ])('常规页面 %s 不敏感', (url) => {
     expect(isSensitivePage(url)).toBe(false)
   })
@@ -232,10 +246,12 @@ describe('网站运行范围', () => {
     expect(restrictSitePatterns(['https://*/*', 'http://*/*'], scope('include', ['docs.example.com'])).sort()).toEqual(
       ['http://*.docs.example.com/*', 'https://*.docs.example.com/*'].sort(),
     )
-    expect(restrictSitePatterns(
-      ['https://*.gitlab.com/*', 'https://*.devin.ai/*', 'https://docs.gitlab.com/*'],
-      scope('include', ['docs.gitlab.com']),
-    ).sort()).toEqual(['https://*.docs.gitlab.com/*', 'https://docs.gitlab.com/*'].sort())
+    expect(
+      restrictSitePatterns(
+        ['https://*.gitlab.com/*', 'https://*.devin.ai/*', 'https://docs.gitlab.com/*'],
+        scope('include', ['docs.gitlab.com']),
+      ).sort(),
+    ).toEqual(['https://*.docs.gitlab.com/*', 'https://docs.gitlab.com/*'].sort())
     expect(restrictSitePatterns(['https://*.devin.ai/*'], scope('include', []))).toEqual([])
     expect(restrictSitePatterns(['https://*.gitlab.com/*'], scope('exclude', ['docs.gitlab.com']))).toEqual([
       'https://*.gitlab.com/*',
@@ -255,12 +271,7 @@ describe('网站运行范围', () => {
       ['http://*.a.example/*', 'http://*.b.example/*', 'https://*.a.example/*', 'https://*.b.example/*'].sort(),
     )
     expect(siteScopeExclusions(scope('exclude', ['192.0.2.1', '[2001:db8::1]']))).toEqual(
-      [
-        'http://192.0.2.1/*',
-        'http://[2001:db8::1]/*',
-        'https://192.0.2.1/*',
-        'https://[2001:db8::1]/*',
-      ].sort(),
+      ['http://192.0.2.1/*', 'http://[2001:db8::1]/*', 'https://192.0.2.1/*', 'https://[2001:db8::1]/*'].sort(),
     )
     for (const pattern of siteScopeExclusions(scope('exclude', ['192.0.2.1', '[2001:db8::1]']))) {
       expect(pattern).not.toContain('*.')

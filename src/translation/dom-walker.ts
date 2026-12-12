@@ -120,13 +120,21 @@ export function createDomScanner(options: {
     let checked: WalkerJob | undefined
     let visited = 0
     let writes = 0
-    while (!signal.aborted && visited < nodesPerTask && writes < writesPerTask &&
-      (visited === 0 || performance.now() - started < stepMs)) {
+    while (
+      !signal.aborted &&
+      visited < nodesPerTask &&
+      writes < writesPerTask &&
+      (visited === 0 || performance.now() - started < stepMs)
+    ) {
       const job = overlay ? overlays[0] : (current ??= roots.shift())
       if (!job || (only && job !== only)) break
       let node: Node | null = null
-      if (job.root.isConnected && (job === checked || (filterNode(job.root) === NodeFilter.FILTER_ACCEPT &&
-          !(job.root instanceof ShadowRoot && isExcludedElement(job.root.host))))) {
+      if (
+        job.root.isConnected &&
+        (job === checked ||
+          (filterNode(job.root) === NodeFilter.FILTER_ACCEPT &&
+            !(job.root instanceof ShadowRoot && isExcludedElement(job.root.host))))
+      ) {
         checked = job
         if (!job.root.contains(job.walker.currentNode)) {
           job.walker.currentNode = job.root
@@ -151,17 +159,22 @@ export function createDomScanner(options: {
   function schedule(priority: 'user-visible' | 'background'): void {
     if (scheduled.has(priority)) return
     const overlay = priority === 'user-visible'
-    const hasWork = (): boolean => overlay ? overlays.length > 0 : current !== undefined || roots.length > 0
+    const hasWork = (): boolean => (overlay ? overlays.length > 0 : current !== undefined || roots.length > 0)
     if (!hasWork()) return
     const { signal } = tasks
     scheduled.add(priority)
-    runTaskSlices(priority, () => {
-      if (hasWork()) drain(overlay)
-      if (signal.aborted) return false
-      if (hasWork()) return true
-      scheduled.delete(priority)
-      return false
-    }, signal, overlay ? 'microtask' : 'timer')
+    runTaskSlices(
+      priority,
+      () => {
+        if (hasWork()) drain(overlay)
+        if (signal.aborted) return false
+        if (hasWork()) return true
+        scheduled.delete(priority)
+        return false
+      },
+      signal,
+      overlay ? 'microtask' : 'timer',
+    )
   }
 
   function expedite(root: Element, immediate = false): void {
@@ -179,27 +192,27 @@ export function createDomScanner(options: {
   }
 
   function queueRoot(root: Node): void {
-      if (!root.isConnected || (root instanceof Element && isPrunedElement(root))) return
-      if (root instanceof Text && (root.parentElement === null || isExcludedElement(root.parentElement, root))) return
-      if (roots.some((job) => job.root.contains(root))) return
+    if (!root.isConnected || (root instanceof Element && isPrunedElement(root))) return
+    if (root instanceof Text && (root.parentElement === null || isExcludedElement(root.parentElement, root))) return
+    if (roots.some((job) => job.root.contains(root))) return
+    for (let i = roots.length - 1; i >= 0; i--) {
+      const job = roots[i]
+      if (job !== undefined && root.contains(job.root)) roots.splice(i, 1)
+    }
+    if (current?.root === root && current.rootPending) return
+    if (roots.some((job) => job.root === root)) return
+    if (roots.length >= ROOT_CAP) {
+      const tree = root.getRootNode()
+      const wholeTree = tree === document ? (document.body ?? document.documentElement) : tree
+      // A document walker cannot traverse shadow trees. Coalesce only jobs in the same tree.
       for (let i = roots.length - 1; i >= 0; i--) {
-        const job = roots[i]
-        if (job !== undefined && root.contains(job.root)) roots.splice(i, 1)
+        if (roots[i]!.root.getRootNode() === tree) roots.splice(i, 1)
       }
-      if (current?.root === root && current.rootPending) return
-      if (roots.some((job) => job.root === root)) return
-      if (roots.length >= ROOT_CAP) {
-        const tree = root.getRootNode()
-        const wholeTree = tree === document ? document.body ?? document.documentElement : tree
-        // A document walker cannot traverse shadow trees. Coalesce only jobs in the same tree.
-        for (let i = roots.length - 1; i >= 0; i--) {
-          if (roots[i]!.root.getRootNode() === tree) roots.splice(i, 1)
-        }
-        roots.push(makeJob(wholeTree))
-      } else {
-        roots.push(makeJob(root))
-      }
-      schedule('background')
+      roots.push(makeJob(wholeTree))
+    } else {
+      roots.push(makeJob(root))
+    }
+    schedule('background')
   }
 
   return {

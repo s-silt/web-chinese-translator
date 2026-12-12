@@ -115,7 +115,8 @@ describe('网页翻译的双向文字', () => {
   })
 
   it('含链接的整句在双语和替换间切换时保留原文方向、样式优先级和链接', async () => {
-    document.body.innerHTML = '<p dir="ltr" style="unicode-bidi: isolate !important">Read <a href="/guide">the guide</a> today.</p>'
+    document.body.innerHTML =
+      '<p dir="ltr" style="unicode-bidi: isolate !important">Read <a href="/guide">the guide</a> today.</p>'
     const paragraph = document.querySelector('p')!
     const link = paragraph.querySelector('a')!
     const original = paragraph.textContent
@@ -170,11 +171,10 @@ it('划词结果、折叠原文和解释分别隔离混排文字', () => {
 
 describe('固定词典的目标语言', () => {
   const custom = [{ entries: { Settings: '中文覆盖', CustomOnly: '自定义词条' } }]
-  const readBundled: DictionaryLoader = async (id, language) => JSON.parse(
-    readFileSync(`public/dictionaries/${language}/${id}.json`, 'utf8'),
-  ) as Record<string, string>
+  const readBundled: DictionaryLoader = async (id, language) =>
+    JSON.parse(readFileSync(`public/dictionaries/${language}/${id}.json`, 'utf8')) as Record<string, string>
 
-  it.each(['zh-CN', 'zh-TW'] as const)('%s 使用自定义中文覆盖', async language => {
+  it.each(['zh-CN', 'zh-TW'] as const)('%s 使用自定义中文覆盖', async (language) => {
     const load = vi.fn(readBundled)
     const merged = await mergeFixedEntries(['devin'], custom, language, load)
     expect(merged).toMatchObject(custom[0]!.entries)
@@ -189,7 +189,10 @@ describe('固定词典的目标语言', () => {
       expect(typeof merged['Settings']).toBe('string')
       expect(merged['Settings']?.length).toBeGreaterThan(0)
       expect(merged['CustomOnly']).toBeUndefined()
-      expect(load.mock.calls).toEqual([['common', language], ['devin', language]])
+      expect(load.mock.calls).toEqual([
+        ['common', language],
+        ['devin', language],
+      ])
       load.mockClear()
       expect(await mergeFixedEntries([], custom, language, load)).toEqual({})
       expect(load).not.toHaveBeenCalled()

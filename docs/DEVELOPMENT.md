@@ -112,10 +112,10 @@ wxt.config.ts            WXT 配置与 manifest
 
 公开 GitHub Release 上传的发行资产保持精简契约，仅包含已校验固定扩展 ID 的 Chrome CRX 与 `SHA256SUMS.txt`；GitHub 按标签自动提供的源码归档仍会保留。提审 Chrome、Edge 与 Firefox AMO 时，可直接从对应 Actions 运行记录下载 `store-packages-<版本>` 工件，或从已发布的 `web-chinese-translator-<版本>-chrome.crx` 校验并提取内部 ZIP 负载提交 Chrome 应用商店。
 
-| 产物                                         | 说明                                                                               |
-| -------------------------------------------- | ---------------------------------------------------------------------------------- |
-| `web-chinese-translator-<版本>-chrome.crx`   | Chrome CRX3 扩展包（适用于允许自行分发安装的环境；普通用户推荐从 Chrome 商店安装） |
-| `SHA256SUMS.txt`                             | 公开 CRX 的 SHA-256，校验：`sha256sum -c SHA256SUMS.txt`                           |
+| 产物                                       | 说明                                                                               |
+| ------------------------------------------ | ---------------------------------------------------------------------------------- |
+| `web-chinese-translator-<版本>-chrome.crx` | Chrome CRX3 扩展包（适用于允许自行分发安装的环境；普通用户推荐从 Chrome 商店安装） |
+| `SHA256SUMS.txt`                           | 公开 CRX 的 SHA-256，校验：`sha256sum -c SHA256SUMS.txt`                           |
 
 <details>
 <summary><b>存储库机密与签名</b></summary>

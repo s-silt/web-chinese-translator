@@ -1,7 +1,14 @@
 import { isFrameworkHost, isPendingFrameworkRoot, PENDING_FRAMEWORK_ROOT } from '../core/framework-ownership'
 import { createHydrationStart } from '../core/hydration-start'
 import { atNativeOpen, smallOverlayNodes } from '../core/opening-overlay'
-import { EDITOR_MARKERS, editorMarkerChanged, inEditor, isNativeField, lightDomOwner, restoreTextData } from '../shared/editor-surface'
+import {
+  EDITOR_MARKERS,
+  editorMarkerChanged,
+  inEditor,
+  isNativeField,
+  lightDomOwner,
+  restoreTextData,
+} from '../shared/editor-surface'
 import { createDomScanner, type DomScanner } from './dom-walker'
 import { acquireBlockDirection, acquireCaptionDirection, setTranslationDirection } from './text-direction'
 import { runFrameWrites, runTaskSlices, visitUiItems } from './live-task-scheduler'
@@ -10,7 +17,17 @@ import { collectTransientUi, isTransientUi, TRANSIENT_UI_SELECTOR } from '../cor
 import { textOwnership } from '../shared/text-ownership'
 import { pageIdentity } from './page-lifecycle'
 import { backoffDelayMs, isTransientFailure, MAX_ATTEMPTS, MAX_RETRY_AFTER_MS, type FailureInfo } from './failure'
-import { invalidateLayout, observeTextBatch, openedTextsFit, tryReplaceText, tryReplaceTexts, tryReplaceTextUnit, wasRejected, type OpeningTextScope, type TextReplacement } from './layout'
+import {
+  invalidateLayout,
+  observeTextBatch,
+  openedTextsFit,
+  tryReplaceText,
+  tryReplaceTexts,
+  tryReplaceTextUnit,
+  wasRejected,
+  type OpeningTextScope,
+  type TextReplacement,
+} from './layout'
 import { isReadableElement as isVisible, isReadableInViewport } from './reading-context'
 import {
   canTranslateFixedAriaLabel,
@@ -33,7 +50,13 @@ import {
 } from './sites'
 import { inlineUnitFor, inlineUnitKey, isInlineUnitCurrent, parseInlineResult, type InlineUnit } from './inline-units'
 import type { PageTranslationProgress } from './messages'
-import { attachBilingualBlock, attachBilingualNode, inlineTranslationText, removeBilingualNode, updateBilingualVariant } from './bilingual'
+import {
+  attachBilingualBlock,
+  attachBilingualNode,
+  inlineTranslationText,
+  removeBilingualNode,
+  updateBilingualVariant,
+} from './bilingual'
 import { attachFrameworkCaption, needsNonstructuralCaption, type FrameworkCaption } from './framework-caption'
 import type { BilingualStyle, TranslationDisplayMode } from './preferences-extra'
 import type { SourceLanguage, TargetLanguage } from './target-language'
@@ -196,10 +219,32 @@ const MAX_FAILED_STREAK = 8
 const DEFAULT_BUDGET = 20000
 const MAX_TRACKED_NODES = 2048
 const TRANSLATION_ATTRIBUTES = new Set([
-  'style', 'class', 'hidden', 'aria-hidden', 'contenteditable', 'translate', 'open', 'role', 'onclick', 'type', 'slot', 'name',
-  ...EDITOR_MARKERS, ...FIXED_ATTRIBUTES,
+  'style',
+  'class',
+  'hidden',
+  'aria-hidden',
+  'contenteditable',
+  'translate',
+  'open',
+  'role',
+  'onclick',
+  'type',
+  'slot',
+  'name',
+  ...EDITOR_MARKERS,
+  ...FIXED_ATTRIBUTES,
 ])
-const OVERLAY_STATE_ATTRIBUTES = new Set(['open', 'popover', 'role', 'cmdk-root', 'data-state', 'hidden', 'aria-hidden', 'style', 'class'])
+const OVERLAY_STATE_ATTRIBUTES = new Set([
+  'open',
+  'popover',
+  'role',
+  'cmdk-root',
+  'data-state',
+  'hidden',
+  'aria-hidden',
+  'style',
+  'class',
+])
 const RESIZE_SCAN_MS = 400
 const VIEWPORT_SCAN_MS = 200
 const VISIBILITY_RETRY_MS = 120
@@ -329,8 +374,13 @@ export function createDomEngine(options: DomEngineOptions): DomEngine {
     let visible = 0
     for (const [node, source] of map) {
       const parent = node.parentElement
-      const stale = !node.isConnected || textValue(node) !== source || (records.has(node) && !layoutHidden.has(node)) || parent === null ||
-        (layout && !wasRejected(node, source)) || isExcludedElement(parent, node)
+      const stale =
+        !node.isConnected ||
+        textValue(node) !== source ||
+        (records.has(node) && !layoutHidden.has(node)) ||
+        parent === null ||
+        (layout && !wasRejected(node, source)) ||
+        isExcludedElement(parent, node)
       if (stale) map.delete(node)
       else if (isVisible(parent)) visible += 1
     }
@@ -392,18 +442,23 @@ export function createDomEngine(options: DomEngineOptions): DomEngine {
   function rememberUnitReplay(unit: InlineUnit, changes: readonly TextReplacement[]): void {
     const intact = changes.every((change) => {
       const record = records.get(change.node)
-      return record !== undefined && record.applied === change.translated && textValue(change.node) === change.translated
+      return (
+        record !== undefined && record.applied === change.translated && textValue(change.node) === change.translated
+      )
     })
     if (!intact) return
     const key = `u${inlineUnitKey(unit)}`
     const applied = changes.map((change) => change.translated)
-    const size = key.length + applied.reduce((sum, text) => sum + text.length, 0) +
+    const size =
+      key.length +
+      applied.reduce((sum, text) => sum + text.length, 0) +
       unit.sources.reduce((sum, text) => sum + text.length, 0)
     storeReplay(key, applied, size, unit.sources)
   }
 
   function replayLanguageMatches(key: string, entry: ReplayEntry): boolean {
-    if (entry.target === options.targetLanguage() && entry.source === (options.sourceLanguage?.() ?? 'auto')) return true
+    if (entry.target === options.targetLanguage() && entry.source === (options.sourceLanguage?.() ?? 'auto'))
+      return true
     forgetReplay(key)
     return false
   }
@@ -460,7 +515,8 @@ export function createDomEngine(options: DomEngineOptions): DomEngine {
     if (options.displayMode?.() === 'bilingual') return 'miss'
     if (unitReplayTexts.size === 0 || !options.autoEnabled()) return 'miss'
     const source = textValue(node)
-    if (!unitReplayTexts.has(source) || unitFallback.has(node) || pageIdentity(location.href) !== lastLocation) return 'miss'
+    if (!unitReplayTexts.has(source) || unitFallback.has(node) || pageIdentity(location.href) !== lastLocation)
+      return 'miss'
     const seen = unitReplaySeen?.get(node)
     if (seen !== undefined && seen.source === source) return seen.result
     const unit = inlineUnitFor(node, inlineOptions)
@@ -476,13 +532,22 @@ export function createDomEngine(options: DomEngineOptions): DomEngine {
   function replayUnitNow(unit: InlineUnit): ReplayResult {
     const key = `u${inlineUnitKey(unit)}`
     const entry = replay.get(key)
-    if (entry === undefined || entry.applied.length !== unit.nodes.length || !replayLanguageMatches(key, entry)) return 'miss'
+    if (entry === undefined || entry.applied.length !== unit.nodes.length || !replayLanguageMatches(key, entry))
+      return 'miss'
     const usable = unit.nodes.every((member, i) => {
       const parent = member.parentElement
       const source = unit.sources[i]!
-      return member.isConnected && parent !== null && !records.has(member) && ownership.ownerOf(member) !== 'github' &&
-        !appendedTails.has(member) && !unitFallback.has(member) && !wasRejected(member, source) &&
-        failedItems.get(member) !== source && !isExcludedElement(parent, member)
+      return (
+        member.isConnected &&
+        parent !== null &&
+        !records.has(member) &&
+        ownership.ownerOf(member) !== 'github' &&
+        !appendedTails.has(member) &&
+        !unitFallback.has(member) &&
+        !wasRejected(member, source) &&
+        failedItems.get(member) !== source &&
+        !isExcludedElement(parent, member)
+      )
     })
     if (!usable) return 'miss'
     if (unit.nodes.length > recordBudget - trackedCount()) {
@@ -494,7 +559,11 @@ export function createDomEngine(options: DomEngineOptions): DomEngine {
       unit.nodes.forEach((member, i) => noteSkip(redrawSkips, member, unit.sources[i]!))
       return 'throttled'
     }
-    const changes = unit.nodes.map((member, i) => ({ node: member, source: unit.sources[i]!, translated: entry.applied[i]! }))
+    const changes = unit.nodes.map((member, i) => ({
+      node: member,
+      source: unit.sources[i]!,
+      translated: entry.applied[i]!,
+    }))
     if (!tryReplaceTextUnit(changes)) {
       noteLayoutSkips(changes)
       for (const member of unit.nodes) dropEntry(member)
@@ -517,18 +586,26 @@ export function createDomEngine(options: DomEngineOptions): DomEngine {
   function rememberWrite(change: TextReplacement): void {
     layoutSkips.delete(change.node)
     redrawSkips.delete(change.node)
-    records.set(change.node, { original: change.source, applied: change.translated, generation, location: lastLocation })
+    records.set(change.node, {
+      original: change.source,
+      applied: change.translated,
+      generation,
+      location: lastLocation,
+    })
     ownership.claim(change.node, 'web', change.translated)
     modifiedTexts.add(change.node)
   }
 
-  const bilingualNodes = new Map<Text, {
-    line?: HTMLElement
-    caption?: FrameworkCaption
-    releaseCaptionDirection?: () => void
-    inline: boolean
-    members: readonly Text[]
-  }>()
+  const bilingualNodes = new Map<
+    Text,
+    {
+      line?: HTMLElement
+      caption?: FrameworkCaption
+      releaseCaptionDirection?: () => void
+      inline: boolean
+      members: readonly Text[]
+    }
+  >()
   const bilingualBlocks = new WeakMap<Element, Text>()
   /** 原位替换被布局拒绝的模型译文仍在原有记录预算内，能回到双语但不计作已展示。 */
   const layoutHidden = new Map<Text, Element | null>()
@@ -566,7 +643,12 @@ export function createDomEngine(options: DomEngineOptions): DomEngine {
   }
   function canStageDirection(node: Text): boolean {
     const parent = node.parentElement
-    return parent instanceof HTMLElement && !directions.has(node) && !parent.localName.includes('-') && !parent.hasAttribute('is')
+    return (
+      parent instanceof HTMLElement &&
+      !directions.has(node) &&
+      !parent.localName.includes('-') &&
+      !parent.hasAttribute('is')
+    )
   }
 
   const provisionalDirection = {
@@ -582,12 +664,22 @@ export function createDomEngine(options: DomEngineOptions): DomEngine {
     },
   }
   function plainLeaf(entry: AutoEntry): boolean {
-    return !entry.unit && !entry.chunk && !entry.append && (options.displayMode?.() ?? 'replace') === 'replace' &&
-      entry.parent !== document.body && entry.parent !== document.documentElement && !isNativeField(entry.parent) &&
-      entry.parent.firstChild === entry.node && entry.parent.lastChild === entry.node
+    return (
+      !entry.unit &&
+      !entry.chunk &&
+      !entry.append &&
+      (options.displayMode?.() ?? 'replace') === 'replace' &&
+      entry.parent !== document.body &&
+      entry.parent !== document.documentElement &&
+      !isNativeField(entry.parent) &&
+      entry.parent.firstChild === entry.node &&
+      entry.parent.lastChild === entry.node
+    )
   }
   function paddedTranslation(source: string, translated: string): string {
-    return source.slice(0, source.length - source.trimStart().length) + translated + source.slice(source.trimEnd().length)
+    return (
+      source.slice(0, source.length - source.trimStart().length) + translated + source.slice(source.trimEnd().length)
+    )
   }
 
   function rememberRendering(rendering: ModelRendering): void {
@@ -607,27 +699,40 @@ export function createDomEngine(options: DomEngineOptions): DomEngine {
     const { block, changes, text } = rendering
     const anchor = changes[0]!.node
     const host = block ?? anchor.parentElement
-    if (!host || changes.some(({ node }) => !node.isConnected || !node.parentElement ||
-      isExcludedElement(node.parentElement, node))) return false
+    if (
+      !host ||
+      changes.some(
+        ({ node }) => !node.isConnected || !node.parentElement || isExcludedElement(node.parentElement, node),
+      )
+    )
+      return false
     const style = options.bilingualStyle?.()
     const owned = Boolean(anchor.assignedSlot) || needsNonstructuralCaption(host)
     const caption = owned ? attachFrameworkCaption(host, text, style) : undefined
-    const line = owned ? undefined : block ? attachBilingualBlock(block, text, style) : attachBilingualNode(anchor, text, style)
+    const line = owned
+      ? undefined
+      : block
+        ? attachBilingualBlock(block, text, style)
+        : attachBilingualNode(anchor, text, style)
     if (!owned && !line) return false
     if (line) setTranslationDirection(line)
     // When both pseudo-elements belong to the page, keep each translation on its own Text.
     const inline = owned && !caption
     if (block) bilingualBlocks.set(block, anchor)
     const group = {
-      line, caption, inline,
+      line,
+      caption,
+      inline,
       releaseCaptionDirection: caption && acquireCaptionDirection(host),
-      members: changes.map(change => change.node),
+      members: changes.map((change) => change.node),
     }
     for (const { node, source, translated } of changes) {
       const original = records.get(node)?.original ?? source
       // A paragraph separator retains the bidi boundary even when the page collapses newlines.
-      const applied = inline && translated.trim() && translated.trim() !== original.trim()
-        ? original + '\u2029' + translated : original
+      const applied =
+        inline && translated.trim() && translated.trim() !== original.trim()
+          ? original + '\u2029' + translated
+          : original
       if (node.data !== applied) node.data = applied
       setNodeDirection(node, inline ? host : undefined)
       layoutHidden.delete(node)
@@ -649,10 +754,16 @@ export function createDomEngine(options: DomEngineOptions): DomEngine {
     const bilingual = bilingualNodes.get(anchor)
     const hidden = layoutHidden.has(anchor)
     if (!hidden && (mode === 'bilingual') === (bilingual !== undefined)) return
-    const current = changes.filter(({ node }) => node.isConnected && modelTexts.get(node) === rendering &&
-      records.get(node)?.applied === node.data && (!block || (block.contains(node) && !isExcludedElement(block))) &&
-      node.parentElement !== null && !isExcludedElement(node.parentElement, node) &&
-      (!hidden || layoutHidden.get(node) === node.parentElement))
+    const current = changes.filter(
+      ({ node }) =>
+        node.isConnected &&
+        modelTexts.get(node) === rendering &&
+        records.get(node)?.applied === node.data &&
+        (!block || (block.contains(node) && !isExcludedElement(block))) &&
+        node.parentElement !== null &&
+        !isExcludedElement(node.parentElement, node) &&
+        (!hidden || layoutHidden.get(node) === node.parentElement),
+    )
     if (current.length !== changes.length) {
       for (const { node } of changes) {
         if (!current.some((item) => item.node === node)) forgetNode(node)
@@ -663,7 +774,7 @@ export function createDomEngine(options: DomEngineOptions): DomEngine {
       if (current.length === changes.length) showBilingual(rendering)
       else for (const change of current) showBilingual({ changes: [change], text: change.translated })
     } else if (bilingual && current.length === changes.length) {
-      const replacements = changes.map(change => ({ ...change, source: records.get(change.node)!.original }))
+      const replacements = changes.map((change) => ({ ...change, source: records.get(change.node)!.original }))
       removeBilingualNode(bilingual.line)
       bilingual.caption?.remove()
       bilingual.releaseCaptionDirection?.()
@@ -700,21 +811,26 @@ export function createDomEngine(options: DomEngineOptions): DomEngine {
     const style = pendingStyle
     if (suspended || disposed || (!mode && !style)) return
     const seen = new WeakSet<ModelRendering>()
-    const task = displayTask = new AbortController()
-    visitUiItems(modelTexts.values(), rendering => {
-      if (seen.has(rendering)) return
-      seen.add(rendering)
-      if (mode) displayRendering(mode, rendering)
-      if (style) {
-        const group = bilingualNodes.get(rendering.changes[0]!.node)
-        if (group?.line) updateBilingualVariant(group.line, style)
-        group?.caption?.setStyle(style)
-      }
-    }, () => {
-      displayTask = undefined
-      pendingMode = undefined
-      pendingStyle = undefined
-    }, task.signal)
+    const task = (displayTask = new AbortController())
+    visitUiItems(
+      modelTexts.values(),
+      (rendering) => {
+        if (seen.has(rendering)) return
+        seen.add(rendering)
+        if (mode) displayRendering(mode, rendering)
+        if (style) {
+          const group = bilingualNodes.get(rendering.changes[0]!.node)
+          if (group?.line) updateBilingualVariant(group.line, style)
+          group?.caption?.setStyle(style)
+        }
+      },
+      () => {
+        displayTask = undefined
+        pendingMode = undefined
+        pendingStyle = undefined
+      },
+      task.signal,
+    )
   }
 
   function restoreInlineCaption(node: Text): void {
@@ -769,7 +885,8 @@ export function createDomEngine(options: DomEngineOptions): DomEngine {
       if (bilingualNodes.has(node)) forgetNode(node)
       return showBilingual({ changes: [{ node, source, translated }], text: translated }) ? 1 : 0
     }
-    const change = { node, source, translated }, changes = [change]
+    const change = { node, source, translated },
+      changes = [change]
     const appearance = canStageDirection(node) ? freshDirection : undefined
     if (!tryReplaceText(node, source, translated, appearance)) {
       if (wasRejected(node, source)) noteSkip(layoutSkips, node, source)
@@ -794,11 +911,16 @@ export function createDomEngine(options: DomEngineOptions): DomEngine {
     recordCapDeferred = false
     if (disposed || suspended || !options.fixedEnabled()) return
     const blocked = createSurfaceCheck()
-    const changes = queued.filter(({ node, source, parent, colabTextCell }) =>
-      node.isConnected && node.parentElement === parent && textValue(node) === source &&
-      (!openingWriteScope || ownership.ownerOf(node) !== 'github') &&
-      (!colabTextCell || isColabAddTextButton(parent)) &&
-      !blocked(parent, node) && !closestComposed(parent, FIXED_EXCLUDE_SELECTOR) && fixedTextContext(parent, source),
+    const changes = queued.filter(
+      ({ node, source, parent, colabTextCell }) =>
+        node.isConnected &&
+        node.parentElement === parent &&
+        textValue(node) === source &&
+        (!openingWriteScope || ownership.ownerOf(node) !== 'github') &&
+        (!colabTextCell || isColabAddTextButton(parent)) &&
+        !blocked(parent, node) &&
+        !closestComposed(parent, FIXED_EXCLUDE_SELECTOR) &&
+        fixedTextContext(parent, source),
     )
     const applied = tryReplaceTexts(changes, openingWriteScope)
     changes.forEach((change, index) => {
@@ -834,7 +956,8 @@ export function createDomEngine(options: DomEngineOptions): DomEngine {
     if (record !== undefined && record.applied === source) return 0
     let translated = translate(source)
     // The visible caption "Text" abbreviates the "Text cell" menu item for this command.
-    const colabTextCell = translated === undefined && onColab && source.trim() === 'Text' && isColabAddTextButton(parent)
+    const colabTextCell =
+      translated === undefined && onColab && source.trim() === 'Text' && isColabAddTextButton(parent)
     if (colabTextCell) translated = translate(source.replace('Text', 'Text cell'))
     if (translated === undefined || translated === source) return 0
     // The walker has pruned general exclusions. Only a dictionary hit needs UI context;
@@ -874,11 +997,16 @@ export function createDomEngine(options: DomEngineOptions): DomEngine {
     releaseStaleAttributes(element)
     const translate = options.translateFixed
     if (translate === undefined || !options.fixedEnabled()) return 0
-    if (!element.hasAttribute('title') && !element.hasAttribute('aria-label') && !element.hasAttribute('placeholder')) return 0
+    if (!element.hasAttribute('title') && !element.hasAttribute('aria-label') && !element.hasAttribute('placeholder'))
+      return 0
     const nativeField = isNativeField(element)
     const formAttributes = nativeField && canTranslateFixedFormAttributes(element)
-    if (!formAttributes && (nativeField || (fromWalk ? closestComposed(element, FIXED_EXCLUDE_SELECTOR) !== null :
-      isFixedExcludedElement(element)))) return 0
+    if (
+      !formAttributes &&
+      (nativeField ||
+        (fromWalk ? closestComposed(element, FIXED_EXCLUDE_SELECTOR) !== null : isFixedExcludedElement(element)))
+    )
+      return 0
     const standardAttributes = formAttributes || isFixedUiElement(element)
     if (!standardAttributes && !canTranslateFixedAriaLabel(element)) return 0
     let writes = 0
@@ -916,7 +1044,11 @@ export function createDomEngine(options: DomEngineOptions): DomEngine {
     const source = textValue(node)
     const tail = appendedTail(node, source)
     const judged = tail === undefined ? source : source.slice(tail.applied.length)
-    return !wasRejected(node, source) && failedItems.get(node) !== source && isModelCandidateText(judged, options.targetLanguage(), options.sourceLanguage?.() ?? 'auto')
+    return (
+      !wasRejected(node, source) &&
+      failedItems.get(node) !== source &&
+      isModelCandidateText(judged, options.targetLanguage(), options.sourceLanguage?.() ?? 'auto')
+    )
   }
 
   /** 节点当前值仍以记下的已译前缀开头时返回它；否则作废 */
@@ -1016,9 +1148,7 @@ export function createDomEngine(options: DomEngineOptions): DomEngine {
       clearUnit(anchored)
       if (pending.get(anchored.node) === anchored) pending.delete(anchored.node)
     }
-    const unit = unitFallback.has(node) || appendedTails.has(node)
-      ? undefined
-      : inlineUnitFor(node, inlineOptions)
+    const unit = unitFallback.has(node) || appendedTails.has(node) ? undefined : inlineUnitFor(node, inlineOptions)
     if (unit !== undefined) {
       const anchor = unit.nodes[0]!
       const block = unit.block
@@ -1117,8 +1247,10 @@ export function createDomEngine(options: DomEngineOptions): DomEngine {
       if (!unit.block.isConnected || !unitCurrent(unit)) return 'dead'
       if (isExcludedElement(unit.block)) return 'dead'
       if (!options.autoEnabled() || autoPaused || capped) return 'dead'
-      const anyMemberDead = unit.nodes.some((member, i) =>
-        wasRejected(member, unit.sources[i]!) || records.has(member) || failedItems.get(member) === unit.sources[i])
+      const anyMemberDead = unit.nodes.some(
+        (member, i) =>
+          wasRejected(member, unit.sources[i]!) || records.has(member) || failedItems.get(member) === unit.sources[i],
+      )
       if (anyMemberDead) return 'dead'
       if (!isReadableInViewport(unit.block)) return 'hidden'
       return entry.readyAt <= Date.now() ? 'live' : 'soon'
@@ -1351,7 +1483,8 @@ export function createDomEngine(options: DomEngineOptions): DomEngine {
               for (const member of members) queueAuto(member)
               return false
             }
-            if (entry.chunk !== undefined && longTexts.get(entry.node) === entry.chunk.long) longTexts.delete(entry.node)
+            if (entry.chunk !== undefined && longTexts.get(entry.node) === entry.chunk.long)
+              longTexts.delete(entry.node)
             queueAuto(entry.node)
             return false
           }
@@ -1374,15 +1507,28 @@ export function createDomEngine(options: DomEngineOptions): DomEngine {
   /** 把长文本节点拆成分段批次排入 splitQueue；分段大小固定，只有批次大小随上限收缩。 */
   function startLongText(entry: AutoEntry): void {
     const { chunks, separators } = splitLongText(entry.request)
-    const long: LongText = { source: entry.source, parent: entry.parent, parts: [], separators, remaining: chunks.length }
+    const long: LongText = {
+      source: entry.source,
+      parent: entry.parent,
+      parts: [],
+      separators,
+      remaining: chunks.length,
+    }
     longTexts.set(entry.node, long)
     dropEntry(entry.node)
     let current: AutoBatch | undefined
     let chars = 0
     chunks.forEach((request, index) => {
-      const full = current !== undefined && (current.texts.length >= MAX_BATCH_ITEMS || chars + request.length > batchCharLimit)
+      const full =
+        current !== undefined && (current.texts.length >= MAX_BATCH_ITEMS || chars + request.length > batchCharLimit)
       if (current === undefined || (full && !current.grouped.has(request))) {
-        current = { texts: [], grouped: new Map(), tries: 0, lineage: { subRequests: 0, succeeded: false }, isSub: true }
+        current = {
+          texts: [],
+          grouped: new Map(),
+          tries: 0,
+          lineage: { subRequests: 0, succeeded: false },
+          isSub: true,
+        }
         chars = 0
         splitQueue.push(current)
       }
@@ -1441,9 +1587,10 @@ export function createDomEngine(options: DomEngineOptions): DomEngine {
   function recordFailures(entries: readonly AutoEntry[]): void {
     pruneFailed()
     outer: for (const entry of entries) {
-      const items = entry.unit === undefined
-        ? [{ node: entry.node, source: entry.source }]
-        : entry.unit.nodes.map((node, i) => ({ node, source: entry.unit!.sources[i]! }))
+      const items =
+        entry.unit === undefined
+          ? [{ node: entry.node, source: entry.source }]
+          : entry.unit.nodes.map((node, i) => ({ node, source: entry.unit!.sources[i]! }))
       if (entry.unit !== undefined) {
         clearUnit(entry)
         for (const member of entry.unit.nodes) unitFallback.add(member)
@@ -1498,7 +1645,11 @@ export function createDomEngine(options: DomEngineOptions): DomEngine {
   }
 
   /** 超时或输出不合格：拆半重发，单条用尽尝试后只放弃该条。全部失败才说明问题不在个别条目，此时暂停。 */
-  function failSplittable(batch: AutoBatch, code: 'timeout' | 'bad_output', retryAfterMs: number | undefined): AutoBatchOutcome {
+  function failSplittable(
+    batch: AutoBatch,
+    code: 'timeout' | 'bad_output',
+    retryAfterMs: number | undefined,
+  ): AutoBatchOutcome {
     const timedOut = code === 'timeout'
     failedStreak += 1
     if (timedOut) batchCharLimit = Math.max(MIN_BATCH_CHARS, Math.floor(batchCharLimit / 2))
@@ -1569,7 +1720,9 @@ export function createDomEngine(options: DomEngineOptions): DomEngine {
         if (busy) busyRetries += 1
         delay =
           failure?.retryAfterMs ??
-          (busy ? Math.max(MIN_BUSY_RETRY_MS, backoffDelayMs(busyRetries, random)) : backoffDelayMs(retryFailures, random))
+          (busy
+            ? Math.max(MIN_BUSY_RETRY_MS, backoffDelayMs(busyRetries, random))
+            : backoffDelayMs(retryFailures, random))
       }
       notBefore = Date.now() + Math.min(delay, MAX_RETRY_AFTER_MS)
       releaseCharacterCap()
@@ -1579,7 +1732,15 @@ export function createDomEngine(options: DomEngineOptions): DomEngine {
       return cancelled ? 'dropped' : 'retrying'
     }
     const complete: AutoBatchApply = (results, failure, cachedChars = 0) => {
-      if (settled || disposed || (suspended && !(documentHidden && pageRequested)) || activeBatch !== ticket || generation !== gen || navEpoch !== batchNav || pageIdentity(location.href) !== href) {
+      if (
+        settled ||
+        disposed ||
+        (suspended && !(documentHidden && pageRequested)) ||
+        activeBatch !== ticket ||
+        generation !== gen ||
+        navEpoch !== batchNav ||
+        pageIdentity(location.href) !== href
+      ) {
         if (!settled && activeBatch === ticket) {
           settled = true
           activeBatch = undefined
@@ -1636,8 +1797,14 @@ export function createDomEngine(options: DomEngineOptions): DomEngine {
         return false
       }
       const observeGroup = (): boolean => {
-        if (cursor < retryThrough || cursor >= work.length || typeof ResizeObserver !== 'function' ||
-          typeof requestAnimationFrame !== 'function' || typeof Reflect.get(globalThis, 'scheduler')?.postTask !== 'function') return false
+        if (
+          cursor < retryThrough ||
+          cursor >= work.length ||
+          typeof ResizeObserver !== 'function' ||
+          typeof requestAnimationFrame !== 'function' ||
+          typeof Reflect.get(globalThis, 'scheduler')?.postTask !== 'function'
+        )
+          return false
         const first = cursor
         const limit = Math.min(work.length - first, MAX_BATCH_ITEMS, recordBudget - trackedCount())
         const group: TextReplacement[] = []
@@ -1645,24 +1812,53 @@ export function createDomEngine(options: DomEngineOptions): DomEngine {
         for (let i = 0; i < limit && performance.now() - start < 8; i++) {
           const { entry, translated } = work[first + i]!
           const { node, source, parent } = entry
-          if (!plainLeaf(entry) || node.ownerDocument !== document || !node.isConnected || node.parentElement !== parent || textValue(node) !== source ||
-            modifiedTexts.has(node) || fixedWrites.has(node) || ownership.ownerOf(node) === 'github' ||
-            wasRejected(node, source) || !canStageDirection(node) || isExcludedElement(parent, node) || !isVisible(parent)) break
+          if (
+            !plainLeaf(entry) ||
+            node.ownerDocument !== document ||
+            !node.isConnected ||
+            node.parentElement !== parent ||
+            textValue(node) !== source ||
+            modifiedTexts.has(node) ||
+            fixedWrites.has(node) ||
+            ownership.ownerOf(node) === 'github' ||
+            wasRejected(node, source) ||
+            !canStageDirection(node) ||
+            isExcludedElement(parent, node) ||
+            !isVisible(parent)
+          )
+            break
           group.push({ node, source, translated: paddedTranslation(source, translated) })
         }
         if (!group.length) return false
         const end = first + group.length
         retryThrough = end
         const { signal } = tasks
-        const valid = (): boolean => !disposed && !suspended && !document.hidden && !autoPaused && options.autoEnabled() && activeBatch === ticket &&
-          generation === gen && navEpoch === batchNav && pageIdentity(location.href) === href && trackedCount() <= recordBudget &&
+        const valid = (): boolean =>
+          !disposed &&
+          !suspended &&
+          !document.hidden &&
+          !autoPaused &&
+          options.autoEnabled() &&
+          activeBatch === ticket &&
+          generation === gen &&
+          navEpoch === batchNav &&
+          pageIdentity(location.href) === href &&
+          trackedCount() <= recordBudget &&
           group.every(({ node }, i) => {
             const { entry } = work[first + i]!
-            return plainLeaf(entry) && node.ownerDocument === document && node.isConnected && node.parentElement === entry.parent &&
-              !modifiedTexts.has(node) && !fixedWrites.has(node) && ownership.ownerOf(node) === 'web' &&
-              !isExcludedElement(entry.parent, node) && isVisible(entry.parent)
+            return (
+              plainLeaf(entry) &&
+              node.ownerDocument === document &&
+              node.isConnected &&
+              node.parentElement === entry.parent &&
+              !modifiedTexts.has(node) &&
+              !fixedWrites.has(node) &&
+              ownership.ownerOf(node) === 'web' &&
+              !isExcludedElement(entry.parent, node) &&
+              isVisible(entry.parent)
+            )
           })
-        const cancel = observeTextBatch(group, provisionalDirection, signal, valid, result => {
+        const cancel = observeTextBatch(group, provisionalDirection, signal, valid, (result) => {
           cancelProvisional = undefined
           provisional.clear()
           if (result === 'accepted') {
@@ -1672,14 +1868,16 @@ export function createDomEngine(options: DomEngineOptions): DomEngine {
             // A mutation delivered during staging may already have visited the provisional
             // node. Recheck a new owner/source; never overwrite it with the stale reply.
             group.forEach(({ node, source }, i) => {
-              if (node.ownerDocument === document && (textValue(node) !== source || node.parentElement !== work[first + i]!.entry.parent))
+              if (
+                node.ownerDocument === document &&
+                (textValue(node) !== source || node.parentElement !== work[first + i]!.entry.parent)
+              )
                 scanner.queue(node)
             })
           }
           // Leave the cursor on the paid group after cancellation/rejection. A visible retry
           // rechecks author edits and performs the existing bounded per-item rollback path.
-          if (result !== 'cancelled' && !signal.aborted && !disposed && remaining())
-            runFrameWrites(applyChunk, signal)
+          if (result !== 'cancelled' && !signal.aborted && !disposed && remaining()) runFrameWrites(applyChunk, signal)
         })
         if (!cancel) return false
         cancelProvisional = cancel
@@ -1697,7 +1895,9 @@ export function createDomEngine(options: DomEngineOptions): DomEngine {
         const pendingWrites: TextReplacement[] = []
         const flushWrites = (): void => {
           if (!pendingWrites.length) return
-          const appearance = pendingWrites.every(change => canStageDirection(change.node)) ? freshDirection : undefined
+          const appearance = pendingWrites.every((change) => canStageDirection(change.node))
+            ? freshDirection
+            : undefined
           const applied = tryReplaceTexts(pendingWrites, undefined, appearance)
           pendingWrites.forEach((change, index) => {
             if (applied[index]) recordOrdinary(change)
@@ -1707,8 +1907,14 @@ export function createDomEngine(options: DomEngineOptions): DomEngine {
         }
         // flushWrites validates document geometry synchronously after the loop. Bound that
         // transaction separately: its cost is not covered by the collection time budget.
-        while (!suspended && activeBatch === ticket && cursor < work.length && visited < 20 && pendingWrites.length < 4 &&
-          (visited === 0 || performance.now() - started < 8)) {
+        while (
+          !suspended &&
+          activeBatch === ticket &&
+          cursor < work.length &&
+          visited < 20 &&
+          pendingWrites.length < 4 &&
+          (visited === 0 || performance.now() - started < 8)
+        ) {
           const item = work[cursor]
           cursor += 1
           visited += 1
@@ -1803,7 +2009,8 @@ export function createDomEngine(options: DomEngineOptions): DomEngine {
           }
           const text = paddedTranslation(entry.source, translated)
           if (ordinary && !modifiedTexts.has(entry.node) && trackedCount() < recordBudget) {
-            if (!wasRejected(entry.node, entry.source)) pendingWrites.push({ node: entry.node, source: entry.source, translated: text })
+            if (!wasRejected(entry.node, entry.source))
+              pendingWrites.push({ node: entry.node, source: entry.source, translated: text })
           } else {
             flushWrites()
             if (writeNode(entry.node, entry.source, text) > 0) rememberReplay(entry.node)
@@ -1867,10 +2074,15 @@ export function createDomEngine(options: DomEngineOptions): DomEngine {
   })
 
   let liveOverlays: WeakSet<Element> | undefined
-  const hydration = createHydrationStart(document,
-    () => { if (!suspended && !disposed && document.body) rawScanner.queue(document.body) },
+  const hydration = createHydrationStart(
+    document,
+    () => {
+      if (!suspended && !disposed && document.body) rawScanner.queue(document.body)
+    },
     isExcludedChild,
-    () => { if (document.body) hydration.queueOutside(document.body, rawScanner.queue) },
+    () => {
+      if (document.body) hydration.queueOutside(document.body, rawScanner.queue)
+    },
   )
 
   function startupSkips(node: Node): boolean {
@@ -1898,12 +2110,17 @@ export function createDomEngine(options: DomEngineOptions): DomEngine {
       rawScanner.expedite(overlay, immediate)
     },
     cancel: rawScanner.cancel,
-    get busy() { return rawScanner.busy },
+    get busy() {
+      return rawScanner.busy
+    },
   }
 
   function isOwnTextWrite(node: Text): boolean {
     const record = records.get(node)
-    return (record !== undefined && textValue(node) === record.applied) || (provisional.size > 0 && provisional.get(node) === textValue(node))
+    return (
+      (record !== undefined && textValue(node) === record.applied) ||
+      (provisional.size > 0 && provisional.get(node) === textValue(node))
+    )
   }
 
   function* cleanupRecords(): Generator<void> {
@@ -1915,16 +2132,21 @@ export function createDomEngine(options: DomEngineOptions): DomEngine {
     for (const node of modifiedTexts) {
       const record = records.get(node)
       const parent = node.parentElement
-      if (!node.isConnected || (pendingFramework && parent?.closest(PENDING_FRAMEWORK_ROOT)) ||
+      if (
+        !node.isConnected ||
+        (pendingFramework && parent?.closest(PENDING_FRAMEWORK_ROOT)) ||
         (record?.colabTextCell && !isColabAddTextButton(parent)) ||
-        (parent !== null && (inEditor(parent) || isNativeField(parent) || (node.assignedSlot && inEditor(node.assignedSlot)) ||
-          (onColab && isColabContent(parent, closestComposed, node))))) {
+        (parent !== null &&
+          (inEditor(parent) ||
+            isNativeField(parent) ||
+            (node.assignedSlot && inEditor(node.assignedSlot)) ||
+            (onColab && isColabContent(parent, closestComposed, node))))
+      ) {
         if (record !== undefined && textValue(node) === record.applied) restoreTextData(node, record.original)
         forgetNode(node)
       } else if (record !== undefined && textValue(node) !== record.applied) {
         forgetChangedText(node, record)
-      } else if (record === undefined ||
-        (layoutHidden.has(node) && layoutHidden.get(node) !== node.parentElement)) {
+      } else if (record === undefined || (layoutHidden.has(node) && layoutHidden.get(node) !== node.parentElement)) {
         forgetNode(node)
       } else {
         const direction = directions.get(node)
@@ -1938,9 +2160,13 @@ export function createDomEngine(options: DomEngineOptions): DomEngine {
     }
     for (const element of modifiedElements) {
       releaseStaleAttributes(element)
-      if (!element.isConnected || inEditor(element) || (isNativeField(element) && !canTranslateFixedFormAttributes(element)) ||
+      if (
+        !element.isConnected ||
+        inEditor(element) ||
+        (isNativeField(element) && !canTranslateFixedFormAttributes(element)) ||
         (pendingFramework && element.closest(PENDING_FRAMEWORK_ROOT)) ||
-        (onColab && isColabContent(element, closestComposed))) {
+        (onColab && isColabContent(element, closestComposed))
+      ) {
         for (const [name, record] of attrRecords.get(element) ?? []) {
           if (element.getAttribute(name) === record.applied) element.setAttribute(name, record.original)
         }
@@ -1955,7 +2181,10 @@ export function createDomEngine(options: DomEngineOptions): DomEngine {
         dropEntry(node)
       } else {
         const anchoredUnit = unitMembers.get(node)?.unit
-        const moved = anchoredUnit !== undefined ? (!parent.contains(node) || !unitCurrent(anchoredUnit)) : node.parentElement !== parent
+        const moved =
+          anchoredUnit !== undefined
+            ? !parent.contains(node) || !unitCurrent(anchoredUnit)
+            : node.parentElement !== parent
         if (moved) {
           dropEntry(node)
           queueAuto(node)
@@ -1985,20 +2214,24 @@ export function createDomEngine(options: DomEngineOptions): DomEngine {
     cleanupScheduled = true
     let work = cleanupRecords()
     const { signal } = tasks
-    runTaskSlices('background', () => {
-      const started = performance.now()
-      let visited = 0
-      do {
-        if (work.next().done) {
-          cleanupScheduled = cleanupAgain
-          if (cleanupAgain) work = cleanupRecords()
-          cleanupAgain = false
-          return cleanupScheduled
-        }
-        visited += 1
-      } while (!signal.aborted && visited < 100 && performance.now() - started < 4)
-      return true
-    }, signal)
+    runTaskSlices(
+      'background',
+      () => {
+        const started = performance.now()
+        let visited = 0
+        do {
+          if (work.next().done) {
+            cleanupScheduled = cleanupAgain
+            if (cleanupAgain) work = cleanupRecords()
+            cleanupAgain = false
+            return cleanupScheduled
+          }
+          visited += 1
+        } while (!signal.aborted && visited < 100 && performance.now() - started < 4)
+        return true
+      },
+      signal,
+    )
   }
 
   const OBSERVER_INIT: MutationObserverInit = {
@@ -2051,7 +2284,8 @@ export function createDomEngine(options: DomEngineOptions): DomEngine {
           scheduleCleanup()
         } else if (name !== null) {
           const value = parent.getAttribute(name)
-          const clearedEditor = value === null &&
+          const clearedEditor =
+            value === null &&
             (name === 'contenteditable' || name === 'data-lexical-editor' || name === 'data-slate-editor')
           if (clearedEditor || editorMarkerChanged(name, mutation.oldValue, value)) {
             scheduleCleanup()
@@ -2075,7 +2309,10 @@ export function createDomEngine(options: DomEngineOptions): DomEngine {
       }
       if (notebookContents) {
         if (parent !== null) {
-          if (parent.localName === 'colab-toolbar-button' && (mutation.attributeName === 'id' || mutation.attributeName === 'command')) {
+          if (
+            parent.localName === 'colab-toolbar-button' &&
+            (mutation.attributeName === 'id' || mutation.attributeName === 'command')
+          ) {
             roots.add(parent)
             scheduleCleanup()
           }
@@ -2108,7 +2345,12 @@ export function createDomEngine(options: DomEngineOptions): DomEngine {
         }
       }
       if (mutation.attributeNamespace === null && TRANSLATION_ATTRIBUTES.has(mutation.attributeName)) return true
-      if (OVERLAY_STATE_ATTRIBUTES.has(mutation.attributeName) && mutation.target instanceof Element && isTransientUi(mutation.target)) return true
+      if (
+        OVERLAY_STATE_ATTRIBUTES.has(mutation.attributeName) &&
+        mutation.target instanceof Element &&
+        isTransientUi(mutation.target)
+      )
+        return true
       if (mutation.target instanceof Element) {
         const shadow = observeNewShadow(mutation.target)
         if (shadow !== undefined) roots.add(shadow)
@@ -2121,7 +2363,8 @@ export function createDomEngine(options: DomEngineOptions): DomEngine {
       const overlays = new Set<Element>()
       const populated = new Set<Element>()
       const excludedParents = new WeakMap<Element, boolean>()
-      const excludeOverlay = (child: Element): boolean => child.matches(GENERAL_EXCLUDE_SELECTOR) ||
+      const excludeOverlay = (child: Element): boolean =>
+        child.matches(GENERAL_EXCLUDE_SELECTOR) ||
         Boolean(child.assignedSlot && inEditor(child.assignedSlot, editorMemo)) ||
         (onColab && isColabContent(child, closestComposed))
       for (const mutation of translationMutations) {
@@ -2140,16 +2383,28 @@ export function createDomEngine(options: DomEngineOptions): DomEngine {
           for (const node of mutation.addedNodes) {
             if (node instanceof Element) collectTransientUi(node, overlays, excludeOverlay)
           }
-        } else if (mutation.type === 'characterData' && mutation.target instanceof Text &&
-          mutation.target.parentElement && !isOwnTextWrite(mutation.target)) {
+        } else if (
+          mutation.type === 'characterData' &&
+          mutation.target instanceof Text &&
+          mutation.target.parentElement &&
+          !isOwnTextWrite(mutation.target)
+        ) {
           populated.add(mutation.target.parentElement)
-        } else if (mutation.attributeName && OVERLAY_STATE_ATTRIBUTES.has(mutation.attributeName) &&
-          mutation.target instanceof Element && isTransientUi(mutation.target)) {
+        } else if (
+          mutation.attributeName &&
+          OVERLAY_STATE_ATTRIBUTES.has(mutation.attributeName) &&
+          mutation.target instanceof Element &&
+          isTransientUi(mutation.target)
+        ) {
           overlays.add(mutation.target)
         }
       }
       const isPopoverOpen = (el: Element): boolean => {
-        try { return el.matches(':popover-open') } catch { return false }
+        try {
+          return el.matches(':popover-open')
+        } catch {
+          return false
+        }
       }
       const populatedOpen = new Set<Element>()
       for (const target of populated) {
@@ -2157,16 +2412,21 @@ export function createDomEngine(options: DomEngineOptions): DomEngine {
         const host = closestComposed(target, TRANSIENT_UI_SELECTOR)
         if (!host) continue
         overlays.add(target)
-        if ((host.localName !== 'dialog' || (host as HTMLDialogElement).open) &&
-            (!host.hasAttribute('popover') || isPopoverOpen(host))) {
+        if (
+          (host.localName !== 'dialog' || (host as HTMLDialogElement).open) &&
+          (!host.hasAttribute('popover') || isPopoverOpen(host))
+        ) {
           populatedOpen.add(target)
         }
       }
       let triedSlice = false
       for (const overlay of overlays) {
         if (overlay.closest('[data-wt-root]')) continue
-        const candidate: boolean = !triedSlice && !hydration.pending &&
-          (populatedOpen.has(overlay) || (isTransientUi(overlay) && overlay.localName !== 'dialog' && !overlay.hasAttribute('popover')))
+        const candidate: boolean =
+          !triedSlice &&
+          !hydration.pending &&
+          (populatedOpen.has(overlay) ||
+            (isTransientUi(overlay) && overlay.localName !== 'dialog' && !overlay.hasAttribute('popover')))
         const immediate = candidate && smallOverlayNodes(overlay, isExcludedChild) !== undefined
         triedSlice ||= candidate
         scanner.expedite(overlay, immediate)
@@ -2184,61 +2444,63 @@ export function createDomEngine(options: DomEngineOptions): DomEngine {
     }
     if (navigated) fullScan()
     else {
-    mutationLoop:
-    for (const mutation of translationMutations) {
-      if (mutation.target instanceof Element && mutation.target.closest('[data-wt-root]') !== null) {
-        continue
-      }
-      if (++inspected > 200 || performance.now() - started >= 4) {
-        fullScan()
-        break
-      }
-      if (mutation.type === 'childList') {
-        if (bilingualNodes.size && [...mutation.addedNodes, ...mutation.removedNodes].some(
-          item => !(item instanceof Element && item.hasAttribute('data-wt-bilingual')),
-        )) {
-          let block = mutation.target instanceof Element ? mutation.target : null
-          while (block) {
-            const member = bilingualBlocks.get(block)
-            if (member) {
-              forgetNode(member)
-              roots.add(block)
-              break
-            }
-            block = block.parentElement
-          }
-        }
-        removed ||= mutation.removedNodes.length > 0
-        for (const added of mutation.addedNodes) {
-          if (added instanceof Element && added.closest('[data-wt-root]') !== null) continue
-          if (++inspected > 200 || performance.now() - started >= 4) {
-            fullScan()
-            break mutationLoop
-          }
-          if (!rootsContain(roots, added)) roots.add(added)
-        }
-      } else if (mutation.type === 'characterData' && mutation.target instanceof Text) {
-        const node = mutation.target
-        if (node.parentElement?.closest('[data-wt-root]')) continue
-        if (isOwnTextWrite(node)) continue
-        const record = records.get(node)
-        if (record !== undefined) forgetChangedText(node, record)
-        if (!rootsContain(roots, node)) roots.add(node)
-      } else if (mutation.type === 'attributes' && mutation.target instanceof Element) {
-        const element = mutation.target
-        if (mutation.attributeName !== null && FIXED_ATTRIBUTES.includes(mutation.attributeName)) {
-          const shadow = observeNewShadow(element)
-          if (shadow !== undefined) roots.add(shadow)
-          const record = attrRecords.get(element)?.get(mutation.attributeName)
-          if (record !== undefined && element.getAttribute(mutation.attributeName) === record.applied) continue
-          releaseStaleAttributes(element)
-          fixedAttrTargets.add(element)
+      mutationLoop: for (const mutation of translationMutations) {
+        if (mutation.target instanceof Element && mutation.target.closest('[data-wt-root]') !== null) {
           continue
         }
-        if (!rootsContain(roots, element)) roots.add(element)
+        if (++inspected > 200 || performance.now() - started >= 4) {
+          fullScan()
+          break
+        }
+        if (mutation.type === 'childList') {
+          if (
+            bilingualNodes.size &&
+            [...mutation.addedNodes, ...mutation.removedNodes].some(
+              (item) => !(item instanceof Element && item.hasAttribute('data-wt-bilingual')),
+            )
+          ) {
+            let block = mutation.target instanceof Element ? mutation.target : null
+            while (block) {
+              const member = bilingualBlocks.get(block)
+              if (member) {
+                forgetNode(member)
+                roots.add(block)
+                break
+              }
+              block = block.parentElement
+            }
+          }
+          removed ||= mutation.removedNodes.length > 0
+          for (const added of mutation.addedNodes) {
+            if (added instanceof Element && added.closest('[data-wt-root]') !== null) continue
+            if (++inspected > 200 || performance.now() - started >= 4) {
+              fullScan()
+              break mutationLoop
+            }
+            if (!rootsContain(roots, added)) roots.add(added)
+          }
+        } else if (mutation.type === 'characterData' && mutation.target instanceof Text) {
+          const node = mutation.target
+          if (node.parentElement?.closest('[data-wt-root]')) continue
+          if (isOwnTextWrite(node)) continue
+          const record = records.get(node)
+          if (record !== undefined) forgetChangedText(node, record)
+          if (!rootsContain(roots, node)) roots.add(node)
+        } else if (mutation.type === 'attributes' && mutation.target instanceof Element) {
+          const element = mutation.target
+          if (mutation.attributeName !== null && FIXED_ATTRIBUTES.includes(mutation.attributeName)) {
+            const shadow = observeNewShadow(element)
+            if (shadow !== undefined) roots.add(shadow)
+            const record = attrRecords.get(element)?.get(mutation.attributeName)
+            if (record !== undefined && element.getAttribute(mutation.attributeName) === record.applied) continue
+            releaseStaleAttributes(element)
+            fixedAttrTargets.add(element)
+            continue
+          }
+          if (!rootsContain(roots, element)) roots.add(element)
+        }
       }
-    }
-    if (removed) scheduleCleanup()
+      if (removed) scheduleCleanup()
     }
     if (navigated) scheduleCleanup()
     if (roots.size > 0) redrawBatch += 1
@@ -2257,21 +2519,24 @@ export function createDomEngine(options: DomEngineOptions): DomEngine {
   // A boundary touch already counts as intersecting; also notify when actual area enters the viewport.
   const observerIo =
     typeof IntersectionObserver === 'function'
-      ? new IntersectionObserver((entries) => {
-          if (suspended || disposed) return
-          for (const entry of entries) {
-            const parent = entry.target
-            if (entry.isIntersecting) {
-              if (viewportPending.has(parent)) {
-                intersectingDeferred.add(parent)
-                scanner.queue(parent)
+      ? new IntersectionObserver(
+          (entries) => {
+            if (suspended || disposed) return
+            for (const entry of entries) {
+              const parent = entry.target
+              if (entry.isIntersecting) {
+                if (viewportPending.has(parent)) {
+                  intersectingDeferred.add(parent)
+                  scanner.queue(parent)
+                }
+              } else {
+                intersectingDeferred.delete(parent)
               }
-            } else {
-              intersectingDeferred.delete(parent)
             }
-          }
-          scheduleVisibilityRecheck()
-        }, { threshold: [0, Number.EPSILON] })
+            scheduleVisibilityRecheck()
+          },
+          { threshold: [0, Number.EPSILON] },
+        )
       : undefined
 
   function autoActive(): boolean {
@@ -2301,14 +2566,19 @@ export function createDomEngine(options: DomEngineOptions): DomEngine {
   function revealTarget(target: EventTarget | null, force = false): void {
     if (!(target instanceof Element)) return
     // 原生弹层打开时可能没有可观察的属性变化；模型暂停或封顶仍允许本地回贴。
-    const canReplay = force && !disposed && !suspended && (replay.size > 0 || layoutHidden.size > 0) && options.autoEnabled()
+    const canReplay =
+      force && !disposed && !suspended && (replay.size > 0 || layoutHidden.size > 0) && options.autoEnabled()
     if (!autoActive() && !canReplay) return
     if (target.closest('[data-wt-root]') !== null || isExcludedElement(target)) return
     if (force || observationOverflow) {
       const container = force
         ? target
         : (target.closest('button,a,[role="button"]')?.parentElement ?? target.parentElement ?? target)
-      if (container instanceof Element && container.closest('[data-wt-root]') === null && !isExcludedElement(container)) {
+      if (
+        container instanceof Element &&
+        container.closest('[data-wt-root]') === null &&
+        !isExcludedElement(container)
+      ) {
         scanner.queue(container)
       }
     } else {
@@ -2327,19 +2597,38 @@ export function createDomEngine(options: DomEngineOptions): DomEngine {
     if (suspended || disposed) return
     if (event.type === 'beforetoggle') {
       atNativeOpen(event, document, (root, opening) => {
-        if (suspended || disposed || !options.fixedEnabled() || hydration.pending || document.readyState === 'loading' ||
-            isExcludedElement(root) || closestComposed(root, '[data-wt-root],[hidden],[inert],[aria-hidden="true" i]')) return
+        if (
+          suspended ||
+          disposed ||
+          !options.fixedEnabled() ||
+          hydration.pending ||
+          document.readyState === 'loading' ||
+          isExcludedElement(root) ||
+          closestComposed(root, '[data-wt-root],[hidden],[inert],[aria-hidden="true" i]')
+        )
+          return
         const nodes = smallOverlayNodes(root, isExcludedChild, true)
-        if (!nodes || nodes.some(node => node instanceof Text ? records.has(node) : node instanceof Element && attrRecords.has(node))) {
+        if (
+          !nodes ||
+          nodes.some((node) =>
+            node instanceof Text ? records.has(node) : node instanceof Element && attrRecords.has(node),
+          )
+        ) {
           return
         }
         const { signal } = tasks
         const previousScope = openingWriteScope
         try {
           openingWriteScope = {
-            root, nodes: new Set(nodes),
-            active: () => !suspended && !disposed && !signal.aborted && !opening.defaultPrevented &&
-              root.isConnected && root.ownerDocument === document,
+            root,
+            nodes: new Set(nodes),
+            active: () =>
+              !suspended &&
+              !disposed &&
+              !signal.aborted &&
+              !opening.defaultPrevented &&
+              root.isConnected &&
+              root.ownerDocument === document,
           }
           scanner.expedite(root, true)
         } finally {
@@ -2347,11 +2636,11 @@ export function createDomEngine(options: DomEngineOptions): DomEngine {
         }
         // A closed panel has no visible geometry. Recheck the same writes against the opened
         // panel before paint; a translation that clips must roll back through the normal guard.
-        const texts = nodes.flatMap(node => {
+        const texts = nodes.flatMap((node) => {
           const record = node instanceof Text ? records.get(node) : undefined
           return node instanceof Text && record ? [{ node, record }] : []
         })
-        const attrs = nodes.flatMap(node => {
+        const attrs = nodes.flatMap((node) => {
           const record = node instanceof Element ? attrRecords.get(node) : undefined
           return node instanceof Element && record ? [{ node, record }] : []
         })
@@ -2360,13 +2649,19 @@ export function createDomEngine(options: DomEngineOptions): DomEngine {
           for (const { node, record } of texts) if (records.get(node) === record) restoreNode(node)
           for (const { node, record } of attrs) if (attrRecords.get(node) === record) restoreElementAttributes(node)
         }
-        if (signal.aborted) { rollback(); return }
+        if (signal.aborted) {
+          rollback()
+          return
+        }
         signal.addEventListener('abort', rollback, { once: true })
         queueMicrotask(() => {
           signal.removeEventListener('abort', rollback)
           if (suspended || disposed || signal.aborted) return
           const canceled = opening.defaultPrevented || !root.isConnected || !smallOverlayNodes(root, isExcludedChild)
-          if (canceled) { rollback(); return }
+          if (canceled) {
+            rollback()
+            return
+          }
           const changes: TextReplacement[] = []
           for (const { node, record } of texts) {
             if (records.get(node) !== record || textValue(node) !== record.applied) continue
@@ -2377,16 +2672,24 @@ export function createDomEngine(options: DomEngineOptions): DomEngine {
           if (changes.length && !openedTextsFit(changes)) {
             for (const change of changes) restoreTextData(change.node, change.source)
             const fits = tryReplaceTexts(changes)
-            changes.forEach((change, i) => { if (!fits[i]) forgetNode(change.node) })
+            changes.forEach((change, i) => {
+              if (!fits[i]) forgetNode(change.node)
+            })
             noteLayoutSkips(changes)
           }
         })
       })
       return
     }
-    if (!suspended && !disposed && options.fixedEnabled() && event.target instanceof Element &&
-      isTransientUi(event.target) && !event.target.closest('[data-wt-root]') &&
-      (!('newState' in event) || event.newState !== 'closed')) {
+    if (
+      !suspended &&
+      !disposed &&
+      options.fixedEnabled() &&
+      event.target instanceof Element &&
+      isTransientUi(event.target) &&
+      !event.target.closest('[data-wt-root]') &&
+      (!('newState' in event) || event.newState !== 'closed')
+    ) {
       scanner.expedite(event.target)
     }
   }
@@ -2397,8 +2700,13 @@ export function createDomEngine(options: DomEngineOptions): DomEngine {
   const onHint = (event: Event): void => {
     if (!(event.target instanceof Element) || !autoActive()) return
     if (observationOverflow) {
-      const container = event.target.closest('button,a,[role="button"]')?.parentElement ?? event.target.parentElement ?? event.target
-      if (container instanceof Element && container.closest('[data-wt-root]') === null && !isExcludedElement(container)) {
+      const container =
+        event.target.closest('button,a,[role="button"]')?.parentElement ?? event.target.parentElement ?? event.target
+      if (
+        container instanceof Element &&
+        container.closest('[data-wt-root]') === null &&
+        !isExcludedElement(container)
+      ) {
         scanner.queue(container)
       }
     }
@@ -2624,7 +2932,9 @@ export function createDomEngine(options: DomEngineOptions): DomEngine {
       pendingStyle = style
       scheduleDisplay()
     },
-    isModelTranslated(node) { return modelTexts.has(node) && !layoutHidden.has(node) && records.get(node)?.applied === node.data },
+    isModelTranslated(node) {
+      return modelTexts.has(node) && !layoutHidden.has(node) && records.get(node)?.applied === node.data
+    },
     start() {
       pageRequested = true
       startScanning()
@@ -2733,7 +3043,8 @@ export function createDomEngine(options: DomEngineOptions): DomEngine {
     },
     retryFailed() {
       if (!autoActive()) {
-        if (!(!disposed && !suspended && capped && capReason === 'records' && !autoPaused && options.autoEnabled())) return false
+        if (!(!disposed && !suspended && capped && capReason === 'records' && !autoPaused && options.autoEnabled()))
+          return false
       }
       const wasRecordCapped = capped && capReason === 'records'
       const nodes = [...failedItems.keys()]

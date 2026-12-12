@@ -44,9 +44,9 @@ describe('public page audit', () => {
     document.body.innerHTML = '<button>Training output</button><button>Reconnect</button>'
     const projected = document.querySelector('button')!.firstChild!
     const original = siteRules.isFixedExcludedElement
-    const protectedText = vi.spyOn(siteRules, 'isFixedExcludedElement').mockImplementation(
-      (parent, text?: Text) => text === projected || original(parent),
-    )
+    const protectedText = vi
+      .spyOn(siteRules, 'isFixedExcludedElement')
+      .mockImplementation((parent, text?: Text) => text === projected || original(parent))
     try {
       const sample = takeSnapshot({ colab: true, controls: '', exclude: '', selectors: [] })
       expect(protectedText).toHaveBeenCalledWith(projected.parentElement, projected)

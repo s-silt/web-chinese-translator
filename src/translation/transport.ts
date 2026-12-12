@@ -215,7 +215,8 @@ function readResponseContent(payload: unknown): string {
     (payload.status !== undefined && payload.status !== 'completed') ||
     (payload.incomplete_details !== undefined && payload.incomplete_details !== null) ||
     !Array.isArray(payload.output)
-  ) throw invalidCompletion()
+  )
+    throw invalidCompletion()
   const parts: string[] = []
   for (const item of payload.output) {
     if (!isRecord(item)) throw invalidCompletion()
@@ -225,7 +226,8 @@ function readResponseContent(payload: unknown): string {
       item.role !== 'assistant' ||
       (item.status !== undefined && item.status !== 'completed') ||
       !Array.isArray(item.content)
-    ) throw invalidCompletion()
+    )
+      throw invalidCompletion()
     for (const part of item.content) {
       if (!isRecord(part) || part.type !== 'output_text' || typeof part.text !== 'string') throw invalidCompletion()
       parts.push(part.text)
@@ -255,13 +257,20 @@ export async function requestModelList(
     throw new TranslationError('自定义请求头无效，请检查高级设置')
   }
   const controller = new AbortController()
-  const onAbort = (): void => { controller.abort() }
+  const onAbort = (): void => {
+    controller.abort()
+  }
   signal?.addEventListener('abort', onAbort)
   const timer = setTimeout(onAbort, timeoutMs)
   try {
     const response = await fetcher(url, {
-      method: 'GET', headers, credentials: 'omit', redirect: 'error',
-      referrerPolicy: 'no-referrer', cache: 'no-store', signal: controller.signal,
+      method: 'GET',
+      headers,
+      credentials: 'omit',
+      redirect: 'error',
+      referrerPolicy: 'no-referrer',
+      cache: 'no-store',
+      signal: controller.signal,
     })
     if (!response.ok) {
       const retryAfterMs = parseRetryAfter(response.headers.get('retry-after'))
@@ -273,7 +282,9 @@ export async function requestModelList(
     }
     const text = await readLimitedText(response)
     let payload: unknown
-    try { payload = JSON.parse(text) } catch {
+    try {
+      payload = JSON.parse(text)
+    } catch {
       throw new TranslationError('接口未返回有效的模型列表，请手动填写模型', 'bad_output')
     }
     if (!isRecord(payload) || !Array.isArray(payload.data)) {
@@ -383,7 +394,11 @@ export async function requestCompletionStream(
       throw httpError(response.status, retryAfterMs)
     }
     const contentType = (response.headers.get('content-type') ?? '').toLowerCase()
-    if (!contentType.includes('text/event-stream') || response.body === null || typeof response.body.getReader !== 'function') {
+    if (
+      !contentType.includes('text/event-stream') ||
+      response.body === null ||
+      typeof response.body.getReader !== 'function'
+    ) {
       const body = await readLimitedText(response)
       const parsed = parseJson(body)
       const content = config.apiType === 'responses' ? readResponseContent(parsed) : readMessageContent(parsed)
@@ -413,10 +428,16 @@ export async function requestCompletionStream(
       if (!isRecord(parsed)) throw invalidCompletion()
       const firstChoice: unknown = Array.isArray(parsed.choices) ? parsed.choices[0] : undefined
       const finishReason = isRecord(firstChoice) ? firstChoice.finish_reason : undefined
-      const stopReason = parsed.type === 'message_delta' && isRecord(parsed.delta) ? parsed.delta.stop_reason : undefined
-      if (parsed.error || parsed.type === 'error' || parsed.type === 'response.failed' || parsed.type === 'response.incomplete' ||
+      const stopReason =
+        parsed.type === 'message_delta' && isRecord(parsed.delta) ? parsed.delta.stop_reason : undefined
+      if (
+        parsed.error ||
+        parsed.type === 'error' ||
+        parsed.type === 'response.failed' ||
+        parsed.type === 'response.incomplete' ||
         (finishReason != null && finishReason !== 'stop') ||
-        (stopReason != null && stopReason !== 'end_turn' && stopReason !== 'stop_sequence')) {
+        (stopReason != null && stopReason !== 'end_turn' && stopReason !== 'stop_sequence')
+      ) {
         throw new TranslationError('模型未完成翻译，请重试', 'bad_output')
       }
       // Chat 的用量可能在 finish_reason 之后的独立块中，继续读取到 [DONE] 或正常 EOF。

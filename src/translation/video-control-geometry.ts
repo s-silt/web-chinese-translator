@@ -1,15 +1,39 @@
 const players = [
-  '.html5-video-player', '.bpx-player-container', '.bilibili-player', '.squirtle-video-wrap',
-  '.video-js', '.plyr', '.jwplayer', '.shaka-video-container', 'media-controller',
-  '[data-player-container]', '[data-player]', '.video-player',
+  '.html5-video-player',
+  '.bpx-player-container',
+  '.bilibili-player',
+  '.squirtle-video-wrap',
+  '.video-js',
+  '.plyr',
+  '.jwplayer',
+  '.shaka-video-container',
+  'media-controller',
+  '[data-player-container]',
+  '[data-player]',
+  '.video-player',
 ].join(',')
 
 const bars = [
-  '.ytp-chrome-bottom', '.bpx-player-control-wrap', '.bpx-player-control-bottom',
-  '.bilibili-player-video-control', '.bpx-player-control-entity', '.squirtle-controller-wrap', '.vjs-control-bar',
-  '.plyr__controls', '.jw-controlbar', '.shaka-bottom-controls', 'media-control-bar',
-  '.player-controls', '.video-controls', '.media-controls', '.control-bar', '.controls', '#controls',
-  '[data-player-controls]', '[data-video-controls]', '[role="toolbar"]',
+  '.ytp-chrome-bottom',
+  '.bpx-player-control-wrap',
+  '.bpx-player-control-bottom',
+  '.bilibili-player-video-control',
+  '.bpx-player-control-entity',
+  '.squirtle-controller-wrap',
+  '.vjs-control-bar',
+  '.plyr__controls',
+  '.jw-controlbar',
+  '.shaka-bottom-controls',
+  'media-control-bar',
+  '.player-controls',
+  '.video-controls',
+  '.media-controls',
+  '.control-bar',
+  '.controls',
+  '#controls',
+  '[data-player-controls]',
+  '[data-video-controls]',
+  '[role="toolbar"]',
 ].join(',')
 
 function playerScope(video: HTMLVideoElement): Element {
@@ -19,7 +43,8 @@ function playerScope(video: HTMLVideoElement): Element {
   const outer = parent?.parentElement
   // A plain video wrapper often has a sibling transport bar.
   return outer && outer !== video.ownerDocument.body && outer !== video.ownerDocument.documentElement
-    ? outer : parent ?? video
+    ? outer
+    : (parent ?? video)
 }
 
 function visibleBar(bar: Element): boolean {
@@ -29,7 +54,13 @@ function visibleBar(bar: Element): boolean {
   }
   for (let node: Element | null = bar; node; node = node.parentElement) {
     const style = getComputedStyle(node)
-    if (style.display === 'none' || style.opacity === '0' || style.visibility === 'hidden' || style.visibility === 'collapse') return false
+    if (
+      style.display === 'none' ||
+      style.opacity === '0' ||
+      style.visibility === 'hidden' ||
+      style.visibility === 'collapse'
+    )
+      return false
   }
   return true
 }
@@ -39,31 +70,41 @@ export function observePlayerControls(video: HTMLVideoElement, invalidate: () =>
   let scope: Element | undefined
   let controls: Element[] = []
   let discover = true
-  let moving = false, overNativeBar = false
+  let moving = false,
+    overNativeBar = false
   let videoBox: DOMRectReadOnly | undefined
   let idleTimer: ReturnType<typeof setTimeout> | undefined
   let events = new AbortController()
   const sizes = new ResizeObserver(invalidate)
   const visibility = new MutationObserver(invalidate)
   // A banner or sibling can move a fixed overlay's anchor without resizing the video.
-  const shifts = typeof PerformanceObserver !== 'undefined' && PerformanceObserver.supportedEntryTypes?.includes('layout-shift')
-    ? new PerformanceObserver(invalidate) : undefined
+  const shifts =
+    typeof PerformanceObserver !== 'undefined' && PerformanceObserver.supportedEntryTypes?.includes('layout-shift')
+      ? new PerformanceObserver(invalidate)
+      : undefined
   shifts?.observe({ type: 'layout-shift' })
 
   function affectsBar(target: EventTarget | null) {
-    return target instanceof Element && controls.some(bar => target.contains(bar))
+    return target instanceof Element && controls.some((bar) => target.contains(bar))
   }
-  const mutations = new MutationObserver(records => {
+  const mutations = new MutationObserver((records) => {
     for (const record of records) {
       if (record.type === 'childList') {
-        if (Array.from(record.addedNodes).some(node => node instanceof Element &&
-          (node.matches(bars) || node.querySelector(bars))) || controls.some(bar => !scope?.contains(bar))) {
+        if (
+          Array.from(record.addedNodes).some(
+            (node) => node instanceof Element && (node.matches(bars) || node.querySelector(bars)),
+          ) ||
+          controls.some((bar) => !scope?.contains(bar))
+        ) {
           discover = true
           break
         }
       } else if (record.target instanceof Element) {
         const target = record.target
-        if (target.matches(bars) !== controls.includes(target)) { discover = true; break }
+        if (target.matches(bars) !== controls.includes(target)) {
+          discover = true
+          break
+        }
       }
     }
     if (discover || !scope?.contains(video)) invalidate()
@@ -74,9 +115,15 @@ export function observePlayerControls(video: HTMLVideoElement, invalidate: () =>
     if (event instanceof PointerEvent && videoBox) {
       overNativeBar = event.pointerType === 'mouse' && event.clientY >= videoBox.bottom - 48
     }
-    if (!moving) { moving = true; invalidate() }
+    if (!moving) {
+      moving = true
+      invalidate()
+    }
     clearTimeout(idleTimer)
-    idleTimer = setTimeout(() => { moving = false; invalidate() }, 2500)
+    idleTimer = setTimeout(() => {
+      moving = false
+      invalidate()
+    }, 2500)
   }
   function bind(next: Element) {
     events.abort()
@@ -85,17 +132,33 @@ export function observePlayerControls(video: HTMLVideoElement, invalidate: () =>
     scope = next
     mutations.disconnect()
     mutations.observe(next, {
-      subtree: true, childList: true, attributes: true,
+      subtree: true,
+      childList: true,
+      attributes: true,
       attributeFilter: ['class', 'id', 'role', 'data-player-controls', 'data-video-controls'],
     })
-    for (const type of ['pointerover', 'pointerout', 'focusin', 'focusout']) next.addEventListener(type, invalidate, listen)
+    for (const type of ['pointerover', 'pointerout', 'focusin', 'focusout'])
+      next.addEventListener(type, invalidate, listen)
     for (const type of ['transitionstart', 'transitionend', 'transitioncancel', 'animationend']) {
-      next.addEventListener(type, event => { if (affectsBar(event.target)) invalidate() }, listen)
+      next.addEventListener(
+        type,
+        (event) => {
+          if (affectsBar(event.target)) invalidate()
+        },
+        listen,
+      )
     }
     for (const type of ['pointermove', 'pointerdown', 'keydown']) video.addEventListener(type, motion, listen)
-    video.addEventListener('pointerleave', () => {
-      if (overNativeBar) { overNativeBar = false; invalidate() }
-    }, listen)
+    video.addEventListener(
+      'pointerleave',
+      () => {
+        if (overNativeBar) {
+          overNativeBar = false
+          invalidate()
+        }
+      },
+      listen,
+    )
     for (const type of ['play', 'pause', 'ended']) video.addEventListener(type, invalidate, listen)
     discover = true
   }
@@ -129,18 +192,27 @@ export function observePlayerControls(video: HTMLVideoElement, invalidate: () =>
       if (!visibleBar(bar)) continue
       const rect = bar.getBoundingClientRect()
       const overlap = Math.min(rect.right, box.right) - Math.max(rect.left, box.left)
-      if (rect.height <= 0 || overlap < Math.min(32, box.width / 4) || rect.top < box.top + box.height * 0.45 ||
-          rect.top >= box.bottom || rect.bottom < box.bottom - Math.max(24, box.height * 0.15)) continue
+      if (
+        rect.height <= 0 ||
+        overlap < Math.min(32, box.width / 4) ||
+        rect.top < box.top + box.height * 0.45 ||
+        rect.top >= box.bottom ||
+        rect.bottom < box.bottom - Math.max(24, box.height * 0.15)
+      )
+        continue
       depth = Math.max(depth, box.bottom - rect.top)
     }
     return Math.min(box.height * 0.55, depth)
   }
-  return { inset, dispose() {
-    events.abort()
-    clearTimeout(idleTimer)
-    mutations.disconnect()
-    visibility.disconnect()
-    shifts?.disconnect()
-    sizes.disconnect()
-  } }
+  return {
+    inset,
+    dispose() {
+      events.abort()
+      clearTimeout(idleTimer)
+      mutations.disconnect()
+      visibility.disconnect()
+      shifts?.disconnect()
+      sizes.disconnect()
+    },
+  }
 }

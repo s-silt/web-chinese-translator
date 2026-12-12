@@ -27,7 +27,8 @@ describe('player source adapters', () => {
     const tracks = new Array<unknown>(2)
     tracks[1] = { baseUrl: target, languageCode: 'en' }
     vi.stubGlobal('ytInitialPlayerResponse', {
-      videoDetails: { videoId: 'fixture' }, captions: { playerCaptionsTracklistRenderer: { captionTracks: tracks } },
+      videoDetails: { videoId: 'fixture' },
+      captions: { playerCaptionsTracklistRenderer: { captionTracks: tracks } },
     })
     try {
       expect(readPlayerTrackFromPage(watch)).toBe(target)
@@ -37,9 +38,18 @@ describe('player source adapters', () => {
   })
 
   it('keeps millisecond word anchors in json3 and converts BCC seconds exactly once', () => {
-    const json3 = { events: [{ tStartMs: 240, dDurationMs: 1250, segs: [
-      { utf8: 'Hello', tOffsetMs: 0 }, { utf8: ' world.', tOffsetMs: 280 },
-    ] }] }
+    const json3 = {
+      events: [
+        {
+          tStartMs: 240,
+          dDurationMs: 1250,
+          segs: [
+            { utf8: 'Hello', tOffsetMs: 0 },
+            { utf8: ' world.', tOffsetMs: 280 },
+          ],
+        },
+      ],
+    }
     expect(parsePlayerTrack(json3, 'json3')).toMatchObject([
       { startMs: 240, endMs: 1490, text: 'Hello world.', wordOffsetsMs: [0, 280] },
     ])

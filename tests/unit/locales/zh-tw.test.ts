@@ -22,7 +22,10 @@ const SECURITY: readonly PageKey[] = ['common', 'repository', 'security']
 const ISSUES: readonly PageKey[] = ['common', 'repository', 'issues']
 
 it('帳戶說明文章的連結兩側成對使用角引號', () => {
-  for (const [open, close] of [['"', '"'], ['“', '”']]) {
+  for (const [open, close] of [
+    ['"', '"'],
+    ['“', '”'],
+  ]) {
     const p = document.createElement('p')
     const link = document.createElement('a')
     link.href = '/article'

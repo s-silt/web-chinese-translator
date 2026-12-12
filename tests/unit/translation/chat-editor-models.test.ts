@@ -65,19 +65,28 @@ describe('真实 Lexical Quill Rooster 模型', () => {
     root.setAttribute('data-wt-chat-input', elementId)
     parent.append(root)
     document.body.append(parent)
-    const editor = createEditor({ namespace: 'fixture', nodes: [], onError(error) { throw error } })
+    const editor = createEditor({
+      namespace: 'fixture',
+      nodes: [],
+      onError(error) {
+        throw error
+      },
+    })
     registerRichText(editor)
     editor.setRootElement(root)
-    editor.update(() => {
-      const paragraph = $createParagraphNode()
-      paragraph.append($createTextNode('第一行'))
-      paragraph.append($createLineBreakNode())
-      paragraph.append($createLineBreakNode())
-      paragraph.append($createTextNode('第三行'))
-      paragraph.append($createLineBreakNode())
-      $getRoot().clear()
-      $getRoot().append(paragraph)
-    }, { discrete: true })
+    editor.update(
+      () => {
+        const paragraph = $createParagraphNode()
+        paragraph.append($createTextNode('第一行'))
+        paragraph.append($createLineBreakNode())
+        paragraph.append($createLineBreakNode())
+        paragraph.append($createTextNode('第三行'))
+        paragraph.append($createLineBreakNode())
+        $getRoot().clear()
+        $getRoot().append(paragraph)
+      },
+      { discrete: true },
+    )
     let model = ''
     editor.getEditorState().read(() => {
       model = $getRoot().getTextContent()
@@ -112,23 +121,28 @@ describe('真实 Lexical Quill Rooster 模型', () => {
     })
     registerRichText(editor)
     editor.setRootElement(root)
-    editor.update(() => {
-      const paragraph = new BidiParagraphNode()
-      paragraph.append($createTextNode('需要翻译的中文草稿'))
-      $getRoot().clear()
-      $getRoot().append(paragraph)
-    }, { discrete: true })
+    editor.update(
+      () => {
+        const paragraph = new BidiParagraphNode()
+        paragraph.append($createTextNode('需要翻译的中文草稿'))
+        $getRoot().clear()
+        $getRoot().append(paragraph)
+      },
+      { discrete: true },
+    )
 
     expect(() => editor.getEditorState().toJSON()).toThrow()
     expect(readChatDraft(root)).toBe('需要翻译的中文草稿')
     delete (root as unknown as { __lexicalEditor?: unknown }).__lexicalEditor
     bindFiber(parent, editor)
 
-    expect(replaceChatDraftInMainWorld({
-      elementId,
-      expectedText: '需要翻译的中文草稿',
-      text: 'First line\n\nThird line',
-    })).toBe('ok')
+    expect(
+      replaceChatDraftInMainWorld({
+        elementId,
+        expectedText: '需要翻译的中文草稿',
+        text: 'First line\n\nThird line',
+      }),
+    ).toBe('ok')
     let model = ''
     editor.getEditorState().read(() => {
       model = $getRoot().getTextContent()
@@ -136,45 +150,55 @@ describe('真实 Lexical Quill Rooster 模型', () => {
     expect(model).toBe('First line\n\nThird line')
     expect(readChatDraft(root)).toBe('First line\n\nThird line')
 
-    editor.update(() => {
-      const first = new BidiParagraphNode()
-      first.append($createTextNode('第一段'))
-      first.append($createLineBreakNode())
-      first.append($createTextNode('第二行'))
-      const second = new BidiParagraphNode()
-      second.append($createTextNode('第二段'))
-      $getRoot().clear()
-      $getRoot().append(first, second)
-    }, { discrete: true })
+    editor.update(
+      () => {
+        const first = new BidiParagraphNode()
+        first.append($createTextNode('第一段'))
+        first.append($createLineBreakNode())
+        first.append($createTextNode('第二行'))
+        const second = new BidiParagraphNode()
+        second.append($createTextNode('第二段'))
+        $getRoot().clear()
+        $getRoot().append(first, second)
+      },
+      { discrete: true },
+    )
     expect(() => editor.getEditorState().toJSON()).toThrow()
     expect(readChatDraft(root)).toBe('第一段\n第二行\n\n第二段')
-    expect(replaceChatDraftInMainWorld({
-      elementId,
-      expectedText: '第一段\n第二行\n\n第二段',
-      text: 'Paragraph one\nLine two\n\nParagraph two',
-    })).toBe('ok')
+    expect(
+      replaceChatDraftInMainWorld({
+        elementId,
+        expectedText: '第一段\n第二行\n\n第二段',
+        text: 'Paragraph one\nLine two\n\nParagraph two',
+      }),
+    ).toBe('ok')
     editor.getEditorState().read(() => {
       model = $getRoot().getTextContent()
     })
     expect(model).toBe('Paragraph one\nLine two\n\nParagraph two')
     expect(readChatDraft(root)).toBe('Paragraph one\nLine two\n\nParagraph two')
 
-    editor.update(() => {
-      const paragraph = new BidiParagraphNode()
-      paragraph.append($createTextNode('前置中文'))
-      paragraph.append($createTabNode())
-      paragraph.append($createTextNode('后置中文'))
-      $getRoot().clear()
-      $getRoot().append(paragraph)
-    }, { discrete: true })
+    editor.update(
+      () => {
+        const paragraph = new BidiParagraphNode()
+        paragraph.append($createTextNode('前置中文'))
+        paragraph.append($createTabNode())
+        paragraph.append($createTextNode('后置中文'))
+        $getRoot().clear()
+        $getRoot().append(paragraph)
+      },
+      { discrete: true },
+    )
     expect(() => editor.getEditorState().toJSON()).toThrow()
     const draftWithTab = readChatDraft(root)
     expect(draftWithTab).toBe('前置中文\t后置中文')
-    expect(replaceChatDraftInMainWorld({
-      elementId,
-      expectedText: draftWithTab,
-      text: 'Should not replace',
-    })).toBe('unsupported')
+    expect(
+      replaceChatDraftInMainWorld({
+        elementId,
+        expectedText: draftWithTab,
+        text: 'Should not replace',
+      }),
+    ).toBe('unsupported')
     editor.getEditorState().read(() => {
       model = $getRoot().getTextContent()
     })
@@ -197,11 +221,13 @@ describe('真实 Lexical Quill Rooster 模型', () => {
     const quillParent = quill.root.parentElement
     if (quillParent !== null) delete (quillParent as unknown as { __quill?: unknown }).__quill
     bindFiber(parent, quill)
-    expect(replaceChatDraftInMainWorld({
-      elementId,
-      expectedText: '  a \n',
-      text: '第一行\n\n第三行\n',
-    })).toBe('ok')
+    expect(
+      replaceChatDraftInMainWorld({
+        elementId,
+        expectedText: '  a \n',
+        text: '第一行\n\n第三行\n',
+      }),
+    ).toBe('ok')
     expect(quill.getText()).toBe('第一行\n\n第三行\n\n')
     expect(quill.getText().slice(0, -1)).toBe('第一行\n\n第三行\n')
     expect(readChatDraft(quill.root)).toBe('第一行\n\n第三行\n')
@@ -217,20 +243,25 @@ describe('真实 Lexical Quill Rooster 模型', () => {
     const editor = createRoosterEditor(root)
     root.setAttribute('contenteditable', 'true')
     root.setAttribute('data-wt-chat-input', elementId)
-    editor.formatContentModel((model) => {
-      model.blocks = [
-        { blockType: 'Paragraph', format: {}, segments: [{ segmentType: 'Text', text: '你好', format: {} }] },
-      ]
-      return true
-    }, { apiName: 'probe', changeSource: 'probe' })
+    editor.formatContentModel(
+      (model) => {
+        model.blocks = [
+          { blockType: 'Paragraph', format: {}, segments: [{ segmentType: 'Text', text: '你好', format: {} }] },
+        ]
+        return true
+      },
+      { apiName: 'probe', changeSource: 'probe' },
+    )
     expect(readChatDraft(root)).toBe('你好')
     expect(exportContent(editor, 'PlainText').replace(/\r\n?/g, '\n')).toBe('你好')
     bindFiber(parent, editor)
-    expect(replaceChatDraftInMainWorld({
-      elementId,
-      expectedText: '你好',
-      text: '<b>不是标签</b>\n\n第三行\n',
-    })).toBe('ok')
+    expect(
+      replaceChatDraftInMainWorld({
+        elementId,
+        expectedText: '你好',
+        text: '<b>不是标签</b>\n\n第三行\n',
+      }),
+    ).toBe('ok')
     const exported = exportContent(editor, 'PlainText').replace(/\r\n?/g, '\n')
     expect(exported).toBe('<b>不是标签</b>\n\n第三行\n')
     expect(readChatDraft(root)).toBe('<b>不是标签</b>\n\n第三行\n')
@@ -531,11 +562,7 @@ describe('真实 Lexical Quill Rooster 模型', () => {
     ).toBe('ok')
     expect(readChatDraft(root)).toBe('@elonmusk How can this issue be fixed?')
 
-    for (const unsafeOpts of [
-      { entityType: 'LINK' },
-      { inlineStyled: true },
-      { blockType: 'code-block' },
-    ] as const) {
+    for (const unsafeOpts of [{ entityType: 'LINK' }, { inlineStyled: true }, { blockType: 'code-block' }] as const) {
       const unsafeModel = createDraftModel('不改写的富文本', unsafeOpts)
       renderDraftDom(root, ['不改写的富文本'])
       ;(root as unknown as Record<string, unknown>).__reactFiber$tw = {
@@ -570,15 +597,24 @@ describe('真实 Lexical Quill Rooster 模型', () => {
     shadowRoot.append(root)
     document.body.append(shadowHost)
 
-    const editor = createEditor({ namespace: 'reddit', nodes: [], onError(error) { throw error } })
+    const editor = createEditor({
+      namespace: 'reddit',
+      nodes: [],
+      onError(error) {
+        throw error
+      },
+    })
     registerRichText(editor)
     editor.setRootElement(root)
-    editor.update(() => {
-      const paragraph = $createParagraphNode()
-      paragraph.append($createTextNode('开放影子树里的中文评论'))
-      $getRoot().clear()
-      $getRoot().append(paragraph)
-    }, { discrete: true })
+    editor.update(
+      () => {
+        const paragraph = $createParagraphNode()
+        paragraph.append($createTextNode('开放影子树里的中文评论'))
+        $getRoot().clear()
+        $getRoot().append(paragraph)
+      },
+      { discrete: true },
+    )
     delete (root as unknown as { __lexicalEditor?: unknown }).__lexicalEditor
     bindFiber(shadowHost, editor)
 

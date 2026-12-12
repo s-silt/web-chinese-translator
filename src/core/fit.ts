@@ -107,7 +107,11 @@ export function createTextFit(records: RecordStore, spaceable: (node: Text) => b
     if (result.length > 0 && isSpaceCode(result.charCodeAt(0)) && ownPunctEdge(adjacent(node, false), false)) {
       result = trimLeadingSpaces(result)
     }
-    if (result.length > 0 && isSpaceCode(result.charCodeAt(result.length - 1)) && ownPunctEdge(adjacent(node, true), true)) {
+    if (
+      result.length > 0 &&
+      isSpaceCode(result.charCodeAt(result.length - 1)) &&
+      ownPunctEdge(adjacent(node, true), true)
+    ) {
       result = trimTrailingSpaces(result)
     }
     return result
@@ -135,7 +139,8 @@ export function createTextFit(records: RecordStore, spaceable: (node: Text) => b
       return
     }
     const source = node.data
-    if (records.hasText(node) || !source.length || !isSpaceCode(source.charCodeAt(0)) || !SPACE_ONLY_RE.test(source)) return
+    if (records.hasText(node) || !source.length || !isSpaceCode(source.charCodeAt(0)) || !SPACE_ONLY_RE.test(source))
+      return
     const value = fitValue(node, source)
     if (value === source || !spaceable(node)) return
     fitted.set(node, { value: source, written: value })

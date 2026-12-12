@@ -70,9 +70,12 @@ describe('copySelectionText', () => {
 
   it.each([
     ['返回 false', () => false],
-    ['抛出', () => {
-      throw new Error('blocked')
-    }],
+    [
+      '抛出',
+      () => {
+        throw new Error('blocked')
+      },
+    ],
   ])('execCommand %s 时失败', async (_name, run) => {
     vi.stubGlobal('navigator', {})
     Object.defineProperty(document, 'execCommand', { configurable: true, value: run })

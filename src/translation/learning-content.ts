@@ -21,7 +21,12 @@ import { createGlossRuntime, type GlossRuntime } from './learning-gloss'
 import type { InputLearningHooks } from './learning-input-coach'
 import { setLearningMask } from './learning-mask'
 import { sendLearningMessage } from './learning-messages'
-import { DEFAULT_LEARNING_SETTINGS, getLearningSettings, watchLearningSettings, type LearningSettings } from './learning-settings'
+import {
+  DEFAULT_LEARNING_SETTINGS,
+  getLearningSettings,
+  watchLearningSettings,
+  type LearningSettings,
+} from './learning-settings'
 import { createVaultHighlighter, type VaultHighlighter } from './learning-vault-highlight'
 import type { MediaLanguageHooks } from './live-media'
 import type { VocabHint, VocabInput } from './vocab-vault'
@@ -83,7 +88,8 @@ export function createLearningLayer(options: LearningLayerOptions): LearningLaye
     if (card === undefined) {
       const host = document.createElement('div')
       host.setAttribute('data-wt-root', '')
-      host.style.cssText = 'all: initial !important; position: fixed !important; inset: 0 !important; pointer-events: none !important; z-index: 2147483647 !important;'
+      host.style.cssText =
+        'all: initial !important; position: fixed !important; inset: 0 !important; pointer-events: none !important; z-index: 2147483647 !important;'
       const shadow = host.attachShadow({ mode: 'closed' })
       const style = document.createElement('style')
       style.textContent = CARD_CSS
@@ -153,21 +159,23 @@ export function createLearningLayer(options: LearningLayerOptions): LearningLaye
       type: 'wt:learn-lang-use',
       code,
       ...(slot !== undefined && host ? { slot, host } : {}),
-    }).then((reply) => {
-      if (reply.ok && reply.prefs) {
-        prefs = sanitizeLanguagePreferences(reply.prefs)
-        prefsReady = true
-        notifyPrefs()
-        return
-      }
-      if (!reply.ok && reply.disconnected) {
-        return recordLanguageUse(code, slot !== undefined && host ? { host, slot } : undefined).then((next) => {
-          prefs = next
+    })
+      .then((reply) => {
+        if (reply.ok && reply.prefs) {
+          prefs = sanitizeLanguagePreferences(reply.prefs)
           prefsReady = true
           notifyPrefs()
-        })
-      }
-    }).catch(() => undefined)
+          return
+        }
+        if (!reply.ok && reply.disconnected) {
+          return recordLanguageUse(code, slot !== undefined && host ? { host, slot } : undefined).then((next) => {
+            prefs = next
+            prefsReady = true
+            notifyPrefs()
+          })
+        }
+      })
+      .catch(() => undefined)
   }
 
   function sync(): void {
@@ -217,7 +225,8 @@ export function createLearningLayer(options: LearningLayerOptions): LearningLaye
     notifyPrefs()
   })
 
-  const currentReading = (): LanguageCode => siteLanguage(prefs, location.hostname, 'reading') ?? options.readingLanguage()
+  const currentReading = (): LanguageCode =>
+    siteLanguage(prefs, location.hostname, 'reading') ?? options.readingLanguage()
 
   return {
     ready: () => prefsReady,
@@ -236,7 +245,9 @@ export function createLearningLayer(options: LearningLayerOptions): LearningLaye
     siteLanguage: (slot) => siteLanguage(prefs, location.hostname, slot),
     subscribePreferences(listener) {
       prefListeners.add(listener)
-      return () => { prefListeners.delete(listener) }
+      return () => {
+        prefListeners.delete(listener)
+      }
     },
     async saveWord(entry) {
       const reply = await sendLearningMessage({ type: 'wt:learn-vault-add', entry })
@@ -251,7 +262,9 @@ export function createLearningLayer(options: LearningLayerOptions): LearningLaye
       },
       subscribe(listener) {
         prefListeners.add(listener)
-        return () => { prefListeners.delete(listener) }
+        return () => {
+          prefListeners.delete(listener)
+        }
       },
     },
     inputHooks: {
@@ -260,8 +273,15 @@ export function createLearningLayer(options: LearningLayerOptions): LearningLaye
         if (!settings.coach) return undefined
         return async (draft: string, translation: string, target: LanguageCode) => {
           const ui = options.uiLanguage()
-          const reply = await sendLearningMessage({ type: 'wt:learn-coach', requestId: createId(), draft, translation, target, ui })
-          return reply.ok ? reply.tip ?? '' : ''
+          const reply = await sendLearningMessage({
+            type: 'wt:learn-coach',
+            requestId: createId(),
+            draft,
+            translation,
+            target,
+            ui,
+          })
+          return reply.ok ? (reply.tip ?? '') : ''
         }
       },
       used(code) {

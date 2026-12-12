@@ -82,7 +82,9 @@ export function looksLikeTargetLanguage(text: string, language: TargetLanguage):
   if (NON_LATIN_LETTER.test(trimmed)) return false
   const detected = detectLanguage(trimmed)
   if (isConfidentlyLanguage(detected, language) && (THREE_WORDS.test(trimmed) || detected.margin >= 6)) return true
-  return language === 'en' && detected.language === undefined && !NON_ASCII_LETTER.test(trimmed) && THREE_WORDS.test(trimmed)
+  return (
+    language === 'en' && detected.language === undefined && !NON_ASCII_LETTER.test(trimmed) && THREE_WORDS.test(trimmed)
+  )
 }
 
 /** 分段拼接时相邻处是否不留空格。 */

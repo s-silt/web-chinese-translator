@@ -52,21 +52,60 @@
       </div>
     </header>
 
-    <section v-if="translationSupported && media" class="popup-section popup-card media-primary" :data-scene="media.scene" aria-labelledby="popup-media-title">
-      <h2 id="popup-media-title" class="ui-subtitle">{{ t(media.scene === 'meeting' ? 'popupSceneMeeting' : media.scene === 'live' ? 'popupSceneLive' : 'popupSceneVod') }}</h2>
+    <section
+      v-if="translationSupported && media"
+      class="popup-section popup-card media-primary"
+      :data-scene="media.scene"
+      aria-labelledby="popup-media-title"
+    >
+      <h2 id="popup-media-title" class="ui-subtitle">
+        {{
+          t(
+            media.scene === 'meeting'
+              ? 'popupSceneMeeting'
+              : media.scene === 'live'
+                ? 'popupSceneLive'
+                : 'popupSceneVod',
+          )
+        }}
+      </h2>
       <VideoControls
-        :key="[media.scene, media.tabId, media.url, media.documentId].join('|')" :media="media" :refresh-scene="sceneReader?.refresh"
+        :key="[media.scene, media.tabId, media.url, media.documentId].join('|')"
+        :media="media"
+        :refresh-scene="sceneReader?.refresh"
         :master-enabled="settingsReady && settings.enabled"
       />
     </section>
-    <PageStatusCard v-else-if="translationSupported" class="popup-section" :scene="sceneReady ? pageScene : undefined" :data-scene="sceneReady ? pageScene : undefined" :inert="!sceneReady" :aria-busy="!sceneReady">
+    <PageStatusCard
+      v-else-if="translationSupported"
+      class="popup-section"
+      :scene="sceneReady ? pageScene : undefined"
+      :data-scene="sceneReady ? pageScene : undefined"
+      :inert="!sceneReady"
+      :aria-busy="!sceneReady"
+    >
       <DictionaryStatus
-        v-if="sceneReady && primaryDictionary" :github-state="state" :github-page="true" :dict-enabled="false"
-        @authorize="authorize" @reload="reloadTab">
-        <UiButton v-if="pageScene === 'github'" size="sm" data-test="wt-open-github-settings" @click="openOptionsAt('#github-title')">{{ t('navGithub') }}</UiButton>
+        v-if="sceneReady && primaryDictionary"
+        :github-state="state"
+        :github-page="true"
+        :dict-enabled="false"
+        @authorize="authorize"
+        @reload="reloadTab"
+      >
+        <UiButton
+          v-if="pageScene === 'github'"
+          size="sm"
+          data-test="wt-open-github-settings"
+          @click="openOptionsAt('#github-title')"
+          >{{ t('navGithub') }}</UiButton
+        >
       </DictionaryStatus>
     </PageStatusCard>
-    <VideoControls v-if="sceneReady && audible && !media" class="popup-section" :master-enabled="settingsReady && settings.enabled" />
+    <VideoControls
+      v-if="sceneReady && audible && !media"
+      class="popup-section"
+      :master-enabled="settingsReady && settings.enabled"
+    />
 
     <section v-if="sceneReady && !media" class="popup-text-entry">
       <UiButton size="sm" data-test="wt-open-translate" @click="openTranslateWindow">{{ t('textTranslate') }}</UiButton>
@@ -89,20 +128,57 @@
       <template v-if="media">
         <TranslationLanguages class="popup-section" />
         <PageStatusCard class="popup-section" />
-        <UiButton size="sm" data-test="wt-open-translate" @click="openTranslateWindow">{{ t('textTranslate') }}</UiButton>
+        <UiButton size="sm" data-test="wt-open-translate" @click="openTranslateWindow">{{
+          t('textTranslate')
+        }}</UiButton>
       </template>
     </TranslationControls>
-    <section v-else-if="!translationSupported" class="popup-section github-state" data-scene="github" data-github-dictionary :aria-label="t('wtGithubDictionary')">
+    <section
+      v-else-if="!translationSupported"
+      class="popup-section github-state"
+      data-scene="github"
+      data-github-dictionary
+      :aria-label="t('wtGithubDictionary')"
+    >
       <span>{{ t('wtGithubDictionary') }}</span>
-      <UiBadge dot live data-github-status :tone="state === 'translated' ? 'success' : state === 'unauthorized' ? 'danger' : state === 'not-ready' ? 'attention' : 'neutral'" data-test="state">{{ t(PAGE_STATE_MESSAGE[state]) }}</UiBadge>
-      <UiButton v-if="state === 'not-ready'" size="sm" data-github-action="reload" @click="reloadTab">{{ t('reload') }}</UiButton>
-      <UiButton v-if="state === 'unauthorized'" variant="primary" size="sm" data-github-action="authorize" @click="authorize">{{ t('authorize') }}</UiButton>
+      <UiBadge
+        dot
+        live
+        data-github-status
+        :tone="
+          state === 'translated'
+            ? 'success'
+            : state === 'unauthorized'
+              ? 'danger'
+              : state === 'not-ready'
+                ? 'attention'
+                : 'neutral'
+        "
+        data-test="state"
+        >{{ t(PAGE_STATE_MESSAGE[state]) }}</UiBadge
+      >
+      <UiButton v-if="state === 'not-ready'" size="sm" data-github-action="reload" @click="reloadTab">{{
+        t('reload')
+      }}</UiButton>
+      <UiButton
+        v-if="state === 'unauthorized'"
+        variant="primary"
+        size="sm"
+        data-github-action="authorize"
+        @click="authorize"
+        >{{ t('authorize') }}</UiButton
+      >
       <p class="ui-hint">{{ t('wtOfflineHint') }}</p>
     </section>
 
     <footer class="popup-footer">
       <template v-if="translationSupported">
-        <UiButton variant="invisible" size="sm" data-test="wt-open-site-settings" @click="openOptionsAt('#wt-site-settings-title')">
+        <UiButton
+          variant="invisible"
+          size="sm"
+          data-test="wt-open-site-settings"
+          @click="openOptionsAt('#wt-site-settings-title')"
+        >
           {{ t('wtOpenSiteSettings') }}
         </UiButton>
         <UiButton variant="invisible" size="sm" data-test="wt-open-model-settings" @click="openOptionsAt('#wt-title')">
@@ -153,7 +229,10 @@ const translationSupported = import.meta.env.BROWSER !== 'firefox' && !isFirefox
 const PageStatusCard = import.meta.env.BROWSER === 'firefox' ? undefined : ModelPageStatusCard
 const TranslationControls = import.meta.env.BROWSER === 'firefox' ? undefined : ModelTranslationControls
 const TranslationLanguages = import.meta.env.BROWSER === 'firefox' ? undefined : ModelTranslationLanguages
-const VideoControls = import.meta.env.BROWSER === 'firefox' ? undefined : defineAsyncComponent(() => import('../../components/video-controls.vue'))
+const VideoControls =
+  import.meta.env.BROWSER === 'firefox'
+    ? undefined
+    : defineAsyncComponent(() => import('../../components/video-controls.vue'))
 const initialCyber = typeof document !== 'undefined' && document.documentElement.dataset.style === 'cyber'
 
 /** 扩展图标（public/ 下的文件）。用绑定而非静态属性：模板里静态的绝对路径会被编译成模块导入 */
@@ -161,21 +240,12 @@ const LOGO_URL = '/icon/48.png'
 
 useUiPreferencesSync()
 const { t } = useI18n()
-const translation = import.meta.env.BROWSER === 'firefox' || !translationSupported ? undefined : provideTranslationControls()
+const translation =
+  import.meta.env.BROWSER === 'firefox' || !translationSupported ? undefined : provideTranslationControls()
 const sceneReader = import.meta.env.BROWSER === 'firefox' || !translationSupported ? undefined : usePopupScene()
 
-const {
-  version,
-  settings,
-  settingsReady,
-  tab,
-  state,
-  setEnabled,
-  cycleTheme,
-  authorize,
-  reloadTab,
-  openOptions,
-} = usePopup()
+const { version, settings, settingsReady, tab, state, setEnabled, cycleTheme, authorize, reloadTab, openOptions } =
+  usePopup()
 
 const sceneReady = computed(() => sceneReader?.ready.value === true)
 const media = computed(() => {
@@ -188,9 +258,11 @@ const pageScene = computed(() => {
   if (detected?.url) return 'article'
   return tab.value ? 'github' : 'article'
 })
-const primaryDictionary = computed(() => !media.value && (
-  pageScene.value === 'github' || (!sceneReader?.current.value?.url && state.value === 'unauthorized')
-))
+const primaryDictionary = computed(
+  () =>
+    !media.value &&
+    (pageScene.value === 'github' || (!sceneReader?.current.value?.url && state.value === 'unauthorized')),
+)
 const audible = computed(() => translation?.audible.value === true)
 const themeLabel = computed(() => t('appearanceCurrent', { mode: t(THEME_MESSAGE[settings.value.theme]) }))
 
@@ -204,14 +276,23 @@ function openTranslateWindow(): void {
 </script>
 
 <style scoped>
-.github-state { display: flex; flex-wrap: wrap; align-items: center; gap: 8px }
-.github-state .ui-hint { flex-basis: 100% }
+.github-state {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.github-state .ui-hint {
+  flex-basis: 100%;
+}
 .media-primary {
   background: var(--gcn-card-bg);
   border: 1px solid var(--gcn-card-border);
   border-radius: var(--gcn-card-radius);
 }
-.popup { overflow-wrap: anywhere; }
+.popup {
+  overflow-wrap: anywhere;
+}
 .popup :deep(.ui-button:not(.ui-button-icon)) {
   min-width: 0;
   max-width: 100%;

@@ -155,8 +155,7 @@ async function main(): Promise<void> {
     const cnFiles = whole ? listFiles(CN_DIR) : selected
     checkedCount = cnFiles.length
     for (const file of cnFiles) {
-      const problems =
-        file === 'index.ts' ? (await loadBundles()).problems : compiledTW ? [] : await compareFile(file)
+      const problems = file === 'index.ts' ? (await loadBundles()).problems : compiledTW ? [] : await compareFile(file)
       if (problems.length > 0) report.set(file, problems)
     }
     if (whole) {

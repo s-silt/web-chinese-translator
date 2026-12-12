@@ -88,20 +88,29 @@ try {
     const github = readFileSync(githubPayload, 'utf8')
     for (const lang of ['zh-CN', 'zh-TW'] as const) {
       const url = 'https://github.com/vuejs/core/issues'
-      const context = await browser.newContext({locale:'en-US',serviceWorkers:'block',acceptDownloads:false})
+      const context = await browser.newContext({ locale: 'en-US', serviceWorkers: 'block', acceptDownloads: false })
       const page = await context.newPage()
       try {
-        const response = await page.goto(url,{waitUntil:'domcontentloaded',timeout:20000})
+        const response = await page.goto(url, { waitUntil: 'domcontentloaded', timeout: 20000 })
         if (!response?.ok() || page.url() !== url) throw Error('Issues page unavailable')
-        await page.getByRole('button',{name:'Filter by issue type',exact:true}).click({timeout:5000})
-        await page.getByText('An unexpected problem or behavior',{exact:true}).first().waitFor({state:'visible',timeout:3000})
-        const lib = await page.evaluateHandle<{measure:typeof githubMeasure}>('(() => {'+github+';return wctGithub;})()')
-        rows.push({url,status:response.status(),...await lib.evaluate((api,language)=>api.measure(language),lang)})
-      } catch(error) {
-        rows.push({url,lang,error:error instanceof Error?error.message.slice(0,180):'unknown error'})
+        await page.getByRole('button', { name: 'Filter by issue type', exact: true }).click({ timeout: 5000 })
+        await page
+          .getByText('An unexpected problem or behavior', { exact: true })
+          .first()
+          .waitFor({ state: 'visible', timeout: 3000 })
+        const lib = await page.evaluateHandle<{ measure: typeof githubMeasure }>(
+          '(() => {' + github + ';return wctGithub;})()',
+        )
+        rows.push({
+          url,
+          status: response.status(),
+          ...(await lib.evaluate((api, language) => api.measure(language), lang)),
+        })
+      } catch (error) {
+        rows.push({ url, lang, error: error instanceof Error ? error.message.slice(0, 180) : 'unknown error' })
       } finally {
         await context.close()
-        writeFileSync(out,JSON.stringify({seconds:(performance.now()-start)/1000,rows},null,2))
+        writeFileSync(out, JSON.stringify({ seconds: (performance.now() - start) / 1000, rows }, null, 2))
       }
     }
   }

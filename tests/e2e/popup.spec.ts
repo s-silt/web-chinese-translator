@@ -47,7 +47,10 @@ test.describe('弹出页', () => {
     const { page } = extension
     for (const theme of ['light', 'dark'] as const) {
       await extension.setSettings({ uiLanguage: 'en', theme, uiStyle: 'classic' })
-      for (const [width, zoom] of [[320, '1'], [640, '2']] as const) {
+      for (const [width, zoom] of [
+        [320, '1'],
+        [640, '2'],
+      ] as const) {
         await page.setViewportSize({ width, height: 600 })
         await page.reload()
         if (zoom !== '1') {
@@ -57,7 +60,9 @@ test.describe('弹出页', () => {
         }
         const primary = page.locator('[data-test="wt-translate-page"]')
         await expect(primary).toBeVisible()
-        const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)
+        const overflow = await page.evaluate(
+          () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
+        )
         expect(overflow).toBeLessThanOrEqual(1)
         const box = await primary.boundingBox()
         expect(box).not.toBeNull()

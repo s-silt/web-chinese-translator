@@ -103,13 +103,23 @@ describe('assistance', () => {
   it('手动翻译重试保留票据，页面身份变化后不重放', async () => {
     let pageId = 'page-one'
     panel = createTranslationPanel()
-    const assist = createAssistance({ panel, enabled: () => true, configured: () => true, smart: () => true, pageId: () => pageId })
+    const assist = createAssistance({
+      panel,
+      enabled: () => true,
+      configured: () => true,
+      smart: () => true,
+      pageId: () => pageId,
+    })
     assist.literal('manual source', ANCHOR, () => true, 'manual-ticket')
     const first = sent.at(-1)!
     deferred.get(first.requestId!)!({ ok: false, error: 'network failure' })
     await Promise.resolve()
     assist.repeatRequest()
-    expect(sent.at(-1)).toMatchObject({ type: 'wt:translate', texts: ['manual source'], manualSelectionId: 'manual-ticket' })
+    expect(sent.at(-1)).toMatchObject({
+      type: 'wt:translate',
+      texts: ['manual source'],
+      manualSelectionId: 'manual-ticket',
+    })
     expect(sent.at(-1)?.requestId).not.toBe(first.requestId)
     pageId = 'page-two'
     const count = sent.length
@@ -223,9 +233,8 @@ describe('assistance', () => {
     hint?.click()
     await Promise.resolve()
     panel!.setOnLiteral(() => assist.repeatLiteral())
-    const literalBtn = [...(rootShadow()?.querySelectorAll('button') ?? [])].find(
-      (b) => b.textContent === '只翻译',
-    ) as HTMLElement | undefined
+    const literalBtn = [...(rootShadow()?.querySelectorAll('button') ?? [])].find((b) => b.textContent === '只翻译') as
+      HTMLElement | undefined
     expect(literalBtn).toBeDefined()
     literalBtn!.dispatchEvent(Object.assign(new MouseEvent('click', { bubbles: true }), { isTrusted: true }))
     await Promise.resolve()
@@ -256,9 +265,7 @@ describe('assistance', () => {
       message: (key) => (key === 'wtAssistConfigure' ? 'モデルを設定してください' : key),
     })
     assist.literal('source text')
-    expect(rootShadow()?.querySelector('.panel-status')?.textContent).toBe(
-      'モデルを設定してください',
-    )
+    expect(rootShadow()?.querySelector('.panel-status')?.textContent).toBe('モデルを設定してください')
   })
 
   it('literal 携带 manualSelectionId 且 repeatLiteral 保留该 ticket，普通 select/revisit/cancel 清空旧 ticket', () => {
@@ -308,21 +315,9 @@ describe('assistance', () => {
   it('手动授权票据 cancelled 时显示对应原因或重新选中文案且不提供重试按钮；普通网络错误仍可重试', async () => {
     const assist = start()
     for (const [ticket, error, expectedText] of [
-      [
-        'ticket-perm',
-        TRANSLATION_PERMISSION_REMOVED_ERROR,
-        '网站或模型接口的访问权限已撤销，请重新授权后再翻译。',
-      ],
-      [
-        'ticket-config',
-        TRANSLATION_CONFIG_CHANGED_ERROR,
-        '翻译设置已变化，请确认设置后重新发起翻译。',
-      ],
-      [
-        'ticket-expired',
-        '已取消',
-        '请重新选中文字，再通过右键菜单或快捷键翻译。',
-      ],
+      ['ticket-perm', TRANSLATION_PERMISSION_REMOVED_ERROR, '网站或模型接口的访问权限已撤销，请重新授权后再翻译。'],
+      ['ticket-config', TRANSLATION_CONFIG_CHANGED_ERROR, '翻译设置已变化，请确认设置后重新发起翻译。'],
+      ['ticket-expired', '已取消', '请重新选中文字，再通过右键菜单或快捷键翻译。'],
     ] as const) {
       assist.literal('manual source', undefined, () => true, ticket)
       const id = sent.at(-1)!.requestId!
@@ -341,37 +336,34 @@ describe('assistance', () => {
     expect(rootShadow()?.querySelectorAll('.panel-actions button')).toHaveLength(1)
   })
 
-  it.each(['literal', 'select'] as const)(
-    '在途请求变为未配置后 %s 取消旧请求，仅显式调用提示配置',
-    async (mode) => {
-      let configured = true
-      panel = createTranslationPanel()
-      const assist = createAssistance({
-        panel,
-        enabled: () => true,
-        configured: () => configured,
-        smart: () => true,
-        pageId: () => 'p1',
-      })
-      assist.literal('old manual text', ANCHOR, () => true, 'ticket-old')
-      const oldId = sent.at(-1)!.requestId!
-      configured = false
-      if (mode === 'literal') {
-        assist.literal('new text', ANCHOR, () => true, 'ticket-new')
-      } else {
-        assist.select('new text', ANCHOR, 'mouse', () => true)
-      }
-      expect(sent.map((m) => m.type)).toEqual(['wt:translate', 'wt:cancel-assist'])
-      expect(sent[1]?.requestId).toBe(oldId)
-      const expected = mode === 'literal' ? '请在扩展设置中配置模型' : ''
-      expect(rootShadow()?.querySelector('.panel-status')?.textContent).toBe(expected)
-      expect(panel.isOpen()).toBe(mode === 'literal')
-      expect(rootShadow()?.querySelectorAll('.panel-actions button')).toHaveLength(0)
-      deferred.get(oldId)!({ ok: true, texts: ['旧译文'] })
-      await Promise.resolve()
-      expect(rootShadow()?.querySelector('.panel-status')?.textContent).toBe(expected)
-      expect(rootShadow()?.textContent ?? '').not.toContain('旧译文')
-      expect(rootShadow()?.querySelectorAll('.panel-actions button')).toHaveLength(0)
-    },
-  )
+  it.each(['literal', 'select'] as const)('在途请求变为未配置后 %s 取消旧请求，仅显式调用提示配置', async (mode) => {
+    let configured = true
+    panel = createTranslationPanel()
+    const assist = createAssistance({
+      panel,
+      enabled: () => true,
+      configured: () => configured,
+      smart: () => true,
+      pageId: () => 'p1',
+    })
+    assist.literal('old manual text', ANCHOR, () => true, 'ticket-old')
+    const oldId = sent.at(-1)!.requestId!
+    configured = false
+    if (mode === 'literal') {
+      assist.literal('new text', ANCHOR, () => true, 'ticket-new')
+    } else {
+      assist.select('new text', ANCHOR, 'mouse', () => true)
+    }
+    expect(sent.map((m) => m.type)).toEqual(['wt:translate', 'wt:cancel-assist'])
+    expect(sent[1]?.requestId).toBe(oldId)
+    const expected = mode === 'literal' ? '请在扩展设置中配置模型' : ''
+    expect(rootShadow()?.querySelector('.panel-status')?.textContent).toBe(expected)
+    expect(panel.isOpen()).toBe(mode === 'literal')
+    expect(rootShadow()?.querySelectorAll('.panel-actions button')).toHaveLength(0)
+    deferred.get(oldId)!({ ok: true, texts: ['旧译文'] })
+    await Promise.resolve()
+    expect(rootShadow()?.querySelector('.panel-status')?.textContent).toBe(expected)
+    expect(rootShadow()?.textContent ?? '').not.toContain('旧译文')
+    expect(rootShadow()?.querySelectorAll('.panel-actions button')).toHaveLength(0)
+  })
 })

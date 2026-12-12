@@ -8,16 +8,20 @@ test('专用编辑器手动热键翻译及还原：停输、伪造事件和焦�
   const draft = '这份本地草稿需要翻译。'
   const translated = 'This local draft needs a translation.'
   const calls: string[][] = []
-  await context.route('https://**/*', async route => {
+  await context.route('https://**/*', async (route) => {
     const url = route.request().url()
     if (url === endpoint + '/v1/chat/completions') {
       const parsed = JSON.parse(route.request().postDataJSON().messages[1].content) as string[] | { texts: string[] }
       const texts = Array.isArray(parsed) ? parsed : parsed.texts
       calls.push(texts)
-      return route.fulfill({ json: { choices: [{ message: { content: JSON.stringify(texts.map(() => translated)) } }] } })
+      return route.fulfill({
+        json: { choices: [{ message: { content: JSON.stringify(texts.map(() => translated)) } }] },
+      })
     }
     if (url !== origin + '/document-manual') return route.abort()
-    return route.fulfill({ contentType: 'text/html; charset=utf-8', body: `<!doctype html><meta charset="utf-8">
+    return route.fulfill({
+      contentType: 'text/html; charset=utf-8',
+      body: `<!doctype html><meta charset="utf-8">
       <h1>文档草稿</h1><div class="CodeMirror"><textarea aria-label="文档正文" cols="60" rows="5"></textarea></div>
       <input aria-label="其他字段"><script>
       const root = document.querySelector('.CodeMirror')
@@ -26,11 +30,18 @@ test('专用编辑器手动热键翻译及还原：停输、伪造事件和焦�
         getWrapperElement: () => root, getValue: () => field.value, posFromIndex: i => ({ line: 0, ch: i }),
         replaceRange: (text, from, to) => field.setRangeText(text, from.ch, to.ch, 'end')
       }
-      </script>` })
+      </script>`,
+    })
   })
   await extension.setTranslationConfig({
-    baseUrl: endpoint + '/v1', model: 'fixture', inputTranslationEnabled: true, inputReplaceMode: 'auto',
-    inputTriggerMode: 'manual', inputTriggerHotkey: 'Ctrl+Enter', inputAutoReplaceDelayMs: 600, floatingButtonEnabled: false,
+    baseUrl: endpoint + '/v1',
+    model: 'fixture',
+    inputTranslationEnabled: true,
+    inputReplaceMode: 'auto',
+    inputTriggerMode: 'manual',
+    inputTriggerHotkey: 'Ctrl+Enter',
+    inputAutoReplaceDelayMs: 600,
+    floatingButtonEnabled: false,
   })
   const url = origin + '/document-manual'
   await waitForSiteScriptRegistration(extension.page, { url })
@@ -41,7 +52,9 @@ test('专用编辑器手动热键翻译及还原：停输、伪造事件和焦�
   const field = page.getByRole('textbox', { name: '文档正文' })
   await field.focus()
   await page.keyboard.insertText(draft)
-  await field.evaluate(el => el.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', ctrlKey: true, bubbles: true })))
+  await field.evaluate((el) =>
+    el.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', ctrlKey: true, bubbles: true })),
+  )
   await page.waitForTimeout(800)
   await expect(field).toHaveValue(draft)
   expect(calls).toHaveLength(0)

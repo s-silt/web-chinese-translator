@@ -1,6 +1,13 @@
 /** Ownership of editable DOM for passive page translation. Keep manual input commands independent. */
 const editorClasses = [
-  'monaco-editor', 'CodeMirror', 'cm-editor', 'ProseMirror', 'tiptap', 'ql-editor', 'ace_editor', 'xterm',
+  'monaco-editor',
+  'CodeMirror',
+  'cm-editor',
+  'ProseMirror',
+  'tiptap',
+  'ql-editor',
+  'ace_editor',
+  'xterm',
 ]
 const EDITOR_CLASS_SET: ReadonlySet<string> = new Set(editorClasses)
 const classSeparator = /[\t\n\f\r ]/
@@ -8,8 +15,12 @@ const editorClass = new RegExp(`(?:^|[\\t\\n\\f\\r ])(?:${editorClasses.join('|'
 export const EDITOR_MARKERS = ['contenteditable', 'role', 'data-lexical-editor', 'data-slate-editor'] as const
 export const EDITOR_SELECTORS = [
   ...editorClasses.map((name) => `.${name}`),
-  '[data-lexical-editor]', '[data-slate-editor]', '[contenteditable=""]', '[contenteditable="true" i]',
-  '[contenteditable="plaintext-only" i]', '[role="textbox" i]',
+  '[data-lexical-editor]',
+  '[data-slate-editor]',
+  '[contenteditable=""]',
+  '[contenteditable="true" i]',
+  '[contenteditable="plaintext-only" i]',
+  '[role="textbox" i]',
 ]
 export const FORM_UI_ATTRIBUTES = ['title', 'aria-label', 'placeholder'] as const
 
@@ -100,8 +111,12 @@ export function restoreTextData(node: Text, original: string): void {
   const anchorOffset = anchor === node ? Math.min(selection.anchorOffset, original.length) : selection.anchorOffset
   const focusOffset = focus === node ? Math.min(selection.focusOffset, original.length) : selection.focusOffset
   node.data = original
-  if (selection.anchorOffset !== anchorOffset || selection.focusOffset !== focusOffset ||
-    selection.anchorNode !== anchor || selection.focusNode !== focus) {
+  if (
+    selection.anchorOffset !== anchorOffset ||
+    selection.focusOffset !== focusOffset ||
+    selection.anchorNode !== anchor ||
+    selection.focusNode !== focus
+  ) {
     selection.setBaseAndExtent(anchor, anchorOffset, focus, focusOffset)
   }
 }

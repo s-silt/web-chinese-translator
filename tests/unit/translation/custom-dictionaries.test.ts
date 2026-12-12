@@ -14,17 +14,33 @@ import {
 describe('sanitizeCustomDictionaries', () => {
   it('丢弃非法项、超限截断、非法 id 丢弃', () => {
     const result = sanitizeCustomDictionaries([
-      { id: 'custom:abcd1234', label: 'Good', hosts: ['Example.COM', 'https://app.example.com/x'], entries: { A: '甲' }, enabled: true },
+      {
+        id: 'custom:abcd1234',
+        label: 'Good',
+        hosts: ['Example.COM', 'https://app.example.com/x'],
+        entries: { A: '甲' },
+        enabled: true,
+      },
       { id: 'not-an-id', label: 'bad', hosts: ['x.com'], entries: { A: '甲' }, enabled: true },
       'garbage',
       { id: 'custom:dup1', label: 'x', hosts: ['bad host!'], entries: { '': '空' } },
       { id: 'custom:dup1', label: 'x', hosts: [], entries: {} },
     ])
     expect(result).toHaveLength(2)
-    expect(result[0]).toMatchObject({ id: 'custom:abcd1234', enabled: true, hosts: ['example.com', 'app.example.com'], entries: { A: '甲' } })
+    expect(result[0]).toMatchObject({
+      id: 'custom:abcd1234',
+      enabled: true,
+      hosts: ['example.com', 'app.example.com'],
+      entries: { A: '甲' },
+    })
     expect(result[1]).toMatchObject({ id: 'custom:dup1', hosts: [], entries: {} })
     const over = sanitizeCustomDictionaries(
-      Array.from({ length: 25 }, (_, i) => ({ id: `custom:i${i.toString().padStart(4, '0')}`, label: 'x', hosts: [], entries: {} })),
+      Array.from({ length: 25 }, (_, i) => ({
+        id: `custom:i${i.toString().padStart(4, '0')}`,
+        label: 'x',
+        hosts: [],
+        entries: {},
+      })),
     )
     expect(over).toHaveLength(LIMITS.dictionaries)
   })
@@ -71,14 +87,16 @@ describe('parseEntryLines / serializeEntryLines', () => {
     })
 
     // 多行 Markdown 表格自动跳过表头行与分隔行，且 x == y 拒绝误拆（m2 / m3）
-    const mdAndOps = parseEntryLines([
-      '| 原文 | 译文 |',
-      '| --- | --- |',
-      '| Hydrate | 水合 |',
-      'Note： x = y',
-      'pipeline= 阶段 A -> 阶段 B',
-      'x == y',
-    ].join('\n'))
+    const mdAndOps = parseEntryLines(
+      [
+        '| 原文 | 译文 |',
+        '| --- | --- |',
+        '| Hydrate | 水合 |',
+        'Note： x = y',
+        'pipeline= 阶段 A -> 阶段 B',
+        'x == y',
+      ].join('\n'),
+    )
     expect(mdAndOps.entries).toEqual({
       Hydrate: '水合',
       'Note： x': 'y',
@@ -100,7 +118,11 @@ describe('parseDictionaryJson / serializeDictionary', () => {
 
   it('导出的 JSON 可重新解析', () => {
     const d = { id: 'custom:a1b2c3', label: 'My', hosts: ['example.com'], entries: { A: '甲' }, enabled: true }
-    expect(parseDictionaryJson(serializeDictionary(d))).toMatchObject({ label: 'My', entries: { A: '甲' }, enabled: true })
+    expect(parseDictionaryJson(serializeDictionary(d))).toMatchObject({
+      label: 'My',
+      entries: { A: '甲' },
+      enabled: true,
+    })
   })
 
   it('拒绝单标签主机与公共后缀，保留具体站点', () => {
@@ -110,7 +132,13 @@ describe('parseDictionaryJson / serializeDictionary', () => {
     )
     expect(draft?.hosts).toEqual(['example.com', 'app.example.com', 'example.co.uk', 'user.github.io', 'a.co.uk'])
     const stored = sanitizeCustomDictionaries([
-      { id: 'custom:a1b2c3', label: 'x', hosts: ['com', 'co.uk', 'com.vn', 'example.com'], entries: { a: 'b' }, enabled: true },
+      {
+        id: 'custom:a1b2c3',
+        label: 'x',
+        hosts: ['com', 'co.uk', 'com.vn', 'example.com'],
+        entries: { a: 'b' },
+        enabled: true,
+      },
     ])
     expect(stored[0]?.hosts).toEqual(['example.com'])
   })
@@ -199,7 +227,10 @@ describe('parseDictionaryJson / serializeDictionary', () => {
     const parsedFallbackHost = parseDictionaryJson(messy, '.json')
     expect(parsedFallbackHost?.label).toBe('www.tradingview.com')
 
-    const topArray = parseDictionaryJson('\uFEFF[\n  { "source": "Deploy", "target": "部署", }, // trailing\n]', 'ai-terms.json')
+    const topArray = parseDictionaryJson(
+      '\uFEFF[\n  { "source": "Deploy", "target": "部署", }, // trailing\n]',
+      'ai-terms.json',
+    )
     expect(topArray).toEqual({
       label: 'ai-terms',
       hosts: [],

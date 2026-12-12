@@ -1,9 +1,5 @@
 import { resolve } from 'node:path'
-import {
-  CJK,
-  expect,
-  test,
-} from './fixtures'
+import { CJK, expect, test } from './fixtures'
 
 /** 线上冒烟：访问真实 github.com（未登录），仅 E2E_LIVE=1 时执行 */
 const LIVE = process.env.E2E_LIVE === '1'
@@ -53,4 +49,3 @@ test.describe('线上冒烟', () => {
     })
   }
 })
-

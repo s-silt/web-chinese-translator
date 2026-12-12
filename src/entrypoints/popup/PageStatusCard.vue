@@ -1,6 +1,8 @@
 <template>
   <section class="popup-card" aria-labelledby="wt-popup-title">
-    <h2 id="wt-popup-title" :class="scene ? 'ui-subtitle' : 'sr-only'">{{ t(scene === 'github' ? 'popupSceneGithub' : scene === 'article' ? 'popupSceneArticle' : 'wtPageTitle') }}</h2>
+    <h2 id="wt-popup-title" :class="scene ? 'ui-subtitle' : 'sr-only'">
+      {{ t(scene === 'github' ? 'popupSceneGithub' : scene === 'article' ? 'popupSceneArticle' : 'wtPageTitle') }}
+    </h2>
     <slot />
     <div class="popup-card-head">
       <span class="popup-card-host" :title="host || origin">{{ host || origin }}</span>
@@ -73,11 +75,7 @@
         {{ t(canResume ? 'wtFailedRetryWithResume' : 'wtFailedNoRetry') }}
       </span>
     </div>
-    <p
-      v-if="sensitive"
-      :id="primaryReason === 'wtSensitivePage' ? 'wt-primary-reason' : undefined"
-      class="ui-hint"
-    >
+    <p v-if="sensitive" :id="primaryReason === 'wtSensitivePage' ? 'wt-primary-reason' : undefined" class="ui-hint">
       {{ t('wtSensitivePage') }}
     </p>
     <p
@@ -96,11 +94,18 @@
     </p>
     <p v-else-if="state === 'capped'" class="ui-hint" data-test="wt-capped-note">
       {{ t(canResume ? 'wtCappedNote' : 'wtCappedRecordsNote') }}
-      <button type="button" class="popup-card-link" data-test="wt-capped-settings" @click="openOptionsAt('#wt-general-title')">
+      <button
+        type="button"
+        class="popup-card-link"
+        data-test="wt-capped-settings"
+        @click="openOptionsAt('#wt-general-title')"
+      >
         {{ t('wtPageLimitAdjust') }}
       </button>
     </p>
-    <p v-if="reasonNoteKey !== ''" id="wt-primary-reason" :class="reasonDuplicatesBadge ? 'sr-only' : 'ui-hint'">{{ t(reasonNoteKey) }}</p>
+    <p v-if="reasonNoteKey !== ''" id="wt-primary-reason" :class="reasonDuplicatesBadge ? 'sr-only' : 'ui-hint'">
+      {{ t(reasonNoteKey) }}
+    </p>
   </section>
 </template>
 
@@ -110,11 +115,7 @@ import UiBadge from '../../components/ui/UiBadge.vue'
 import UiButton from '../../components/ui/UiButton.vue'
 import { useI18n } from '../../components/ui-preferences'
 import type { MessageKey } from '../../i18n'
-import {
-  useProvidedTranslationControls,
-  wtStateTone,
-  WT_STATE_MESSAGE,
-} from './useTranslationControls'
+import { useProvidedTranslationControls, wtStateTone, WT_STATE_MESSAGE } from './useTranslationControls'
 
 defineProps<{ scene?: 'github' | 'article' }>()
 const { t, language } = useI18n()
@@ -163,9 +164,7 @@ const primaryLabel = computed(() => {
   if (restoreOnly.value) return t('wtRestore')
   if (canResume.value) return t('wtResume')
   return t(
-    configurationReady.value && !modelConfigured.value && !primaryDisabled.value
-      ? 'wtConfigureNow'
-      : 'wtTranslatePage',
+    configurationReady.value && !modelConfigured.value && !primaryDisabled.value ? 'wtConfigureNow' : 'wtTranslatePage',
   )
 })
 
@@ -226,7 +225,9 @@ const skipHints = computed(() => {
 
 const skipAnnouncement = computed(() => skipHints.value.map(({ note }) => t(note)).join(' '))
 
-const compactFormat = computed(() => new Intl.NumberFormat(language.value, { notation: 'compact', maximumFractionDigits: 1 }))
+const compactFormat = computed(
+  () => new Intl.NumberFormat(language.value, { notation: 'compact', maximumFractionDigits: 1 }),
+)
 
 const progressText = computed(() => {
   const value = progress.value

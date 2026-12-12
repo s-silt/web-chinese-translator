@@ -1,6 +1,13 @@
 import { isSupportedChatUrl } from '../../../src/translation/chat-input-detect'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { attachBilingualBlock, attachBilingualNode, BILINGUAL_VARIANT_ATTR, isBilingualElement, removeBilingualNode, updateBilingualVariant } from '../../../src/translation/bilingual'
+import {
+  attachBilingualBlock,
+  attachBilingualNode,
+  BILINGUAL_VARIANT_ATTR,
+  isBilingualElement,
+  removeBilingualNode,
+  updateBilingualVariant,
+} from '../../../src/translation/bilingual'
 import { DEFAULT_TRANSLATION_CONFIG, sanitizeTranslationConfig } from '../../../src/translation/config'
 import { exportConfigBackup, parseConfigBackup } from '../../../src/translation/config-backup'
 import { createHoverTranslator } from '../../../src/translation/hover-translate'
@@ -112,11 +119,13 @@ describe('config-backup', () => {
 
 describe('usage-stats extraction', () => {
   it('extracts OpenAI and Anthropic style token usage', () => {
-    expect(extractCompletionUsage({ usage: { prompt_tokens: 120, completion_tokens: 45, total_tokens: 165 } })).toEqual({
-      inputTokens: 120,
-      outputTokens: 45,
-      totalTokens: 165,
-    })
+    expect(extractCompletionUsage({ usage: { prompt_tokens: 120, completion_tokens: 45, total_tokens: 165 } })).toEqual(
+      {
+        inputTokens: 120,
+        outputTokens: 45,
+        totalTokens: 165,
+      },
+    )
     expect(extractCompletionUsage({ usage: { input_tokens: 80, output_tokens: 20 } })).toEqual({
       inputTokens: 80,
       outputTokens: 20,
@@ -140,7 +149,13 @@ describe('SSE streaming transport', () => {
     const fetcher = vi.fn(async () => new Response(stream, { headers: { 'content-type': 'text/event-stream' } }))
     const deltas: string[] = []
     const full = await requestCompletionStream(
-      { baseUrl: 'https://api.example.com/v1', model: 'gpt-test', apiType: 'chat-completions', temperature: null, requestParams: {} },
+      {
+        baseUrl: 'https://api.example.com/v1',
+        model: 'gpt-test',
+        apiType: 'chat-completions',
+        temperature: null,
+        requestParams: {},
+      },
       'sys',
       'Hello, world',
       'sk-test',
@@ -153,14 +168,21 @@ describe('SSE streaming transport', () => {
   })
 
   it('gracefully falls back when endpoint returns standard JSON', async () => {
-    const fetcher = vi.fn(async () =>
-      new Response(JSON.stringify({ choices: [{ message: { content: '完整响应' } }] }), {
-        headers: { 'content-type': 'application/json' },
-      }),
+    const fetcher = vi.fn(
+      async () =>
+        new Response(JSON.stringify({ choices: [{ message: { content: '完整响应' } }] }), {
+          headers: { 'content-type': 'application/json' },
+        }),
     )
     const deltas: string[] = []
     const full = await requestCompletionStream(
-      { baseUrl: 'https://api.example.com/v1', model: 'gpt-test', apiType: 'chat-completions', temperature: null, requestParams: {} },
+      {
+        baseUrl: 'https://api.example.com/v1',
+        model: 'gpt-test',
+        apiType: 'chat-completions',
+        temperature: null,
+        requestParams: {},
+      },
       'sys',
       'Hello',
       'sk-test',
@@ -224,8 +246,12 @@ describe('Anthropic native SSE & bilingual block micro-interaction', () => {
     const encoder = new TextEncoder()
     const stream = new ReadableStream<Uint8Array>({
       start(controller) {
-        controller.enqueue(encoder.encode('data: {"type":"content_block_delta","delta":{"type":"text_delta","text":"流式"}}\n\n'))
-        controller.enqueue(encoder.encode('data: {"type":"content_block_delta","delta":{"type":"text_delta","text":"译文"}}\n\n'))
+        controller.enqueue(
+          encoder.encode('data: {"type":"content_block_delta","delta":{"type":"text_delta","text":"流式"}}\n\n'),
+        )
+        controller.enqueue(
+          encoder.encode('data: {"type":"content_block_delta","delta":{"type":"text_delta","text":"译文"}}\n\n'),
+        )
         controller.enqueue(encoder.encode('data: {"type":"message_stop"}\n\n'))
         controller.close()
       },
@@ -233,7 +259,13 @@ describe('Anthropic native SSE & bilingual block micro-interaction', () => {
     const fetcher = vi.fn(async () => new Response(stream, { headers: { 'content-type': 'text/event-stream' } }))
     const chunks: string[] = []
     const full = await requestCompletionStream(
-      { baseUrl: 'https://api.anthropic.com/v1', model: 'claude-test', apiType: 'chat-completions', temperature: null, requestParams: {} },
+      {
+        baseUrl: 'https://api.anthropic.com/v1',
+        model: 'claude-test',
+        apiType: 'chat-completions',
+        temperature: null,
+        requestParams: {},
+      },
       'sys',
       'streamed text',
       'sk-ant',
@@ -330,10 +362,15 @@ describe('bilingualStyle variants & glossary bulk import/export', () => {
 
   it('preserves spreadsheet cells containing punctuation, JSON-looking sources and comment markers', () => {
     const rows = ['Washington, D.C.\t华盛顿', ' a=b \t 相等 ', '# key\ttarget = value', '["x"]\t[x]']
-    expect(parseGlossaryBulkText(rows.join('\r\n'))).toEqual({ ok: true, entries: [
-      { source: 'Washington, D.C.', target: '华盛顿' }, { source: 'a=b', target: '相等' },
-      { source: '# key', target: 'target = value' }, { source: '["x"]', target: '[x]' },
-    ] })
+    expect(parseGlossaryBulkText(rows.join('\r\n'))).toEqual({
+      ok: true,
+      entries: [
+        { source: 'Washington, D.C.', target: '华盛顿' },
+        { source: 'a=b', target: '相等' },
+        { source: '# key', target: 'target = value' },
+        { source: '["x"]', target: '[x]' },
+      ],
+    })
     for (const invalid of ['\ta=b', 'a=b\t', '\t# comment', '\t# comment\tx', 'a=b\tB\tC', 'A\tB\t']) {
       expect(parseGlossaryBulkText('good = row\n' + invalid)).toEqual({ ok: false, reason: 'invalid', line: 2 })
     }
@@ -345,10 +382,20 @@ describe('bilingualStyle variants & glossary bulk import/export', () => {
 
   it('accepts tab-aligned text delimiters and skips blank lines and commented table headers', () => {
     for (const delimiter of ['=', '->', '=>']) {
-      const lines = ['# release glossary', '  # 列名\t原文\t译文', ' \t\t ', `release ${delimiter}\t发行版`, 'a=b\t相等']
-      expect(parseGlossaryBulkText(lines.join('\n'))).toEqual({ ok: true, entries: [
-        { source: 'release', target: '发行版' }, { source: 'a=b', target: '相等' },
-      ] })
+      const lines = [
+        '# release glossary',
+        '  # 列名\t原文\t译文',
+        ' \t\t ',
+        `release ${delimiter}\t发行版`,
+        'a=b\t相等',
+      ]
+      expect(parseGlossaryBulkText(lines.join('\n'))).toEqual({
+        ok: true,
+        entries: [
+          { source: 'release', target: '发行版' },
+          { source: 'a=b', target: '相等' },
+        ],
+      })
       const literal = [{ source: `release ${delimiter}`, target: 'A\tB' }]
       expect(parseGlossaryBulkText(formatGlossaryBulkText(literal))).toEqual({ ok: true, entries: literal })
     }
@@ -370,8 +417,18 @@ describe('bilingualStyle variants & glossary bulk import/export', () => {
   })
 
   it('rejects invalid rows atomically and enforces the unique term limit without discarding excess input', () => {
-    for (const invalid of ['bad row', 'a = ', '["source", 3]', '["truncated', 'x = ' + 'y'.repeat(MAX_GLOSSARY_TERM_LENGTH + 1)]) {
-      expect(parseGlossaryBulkText('A = B\r\n# a comment\r\n' + invalid)).toEqual({ ok: false, reason: 'invalid', line: 3 })
+    for (const invalid of [
+      'bad row',
+      'a = ',
+      '["source", 3]',
+      '["truncated',
+      'x = ' + 'y'.repeat(MAX_GLOSSARY_TERM_LENGTH + 1),
+    ]) {
+      expect(parseGlossaryBulkText('A = B\r\n# a comment\r\n' + invalid)).toEqual({
+        ok: false,
+        reason: 'invalid',
+        line: 3,
+      })
     }
     expect(parseGlossaryBulkText('# a comment\n#comment\n\n')).toEqual({ ok: false, reason: 'empty' })
     const full = Array.from({ length: MAX_PROMPT_GLOSSARY }, (_, i) => ({ source: 'Term ' + i, target: '目标' }))
@@ -406,7 +463,13 @@ describe('input replacement upgrades: trigger mode, hotkey, and expanded hosts',
   })
 
   it('recognizes supported collaboration routes and keeps sensitive GitHub routes blocked', () => {
-    for (const url of ['https://app.slack.com/client/T1/C2', 'https://linear.app/demo', 'https://www.notion.so/page', 'https://notion.so/page', 'https://github.com/example/project/issues/1']) {
+    for (const url of [
+      'https://app.slack.com/client/T1/C2',
+      'https://linear.app/demo',
+      'https://www.notion.so/page',
+      'https://notion.so/page',
+      'https://github.com/example/project/issues/1',
+    ]) {
       expect(isSupportedChatUrl(url)).toBe(true)
     }
     expect(isSupportedChatUrl('https://github.com/settings/tokens')).toBe(false)

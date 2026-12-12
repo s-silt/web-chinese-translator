@@ -245,8 +245,12 @@ export function clearApiKey(): Promise<void> {
 function parseStoredAsrApiKey(value: unknown): BoundApiKey | undefined {
   if (value === undefined) return undefined
   if (
-    !isPlainRecord(value) || typeof value.key !== 'string' || typeof value.origin !== 'string' ||
-    value.origin === '' || credentialOrigin(value.origin) !== value.origin || validateApiKey(value.key) !== value.key
+    !isPlainRecord(value) ||
+    typeof value.key !== 'string' ||
+    typeof value.origin !== 'string' ||
+    value.origin === '' ||
+    credentialOrigin(value.origin) !== value.origin ||
+    validateApiKey(value.key) !== value.key
   ) {
     throw new Error('无法读取已保存的语音识别密钥')
   }

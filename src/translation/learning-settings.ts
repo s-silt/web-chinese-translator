@@ -15,7 +15,12 @@ export interface LearningSettings {
   readonly vaultHighlight: boolean
 }
 
-export const DEFAULT_LEARNING_SETTINGS: LearningSettings = { mask: false, gloss: 'off', coach: false, vaultHighlight: false }
+export const DEFAULT_LEARNING_SETTINGS: LearningSettings = {
+  mask: false,
+  gloss: 'off',
+  coach: false,
+  vaultHighlight: false,
+}
 
 export function isGlossLevel(value: unknown): value is GlossLevel {
   return typeof value === 'string' && (GLOSS_LEVELS as readonly string[]).includes(value)

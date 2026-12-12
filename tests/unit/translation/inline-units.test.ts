@@ -9,7 +9,8 @@ function para(html: string): { text: () => Text; root: HTMLElement } {
   const root = document.body.firstElementChild as HTMLElement
   const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT)
   const texts: Text[] = []
-  for (let n = walker.nextNode(); n !== null; n = walker.nextNode()) if ((n.nodeValue ?? '').trim() !== '') texts.push(n as Text)
+  for (let n = walker.nextNode(); n !== null; n = walker.nextNode())
+    if ((n.nodeValue ?? '').trim() !== '') texts.push(n as Text)
   return { text: () => texts[0]!, root }
 }
 

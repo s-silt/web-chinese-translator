@@ -2,14 +2,7 @@ import { closePersistentContext } from './persistent-context'
 import { createHash } from 'node:crypto'
 import { mkdir, readFile, readdir, writeFile } from 'node:fs/promises'
 import { join, resolve } from 'node:path'
-import {
-  chromium,
-  expect,
-  test,
-  type BrowserContext,
-  type Page,
-  type Worker,
-} from '@playwright/test'
+import { chromium, expect, test, type BrowserContext, type Page, type Worker } from '@playwright/test'
 import {
   acceptOwnedPermission,
   EXTENSION_PATH,
@@ -54,7 +47,9 @@ async function hashFilesUnder(root: string, prefix: string, out: Record<string, 
       continue
     }
     if (!entry.isFile()) continue
-    out[`${prefix}${entry.name}`] = createHash('sha256').update(await readFile(full)).digest('hex')
+    out[`${prefix}${entry.name}`] = createHash('sha256')
+      .update(await readFile(full))
+      .digest('hex')
   }
 }
 
@@ -64,7 +59,9 @@ async function collectSourceHashes(): Promise<Record<string, string>> {
   await hashFilesUnder(join(REPO_ROOT, 'tests'), 'tests/', out)
   for (const name of ['package.json', 'playwright.config.ts', 'vitest.config.ts', 'wxt.config.ts', 'tsconfig.json']) {
     try {
-      out[name] = createHash('sha256').update(await readFile(join(REPO_ROOT, name))).digest('hex')
+      out[name] = createHash('sha256')
+        .update(await readFile(join(REPO_ROOT, name)))
+        .digest('hex')
     } catch {
       void 0
     }
@@ -157,16 +154,13 @@ async function shot(page: Page, name: string, fullPage = false): Promise<void> {
         innerHeight: window.innerHeight,
         scrollWidth: document.documentElement.scrollWidth,
         scrollHeight: document.documentElement.scrollHeight,
-        popupRect:
-          rect === undefined ? null : { x: rect.x, y: rect.y, width: rect.width, height: rect.height },
+        popupRect: rect === undefined ? null : { x: rect.x, y: rect.y, width: rect.width, height: rect.height },
       }
     })
     await flushPopupGeometry()
     return
   }
-  const overflowsViewport = await page.evaluate(
-    () => document.documentElement.scrollHeight > window.innerHeight + 1,
-  )
+  const overflowsViewport = await page.evaluate(() => document.documentElement.scrollHeight > window.innerHeight + 1)
   await page.screenshot({ path, fullPage: fullPage && !overflowsViewport })
 }
 
@@ -205,8 +199,7 @@ async function configFlag(options: Page, key: string): Promise<boolean> {
   return options.evaluate(async (name) => {
     const { chrome } = globalThis as unknown as { chrome: FixtureChrome }
     const reply = (await chrome.runtime.sendMessage({ type: 'wt:get-config' })) as
-      | { ok: boolean; config?: Record<string, unknown> }
-      | undefined
+      { ok: boolean; config?: Record<string, unknown> } | undefined
     if (!reply?.ok || reply.config === undefined) throw new Error('Fixture config read failed')
     return reply.config[name] === true
   }, key)
@@ -219,7 +212,7 @@ async function saveAndConnect(context: BrowserContext, extensionId: string, apiU
   await options.evaluate(async () => {
     const { chrome } = globalThis as unknown as { chrome: FixtureChrome }
     const stored = await chrome.storage.sync.get('settings')
-    await chrome.storage.sync.set({ settings: { ...(stored.settings as object ?? {}), uiLanguage: 'zh-CN' } })
+    await chrome.storage.sync.set({ settings: { ...((stored.settings as object) ?? {}), uiLanguage: 'zh-CN' } })
   })
   await options.locator('input[aria-labelledby="wt-base-url-label"]').fill(apiUrl)
   await options.locator('input[aria-labelledby="wt-api-key-label"]').fill('sk-e2e-fake')
@@ -295,13 +288,19 @@ async function setAppearance(
     async ({ style, mode }) => {
       const { chrome } = globalThis as unknown as { chrome: FixtureChrome }
       const stored = await chrome.storage.sync.get('settings')
-      await chrome.storage.sync.set({ settings: { ...(stored.settings as object ?? {}), uiStyle: style, theme: mode } })
+      await chrome.storage.sync.set({
+        settings: { ...((stored.settings as object) ?? {}), uiStyle: style, theme: mode },
+      })
     },
     { style: uiStyle, mode: theme },
   )
 }
 
-async function assertAppearance(page: Page, uiStyle: 'classic' | 'cyber' | 'glass', theme: 'light' | 'dark'): Promise<void> {
+async function assertAppearance(
+  page: Page,
+  uiStyle: 'classic' | 'cyber' | 'glass',
+  theme: 'light' | 'dark',
+): Promise<void> {
   const html = page.locator('html')
   expect(await html.getAttribute('data-style')).toBe(uiStyle === 'classic' ? null : uiStyle)
   expect(await html.getAttribute('data-theme')).toBe(theme)
@@ -314,31 +313,37 @@ async function workerOf(context: BrowserContext): Promise<Worker> {
 test('深色导航与玻璃悬浮菜单在明暗网页上保持文字对比度', async () => {
   const api = await startMock()
   const { context, extensionId } = await launch({ width: 1100, height: 800 })
-  const contrast = async (page: Page, selector: string): Promise<number> => page.locator(selector).evaluate(node => {
-    const rgba = (value: string): number[] => {
-      const parts = (value.match(/[\d.]+/g) ?? []).map(Number)
-      return [...parts.slice(0, 3), parts[3] ?? 1]
-    }
-    const layers: number[][] = []
-    let current: Element | null = node
-    while (current) {
-      layers.push(rgba(getComputedStyle(current).backgroundColor))
-      current = current.parentElement ?? (current.getRootNode() as ShadowRoot).host ?? null
-    }
-    let background = [255, 255, 255]
-    for (const layer of layers.reverse()) background = background.map((value, i) => layer[i]! * layer[3]! + value * (1 - layer[3]!))
-    const luminance = (color: number[]): number => color.slice(0, 3).reduce((sum, value, i) => {
-      const srgb = value / 255
-      return sum + [0.2126, 0.7152, 0.0722][i]! * (srgb <= 0.04045 ? srgb / 12.92 : ((srgb + 0.055) / 1.055) ** 2.4)
-    }, 0)
-    const levels = [luminance(rgba(getComputedStyle(node).color)), luminance(background)].sort((a, b) => a - b)
-    return (levels[1]! + 0.05) / (levels[0]! + 0.05)
-  })
+  const contrast = async (page: Page, selector: string): Promise<number> =>
+    page.locator(selector).evaluate((node) => {
+      const rgba = (value: string): number[] => {
+        const parts = (value.match(/[\d.]+/g) ?? []).map(Number)
+        return [...parts.slice(0, 3), parts[3] ?? 1]
+      }
+      const layers: number[][] = []
+      let current: Element | null = node
+      while (current) {
+        layers.push(rgba(getComputedStyle(current).backgroundColor))
+        current = current.parentElement ?? (current.getRootNode() as ShadowRoot).host ?? null
+      }
+      let background = [255, 255, 255]
+      for (const layer of layers.reverse())
+        background = background.map((value, i) => layer[i]! * layer[3]! + value * (1 - layer[3]!))
+      const luminance = (color: number[]): number =>
+        color.slice(0, 3).reduce((sum, value, i) => {
+          const srgb = value / 255
+          return sum + [0.2126, 0.7152, 0.0722][i]! * (srgb <= 0.04045 ? srgb / 12.92 : ((srgb + 0.055) / 1.055) ** 2.4)
+        }, 0)
+      const levels = [luminance(rgba(getComputedStyle(node).color)), luminance(background)].sort((a, b) => a - b)
+      return (levels[1]! + 0.05) / (levels[0]! + 0.05)
+    })
   try {
     const options = await saveAndConnect(context, extensionId, api.url)
     await setAppearance(options, 'classic', 'dark')
     await expect(options.locator('html')).toHaveAttribute('data-theme', 'dark')
-    await expect.configure({ soft: true }).poll(() => contrast(options, '.options-nav a[aria-current="page"]')).toBeGreaterThanOrEqual(4.5)
+    await expect
+      .configure({ soft: true })
+      .poll(() => contrast(options, '.options-nav a[aria-current="page"]'))
+      .toBeGreaterThanOrEqual(4.5)
     await enableFloating(options)
     await setAppearance(options, 'glass', 'dark')
     await expect(options.locator('html')).toHaveAttribute('data-style', 'glass')
@@ -356,9 +361,11 @@ test('深色导航与玻璃悬浮菜单在明暗网页上保持文字对比度',
     await entry.click()
     const menu = page.locator('.floating-menu')
     await expect(menu).toBeVisible()
-    await expect.poll(() => menu.evaluate(node => getComputedStyle(node).opacity)).toBe('1')
+    await expect.poll(() => menu.evaluate((node) => getComputedStyle(node).opacity)).toBe('1')
     for (const color of ['#ffffff', '#000000']) {
-      await page.evaluate(value => { document.documentElement.style.backgroundColor = value }, color)
+      await page.evaluate((value) => {
+        document.documentElement.style.backgroundColor = value
+      }, color)
       await expect.poll(() => contrast(page, '.floating-disclosure')).toBeGreaterThanOrEqual(4.5)
       await expect.poll(() => contrast(page, '.floating-close')).toBeGreaterThanOrEqual(4.5)
     }
@@ -372,7 +379,8 @@ async function workerTabId(worker: Worker, url: string): Promise<number> {
   return worker.evaluate(async (target) => {
     const { chrome } = globalThis as unknown as { chrome: FixtureChrome }
     const tabs = await chrome.tabs.query({})
-    const tab = tabs.find((candidate) => candidate.url === target) ?? tabs.find((candidate) => candidate.active === true)
+    const tab =
+      tabs.find((candidate) => candidate.url === target) ?? tabs.find((candidate) => candidate.active === true)
     if (tab?.id === undefined) throw new Error('fixture tab unavailable')
     return tab.id
   }, url)
@@ -483,7 +491,7 @@ test.describe('UI redesign baseline capture', () => {
       await options.evaluate(async () => {
         const { chrome } = globalThis as unknown as { chrome: FixtureChrome }
         const stored = await chrome.storage.sync.get('settings')
-        await chrome.storage.sync.set({ settings: { ...(stored.settings as object ?? {}), uiLanguage: 'zh-CN' } })
+        await chrome.storage.sync.set({ settings: { ...((stored.settings as object) ?? {}), uiLanguage: 'zh-CN' } })
       })
       await options.reload()
       await expect(options.locator('[data-test="wt-model-view"]')).toBeVisible()
@@ -520,7 +528,7 @@ test.describe('UI redesign baseline capture', () => {
         const setup = blocked.locator('[data-test="wt-configure-now"]')
         await expect(setup).toBeVisible()
         await expect(setup).toBeEnabled()
-        await writeEvidence('blocked-capture-dom.json', { pageUrl: page.url(), ...await popupCaptureState(blocked) })
+        await writeEvidence('blocked-capture-dom.json', { pageUrl: page.url(), ...(await popupCaptureState(blocked)) })
         await shot(blocked, 'unconfigured-unsupported-popup.png')
         const openedPromise = context.waitForEvent('page')
         await setup.click()
@@ -878,7 +886,10 @@ test.describe('UI redesign baseline capture', () => {
         await summary.click()
       }
       await options.evaluate(
-        () => new Promise<void>((resolveFrames) => requestAnimationFrame(() => requestAnimationFrame(() => resolveFrames()))),
+        () =>
+          new Promise<void>((resolveFrames) =>
+            requestAnimationFrame(() => requestAnimationFrame(() => resolveFrames())),
+          ),
       )
       await cdp.send('HeapProfiler.collectGarbage')
       const countersAfter = await cdp.send('Memory.getDOMCounters')

@@ -16,13 +16,24 @@ import { FULL_PUNCT_END_RE, FULL_PUNCT_START_RE, normalizeText } from '../../src
 import { spaceDigits, stripLocalZone, zoneOffset } from '../../src/core/time-text'
 import { translateTitleText } from '../../src/core/title'
 import { createTranslator } from '../../src/core/translator'
-import { installTurboBridge, TURBO_RESET_EVENT, TURBO_REVISIT_EVENT, TURBO_TRANSLATING_EVENT, type BridgeWindow } from '../../src/core/turbo-bridge'
+import {
+  installTurboBridge,
+  TURBO_RESET_EVENT,
+  TURBO_REVISIT_EVENT,
+  TURBO_TRANSLATING_EVENT,
+  type BridgeWindow,
+} from '../../src/core/turbo-bridge'
 import { PAGE_KEYS, type LocaleBundle, type PageKey, type RegExpRule } from '../../src/core/types'
 import { isCollectable, isSensitivePath } from '../../src/core/untranslated'
 import { parseCustomEntriesJson, previewImport } from '../../src/shared/custom-entries'
 import { isPathExcluded, mergeSettings } from '../../src/shared/settings'
 import { textOwnership } from '../../src/shared/text-ownership'
-import { attachBilingualBlock, BILINGUAL_ATTR, ensureBilingualStyle, removeBilingualNode } from '../../src/translation/bilingual'
+import {
+  attachBilingualBlock,
+  BILINGUAL_ATTR,
+  ensureBilingualStyle,
+  removeBilingualNode,
+} from '../../src/translation/bilingual'
 import { DEFAULT_TRANSLATION_CONFIG } from '../../src/translation/config'
 import { exportConfigBackup, parseConfigBackup, planConfigBackupRestore } from '../../src/translation/config-backup'
 import { normalizeDictionaryHost } from '../../src/translation/custom-dictionaries'
@@ -78,7 +89,15 @@ describe('Historical Bug Property Suite (33 Cataloged Bug Classes)', { timeout: 
     const table: Record<string, string> = { valid: '有效' }
     fc.assert(
       fc.property(
-        fc.constantFrom('constructor', 'toString', 'valueOf', 'hasOwnProperty', '__proto__', '[object Object]', 'valid'),
+        fc.constantFrom(
+          'constructor',
+          'toString',
+          'valueOf',
+          'hasOwnProperty',
+          '__proto__',
+          '[object Object]',
+          'valid',
+        ),
         fc.boolean(),
         (key, shouldThrow) => {
           const matcher = createMatcher([
@@ -121,9 +140,7 @@ describe('Historical Bug Property Suite (33 Cataloged Bug Classes)', { timeout: 
       { en: 'Loading...', zh: '加载中...', canDup: false },
       { en: 'Next.', zh: 'Part B', canDup: true },
     ]
-    const matcher = createMatcher([
-      ['common', { static: Object.fromEntries(sentences.map((s) => [s.en, s.zh])) }],
-    ])
+    const matcher = createMatcher([['common', { static: Object.fromEntries(sentences.map((s) => [s.en, s.zh])) }]])
     fc.assert(
       fc.property(
         fc.array(
@@ -173,7 +190,10 @@ describe('Historical Bug Property Suite (33 Cataloged Bug Classes)', { timeout: 
         ({ customVal, repoScoped, issueScoped, staticFirst, staticSecond, maxCacheSize }, queries) => {
           const bundle: LocaleBundle = [
             ['common', { static: staticFirst ? { Alpha: staticFirst } : {}, regexp: [[/^Count (\d+)$/, '数量 $1']] }],
-            ['repository', { static: staticSecond ? { Alpha: staticSecond } : {}, scoped: repoScoped ? { Alpha: repoScoped } : {} }],
+            [
+              'repository',
+              { static: staticSecond ? { Alpha: staticSecond } : {}, scoped: repoScoped ? { Alpha: repoScoped } : {} },
+            ],
             ['issues', { scoped: issueScoped ? { Alpha: issueScoped } : {} }],
           ]
           const custom = customVal !== undefined ? { Alpha: customVal } : undefined
@@ -184,7 +204,11 @@ describe('Historical Bug Property Suite (33 Cataloged Bug Classes)', { timeout: 
             expect(small.translate(q, scope)).toBe(large.translate(q, scope))
           }
           const expectedAlpha =
-            (customVal && customVal.trim() ? customVal : undefined) ?? issueScoped ?? repoScoped ?? staticFirst ?? staticSecond
+            (customVal && customVal.trim() ? customVal : undefined) ??
+            issueScoped ??
+            repoScoped ??
+            staticFirst ??
+            staticSecond
           expect(small.translate('Alpha', scope)).toBe(expectedAlpha)
           expect(small.translate('12345', scope)).toBeUndefined()
         },
@@ -195,29 +219,26 @@ describe('Historical Bug Property Suite (33 Cataloged Bug Classes)', { timeout: 
 
   it('CORE-MATCH-05: Strict compartment isolation between translate() and translateLabel()', () => {
     fc.assert(
-      fc.property(
-        fc.constantFrom('bug', 'Bug', 'help wanted', 'CustomLabel'),
-        (input) => {
-          const matcher = createMatcher(
+      fc.property(fc.constantFrom('bug', 'Bug', 'help wanted', 'CustomLabel'), (input) => {
+        const matcher = createMatcher(
+          [
             [
-              [
-                'common',
-                {
-                  static: { bug: '静态虫子', Bug: '静态大虫', CustomLabel: '静态自定义' },
-                  labels: { bug: '缺陷' },
-                  labelDescriptions: { 'help wanted': '寻求帮助' },
-                  listNames: { Bug: '列表虫' },
-                },
-              ],
+              'common',
+              {
+                static: { bug: '静态虫子', Bug: '静态大虫', CustomLabel: '静态自定义' },
+                labels: { bug: '缺陷' },
+                labelDescriptions: { 'help wanted': '寻求帮助' },
+                listNames: { Bug: '列表虫' },
+              },
             ],
-            { custom: { bug: '自定义虫' } },
-          )
-          expect(matcher.translateLabel(input, 'name')).toBe(input === 'bug' ? '缺陷' : undefined)
-          expect(matcher.translateLabel(input, 'description')).toBe(input === 'help wanted' ? '寻求帮助' : undefined)
-          expect(matcher.translateLabel(input, 'list')).toBe(input === 'Bug' ? '列表虫' : undefined)
-          expect(matcher.translate('help wanted', ['common'])).toBeUndefined()
-        },
-      ),
+          ],
+          { custom: { bug: '自定义虫' } },
+        )
+        expect(matcher.translateLabel(input, 'name')).toBe(input === 'bug' ? '缺陷' : undefined)
+        expect(matcher.translateLabel(input, 'description')).toBe(input === 'help wanted' ? '寻求帮助' : undefined)
+        expect(matcher.translateLabel(input, 'list')).toBe(input === 'Bug' ? '列表虫' : undefined)
+        expect(matcher.translate('help wanted', ['common'])).toBeUndefined()
+      }),
       { numRuns: RUNS },
     )
   })
@@ -229,7 +250,7 @@ describe('Historical Bug Property Suite (33 Cataloged Bug Classes)', { timeout: 
     )
     const valArb = fc.oneof(fc.string({ minLength: 1, maxLength: 12 }), fc.constant('x\u001fy'))
     fc.assert(
-      fc.property(fc.array(fc.tuple(keyArb, valArb), { minLength: 1, maxLength: 8 }), (pairs1, ) => {
+      fc.property(fc.array(fc.tuple(keyArb, valArb), { minLength: 1, maxLength: 8 }), (pairs1) => {
         const hasSep = pairs1.some(([k, v]) => k.includes('\u001f') || v.includes('\u001f'))
         const packed = packTable(pairs1)
         if (hasSep) {
@@ -240,7 +261,8 @@ describe('Historical Bug Property Suite (33 Cataloged Bug Classes)', { timeout: 
         const plain: Record<string, string> = {}
         for (const [k, v] of pairs1) {
           if (!Object.hasOwn(plain, k)) {
-            if (k === '__proto__') Object.defineProperty(plain, k, { value: v, enumerable: true, writable: true, configurable: true })
+            if (k === '__proto__')
+              Object.defineProperty(plain, k, { value: v, enumerable: true, writable: true, configurable: true })
             else plain[k] = v
           }
         }
@@ -267,7 +289,20 @@ describe('Historical Bug Property Suite (33 Cataloged Bug Classes)', { timeout: 
       }
       return undefined
     }
-    const atomArb = fc.constantFrom('a', 'b', '1', '\\d', '[a-c]', '[)(]', '(?:a|b)', '(?<n>\\d+)', '(?:foo|bar)', 'a{00}', 'a{0b', 'x?')
+    const atomArb = fc.constantFrom(
+      'a',
+      'b',
+      '1',
+      '\\d',
+      '[a-c]',
+      '[)(]',
+      '(?:a|b)',
+      '(?<n>\\d+)',
+      '(?:foo|bar)',
+      'a{00}',
+      'a{0b',
+      'x?',
+    )
     const patternArb = fc
       .tuple(
         fc.array(atomArb, { minLength: 1, maxLength: 4 }),
@@ -279,14 +314,16 @@ describe('Historical Bug Property Suite (33 Cataloged Bug Classes)', { timeout: 
         let g = 0
         const unique = atoms.map((a) => (a === '(?<n>\\d+)' ? `(?<n${++g}>\\d+)` : a)).join('')
         const raw =
-          altKind === 'grouped'
-            ? `^(?:${unique}|alt)$`
-            : altKind === 'ungrouped'
-              ? `^${unique}|alt$`
-              : `^${unique}$`
+          altKind === 'grouped' ? `^(?:${unique}|alt)$` : altKind === 'ungrouped' ? `^${unique}|alt$` : `^${unique}$`
         const re = new RegExp(raw, flags)
         const rep =
-          repKind === 'lit' ? `R${atoms.length}` : repKind === 'c1' ? '$1-hit' : repKind === 'c2' ? '$1/$2' : (m: string) => `F:${m}`
+          repKind === 'lit'
+            ? `R${atoms.length}`
+            : repKind === 'c1'
+              ? '$1-hit'
+              : repKind === 'c2'
+                ? '$1/$2'
+                : (m: string) => `F:${m}`
         return [re, rep] as RegExpRule
       })
     const ungroupedRules: readonly RegExpRule[] = [[/^a|alt$/, 'ALT']]
@@ -489,29 +526,25 @@ describe('Historical Bug Property Suite (33 Cataloged Bug Classes)', { timeout: 
 
   it('CORE-REC-01: Revert-fight circuit breaker halts within FIGHT_LIMIT and resets after FIGHT_WINDOW_MS', () => {
     fc.assert(
-      fc.property(
-        fc.integer({ min: 1, max: 15 }),
-        fc.integer({ min: 0, max: 200 }),
-        (steps, stepMs) => {
-          let now = 0
-          const store = createRecordStore(() => now)
-          const text = document.createTextNode('Open')
-          for (let i = 0; i < steps; i++) {
-            const src = store.textSource(text)
-            if (src === CONTESTED) break
-            store.writeText(text, src, '打开')
-            now += stepMs
-            text.data = 'Open' // page reverts
-          }
-          // After FIGHT_LIMIT reverts inside window, next textSource returns CONTESTED
-          if (steps > FIGHT_LIMIT && steps * stepMs <= FIGHT_WINDOW_MS) {
-            expect(store.textSource(text)).toBe(CONTESTED)
-          }
-          now += FIGHT_WINDOW_MS + 10
-          // Advance past window on the SAME store & node: CONTESTED recovers to 'Open'
-          expect(store.textSource(text)).toBe('Open')
-        },
-      ),
+      fc.property(fc.integer({ min: 1, max: 15 }), fc.integer({ min: 0, max: 200 }), (steps, stepMs) => {
+        let now = 0
+        const store = createRecordStore(() => now)
+        const text = document.createTextNode('Open')
+        for (let i = 0; i < steps; i++) {
+          const src = store.textSource(text)
+          if (src === CONTESTED) break
+          store.writeText(text, src, '打开')
+          now += stepMs
+          text.data = 'Open' // page reverts
+        }
+        // After FIGHT_LIMIT reverts inside window, next textSource returns CONTESTED
+        if (steps > FIGHT_LIMIT && steps * stepMs <= FIGHT_WINDOW_MS) {
+          expect(store.textSource(text)).toBe(CONTESTED)
+        }
+        now += FIGHT_WINDOW_MS + 10
+        // Advance past window on the SAME store & node: CONTESTED recovers to 'Open'
+        expect(store.textSource(text)).toBe('Open')
+      }),
       { numRuns: RUNS },
     )
   })
@@ -620,20 +653,17 @@ describe('Historical Bug Property Suite (33 Cataloged Bug Classes)', { timeout: 
 
   it('CORE-TIME-03: Custom non-date CJK title is preserved across sync/reset/restore', () => {
     fc.assert(
-      fc.property(
-        fc.constantFrom('发布截止日期', '版本 2 发布', 'Close', 'Custom 123'),
-        (customTitle) => {
-          document.body.innerHTML = `<relative-time datetime="2026-10-26T02:03:00Z" title="${customTitle}">Jan 1</relative-time>`
-          const translator = createTranslator({ matcher: createMatcher(TEST_BUNDLE), host: makeHost() })
-          try {
-            translator.start()
-            expect(document.querySelector('relative-time')!.getAttribute('title')).toBe(customTitle)
-          } finally {
-            translator.stop()
-          }
+      fc.property(fc.constantFrom('发布截止日期', '版本 2 发布', 'Close', 'Custom 123'), (customTitle) => {
+        document.body.innerHTML = `<relative-time datetime="2026-10-26T02:03:00Z" title="${customTitle}">Jan 1</relative-time>`
+        const translator = createTranslator({ matcher: createMatcher(TEST_BUNDLE), host: makeHost() })
+        try {
+          translator.start()
           expect(document.querySelector('relative-time')!.getAttribute('title')).toBe(customTitle)
-        },
-      ),
+        } finally {
+          translator.stop()
+        }
+        expect(document.querySelector('relative-time')!.getAttribute('title')).toBe(customTitle)
+      }),
       { numRuns: RUNS },
     )
   })
@@ -732,7 +762,19 @@ describe('Historical Bug Property Suite (33 Cataloged Bug Classes)', { timeout: 
 
   it('CORE-PAGE-01: detectPages rejects prototype keys and handles /users/:user/rename', () => {
     const segArb = fc.oneof(
-      fc.constantFrom('constructor', '__proto__', 'toString', 'valueOf', 'hasOwnProperty', 'users', 'orgs', 'rename', 'settings', 'issues', 'pulls'),
+      fc.constantFrom(
+        'constructor',
+        '__proto__',
+        'toString',
+        'valueOf',
+        'hasOwnProperty',
+        'users',
+        'orgs',
+        'rename',
+        'settings',
+        'issues',
+        'pulls',
+      ),
       fc.string({ unit: fc.constantFrom('a', 'b', '-', '_'), minLength: 1, maxLength: 8 }),
     )
     const validSet = new Set<string>(PAGE_KEYS)
@@ -760,18 +802,15 @@ describe('Historical Bug Property Suite (33 Cataloged Bug Classes)', { timeout: 
       Wiki: 'Wiki',
     }
     fc.assert(
-      fc.property(
-        fc.constantFrom('Issues', 'Settings', 'Bug · Issue #1 · Notes', 'Custom User Title'),
-        (userTitle) => {
-          const full = `${userTitle} · Issue #42 · octo-org/hello-world`
-          const out = translateTitleText(full, (s) => dict[s], '/octo-org/hello-world/issues/42', 'github.com')
-          expect(out.startsWith(`${userTitle} · `)).toBe(true)
-          const profileOut = translateTitleText('Settings · GitHub', (s) => dict[s], '/settings', 'github.com')
-          expect(profileOut).toBe('设置 · GitHub')
-          const userProfileOut = translateTitleText('today · GitHub', (s) => dict[s], '/today', 'github.com')
-          expect(userProfileOut).toBe('today · GitHub')
-        },
-      ),
+      fc.property(fc.constantFrom('Issues', 'Settings', 'Bug · Issue #1 · Notes', 'Custom User Title'), (userTitle) => {
+        const full = `${userTitle} · Issue #42 · octo-org/hello-world`
+        const out = translateTitleText(full, (s) => dict[s], '/octo-org/hello-world/issues/42', 'github.com')
+        expect(out.startsWith(`${userTitle} · `)).toBe(true)
+        const profileOut = translateTitleText('Settings · GitHub', (s) => dict[s], '/settings', 'github.com')
+        expect(profileOut).toBe('设置 · GitHub')
+        const userProfileOut = translateTitleText('today · GitHub', (s) => dict[s], '/today', 'github.com')
+        expect(userProfileOut).toBe('today · GitHub')
+      }),
       { numRuns: RUNS },
     )
   })
@@ -779,7 +818,13 @@ describe('Historical Bug Property Suite (33 Cataloged Bug Classes)', { timeout: 
   it('CORE-SENSITIVE-01: isSensitivePath fails closed on slashes/encodings/suffixes and isCollectable drops secrets', () => {
     fc.assert(
       fc.property(
-        fc.constantFrom('/settings/tokens', '/settings/keys', '/settings/billing', '/orgs/acme/settings/billing', '/login'),
+        fc.constantFrom(
+          '/settings/tokens',
+          '/settings/keys',
+          '/settings/billing',
+          '/orgs/acme/settings/billing',
+          '/login',
+        ),
         fc.constantFrom('', '/', '.json', '.html'),
         fc.boolean(),
         (base, suffix, encodeSlash) => {
@@ -811,70 +856,77 @@ describe('Historical Bug Property Suite (33 Cataloged Bug Classes)', { timeout: 
 
   it('CORE-TURBO-01: installTurboBridge handles clone-render, visit/load, reset, and forced revisit without getting stuck', () => {
     fc.assert(
-      fc.property(fc.array(fc.constantFrom('before-render', 'visit', 'load', 'reset'), { minLength: 1, maxLength: 6 }), (events) => {
-        document.body.innerHTML = '<button>Open</button>'
-        const win = window as unknown as BridgeWindow & {
-          Turbo?: {
-            cache: { clear(): void; exemptPageFromCache(): void }
-            visit(u: string, opts?: { action?: 'advance' | 'replace' | 'restore' }): void
-          }
-        }
-        const hadTurbo = 'Turbo' in win
-        const prevTurbo = win.Turbo
-        let visits = 0
-        win.Turbo = {
-          cache: { clear() {}, exemptPageFromCache() {} },
-          visit(u, opts) {
-            visits += 1
-            document.dispatchEvent(new CustomEvent('turbo:visit', { detail: { url: u, action: opts?.action ?? 'advance' } }))
-          },
-        }
-        const uninstall = installTurboBridge(win)
-        const ctrl = createController({
-          bundle: TEST_BUNDLE,
-          settings: { ...mergeSettings({}), enabled: true },
-          customEntries: {},
-          isPathExcluded: () => false,
-          host: makeHost(),
-        })
-        const onTranslating = (e: Event) => {
-          if (ctrl.translator.active) e.preventDefault()
-        }
-        window.addEventListener(TURBO_TRANSLATING_EVENT, onTranslating)
-        try {
-          for (const ev of events) {
-            if (ev === 'before-render') {
-              document.dispatchEvent(new CustomEvent('turbo:before-render', { detail: { newBody: document.body } }))
-            } else if (ev === 'visit') {
-              document.dispatchEvent(new CustomEvent('turbo:visit', { detail: { url: location.href, action: 'advance' } }))
-            } else if (ev === 'load') {
-              document.dispatchEvent(new CustomEvent('turbo:load', { detail: { url: location.href } }))
-            } else {
-              window.dispatchEvent(new Event(TURBO_RESET_EVENT))
+      fc.property(
+        fc.array(fc.constantFrom('before-render', 'visit', 'load', 'reset'), { minLength: 1, maxLength: 6 }),
+        (events) => {
+          document.body.innerHTML = '<button>Open</button>'
+          const win = window as unknown as BridgeWindow & {
+            Turbo?: {
+              cache: { clear(): void; exemptPageFromCache(): void }
+              visit(u: string, opts?: { action?: 'advance' | 'replace' | 'restore' }): void
             }
           }
-          // Finish any pending visit, then simulate a Turbo cache clone render + reset + forced revisit
-          document.dispatchEvent(new CustomEvent('turbo:load', { detail: { url: location.href } }))
-          const clone = document.body.cloneNode(true) as HTMLElement
-          document.dispatchEvent(new CustomEvent('turbo:before-render', { detail: { newBody: clone } }))
-          document.body.replaceWith(clone)
-          document.dispatchEvent(new CustomEvent('turbo:load', { detail: { url: location.href } }))
-          const beforeReset = visits
-          window.dispatchEvent(new Event(TURBO_RESET_EVENT))
-          expect(visits).toBe(beforeReset + 1)
-          document.dispatchEvent(new CustomEvent('turbo:load', { detail: { url: location.href } }))
-          const beforeForced = visits
-          window.dispatchEvent(new Event(TURBO_REVISIT_EVENT))
-          expect(visits).toBe(beforeForced + 1)
-          document.dispatchEvent(new CustomEvent('turbo:load', { detail: { url: location.href } }))
-        } finally {
-          window.removeEventListener(TURBO_TRANSLATING_EVENT, onTranslating)
-          ctrl.dispose()
-          uninstall()
-          if (hadTurbo) win.Turbo = prevTurbo
-          else delete win.Turbo
-        }
-      }),
+          const hadTurbo = 'Turbo' in win
+          const prevTurbo = win.Turbo
+          let visits = 0
+          win.Turbo = {
+            cache: { clear() {}, exemptPageFromCache() {} },
+            visit(u, opts) {
+              visits += 1
+              document.dispatchEvent(
+                new CustomEvent('turbo:visit', { detail: { url: u, action: opts?.action ?? 'advance' } }),
+              )
+            },
+          }
+          const uninstall = installTurboBridge(win)
+          const ctrl = createController({
+            bundle: TEST_BUNDLE,
+            settings: { ...mergeSettings({}), enabled: true },
+            customEntries: {},
+            isPathExcluded: () => false,
+            host: makeHost(),
+          })
+          const onTranslating = (e: Event) => {
+            if (ctrl.translator.active) e.preventDefault()
+          }
+          window.addEventListener(TURBO_TRANSLATING_EVENT, onTranslating)
+          try {
+            for (const ev of events) {
+              if (ev === 'before-render') {
+                document.dispatchEvent(new CustomEvent('turbo:before-render', { detail: { newBody: document.body } }))
+              } else if (ev === 'visit') {
+                document.dispatchEvent(
+                  new CustomEvent('turbo:visit', { detail: { url: location.href, action: 'advance' } }),
+                )
+              } else if (ev === 'load') {
+                document.dispatchEvent(new CustomEvent('turbo:load', { detail: { url: location.href } }))
+              } else {
+                window.dispatchEvent(new Event(TURBO_RESET_EVENT))
+              }
+            }
+            // Finish any pending visit, then simulate a Turbo cache clone render + reset + forced revisit
+            document.dispatchEvent(new CustomEvent('turbo:load', { detail: { url: location.href } }))
+            const clone = document.body.cloneNode(true) as HTMLElement
+            document.dispatchEvent(new CustomEvent('turbo:before-render', { detail: { newBody: clone } }))
+            document.body.replaceWith(clone)
+            document.dispatchEvent(new CustomEvent('turbo:load', { detail: { url: location.href } }))
+            const beforeReset = visits
+            window.dispatchEvent(new Event(TURBO_RESET_EVENT))
+            expect(visits).toBe(beforeReset + 1)
+            document.dispatchEvent(new CustomEvent('turbo:load', { detail: { url: location.href } }))
+            const beforeForced = visits
+            window.dispatchEvent(new Event(TURBO_REVISIT_EVENT))
+            expect(visits).toBe(beforeForced + 1)
+            document.dispatchEvent(new CustomEvent('turbo:load', { detail: { url: location.href } }))
+          } finally {
+            window.removeEventListener(TURBO_TRANSLATING_EVENT, onTranslating)
+            ctrl.dispose()
+            uninstall()
+            if (hadTurbo) win.Turbo = prevTurbo
+            else delete win.Turbo
+          }
+        },
+      ),
       { numRuns: Math.min(RUNS, 250) },
     )
 
@@ -889,10 +941,14 @@ describe('Historical Bug Property Suite (33 Cataloged Bug Classes)', { timeout: 
       host: makeHost(),
     })
     try {
-      document.dispatchEvent(new CustomEvent('turbo:visit', { detail: { url: 'https://github.com/vuejs/core/issues', action: 'advance' } }))
+      document.dispatchEvent(
+        new CustomEvent('turbo:visit', { detail: { url: 'https://github.com/vuejs/core/issues', action: 'advance' } }),
+      )
       history.replaceState(null, '', '/vuejs/core/pulls')
       staleCtrl.checkLocation()
-      document.dispatchEvent(new CustomEvent('turbo:visit', { detail: { url: 'https://github.com/vuejs/core/pulls', action: 'advance' } }))
+      document.dispatchEvent(
+        new CustomEvent('turbo:visit', { detail: { url: 'https://github.com/vuejs/core/pulls', action: 'advance' } }),
+      )
       document.body.innerHTML = '<button>Open</button>'
       document.dispatchEvent(new CustomEvent('turbo:load', { detail: { url: 'https://github.com/vuejs/core/pulls' } }))
       staleCtrl.translator.flush()
@@ -909,15 +965,11 @@ describe('Historical Bug Property Suite (33 Cataloged Bug Classes)', { timeout: 
 
   it('SHARED-SETTINGS-01: Glob escaping, idempotent mergeSettings, and safe custom entries JSON import', () => {
     fc.assert(
-      fc.property(
-        fc.constantFrom('/org+1/(test)', '/a.b/[c]', '/foo/*/bar'),
-        fc.boolean(),
-        (pattern, sub) => {
-          const literalSample = pattern.replace('*', 'seg') + (sub ? '/sub' : '')
-          expect(isPathExcluded(literalSample, [pattern])).toBe(true)
-          expect(isPathExcluded('/other/path', [pattern])).toBe(false)
-        },
-      ),
+      fc.property(fc.constantFrom('/org+1/(test)', '/a.b/[c]', '/foo/*/bar'), fc.boolean(), (pattern, sub) => {
+        const literalSample = pattern.replace('*', 'seg') + (sub ? '/sub' : '')
+        expect(isPathExcluded(literalSample, [pattern])).toBe(true)
+        expect(isPathExcluded('/other/path', [pattern])).toBe(false)
+      }),
       { numRuns: RUNS },
     )
     fc.assert(
@@ -938,23 +990,26 @@ describe('Historical Bug Property Suite (33 Cataloged Bug Classes)', { timeout: 
 
   it('WEB-INLINE-01 & WEB-BILINGUAL-01: Inline unit bijection & bilingual style/cleanup invariants', () => {
     fc.assert(
-      fc.property(fc.constantFrom('subtle', 'highlight', 'underline') as fc.Arbitrary<'subtle' | 'highlight' | 'underline'>, (variant) => {
-        document.body.innerHTML = '<p id="b">Hello <a href="#">world</a> and <strong>team</strong></p>'
-        const p = document.getElementById('b')!
-        const unit = inlineUnitFor(p.firstChild as Text, { isExcluded: () => false })!
-        expect(parseInlineResult('你好 <1>世界</1> 和 <2>团队</2>', unit)).toEqual(['你好 ', '世界', ' 和 ', '团队'])
-        expect(parseInlineResult('你好 <2>团队</2> 和 <1>世界</1>', unit)).toBeUndefined()
-        expect(parseInlineResult('你好 <1>世界</1> 和 团队', unit)).toBeUndefined()
-        expect(parseInlineResult('你好 <1>世界</1> <1>再</1> <2>团队</2>', unit)).toBeUndefined()
-        expect(parseInlineResult('你好 <1>世界</1> <3>多</3> <2>团队</2>', unit)).toBeUndefined()
-        expect(parseInlineResult('你好 <1>世界</2> 和 <2>团队</1>', unit)).toBeUndefined()
-        ensureBilingualStyle(p)
-        const line = attachBilingualBlock(p, '你好世界', variant)
-        expect(line).toBeDefined()
-        expect(document.querySelectorAll(`[${BILINGUAL_ATTR}="1"]`)).toHaveLength(1)
-        removeBilingualNode(line)
-        expect(document.querySelectorAll(`[${BILINGUAL_ATTR}="1"]`)).toHaveLength(0)
-      }),
+      fc.property(
+        fc.constantFrom('subtle', 'highlight', 'underline') as fc.Arbitrary<'subtle' | 'highlight' | 'underline'>,
+        (variant) => {
+          document.body.innerHTML = '<p id="b">Hello <a href="#">world</a> and <strong>team</strong></p>'
+          const p = document.getElementById('b')!
+          const unit = inlineUnitFor(p.firstChild as Text, { isExcluded: () => false })!
+          expect(parseInlineResult('你好 <1>世界</1> 和 <2>团队</2>', unit)).toEqual(['你好 ', '世界', ' 和 ', '团队'])
+          expect(parseInlineResult('你好 <2>团队</2> 和 <1>世界</1>', unit)).toBeUndefined()
+          expect(parseInlineResult('你好 <1>世界</1> 和 团队', unit)).toBeUndefined()
+          expect(parseInlineResult('你好 <1>世界</1> <1>再</1> <2>团队</2>', unit)).toBeUndefined()
+          expect(parseInlineResult('你好 <1>世界</1> <3>多</3> <2>团队</2>', unit)).toBeUndefined()
+          expect(parseInlineResult('你好 <1>世界</2> 和 <2>团队</1>', unit)).toBeUndefined()
+          ensureBilingualStyle(p)
+          const line = attachBilingualBlock(p, '你好世界', variant)
+          expect(line).toBeDefined()
+          expect(document.querySelectorAll(`[${BILINGUAL_ATTR}="1"]`)).toHaveLength(1)
+          removeBilingualNode(line)
+          expect(document.querySelectorAll(`[${BILINGUAL_ATTR}="1"]`)).toHaveLength(0)
+        },
+      ),
       { numRuns: RUNS },
     )
   })
@@ -1004,15 +1059,12 @@ describe('Historical Bug Property Suite (33 Cataloged Bug Classes)', { timeout: 
 
   it('WEB-HOTKEY-01 & WEB-BACKUP-01: Hotkey Plus-key round-trip, glossary TSV boundaries & partial backup safety', () => {
     fc.assert(
-      fc.property(
-        fc.constantFrom('Tab', 'Ctrl++', 'Ctrl+Shift+Space', 'Alt+T', 'F2'),
-        (hk) => {
-          const norm = normalizeHotkey(hk)
-          expect(norm).toBeDefined()
-          expect(parseHotkey(norm)).toBeDefined()
-          expect(formatHotkey(norm!, false)).toBe(norm)
-        },
-      ),
+      fc.property(fc.constantFrom('Tab', 'Ctrl++', 'Ctrl+Shift+Space', 'Alt+T', 'F2'), (hk) => {
+        const norm = normalizeHotkey(hk)
+        expect(norm).toBeDefined()
+        expect(parseHotkey(norm)).toBeDefined()
+        expect(formatHotkey(norm!, false)).toBe(norm)
+      }),
       { numRuns: RUNS },
     )
     fc.assert(

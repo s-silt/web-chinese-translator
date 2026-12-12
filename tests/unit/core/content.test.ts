@@ -1390,13 +1390,16 @@ describe('网站运行范围', () => {
     await flushTasks()
   }
 
-  it.each(TARGET_LANGUAGES.filter(target => target !== 'zh-CN' && target !== 'zh-TW'))('Chromium 目标为 %s 时不加载 GitHub 中文词典', async (target) => {
-    policy.targetLanguage = target
-    await start()
-    expect(locales.load).not.toHaveBeenCalled()
-    expect($('p').textContent).toBe('Issues')
-    expect(send({ type: 'gcn:get-status' })).toMatchObject({ active: false })
-  })
+  it.each(TARGET_LANGUAGES.filter((target) => target !== 'zh-CN' && target !== 'zh-TW'))(
+    'Chromium 目标为 %s 时不加载 GitHub 中文词典',
+    async (target) => {
+      policy.targetLanguage = target
+      await start()
+      expect(locales.load).not.toHaveBeenCalled()
+      expect($('p').textContent).toBe('Issues')
+      expect(send({ type: 'gcn:get-status' })).toMatchObject({ active: false })
+    },
+  )
 
   it('切换网页目标会还原 GitHub 中文；中文目标继续使用独立的繁体偏好', async () => {
     state.settings.language = 'zh-TW'
@@ -1415,7 +1418,12 @@ describe('网站运行范围', () => {
     const definition = await load()
     context = createContext()
     let release!: (bundle: LocaleBundle) => void
-    locales.load.mockImplementationOnce(() => new Promise(resolve => { release = resolve }))
+    locales.load.mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          release = resolve
+        }),
+    )
     const starting = definition.main(context as never)
     await flushTasks()
     expect(locales.load).toHaveBeenCalledTimes(1)
@@ -1468,9 +1476,12 @@ describe('网站运行范围', () => {
     await start()
     expect($('p').textContent).toBe('议题')
     let release!: (config: SiteScopePolicy) => void
-    policy.getConfig.mockImplementation(() => new Promise<SiteScopePolicy>((resolve) => {
-      release = resolve
-    }))
+    policy.getConfig.mockImplementation(
+      () =>
+        new Promise<SiteScopePolicy>((resolve) => {
+          release = resolve
+        }),
+    )
     pageshow(true)
     policy.watch?.(scopeConfig('include', []))
     expect($('p').textContent).toBe('Issues')
@@ -1489,9 +1500,12 @@ describe('网站运行范围', () => {
     expect(locales.load).not.toHaveBeenCalled()
     expect($('p').textContent).toBe('Issues')
     let release!: (bundle: LocaleBundle) => void
-    locales.load.mockImplementationOnce(() => new Promise((resolve) => {
-      release = resolve
-    }))
+    locales.load.mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          release = resolve
+        }),
+    )
     policy.watch?.(scopeConfig('all', []))
     await flushTasks()
     expect(locales.load).toHaveBeenCalledTimes(1)
@@ -1515,9 +1529,12 @@ describe('网站运行范围', () => {
     expect($('p').textContent).toBe('议题')
     const loads = locales.load.mock.calls.length
     let release!: (config: SiteScopePolicy) => void
-    policy.getConfig.mockImplementation(() => new Promise<SiteScopePolicy>((resolve) => {
-      release = resolve
-    }))
+    policy.getConfig.mockImplementation(
+      () =>
+        new Promise<SiteScopePolicy>((resolve) => {
+          release = resolve
+        }),
+    )
     pageshow(true)
     context?.invalidate()
     expect(policy.unwatch).toHaveBeenCalled()
@@ -1568,9 +1585,12 @@ describe('本页暂停', () => {
     let response: unknown
     let handled = false
     for (const listener of state.listeners) {
-      if (listener(message, from, (value) => {
-        response = value
-      }) === true) handled = true
+      if (
+        listener(message, from, (value) => {
+          response = value
+        }) === true
+      )
+        handled = true
     }
     return { handled, response }
   }
@@ -1594,9 +1614,12 @@ describe('本页暂停', () => {
 
   function holdLoads(): { release(): void } {
     const pending: Array<(bundle: LocaleBundle) => void> = []
-    locales.load.mockImplementation(() => new Promise((resolve) => {
-      pending.push(resolve)
-    }))
+    locales.load.mockImplementation(
+      () =>
+        new Promise((resolve) => {
+          pending.push(resolve)
+        }),
+    )
     return {
       release() {
         for (const resolve of pending.splice(0)) resolve(TEST_BUNDLE)

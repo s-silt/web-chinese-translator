@@ -1,12 +1,28 @@
 import { describe, expect, it } from 'vitest'
-import { DEFAULT_TRANSLATION_CONFIG, sanitizeTranslationConfig, transcriptionUrl } from '../../../src/translation/config'
+import {
+  DEFAULT_TRANSLATION_CONFIG,
+  sanitizeTranslationConfig,
+  transcriptionUrl,
+} from '../../../src/translation/config'
 import { exportConfigBackup, parseConfigBackup } from '../../../src/translation/config-backup'
-import { isContentTranslationMessage, isContentTranslationReply, isTranslationMessage, isTranslationReply } from '../../../src/translation/messages'
+import {
+  isContentTranslationMessage,
+  isContentTranslationReply,
+  isTranslationMessage,
+  isTranslationReply,
+} from '../../../src/translation/messages'
 
 describe('视频字幕设置与音频协议', () => {
   it('媒体命令严格校验目标、开关意图与纪要回复', () => {
     const url = 'https://x.com/i/spaces/room'
-    const toggle = { type: 'wt:media-action', tabId: 8, url, documentId: 'room-document', action: 'toggle', enabled: true } as const
+    const toggle = {
+      type: 'wt:media-action',
+      tabId: 8,
+      url,
+      documentId: 'room-document',
+      action: 'toggle',
+      enabled: true,
+    } as const
     expect(isTranslationMessage(toggle)).toBe(true)
     for (const patch of [{ enabled: 1 }, { tabId: -1 }, { extra: true }, { action: 'export' }, { url: 'file:///x' }])
       expect(isTranslationMessage({ ...toggle, ...patch })).toBe(false)
@@ -47,7 +63,12 @@ describe('视频字幕设置与音频协议', () => {
   })
 
   it('启动需要明确标签页和 HTTP(S) 地址，内容消息只接受有界文本', () => {
-    const request = { type: 'wt:video-audio', action: 'start', tabId: 7, url: 'https://meet.google.com/sample' } as const
+    const request = {
+      type: 'wt:video-audio',
+      action: 'start',
+      tabId: 7,
+      url: 'https://meet.google.com/sample',
+    } as const
     expect(isTranslationMessage(request)).toBe(true)
     expect(isTranslationMessage({ ...request, tabId: -1 })).toBe(false)
     expect(isTranslationMessage({ ...request, url: undefined })).toBe(false)

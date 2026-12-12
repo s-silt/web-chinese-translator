@@ -42,9 +42,10 @@ export function layoutCaptionLinesWithWeight(
   const clusters = Array.from(graphemes.segment(normalized))
   const spaces = clusters.reduce((count, { segment }) => count + Number(segment === ' '), 0)
   const units = metric === 'CPS' ? clusters.length - spaces : spaces + 1
-  const rate = durationMs !== undefined && Number.isFinite(durationMs) && durationMs > 0
-    ? units * (metric === 'CPS' ? 1000 : 60_000) / durationMs
-    : 0
+  const rate =
+    durationMs !== undefined && Number.isFinite(durationMs) && durationMs > 0
+      ? (units * (metric === 'CPS' ? 1000 : 60_000)) / durationMs
+      : 0
   const result: CaptionLayout = { lines: [normalized], units, rate, metric }
   if (clusters.length <= limit) return result
 
@@ -67,8 +68,11 @@ export function layoutCaptionLinesWithWeight(
     const overflow = Math.max(0, leftWidth - limit) + Math.max(0, rightWidth - limit)
     const punctuationCost = sentenceEnd.test(previous) ? 0 : clauseEnd.test(previous) ? 30 : 120
     const strandedPunctuation = opener.test(previous) || closer.test(clusters[rightStart]!.segment)
-    const score = 1000 * overflow + balanceWeight * Math.abs(leftWidth - rightWidth)
-      + punctuationCost + (strandedPunctuation ? 500 : 0)
+    const score =
+      1000 * overflow +
+      balanceWeight * Math.abs(leftWidth - rightWidth) +
+      punctuationCost +
+      (strandedPunctuation ? 500 : 0)
     if (score < bestScore) {
       bestScore = score
       bestOffset = index
@@ -79,7 +83,12 @@ export function layoutCaptionLinesWithWeight(
 }
 
 export function layoutCaptionLines(text: string, language: string, durationMs?: number): CaptionLayout {
-  return layoutCaptionLinesWithWeight(text, language, durationMs, CAPTION_STYLE_MODEL.familyWeights[captionBalanceFamily(language)])
+  return layoutCaptionLinesWithWeight(
+    text,
+    language,
+    durationMs,
+    CAPTION_STYLE_MODEL.familyWeights[captionBalanceFamily(language)],
+  )
 }
 
 export function captionBalanceFamily(language: string) {

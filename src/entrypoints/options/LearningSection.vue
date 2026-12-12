@@ -2,22 +2,47 @@
   <section class="section" aria-labelledby="wt-learning-title" data-test="wt-learning">
     <h2 id="wt-learning-title" class="section-title">{{ t('wtLearnSection') }}</h2>
     <div class="ui-panel">
-      <UiSwitch :checked="learning.mask" :label="t('wtLearnMask')" :disabled="!ready" data-test="wt-learn-mask" @change="patch({ mask: $event })" />
+      <UiSwitch
+        :checked="learning.mask"
+        :label="t('wtLearnMask')"
+        :disabled="!ready"
+        data-test="wt-learn-mask"
+        @change="patch({ mask: $event })"
+      />
       <p class="ui-hint">{{ t('wtLearnMaskHint') }}</p>
     </div>
     <div class="ui-panel">
       <label class="wt-field">
         <span id="wt-learn-gloss-label" class="ui-label">{{ t('wtLearnGloss') }}</span>
-        <UiSelect :model-value="learning.gloss" :options="glossOptions" :disabled="!ready" aria-labelledby="wt-learn-gloss-label" data-test="wt-learn-gloss" @update:model-value="isGlossLevel($event) && patch({ gloss: $event })" />
+        <UiSelect
+          :model-value="learning.gloss"
+          :options="glossOptions"
+          :disabled="!ready"
+          aria-labelledby="wt-learn-gloss-label"
+          data-test="wt-learn-gloss"
+          @update:model-value="isGlossLevel($event) && patch({ gloss: $event })"
+        />
       </label>
       <p class="ui-hint">{{ t('wtLearnGlossHint') }}</p>
     </div>
     <div class="ui-panel">
-      <UiSwitch :checked="learning.coach" :label="t('wtLearnCoach')" :disabled="!ready" data-test="wt-learn-coach" @change="patch({ coach: $event })" />
+      <UiSwitch
+        :checked="learning.coach"
+        :label="t('wtLearnCoach')"
+        :disabled="!ready"
+        data-test="wt-learn-coach"
+        @change="patch({ coach: $event })"
+      />
       <p class="ui-hint">{{ t('wtLearnCoachHint') }}</p>
     </div>
     <div class="ui-panel">
-      <UiSwitch :checked="learning.vaultHighlight" :label="t('wtLearnVaultHighlight')" :disabled="!ready" data-test="wt-learn-vault" @change="patch({ vaultHighlight: $event })" />
+      <UiSwitch
+        :checked="learning.vaultHighlight"
+        :label="t('wtLearnVaultHighlight')"
+        :disabled="!ready"
+        data-test="wt-learn-vault"
+        @change="patch({ vaultHighlight: $event })"
+      />
       <p class="ui-hint">{{ t('wtLearnVaultHint') }}</p>
     </div>
 
@@ -31,19 +56,40 @@
           <div class="wt-vault-main">
             <strong dir="ltr">{{ host }}</strong>
             <span class="ui-hint">
-              {{ [pair.reading ? CATALOG[pair.reading].autonym : '', pair.input ? `→ ${CATALOG[pair.input].autonym}` : ''].filter(Boolean).join(' · ') }}
+              {{
+                [
+                  pair.reading ? CATALOG[pair.reading].autonym : '',
+                  pair.input ? `→ ${CATALOG[pair.input].autonym}` : '',
+                ]
+                  .filter(Boolean)
+                  .join(' · ')
+              }}
             </span>
           </div>
-          <UiButton size="sm" variant="danger" :aria-label="t('wtVaultDelete', { term: host })" data-test="wt-site-lang-delete" @click="removeSite(host)">✕</UiButton>
+          <UiButton
+            size="sm"
+            variant="danger"
+            :aria-label="t('wtVaultDelete', { term: host })"
+            data-test="wt-site-lang-delete"
+            @click="removeSite(host)"
+            >✕</UiButton
+          >
         </li>
       </ul>
     </div>
 
     <div class="ui-group">
-      <h3 class="ui-subtitle">{{ t('wtVaultTitle') }} · <span data-test="wt-vault-count">{{ t('wtVaultCount', { count: entries.length }) }}</span></h3>
+      <h3 class="ui-subtitle">
+        {{ t('wtVaultTitle') }} ·
+        <span data-test="wt-vault-count">{{ t('wtVaultCount', { count: entries.length }) }}</span>
+      </h3>
       <div class="wt-vault-actions">
-        <UiButton size="sm" :disabled="entries.length === 0" data-test="wt-vault-export-anki" @click="exportAnki">{{ t('wtVaultExportAnki') }}</UiButton>
-        <UiButton size="sm" :disabled="entries.length === 0" data-test="wt-vault-export-md" @click="exportMd">{{ t('wtVaultExportMarkdown') }}</UiButton>
+        <UiButton size="sm" :disabled="entries.length === 0" data-test="wt-vault-export-anki" @click="exportAnki">{{
+          t('wtVaultExportAnki')
+        }}</UiButton>
+        <UiButton size="sm" :disabled="entries.length === 0" data-test="wt-vault-export-md" @click="exportMd">{{
+          t('wtVaultExportMarkdown')
+        }}</UiButton>
       </div>
       <p v-if="entries.length === 0" class="ui-hint" data-test="wt-vault-empty">{{ t('wtVaultEmpty') }}</p>
       <ul v-else class="ui-list wt-vault-list" data-test="wt-vault-list">
@@ -53,7 +99,14 @@
             <p v-if="e.context" class="ui-hint" dir="auto">{{ e.context }}</p>
             <p class="ui-hint">{{ e.title || e.url }} · {{ t('wtVaultEncounters', { count: e.encounters }) }}</p>
           </div>
-          <UiButton size="sm" variant="danger" :aria-label="t('wtVaultDelete', { term: e.term })" data-test="wt-vault-delete" @click="remove(e.key)">✕</UiButton>
+          <UiButton
+            size="sm"
+            variant="danger"
+            :aria-label="t('wtVaultDelete', { term: e.term })"
+            data-test="wt-vault-delete"
+            @click="remove(e.key)"
+            >✕</UiButton
+          >
         </li>
       </ul>
     </div>
@@ -123,8 +176,10 @@ async function clearSites(): Promise<void> {
 }
 
 const stamp = (): string => new Date().toISOString().slice(0, 10)
-const exportAnki = (): void => downloadText(`vocab-${stamp()}.tsv`, exportAnkiTsv(entries.value), 'text/tab-separated-values')
-const exportMd = (): void => downloadText(`vocab-${stamp()}.md`, exportMarkdown(entries.value, t('wtVaultHeading')), 'text/markdown')
+const exportAnki = (): void =>
+  downloadText(`vocab-${stamp()}.tsv`, exportAnkiTsv(entries.value), 'text/tab-separated-values')
+const exportMd = (): void =>
+  downloadText(`vocab-${stamp()}.md`, exportMarkdown(entries.value, t('wtVaultHeading')), 'text/markdown')
 
 let unwatch: (() => void) | undefined
 let unwatchPrefs: (() => void) | undefined
@@ -154,8 +209,23 @@ onBeforeUnmount(() => {
 </script>
 
 <style scoped>
-.wt-vault-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 8px; }
-.wt-vault-list { max-height: 420px; overflow-y: auto; }
-.wt-vault-row { align-items: flex-start; gap: 8px; }
-.wt-vault-main { min-width: 0; flex: 1; overflow-wrap: anywhere; }
+.wt-vault-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 8px;
+}
+.wt-vault-list {
+  max-height: 420px;
+  overflow-y: auto;
+}
+.wt-vault-row {
+  align-items: flex-start;
+  gap: 8px;
+}
+.wt-vault-main {
+  min-width: 0;
+  flex: 1;
+  overflow-wrap: anywhere;
+}
 </style>

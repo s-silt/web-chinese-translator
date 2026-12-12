@@ -233,7 +233,10 @@ async function visit(browser: Browser, task: Task, keys: boolean): Promise<{ res
         result.actions.push(...data.actions)
       }
       result.outcome = result.actions.some((a) => a.outcome === 'opened')
-        ? 'opened' : result.actions.some((a) => a.outcome === 'visible on arrival') ? 'visible on arrival' : 'no observed overlay'
+        ? 'opened'
+        : result.actions.some((a) => a.outcome === 'visible on arrival')
+          ? 'visible on arrival'
+          : 'no observed overlay'
     }
   } catch (error) {
     result.outcome = error instanceof Error ? error.name : 'page error'

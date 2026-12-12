@@ -6,10 +6,7 @@ import type { ModelSnapshot } from '../../../src/translation/model-state'
 import { requestOptionsKey } from '../../../src/translation/request-options'
 import { clearTranslationCache, requestTranslation } from '../../../src/translation/queue'
 import * as scheduler from '../../../src/translation/scheduler'
-import {
-  CACHE_TTL_MS,
-  type PersistentCacheScope,
-} from '../../../src/translation/persistent-cache'
+import { CACHE_TTL_MS, type PersistentCacheScope } from '../../../src/translation/persistent-cache'
 import * as persistentCache from '../../../src/translation/persistent-cache'
 
 const DB = 'web-translator-cache'
@@ -49,7 +46,10 @@ function deleteDb(): Promise<void> {
   })
 }
 
-async function withRawStore<T>(mode: IDBTransactionMode, run: (store: IDBObjectStore) => IDBRequest<T> | void): Promise<T | undefined> {
+async function withRawStore<T>(
+  mode: IDBTransactionMode,
+  run: (store: IDBObjectStore) => IDBRequest<T> | void,
+): Promise<T | undefined> {
   const db = await new Promise<IDBDatabase>((resolve, reject) => {
     const request = indexedDB.open(DB)
     request.onsuccess = () => {
@@ -129,12 +129,16 @@ describe('持久译文缓存', () => {
     expect(await lookup({ ...context })).toBe('容器组')
     expect(await lookup({ ...context, recentPages: [] })).toBeUndefined()
     expect(await lookup({ ...context, currentPage: { ...page, title: 'Whales' } })).toBeUndefined()
-    expect(await lookup({ ...context, recentPages: [{ site: 'b.example', title: 'Whales', heading: '' }] })).toBeUndefined()
+    expect(
+      await lookup({ ...context, recentPages: [{ site: 'b.example', title: 'Whales', heading: '' }] }),
+    ).toBeUndefined()
   })
 
   it('不同站点不共用译文，近期线索里的站点不算当前站点', async () => {
     const cache = await restartWorker()
-    await cache.writePersistentTranslations({ ...scope, context: { currentPage: page, recentPages: [] } }, [['pod', '容器组']])
+    await cache.writePersistentTranslations({ ...scope, context: { currentPage: page, recentPages: [] } }, [
+      ['pod', '容器组'],
+    ])
     const other = {
       currentPage: { ...page, site: 'b.example' },
       recentPages: [page],
@@ -169,13 +173,17 @@ describe('持久译文缓存', () => {
     )
     expect((await cache.readPersistentTranslations(scope, ['Match "a b"'])).size).toBe(0)
     await cache.writePersistentTranslations(scope, [['Match "a b"', '正确译文']])
-    expect((await cache.readPersistentTranslations(scope, ['Match "a b"'])).get('Match "a b"')?.translation).toBe('正确译文')
+    expect((await cache.readPersistentTranslations(scope, ['Match "a b"'])).get('Match "a b"')?.translation).toBe(
+      '正确译文',
+    )
   })
 
   it('磁盘上只有哈希键和译文，没有原文和语境', async () => {
     const cache = await restartWorker()
     const secret = 'SECRET-SOURCE-TEXT'
-    await cache.writePersistentTranslations({ ...scope, context: { currentPage: page, recentPages: [] } }, [[secret, '译文']])
+    await cache.writePersistentTranslations({ ...scope, context: { currentPage: page, recentPages: [] } }, [
+      [secret, '译文'],
+    ])
     const { keys, values } = await rawRecords()
     expect(keys).toHaveLength(1)
     expect(keys[0]).toMatch(/^[0-9a-f]{64}$/)
@@ -309,8 +317,14 @@ describe('淘汰', () => {
       req.onsuccess = () => {
         const db = req.result
         const tx = db.transaction(STORE, 'readwrite')
-        tx.objectStore(STORE).put({ translation: '过期旧条目', createdAt: NOW, usedAt: NOW + 29 * DAY_MS, bytes: 300 }, 'v1-expired')
-        tx.objectStore(STORE).put({ translation: '有效旧条目', createdAt: NOW + 20 * DAY_MS, usedAt: NOW + 20 * DAY_MS, bytes: 300 }, 'v1-live')
+        tx.objectStore(STORE).put(
+          { translation: '过期旧条目', createdAt: NOW, usedAt: NOW + 29 * DAY_MS, bytes: 300 },
+          'v1-expired',
+        )
+        tx.objectStore(STORE).put(
+          { translation: '有效旧条目', createdAt: NOW + 20 * DAY_MS, usedAt: NOW + 20 * DAY_MS, bytes: 300 },
+          'v1-live',
+        )
         tx.oncomplete = () => {
           db.close()
           resolve()
@@ -359,7 +373,9 @@ describe('淘汰', () => {
       })
       expect(() => lateDb!.transaction(STORE)).toThrow(expect.objectContaining({ name: 'InvalidStateError' }))
       expect(await nextUpgrade).toBe(true)
-      expect(await withRawStore('readonly', store => store.get('legacy'))).toMatchObject({ translation: '保留的译文' })
+      expect(await withRawStore('readonly', (store) => store.get('legacy'))).toMatchObject({
+        translation: '保留的译文',
+      })
     } finally {
       legacy.close()
       lateDb?.close()
@@ -421,7 +437,10 @@ describe('不可用时回退到仅内存', () => {
 describe('清除持久译文', () => {
   it('清空全部条目，之后读取未命中，新写入仍可用', async () => {
     const cache = await restartWorker()
-    await cache.writePersistentTranslations(scope, [['a', '甲'], ['b', '乙']])
+    await cache.writePersistentTranslations(scope, [
+      ['a', '甲'],
+      ['b', '乙'],
+    ])
     await cache.writePersistentTranslations({ ...scope, model: 'n' }, [['c', '丙']])
     expect((await rawRecords()).keys).toHaveLength(3)
     await expect(cache.clearPersistentTranslations()).resolves.toBe(true)
@@ -449,7 +468,10 @@ describe('清除持久译文', () => {
     let cleared: Promise<boolean> | undefined
     let finishTouch!: () => void
     let failTouch!: (error: Error) => void
-    const touchDone = new Promise<void>((resolve, reject) => { finishTouch = resolve; failTouch = reject })
+    const touchDone = new Promise<void>((resolve, reject) => {
+      finishTouch = resolve
+      failTouch = reject
+    })
     let touchTransaction: MockInstance<IDBDatabase['transaction']> | undefined
     const open = vi.spyOn(indexedDB, 'open').mockImplementation((...args) => {
       opens += 1
@@ -552,7 +574,10 @@ describe('队列的两级缓存', () => {
       clearTranslationCache()
       fetcher.mockImplementationOnce(async () => reply(['向导']))
       const otherSite = { ...english, currentPage: { ...english.currentPage, site: 'b.example' } }
-      expect(await requestTranslation(snapshot, 'auto', ['Guide'], allow, otherSite)).toEqual({ ok: true, texts: ['向导'] })
+      expect(await requestTranslation(snapshot, 'auto', ['Guide'], allow, otherSite)).toEqual({
+        ok: true,
+        texts: ['向导'],
+      })
       expect(fetcher).toHaveBeenCalledTimes(2)
       await storedCount(2)
 
@@ -668,7 +693,6 @@ describe('队列的两级缓存', () => {
       fetcher.mockRestore()
     }
   })
-
 
   const snapshot: ModelSnapshot = {
     config: {
@@ -808,7 +832,10 @@ describe('队列的两级缓存', () => {
         fetcher.mockClear()
         fetcher.mockImplementationOnce(async () => reply(['答复']))
         const otherSite = { ...english, currentPage: { ...english.currentPage, site: 'b.example' } }
-        expect(await requestTranslation(snapshot, 'auto', ['Reply'], allow, otherSite)).toEqual({ ok: true, texts: ['答复'] })
+        expect(await requestTranslation(snapshot, 'auto', ['Reply'], allow, otherSite)).toEqual({
+          ok: true,
+          texts: ['答复'],
+        })
         expect(fetcher).toHaveBeenCalledTimes(1)
         await storedCount(2)
       } finally {
@@ -827,7 +854,9 @@ describe('队列的两级缓存', () => {
           texts: ['乙'],
         })
         expect(fetcher).toHaveBeenCalledTimes(2)
-        expect(await requestTranslation(snapshot, 'selection', ['Reply'], allow, english, undefined, false)).toMatchObject({
+        expect(
+          await requestTranslation(snapshot, 'selection', ['Reply'], allow, english, undefined, false),
+        ).toMatchObject({
           texts: ['甲'],
           cachedChars: 5,
         })
@@ -922,7 +951,11 @@ describe('队列的两级缓存', () => {
     })
     const fetcher = vi.spyOn(globalThis, 'fetch').mockImplementationOnce(async () => reply(['甲']))
     expect(await requestTranslation(snapshot, 'auto', ['aa'], allow)).toEqual({ ok: true, texts: ['甲'] })
-    expect(await requestTranslation(snapshot, 'auto', ['aa'], allow)).toEqual({ ok: true, texts: ['甲'], cachedChars: 2 })
+    expect(await requestTranslation(snapshot, 'auto', ['aa'], allow)).toEqual({
+      ok: true,
+      texts: ['甲'],
+      cachedChars: 2,
+    })
     expect(fetcher).toHaveBeenCalledTimes(1)
   })
 
@@ -954,7 +987,10 @@ describe('队列的两级缓存', () => {
       await storedCount(1)
       now += CACHE_TTL_MS - 1000
       fetcher.mockImplementationOnce(async () => reply(['乙']))
-      expect(await requestTranslation(snapshot, 'auto', ['aa', 'bb'], allow)).toMatchObject({ texts: ['旧甲', '乙'], cachedChars: 2 })
+      expect(await requestTranslation(snapshot, 'auto', ['aa', 'bb'], allow)).toMatchObject({
+        texts: ['旧甲', '乙'],
+        cachedChars: 2,
+      })
       await storedCount(2)
       now += 2000
       fetcher.mockImplementationOnce(async () => reply(['新甲']))
@@ -983,7 +1019,10 @@ describe('队列的两级缓存', () => {
         return true
       }
       fetcher.mockImplementationOnce(async () => reply(['新']))
-      expect(await requestTranslation(snapshot, 'auto', [text], stillAllowed)).toMatchObject({ ok: true, texts: ['新'] })
+      expect(await requestTranslation(snapshot, 'auto', [text], stillAllowed)).toMatchObject({
+        ok: true,
+        texts: ['新'],
+      })
       expect(fetcher).toHaveBeenCalledTimes(1)
     } finally {
       fetcher.mockRestore()
@@ -1033,9 +1072,18 @@ describe('队列的两级缓存', () => {
   })
 
   it('补丁回归_自动模式同站跨子页复用站点级磁盘译文，不同站点与划词模式不串用', async () => {
-    const technical = { currentPage: { site: 'a.example', title: 'Kubernetes', heading: 'Pod networking' }, recentPages: [] }
-    const wildlife = { currentPage: { site: 'a.example', title: 'Whales', heading: 'Whale social groups' }, recentPages: [] }
-    const otherSite = { currentPage: { site: 'b.example', title: 'Whales', heading: 'Whale social groups' }, recentPages: [] }
+    const technical = {
+      currentPage: { site: 'a.example', title: 'Kubernetes', heading: 'Pod networking' },
+      recentPages: [],
+    }
+    const wildlife = {
+      currentPage: { site: 'a.example', title: 'Whales', heading: 'Whale social groups' },
+      recentPages: [],
+    }
+    const otherSite = {
+      currentPage: { site: 'b.example', title: 'Whales', heading: 'Whale social groups' },
+      recentPages: [],
+    }
     const fetcher = vi.spyOn(globalThis, 'fetch').mockImplementationOnce(async () => reply(['容器组']))
     try {
       await requestTranslation(snapshot, 'auto', ['pod'], allow, technical)
@@ -1054,17 +1102,25 @@ describe('队列的两级缓存', () => {
       // 不同站点不串用磁盘译文
       clearTranslationCache()
       fetcher.mockImplementationOnce(async () => reply(['鲸群']))
-      expect(await requestTranslation(snapshot, 'auto', ['pod'], allow, otherSite)).toEqual({ ok: true, texts: ['鲸群'] })
+      expect(await requestTranslation(snapshot, 'auto', ['pod'], allow, otherSite)).toEqual({
+        ok: true,
+        texts: ['鲸群'],
+      })
       expect(fetcher).toHaveBeenCalledTimes(1)
       await storedCount(2)
 
       // 划词模式仍按完整 title/heading 区分磁盘译文
       clearTranslationCache()
       fetcher.mockImplementationOnce(async () => reply(['豆荚']))
-      expect(await requestTranslation(snapshot, 'selection', ['pod'], allow, wildlife)).toEqual({ ok: true, texts: ['豆荚'] })
+      expect(await requestTranslation(snapshot, 'selection', ['pod'], allow, wildlife)).toEqual({
+        ok: true,
+        texts: ['豆荚'],
+      })
       expect(fetcher).toHaveBeenCalledTimes(2)
       await storedCount(3)
-    } finally { fetcher.mockRestore() }
+    } finally {
+      fetcher.mockRestore()
+    }
   })
 
   it('requestOptionsKey 参与持久层分桶，清空内存后相同高级配置仍命中持久层而变更后未命中', async () => {
@@ -1089,7 +1145,9 @@ describe('队列的两级缓存', () => {
     expect(keyA).toBe(keyASameOrder)
     await persistentCache.writePersistentTranslations({ ...scope, requestOptionsKey: keyA }, [['Hello', '你好']])
     await Promise.all(pendingWrites)
-    expect((await persistentCache.readPersistentTranslations({ ...scope, requestOptionsKey: keyB }, ['Hello'])).size).toBe(0)
+    expect(
+      (await persistentCache.readPersistentTranslations({ ...scope, requestOptionsKey: keyB }, ['Hello'])).size,
+    ).toBe(0)
     expect(
       (await persistentCache.readPersistentTranslations({ ...scope, requestOptionsKey: keyASameOrder }, ['Hello'])).get(
         'Hello',
@@ -1283,7 +1341,10 @@ describe('并发维护', () => {
     }
   }
 
-  async function seedLetters(cache: Awaited<ReturnType<typeof restartWorker>>, names: readonly string[]): Promise<void> {
+  async function seedLetters(
+    cache: Awaited<ReturnType<typeof restartWorker>>,
+    names: readonly string[],
+  ): Promise<void> {
     for (const name of names) {
       now += 1000
       await cache.writePersistentTranslations(scope, [[name, name]], small)

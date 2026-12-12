@@ -18,9 +18,15 @@ function browser(readyState: DocumentReadyState = 'complete') {
   let id = 0
   const frames = new Map<number, FrameRequestCallback>()
   const idles = new Map<number, IdleRequestCallback>()
-  vi.stubGlobal('requestAnimationFrame', (cb: FrameRequestCallback) => { frames.set(++id, cb); return id })
+  vi.stubGlobal('requestAnimationFrame', (cb: FrameRequestCallback) => {
+    frames.set(++id, cb)
+    return id
+  })
   vi.stubGlobal('cancelAnimationFrame', (n: number) => frames.delete(n))
-  vi.stubGlobal('requestIdleCallback', (cb: IdleRequestCallback) => { idles.set(++id, cb); return id })
+  vi.stubGlobal('requestIdleCallback', (cb: IdleRequestCallback) => {
+    idles.set(++id, cb)
+    return id
+  })
   vi.stubGlobal('cancelIdleCallback', (n: number) => idles.delete(n))
   function paint() {
     const pending = Array.from(frames.values())
@@ -29,13 +35,20 @@ function browser(readyState: DocumentReadyState = 'complete') {
   }
   return {
     renderIdle() {
-      paint(); paint()
+      paint()
+      paint()
       const pending = Array.from(idles.values())
       idles.clear()
       for (const cb of pending) cb({ didTimeout: false, timeRemaining: () => 50 })
     },
-    load() { readyState = 'complete'; window.dispatchEvent(new Event('load')) },
-    parse() { readyState = 'interactive'; document.dispatchEvent(new Event('DOMContentLoaded')) },
+    load() {
+      readyState = 'complete'
+      window.dispatchEvent(new Event('load'))
+    },
+    parse() {
+      readyState = 'interactive'
+      document.dispatchEvent(new Event('DOMContentLoaded'))
+    },
     frameCount: () => frames.size + idles.size,
   }
 }
@@ -69,10 +82,10 @@ it('translates a scripted article synchronously, including title, without waitin
   expect(button.title).toBe('Settings')
 })
 
-it.each([false, true])('uses the ordinary document walk to translate a rootless article (script=%s)', scripted => {
+it.each([false, true])('uses the ordinary document walk to translate a rootless article (script=%s)', (scripted) => {
   const page = browser()
-  document.body.innerHTML = '<article><button title="Settings">Settings</button></article>' +
-    (scripted ? '<script>void 0</script>' : '')
+  document.body.innerHTML =
+    '<article><button title="Settings">Settings</button></article>' + (scripted ? '<script>void 0</script>' : '')
   const button = document.querySelector('button')!
   const original = button.firstChild!
   const scripts = vi.spyOn(document, 'scripts', 'get')
@@ -90,90 +103,103 @@ it.each([false, true])('uses the ordinary document walk to translate a rootless 
   expect(button.textContent).toBe('Settings')
 })
 
-it.each(['application/json', 'module'])('validates a merged descendant island before any source write (bottom script type=%s)', type => {
-  const page = browser()
-  document.body.innerHTML = '<div class="hint">Press <span id="payments" data-reactroot>Settings</span></div>' +
-    '<button title="Settings">Settings</button><aside contenteditable><script type="' + type + '"></script></aside>'
-  const hint = document.querySelector('.hint')!
-  const island = document.querySelector('#payments')!
-  const original = island.firstChild as Text
-  const observer = new MutationObserver(() => {})
-  observer.observe(island, { subtree: true, childList: true, characterData: true, attributes: true })
-  cleanups.push(() => observer.disconnect())
-  const matcher = testMatcher({}, [['common', { static: { 'Press Settings': '按设置', Settings: '设置' }, mergeText: ['.hint'] }]])
-  const tr = createTranslator({ host: window, matcher })
-  cleanups.push(() => tr.stop())
-  tr.start()
-  expect(document.querySelector('button')!.title).toBe('设置')
-  if (type === 'module') {
-    expect(observer.takeRecords()).toHaveLength(0)
-    expect(original.data).toBe('Settings')
+it.each(['application/json', 'module'])(
+  'validates a merged descendant island before any source write (bottom script type=%s)',
+  (type) => {
+    const page = browser()
+    document.body.innerHTML =
+      '<div class="hint">Press <span id="payments" data-reactroot>Settings</span></div>' +
+      '<button title="Settings">Settings</button><aside contenteditable><script type="' +
+      type +
+      '"></script></aside>'
+    const hint = document.querySelector('.hint')!
+    const island = document.querySelector('#payments')!
+    const original = island.firstChild as Text
+    const observer = new MutationObserver(() => {})
+    observer.observe(island, { subtree: true, childList: true, characterData: true, attributes: true })
+    cleanups.push(() => observer.disconnect())
+    const matcher = testMatcher({}, [
+      ['common', { static: { 'Press Settings': '按设置', Settings: '设置' }, mergeText: ['.hint'] }],
+    ])
+    const tr = createTranslator({ host: window, matcher })
+    cleanups.push(() => tr.stop())
+    tr.start()
+    expect(document.querySelector('button')!.title).toBe('设置')
+    if (type === 'module') {
+      expect(observer.takeRecords()).toHaveLength(0)
+      expect(original.data).toBe('Settings')
+      expect(hint.textContent).toBe('Press Settings')
+      page.renderIdle()
+      vi.advanceTimersByTime(STARTUP_QUIET_MS + 200)
+      page.renderIdle()
+    } else {
+      expect(page.frameCount()).toBe(0)
+    }
+    expect(hint.textContent).toBe('按设置')
+    expect(island.firstChild).toBe(original)
+    tr.stop()
     expect(hint.textContent).toBe('Press Settings')
-    page.renderIdle()
-    vi.advanceTimersByTime(STARTUP_QUIET_MS + 200)
-    page.renderIdle()
-  } else {
-    expect(page.frameCount()).toBe(0)
-  }
-  expect(hint.textContent).toBe('按设置')
-  expect(island.firstChild).toBe(original)
-  tr.stop()
-  expect(hint.textContent).toBe('Press Settings')
-  expect(island.firstChild).toBe(original)
-})
+    expect(island.firstChild).toBe(original)
+  },
+)
 
 it('finds independently declared render roots with arbitrary IDs and leaves a nested editor alone', () => {
   const page = browser()
-  document.body.innerHTML = '<article><p>Close</p><main id="payments" data-reactroot><button title="Settings">Settings</button></main>' +
+  document.body.innerHTML =
+    '<article><p>Close</p><main id="payments" data-reactroot><button title="Settings">Settings</button></main>' +
     '<section id="profile" data-v-app><button title="Settings">Settings</button></section>' +
     '<div contenteditable><div data-reactroot><button>Settings</button></div></div></article><script>void 0</script>'
   const buttons = Array.from(document.querySelectorAll('button'))
-  const original = buttons.map(el => el.firstChild)
+  const original = buttons.map((el) => el.firstChild)
   const tr = core()
   expect(document.querySelector('p')!.textContent).toBe('关闭')
-  expect(buttons.map(el => el.textContent)).toEqual(['Settings', 'Settings', 'Settings'])
+  expect(buttons.map((el) => el.textContent)).toEqual(['Settings', 'Settings', 'Settings'])
   page.renderIdle()
   vi.advanceTimersByTime(STARTUP_QUIET_MS + 200)
   page.renderIdle()
-  expect(buttons.map(el => el.title)).toEqual(['设置', '设置', ''])
-  expect(buttons.map(el => el.textContent)).toEqual(['设置', '设置', 'Settings'])
+  expect(buttons.map((el) => el.title)).toEqual(['设置', '设置', ''])
+  expect(buttons.map((el) => el.textContent)).toEqual(['设置', '设置', 'Settings'])
   tr.stop()
-  expect(buttons.map(el => el.firstChild)).toEqual(original)
-  expect(buttons.map(el => el.textContent)).toEqual(['Settings', 'Settings', 'Settings'])
+  expect(buttons.map((el) => el.firstChild)).toEqual(original)
+  expect(buttons.map((el) => el.textContent)).toEqual(['Settings', 'Settings', 'Settings'])
 })
 
-it.each(['id', 'data-reactroot', 'data-v-app'])('discovers a parser-time %s declaration without rescanning the document for log text', name => {
-  const page = browser('loading')
-  document.body.innerHTML = '<article><span>0</span><main><button title="x">x</button></main></article>'
-  const tr = core()
-  const queries = vi.spyOn(document, 'querySelectorAll')
-  const log = document.querySelector('span')!.firstChild as Text
-  for (let i = 1; i <= 8; i++) {
-    log.data = String(i)
+it.each(['id', 'data-reactroot', 'data-v-app'])(
+  'discovers a parser-time %s declaration without rescanning the document for log text',
+  (name) => {
+    const page = browser('loading')
+    document.body.innerHTML = '<article><span>0</span><main><button title="x">x</button></main></article>'
+    const tr = core()
+    const queries = vi.spyOn(document, 'querySelectorAll')
+    const log = document.querySelector('span')!.firstChild as Text
+    for (let i = 1; i <= 8; i++) {
+      log.data = String(i)
+      tr.flush()
+    }
+    expect(queries.mock.calls.filter(([selector]) => selector.includes('data-reactroot'))).toHaveLength(0)
+    const island = document.querySelector('main')!
+    island.setAttribute(name, name === 'id' ? 'app' : '')
     tr.flush()
-  }
-  expect(queries.mock.calls.filter(([selector]) => selector.includes('data-reactroot'))).toHaveLength(0)
-  const island = document.querySelector('main')!
-  island.setAttribute(name, name === 'id' ? 'app' : '')
-  tr.flush()
-  const button = island.querySelector('button')!
-  const original = button.firstChild as Text
-  original.data = 'Settings'
-  button.title = 'Settings'
-  tr.flush()
-  expect(original.data).toBe('Settings')
-  expect(button.title).toBe('Settings')
-  page.parse()
-  expect(button.firstChild).toBe(original)
-  expect(original.data).toBe('设置')
-  expect(button.title).toBe('设置')
-  tr.stop()
-  expect(original.data).toBe('Settings')
-})
+    const button = island.querySelector('button')!
+    const original = button.firstChild as Text
+    original.data = 'Settings'
+    button.title = 'Settings'
+    tr.flush()
+    expect(original.data).toBe('Settings')
+    expect(button.title).toBe('Settings')
+    page.parse()
+    expect(button.firstChild).toBe(original)
+    expect(original.data).toBe('设置')
+    expect(button.title).toBe('设置')
+    tr.stop()
+    expect(original.data).toBe('Settings')
+  },
+)
 
 it('keeps source identities through startup, translates a new dialog in the mutation batch, and releases a quiet ordinary shell', () => {
   const page = browser()
-  document.body.innerHTML = '<div id="root"><button title="Settings">Settings</button><div contenteditable>Settings</div></div>' +
+  document.body.innerHTML =
+    '<div id="root"><button title="Settings">Settings</button><div contenteditable>Settings</div></div>' +
     '<button id="sibling">Close</button><script>void 0</script>'
   const root = document.querySelector('#root')!
   const button = root.querySelector('button')!
@@ -218,7 +244,8 @@ it('waits for a pending external async bootstrap and cancels deferred writes aft
 
 it('translates a static control within five seconds despite continuous updates in its unclaimed app container', () => {
   const page = browser()
-  document.body.innerHTML = '<main id="root"><button title="Settings">Settings</button><span>0</span></main><script>void 0</script>'
+  document.body.innerHTML =
+    '<main id="root"><button title="Settings">Settings</button><span>0</span></main><script>void 0</script>'
   const button = document.querySelector('button')!
   const original = button.firstChild!
   const log = document.querySelector('span')!.firstChild as Text
@@ -240,46 +267,53 @@ it('translates a static control within five seconds despite continuous updates i
   expect(button.textContent).toBe('Settings')
 })
 
-it.each([true, false])('preserves a streamed mount shell when its bottom-of-page bootstrap has not arrived (script=%s)', withScript => {
-  const page = browser('loading')
-  // The content script already observes the document. These are separate parser chunks and
-  // separate observer deliveries; the first chunk contains no script at all.
-  const tr = core()
-  document.body.insertAdjacentHTML('beforeend', '<p>Close</p><main id="root"><button title="Settings">Settings</button></main>')
-  const button = document.querySelector('button')!
-  const original = button.firstChild!
-  tr.flush()
-  expect(document.querySelector('p')!.textContent).toBe('关闭')
-  expect(button.textContent).toBe('Settings')
-  expect(button.title).toBe('Settings')
-  if (withScript) {
-    document.body.insertAdjacentHTML('beforeend', '<script defer src="/entry.js"></script>')
-    const script = document.body.querySelector('script')!
-    script.async = false
-  }
-  tr.flush()
-  expect(button.firstChild).toBe(original)
-  expect(button.textContent).toBe('Settings')
-  if (withScript) document.body.querySelector('script')!.dispatchEvent(new Event('load'))
-  page.parse()
-  if (withScript) {
+it.each([true, false])(
+  'preserves a streamed mount shell when its bottom-of-page bootstrap has not arrived (script=%s)',
+  (withScript) => {
+    const page = browser('loading')
+    // The content script already observes the document. These are separate parser chunks and
+    // separate observer deliveries; the first chunk contains no script at all.
+    const tr = core()
+    document.body.insertAdjacentHTML(
+      'beforeend',
+      '<p>Close</p><main id="root"><button title="Settings">Settings</button></main>',
+    )
+    const button = document.querySelector('button')!
+    const original = button.firstChild!
+    tr.flush()
+    expect(document.querySelector('p')!.textContent).toBe('关闭')
     expect(button.textContent).toBe('Settings')
-    page.renderIdle()
-    vi.advanceTimersByTime(STARTUP_QUIET_MS + 200)
-    page.renderIdle()
-  } else {
-    expect(page.frameCount()).toBe(0)
-  }
-  expect(button.textContent).toBe('设置')
-  expect(button.title).toBe('设置')
-  tr.stop()
-  expect(button.firstChild).toBe(original)
-  expect(button.textContent).toBe('Settings')
-})
+    expect(button.title).toBe('Settings')
+    if (withScript) {
+      document.body.insertAdjacentHTML('beforeend', '<script defer src="/entry.js"></script>')
+      const script = document.body.querySelector('script')!
+      script.async = false
+    }
+    tr.flush()
+    expect(button.firstChild).toBe(original)
+    expect(button.textContent).toBe('Settings')
+    if (withScript) document.body.querySelector('script')!.dispatchEvent(new Event('load'))
+    page.parse()
+    if (withScript) {
+      expect(button.textContent).toBe('Settings')
+      page.renderIdle()
+      vi.advanceTimersByTime(STARTUP_QUIET_MS + 200)
+      page.renderIdle()
+    } else {
+      expect(page.frameCount()).toBe(0)
+    }
+    expect(button.textContent).toBe('设置')
+    expect(button.title).toBe('设置')
+    tr.stop()
+    expect(button.firstChild).toBe(original)
+    expect(button.textContent).toBe('Settings')
+  },
+)
 
 it('preserves a positively pending renderer past the fallback and reads only the current fiber', () => {
   const page = browser()
-  document.body.innerHTML = '<main id="app"><!--$--><button>Settings</button><!--/$--></main><p>Close</p><script>void 0</script>'
+  document.body.innerHTML =
+    '<main id="app"><!--$--><button>Settings</button><!--/$--></main><p>Close</p><script>void 0</script>'
   const app = document.querySelector('main')!
   const marker = app.firstChild!
   const button = app.querySelector('button')!
@@ -290,7 +324,11 @@ it('preserves a positively pending renderer past the fallback and reads only the
   root.current = fiber
   Object.defineProperty(app, '__reactContainer$unit', { value: fiber })
   const stale = { return: { stateNode: root, return: null }, memoizedState: null }
-  const suspense = { return: fiber, memoizedState: { dehydrated: marker } as { dehydrated: Node } | null, alternate: stale }
+  const suspense = {
+    return: fiber,
+    memoizedState: { dehydrated: marker } as { dehydrated: Node } | null,
+    alternate: stale,
+  }
   Object.defineProperty(marker, '__reactFiber$unit', { value: suspense })
   cleanups.push(installTurboBridge(window))
   const tr = core()
@@ -327,32 +365,43 @@ it('routes DOMContentLoaded-time writes through the same hydration boundary befo
 })
 
 // The first ordinary generic walker is a timer. The mutation observer and overlay may run first.
-it.each(['module', 'application/json'])('remembers startup eligibility if a bottom script disappears before the generic scan (%s)', async type => {
-  browser()
-  document.body.innerHTML = '<main id="payments" data-reactroot><button title="Settings">Settings</button></main>' +
-    '<script type="' + type + '"></script>'
-  const root = document.querySelector('main')!
-  const button = root.querySelector('button')!
-  const original = button.firstChild
-  const words: Record<string, string> = { Settings: '设置', Close: '关闭' }
-  const engine = createDomEngine({
-    targetLanguage: () => 'zh-CN', fixedEnabled: () => true, autoEnabled: () => false,
-    translateFixed: source => words[source], onAutoBatch: () => { throw new Error('unexpected automatic translation') },
-  })
-  cleanups.push(() => engine.dispose())
-  engine.start()
-  document.querySelector('script')!.remove()
-  button.title = 'Close'
-  root.insertAdjacentHTML('beforeend', '<aside role="dialog"><button>Close</button></aside>')
-  await vi.advanceTimersByTimeAsync(40)
-  expect(root.querySelector('aside')!.textContent).toBe('关闭')
-  expect(button.firstChild).toBe(original)
-  expect(button.textContent).toBe(type === 'module' ? 'Settings' : '设置')
-  expect(button.title).toBe(type === 'module' ? 'Close' : '关闭')
-  engine.stop()
-  expect(button.firstChild).toBe(original)
-  expect(button.title).toBe('Close')
-})
+it.each(['module', 'application/json'])(
+  'remembers startup eligibility if a bottom script disappears before the generic scan (%s)',
+  async (type) => {
+    browser()
+    document.body.innerHTML =
+      '<main id="payments" data-reactroot><button title="Settings">Settings</button></main>' +
+      '<script type="' +
+      type +
+      '"></script>'
+    const root = document.querySelector('main')!
+    const button = root.querySelector('button')!
+    const original = button.firstChild
+    const words: Record<string, string> = { Settings: '设置', Close: '关闭' }
+    const engine = createDomEngine({
+      targetLanguage: () => 'zh-CN',
+      fixedEnabled: () => true,
+      autoEnabled: () => false,
+      translateFixed: (source) => words[source],
+      onAutoBatch: () => {
+        throw new Error('unexpected automatic translation')
+      },
+    })
+    cleanups.push(() => engine.dispose())
+    engine.start()
+    document.querySelector('script')!.remove()
+    button.title = 'Close'
+    root.insertAdjacentHTML('beforeend', '<aside role="dialog"><button>Close</button></aside>')
+    await vi.advanceTimersByTimeAsync(40)
+    expect(root.querySelector('aside')!.textContent).toBe('关闭')
+    expect(button.firstChild).toBe(original)
+    expect(button.textContent).toBe(type === 'module' ? 'Settings' : '设置')
+    expect(button.title).toBe(type === 'module' ? 'Close' : '关闭')
+    engine.stop()
+    expect(button.firstChild).toBe(original)
+    expect(button.title).toBe('Close')
+  },
+)
 
 it('holds generic observer rescans in the boot container while allowing a mounted modal', async () => {
   const page = browser()
@@ -362,9 +411,13 @@ it('holds generic observer rescans in the boot container while allowing a mounte
   const text = button.firstChild!
   const fixed: Record<string, string> = { Settings: '设置', Close: '关闭' }
   const engine = createDomEngine({
-    targetLanguage: () => 'zh-CN', fixedEnabled: () => true, autoEnabled: () => false,
-    translateFixed: value => fixed[value],
-    onAutoBatch: () => { throw new Error('unexpected automatic translation') },
+    targetLanguage: () => 'zh-CN',
+    fixedEnabled: () => true,
+    autoEnabled: () => false,
+    translateFixed: (value) => fixed[value],
+    onAutoBatch: () => {
+      throw new Error('unexpected automatic translation')
+    },
   })
   cleanups.push(() => engine.dispose())
   engine.start()
@@ -392,68 +445,80 @@ it.each([
   { renderer: 'React 19.2.0', suspense: false, delay: 400 },
   { renderer: 'React 19.2.0', suspense: true, delay: 400 },
   { renderer: 'Vue 3.5.22', suspense: false, delay: 300 },
-])('preserves an unmarked $renderer server root across registration and commit (Suspense=$suspense)', ({ renderer, suspense, delay }) => {
-  const page = browser()
-  const vue = renderer.startsWith('Vue')
-  const content = '<section>' + (vue ? '' : '<p id="description">This framework owns the paragraph and its original text node.</p>') +
-    '<button id="keeper" title="Settings">Settings</button><button id="variable" title="Settings">Settings</button>' +
-    '<div id="list"><button data-key="1">Issues</button><button data-key="2">Settings</button><button data-key="3">Issues</button></div>' +
-    '<i>Issues</i>' + (vue ? '<!---->' : '') + '</section>'
-  document.body.innerHTML = '<div id="root">' + (suspense ? '<!--$-->' + content + '<!--/$-->' : content) +
-    '</div><div id="portal"></div><script>void 0</script>'
-  const root = document.querySelector('#root')!
-  const keeper = root.querySelector<HTMLButtonElement>('#keeper')!
-  const text = keeper.firstChild as Text
-  const responds = (target: Node, event: string): boolean => !target.dispatchEvent(new Event(event, { cancelable: true }))
-  const source = (): void => {
-    expect(root.querySelector('#keeper')).toBe(keeper)
-    expect(keeper.firstChild).toBe(text)
-    expect([text.data, keeper.title]).toEqual(['Settings', 'Settings'])
-  }
-  cleanups.push(installTurboBridge(window))
-  const tr = core()
-  page.renderIdle()
-  vi.advanceTimersByTime(delay)
-  source()
-  expect(responds(root, FRAMEWORK_COMMITTED_EVENT)).toBe(false)
-  if (vue) {
-    const app = { version: '3.5.22', _container: root, mount() {}, unmount() {} }
-    Object.defineProperties(root, {
-      __vue_app__: { value: app },
-      _vnode: { value: { __v_isVNode: true, appContext: { app } } },
-    })
-  } else {
-    // React 18 and 19 expose the same HostRoot ownership links. The committed fiber can
-    // change while the DOM expando still refers to the previous one.
-    const owner = { containerInfo: root, current: {} }
-    const before = { stateNode: owner, return: null, memoizedState: { isDehydrated: true } }
-    const committed = { stateNode: owner, return: null, memoizedState: { isDehydrated: false } }
-    owner.current = before
-    Object.defineProperty(root, '__reactContainer$test', { value: before })
-    expect(responds(root, REACT_HYDRATING_EVENT)).toBe(true)
-    vi.advanceTimersByTime(1100)
-    source()
-    const marker = root.firstChild!
-    const child = { return: committed, memoizedState: { dehydrated: marker } as { dehydrated: Node } | null }
-    if (suspense) {
-      expect(marker.nodeType).toBe(8)
-      Object.defineProperty(marker, '__reactFiber$test', { value: { return: before, memoizedState: null, alternate: child } })
+])(
+  'preserves an unmarked $renderer server root across registration and commit (Suspense=$suspense)',
+  ({ renderer, suspense, delay }) => {
+    const page = browser()
+    const vue = renderer.startsWith('Vue')
+    const content =
+      '<section>' +
+      (vue ? '' : '<p id="description">This framework owns the paragraph and its original text node.</p>') +
+      '<button id="keeper" title="Settings">Settings</button><button id="variable" title="Settings">Settings</button>' +
+      '<div id="list"><button data-key="1">Issues</button><button data-key="2">Settings</button><button data-key="3">Issues</button></div>' +
+      '<i>Issues</i>' +
+      (vue ? '<!---->' : '') +
+      '</section>'
+    document.body.innerHTML =
+      '<div id="root">' +
+      (suspense ? '<!--$-->' + content + '<!--/$-->' : content) +
+      '</div><div id="portal"></div><script>void 0</script>'
+    const root = document.querySelector('#root')!
+    const keeper = root.querySelector<HTMLButtonElement>('#keeper')!
+    const text = keeper.firstChild as Text
+    const responds = (target: Node, event: string): boolean =>
+      !target.dispatchEvent(new Event(event, { cancelable: true }))
+    const source = (): void => {
+      expect(root.querySelector('#keeper')).toBe(keeper)
+      expect(keeper.firstChild).toBe(text)
+      expect([text.data, keeper.title]).toEqual(['Settings', 'Settings'])
     }
-    owner.current = committed
-    if (suspense) {
-      expect(responds(marker, REACT_HYDRATING_EVENT)).toBe(true)
+    cleanups.push(installTurboBridge(window))
+    const tr = core()
+    page.renderIdle()
+    vi.advanceTimersByTime(delay)
+    source()
+    expect(responds(root, FRAMEWORK_COMMITTED_EVENT)).toBe(false)
+    if (vue) {
+      const app = { version: '3.5.22', _container: root, mount() {}, unmount() {} }
+      Object.defineProperties(root, {
+        __vue_app__: { value: app },
+        _vnode: { value: { __v_isVNode: true, appContext: { app } } },
+      })
+    } else {
+      // React 18 and 19 expose the same HostRoot ownership links. The committed fiber can
+      // change while the DOM expando still refers to the previous one.
+      const owner = { containerInfo: root, current: {} }
+      const before = { stateNode: owner, return: null, memoizedState: { isDehydrated: true } }
+      const committed = { stateNode: owner, return: null, memoizedState: { isDehydrated: false } }
+      owner.current = before
+      Object.defineProperty(root, '__reactContainer$test', { value: before })
+      expect(responds(root, REACT_HYDRATING_EVENT)).toBe(true)
       vi.advanceTimersByTime(1100)
       source()
-      child.memoizedState = null
-      expect(responds(marker, REACT_HYDRATING_EVENT)).toBe(false)
+      const marker = root.firstChild!
+      const child = { return: committed, memoizedState: { dehydrated: marker } as { dehydrated: Node } | null }
+      if (suspense) {
+        expect(marker.nodeType).toBe(8)
+        Object.defineProperty(marker, '__reactFiber$test', {
+          value: { return: before, memoizedState: null, alternate: child },
+        })
+      }
+      owner.current = committed
+      if (suspense) {
+        expect(responds(marker, REACT_HYDRATING_EVENT)).toBe(true)
+        vi.advanceTimersByTime(1100)
+        source()
+        child.memoizedState = null
+        expect(responds(marker, REACT_HYDRATING_EVENT)).toBe(false)
+      }
     }
-  }
-  expect(responds(root, FRAMEWORK_COMMITTED_EVENT)).toBe(true)
-  vi.advanceTimersByTime(1100)
-  page.renderIdle()
-  expect(root.querySelector('#keeper')).toBe(keeper)
-  expect(keeper.firstChild).toBe(text)
-  expect([text.data, keeper.title]).toEqual(['设置', '设置'])
-  tr.stop()
-  source()
-})
+    expect(responds(root, FRAMEWORK_COMMITTED_EVENT)).toBe(true)
+    vi.advanceTimersByTime(1100)
+    page.renderIdle()
+    expect(root.querySelector('#keeper')).toBe(keeper)
+    expect(keeper.firstChild).toBe(text)
+    expect([text.data, keeper.title]).toEqual(['设置', '设置'])
+    tr.stop()
+    source()
+  },
+)

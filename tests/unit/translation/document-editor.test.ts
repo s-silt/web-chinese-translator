@@ -30,7 +30,11 @@ function inline(text: string, formatted = false): InlineNode {
     is: (type: string) => type === '$text' || type === '$textProxy',
     name: '$text',
     data: text,
-    getAttributes: formatted ? function* () { yield ['bold', {}] } : function* () {},
+    getAttributes: formatted
+      ? function* () {
+          yield ['bold', {}]
+        }
+      : function* () {},
   }
 }
 
@@ -61,9 +65,17 @@ function ckEditorStub(
   text: string,
   options: { formatted?: boolean; complex?: boolean; readOnly?: boolean; methodAttrs?: boolean } = {},
 ) {
-  let blocks: BlockNode[] = options.complex === true
-    ? [{ is: (t: string) => t === 'element', name: 'listItem', getAttributes: function* () {}, getChildren: () => [] }]
-    : text.split('\n').map((line) => paragraph(line, options.formatted === true))
+  let blocks: BlockNode[] =
+    options.complex === true
+      ? [
+          {
+            is: (t: string) => t === 'element',
+            name: 'listItem',
+            getAttributes: function* () {},
+            getChildren: () => [],
+          },
+        ]
+      : text.split('\n').map((line) => paragraph(line, options.formatted === true))
   if (options.methodAttrs === true) {
     const bind = (node: { getAttributes?: () => Iterable<unknown> } & Record<string, unknown>): void => {
       ;(node as Record<string, unknown>)._attrs = []
@@ -85,7 +97,9 @@ function ckEditorStub(
       change: (fn: (w: unknown) => void) => {
         const nextBlocks: BlockNode[] = []
         const writer = {
-          remove: () => { nextBlocks.length = 0 },
+          remove: () => {
+            nextBlocks.length = 0
+          },
           createRangeIn: () => ({}),
           createElement: () => ({ children: [] as InlineNode[] }),
           append: (holder: { children: InlineNode[] }, _parent: unknown) => {
@@ -129,7 +143,9 @@ function cm6Stub(
       readOnly: options.readOnly === true,
       doc: {
         toString: () => doc,
-        get length() { return doc.length },
+        get length() {
+          return doc.length
+        },
       },
     },
     dispatch: (spec: { changes?: { from: number; to: number; insert: string } }) => {
@@ -160,7 +176,9 @@ function cm5Stub(root: HTMLElement, text: string, options: { readOnly?: boolean 
     getValue: () => value,
     getOption: (name: string) => (name === 'readOnly' ? options.readOnly === true : undefined),
     posFromIndex: (index: number) => ({ line: 0, ch: index }),
-    replaceRange: (next: string) => { value = next },
+    replaceRange: (next: string) => {
+      value = next
+    },
   }
   ;(root as unknown as { CodeMirror?: unknown }).CodeMirror = cm
   return cm
@@ -206,28 +224,41 @@ describe('documentEditorInMainWorld', () => {
     const change = vi.spyOn(editor.model, 'change')
     focus(root)
     expect(documentEditorInMainWorld({ elementId: TOKEN, action: 'read' })).toEqual({
-      status: 'ok', text: 'first\nsecond', canReplace: false,
+      status: 'ok',
+      text: 'first\nsecond',
+      canReplace: false,
     })
-    expect(documentEditorInMainWorld({ elementId: TOKEN, action: 'replace', expectedText: 'first\nsecond', text: 'next' }).status).not.toBe('ok')
+    expect(
+      documentEditorInMainWorld({ elementId: TOKEN, action: 'replace', expectedText: 'first\nsecond', text: 'next' })
+        .status,
+    ).not.toBe('ok')
     expect(change).not.toHaveBeenCalled()
   })
 
-  it.each(['<p>first</p><p>second</p>', '<div>first<br>second</div>', '<p>first</p>second'])('TinyMCE 无法精确还原的结构仅预览：%s', (html) => {
-    const root = document.createElement('div')
-    root.className = 'mce-content-body'
-    root.contentEditable = 'true'
-    root.innerHTML = html
-    document.body.append(root)
-    tokened(root)
-    const { calls } = tinyStub(root, 'first\nsecond', html)
-    focus(root)
-    expect(documentEditorInMainWorld({ elementId: TOKEN, action: 'read' })).toEqual({
-      status: 'ok', text: 'first\nsecond', canReplace: false,
-    })
-    expect(documentEditorInMainWorld({ elementId: TOKEN, action: 'replace', expectedText: 'first\nsecond', text: 'next' }).status).not.toBe('ok')
-    expect(calls).toEqual([])
-    expect(root.innerHTML).toBe(html)
-  })
+  it.each(['<p>first</p><p>second</p>', '<div>first<br>second</div>', '<p>first</p>second'])(
+    'TinyMCE 无法精确还原的结构仅预览：%s',
+    (html) => {
+      const root = document.createElement('div')
+      root.className = 'mce-content-body'
+      root.contentEditable = 'true'
+      root.innerHTML = html
+      document.body.append(root)
+      tokened(root)
+      const { calls } = tinyStub(root, 'first\nsecond', html)
+      focus(root)
+      expect(documentEditorInMainWorld({ elementId: TOKEN, action: 'read' })).toEqual({
+        status: 'ok',
+        text: 'first\nsecond',
+        canReplace: false,
+      })
+      expect(
+        documentEditorInMainWorld({ elementId: TOKEN, action: 'replace', expectedText: 'first\nsecond', text: 'next' })
+          .status,
+      ).not.toBe('ok')
+      expect(calls).toEqual([])
+      expect(root.innerHTML).toBe(html)
+    },
+  )
 
   beforeEach(() => {
     document.body.innerHTML = ''
@@ -236,10 +267,9 @@ describe('documentEditorInMainWorld', () => {
   })
 
   it('函数源码脱离模块闭包序列化后仍可在全局环境执行', () => {
-    const revived = new Function(
-      'request',
-      `return (${documentEditorInMainWorld.toString()})(request)`,
-    ) as (request: Parameters<typeof documentEditorInMainWorld>[0]) => ReturnType<typeof documentEditorInMainWorld>
+    const revived = new Function('request', `return (${documentEditorInMainWorld.toString()})(request)`) as (
+      request: Parameters<typeof documentEditorInMainWorld>[0],
+    ) => ReturnType<typeof documentEditorInMainWorld>
     const root = document.createElement('div')
     root.className = 'ck-editor__editable'
     root.contentEditable = 'true'
@@ -292,9 +322,9 @@ describe('documentEditorInMainWorld', () => {
     document.body.append(big)
     big.setAttribute('data-wt-document-input', 'cccccccc-cccc-4ccc-8ddd-eeeeeeeeeeee')
     focus(big)
-    expect(
-      documentEditorInMainWorld({ elementId: 'cccccccc-cccc-4ccc-8ddd-eeeeeeeeeeee', action: 'read' }),
-    ).toEqual({ status: 'unsupported' })
+    expect(documentEditorInMainWorld({ elementId: 'cccccccc-cccc-4ccc-8ddd-eeeeeeeeeeee', action: 'read' })).toEqual({
+      status: 'unsupported',
+    })
   })
 
   it('CKEditor5 plain model reads and writes through the model API', () => {
@@ -336,9 +366,9 @@ describe('documentEditorInMainWorld', () => {
     complex.setAttribute('data-wt-document-input', 'bbbbbbbb-bbbb-4ccc-8ddd-eeeeeeeeeeee')
     ckEditorStub(complex, 'list', { complex: true })
     focus(complex)
-    expect(
-      documentEditorInMainWorld({ elementId: 'bbbbbbbb-bbbb-4ccc-8ddd-eeeeeeeeeeee', action: 'read' }),
-    ).toEqual({ status: 'unsupported' })
+    expect(documentEditorInMainWorld({ elementId: 'bbbbbbbb-bbbb-4ccc-8ddd-eeeeeeeeeeee', action: 'read' })).toEqual({
+      status: 'unsupported',
+    })
   })
 
   it('CKEditor5 实例方法 getAttributes 保持 this 绑定，纯文本仍可替换', () => {
@@ -434,15 +464,23 @@ describe('documentEditorInMainWorld', () => {
     const cm = cm5Stub(root, 'original')
     focus(root)
     const translated = 't'.repeat(18000)
-    expect(documentEditorInMainWorld({ elementId: TOKEN, action: 'replace', expectedText: 'original', text: translated })).toEqual({ status: 'ok', text: translated, canReplace: true })
+    expect(
+      documentEditorInMainWorld({ elementId: TOKEN, action: 'replace', expectedText: 'original', text: translated }),
+    ).toEqual({ status: 'ok', text: translated, canReplace: true })
     expect(documentEditorInMainWorld({ elementId: TOKEN, action: 'read' })).toEqual({ status: 'unsupported' })
-    expect(documentEditorInMainWorld({ elementId: TOKEN, action: 'replace', expectedText: translated, text: 'original' })).toEqual({ status: 'ok', text: 'original', canReplace: true })
+    expect(
+      documentEditorInMainWorld({ elementId: TOKEN, action: 'replace', expectedText: translated, text: 'original' }),
+    ).toEqual({ status: 'ok', text: 'original', canReplace: true })
     expect(cm.getValue()).toBe('original')
 
-    expect(documentEditorInMainWorld({ elementId: TOKEN, action: 'replace', expectedText: 'x'.repeat(18001), text: 'y' })).toEqual({ status: 'failed' })
+    expect(
+      documentEditorInMainWorld({ elementId: TOKEN, action: 'replace', expectedText: 'x'.repeat(18001), text: 'y' }),
+    ).toEqual({ status: 'failed' })
     expect(cm.getValue()).toBe('original')
     cm.replaceRange('new draft')
-    expect(documentEditorInMainWorld({ elementId: TOKEN, action: 'replace', expectedText: 'original', text: 'overwrite' })).toEqual({ status: 'changed' })
+    expect(
+      documentEditorInMainWorld({ elementId: TOKEN, action: 'replace', expectedText: 'original', text: 'overwrite' }),
+    ).toEqual({ status: 'changed' })
     expect(cm.getValue()).toBe('new draft')
   })
 
@@ -456,9 +494,16 @@ describe('documentEditorInMainWorld', () => {
     const setContent = editor.setContent
     editor.setContent = (html) => setContent(html.replace(/<br><\/p>$/, '</p>'))
     focus(root)
-    const result = documentEditorInMainWorld({ elementId: TOKEN, action: 'replace', expectedText: 'original', text: 'translated\n' })
+    const result = documentEditorInMainWorld({
+      elementId: TOKEN,
+      action: 'replace',
+      expectedText: 'original',
+      text: 'translated\n',
+    })
     expect(result).toEqual({ status: 'ok', text: 'translated', canReplace: true })
-    expect(documentEditorInMainWorld({ elementId: TOKEN, action: 'replace', expectedText: 'translated', text: 'original' })).toEqual({ status: 'ok', text: 'original', canReplace: true })
+    expect(
+      documentEditorInMainWorld({ elementId: TOKEN, action: 'replace', expectedText: 'translated', text: 'original' }),
+    ).toEqual({ status: 'ok', text: 'original', canReplace: true })
   })
 
   it('TinyMCE same-origin frame escapes text and marks formatting preview-only', () => {
@@ -494,8 +539,12 @@ describe('documentEditorInMainWorld', () => {
     const dispatched: string[] = []
     const fired: string[] = []
     Object.assign(editor, {
-      dispatch: (name: string) => { dispatched.push(name) },
-      fire: (name: string) => { fired.push(name) },
+      dispatch: (name: string) => {
+        dispatched.push(name)
+      },
+      fire: (name: string) => {
+        fired.push(name)
+      },
     })
     ;(window as unknown as { tinymce?: unknown }).tinymce = { get: () => [editor] }
     focus(root)
@@ -523,7 +572,11 @@ describe('documentEditorInMainWorld', () => {
     tokened(root)
     tinyStub(root, 'original', '<p>original</p>')
     focus(root)
-    ;(window as unknown as { tinymce?: unknown }).tinymce = { get: () => { throw new Error('x') } }
+    ;(window as unknown as { tinymce?: unknown }).tinymce = {
+      get: () => {
+        throw new Error('x')
+      },
+    }
     expect(documentEditorInMainWorld({ elementId: TOKEN, action: 'read' })).toEqual({ status: 'unsupported' })
     ;(window as unknown as { tinymce?: unknown }).tinymce = { get: () => null }
     expect(documentEditorInMainWorld({ elementId: TOKEN, action: 'read' })).toEqual({ status: 'unsupported' })
@@ -558,7 +611,8 @@ describe('documentEditorInMainWorld', () => {
     const { calls } = tinyStub(root, 'original', '<p>original</p>')
     focus(root)
     expect(
-      documentEditorInMainWorld({ elementId: TOKEN, action: 'replace', expectedText: 'original', text: 'A\u00a0 B\nC' }).status,
+      documentEditorInMainWorld({ elementId: TOKEN, action: 'replace', expectedText: 'original', text: 'A\u00a0 B\nC' })
+        .status,
     ).toBe('ok')
     expect(calls).toEqual(['<p>A\u00a0 B<br>C</p>'])
   })
@@ -575,9 +629,9 @@ describe('documentEditorInMainWorld', () => {
     focus(root)
     const read = documentEditorInMainWorld({ elementId: TOKEN, action: 'read' })
     expect(read).toEqual({ status: 'ok', text: 'xy', canReplace: false })
-    expect(
-      documentEditorInMainWorld({ elementId: TOKEN, action: 'replace', expectedText: 'xy', text: 'z' }),
-    ).toEqual({ status: 'unsupported' })
+    expect(documentEditorInMainWorld({ elementId: TOKEN, action: 'replace', expectedText: 'xy', text: 'z' })).toEqual({
+      status: 'unsupported',
+    })
   })
 
   it('CodeMirror6 经 cmView.view 与 parent 链解析（无 window.cmEditorView）', () => {
@@ -612,34 +666,60 @@ describe('documentEditorInMainWorld', () => {
     const view = cm6Stub(root, '你好\n第二行', { viaTile: true })
     focus(view.contentDOM)
     expect(documentEditorInMainWorld({ elementId: TOKEN, action: 'read' })).toEqual({
-      status: 'ok', text: '你好\n第二行', canReplace: true,
+      status: 'ok',
+      text: '你好\n第二行',
+      canReplace: true,
     })
-    expect(documentEditorInMainWorld({ elementId: TOKEN, action: 'replace', expectedText: '你好\n第二行', text: 'Hello\nWorld' })).toEqual({
-      status: 'ok', text: 'Hello\nWorld', canReplace: true,
+    expect(
+      documentEditorInMainWorld({
+        elementId: TOKEN,
+        action: 'replace',
+        expectedText: '你好\n第二行',
+        text: 'Hello\nWorld',
+      }),
+    ).toEqual({
+      status: 'ok',
+      text: 'Hello\nWorld',
+      canReplace: true,
     })
-    expect(documentEditorInMainWorld({ elementId: TOKEN, action: 'replace', expectedText: 'Hello\nWorld', text: '你好\n第二行' }).status).toBe('ok')
+    expect(
+      documentEditorInMainWorld({
+        elementId: TOKEN,
+        action: 'replace',
+        expectedText: 'Hello\nWorld',
+        text: '你好\n第二行',
+      }).status,
+    ).toBe('ok')
     view.dispatch({ changes: { from: 0, to: 6, insert: '用户继续编辑' } })
-    expect(documentEditorInMainWorld({ elementId: TOKEN, action: 'replace', expectedText: '你好\n第二行', text: 'stale' })).toEqual({ status: 'changed' })
+    expect(
+      documentEditorInMainWorld({ elementId: TOKEN, action: 'replace', expectedText: '你好\n第二行', text: 'stale' }),
+    ).toEqual({ status: 'changed' })
     expect(view.state.doc.toString()).toBe('用户继续编辑')
   })
 
-  it.each(['root', 'content', 'tile-dom', 'readonly', 'noneditable'] as const)('CodeMirror6 cmTile 拒绝 %s 不匹配或不可写实例', (kind) => {
-    const root = document.createElement('div')
-    root.className = 'cm-editor'
-    document.body.append(root)
-    tokened(root)
-    const view = cm6Stub(root, '保持原文', { viaTile: true })
-    const content = view.contentDOM
-    focus(content)
-    if (kind === 'root') view.dom = document.createElement('div')
-    if (kind === 'content') view.contentDOM = document.createElement('div')
-    if (kind === 'tile-dom') (content as unknown as { cmTile: { dom: Element } }).cmTile.dom = document.createElement('div')
-    if (kind === 'readonly') view.state.readOnly = true
-    if (kind === 'noneditable') content.contentEditable = 'false'
-    expect(documentEditorInMainWorld({ elementId: TOKEN, action: 'read' })).toEqual({ status: 'unsupported' })
-    expect(documentEditorInMainWorld({ elementId: TOKEN, action: 'replace', expectedText: '保持原文', text: 'rejected' })).toEqual({ status: 'unsupported' })
-    expect(view.state.doc.toString()).toBe('保持原文')
-  })
+  it.each(['root', 'content', 'tile-dom', 'readonly', 'noneditable'] as const)(
+    'CodeMirror6 cmTile 拒绝 %s 不匹配或不可写实例',
+    (kind) => {
+      const root = document.createElement('div')
+      root.className = 'cm-editor'
+      document.body.append(root)
+      tokened(root)
+      const view = cm6Stub(root, '保持原文', { viaTile: true })
+      const content = view.contentDOM
+      focus(content)
+      if (kind === 'root') view.dom = document.createElement('div')
+      if (kind === 'content') view.contentDOM = document.createElement('div')
+      if (kind === 'tile-dom')
+        (content as unknown as { cmTile: { dom: Element } }).cmTile.dom = document.createElement('div')
+      if (kind === 'readonly') view.state.readOnly = true
+      if (kind === 'noneditable') content.contentEditable = 'false'
+      expect(documentEditorInMainWorld({ elementId: TOKEN, action: 'read' })).toEqual({ status: 'unsupported' })
+      expect(
+        documentEditorInMainWorld({ elementId: TOKEN, action: 'replace', expectedText: '保持原文', text: 'rejected' }),
+      ).toEqual({ status: 'unsupported' })
+      expect(view.state.doc.toString()).toBe('保持原文')
+    },
+  )
 
   it('CodeMirror5 readOnly 为 nocursor 等未知真值时拒绝', () => {
     const root = document.createElement('div')
@@ -664,9 +744,17 @@ describe('documentEditorInMainWorld', () => {
     else if (kind === 'cm5') cm5Stub(root, 'unsupported')
     else cm6Stub(root, 'unsupported')
     focus(root)
-    expect(documentEditorInMainWorld({ elementId: TOKEN, action: 'read' })).toEqual({ status: 'ok', text: 'unsupported', canReplace: true })
-    expect(documentEditorInMainWorld({ elementId: TOKEN, action: 'replace', expectedText: 'unsupported', text: 'new' })).toEqual({ status: 'ok', text: 'new', canReplace: true })
-    expect(documentEditorInMainWorld({ elementId: TOKEN, action: 'replace', expectedText: 'new', text: 'unsupported' })).toEqual({ status: 'ok', text: 'unsupported', canReplace: true })
+    expect(documentEditorInMainWorld({ elementId: TOKEN, action: 'read' })).toEqual({
+      status: 'ok',
+      text: 'unsupported',
+      canReplace: true,
+    })
+    expect(
+      documentEditorInMainWorld({ elementId: TOKEN, action: 'replace', expectedText: 'unsupported', text: 'new' }),
+    ).toEqual({ status: 'ok', text: 'new', canReplace: true })
+    expect(
+      documentEditorInMainWorld({ elementId: TOKEN, action: 'replace', expectedText: 'new', text: 'unsupported' }),
+    ).toEqual({ status: 'ok', text: 'unsupported', canReplace: true })
   })
 
   it('unknown editors are unsupported', () => {

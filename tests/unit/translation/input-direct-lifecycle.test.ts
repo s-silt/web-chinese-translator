@@ -11,7 +11,17 @@ beforeEach(() => {
   vi.useFakeTimers()
   document.body.innerHTML = ''
   releaseShadow = installShadowRootCapture()
-  vi.spyOn(Element.prototype, 'getBoundingClientRect').mockReturnValue({ x: 10, y: 10, width: 200, height: 50, top: 10, bottom: 60, left: 10, right: 210, toJSON: () => ({}) })
+  vi.spyOn(Element.prototype, 'getBoundingClientRect').mockReturnValue({
+    x: 10,
+    y: 10,
+    width: 200,
+    height: 50,
+    top: 10,
+    bottom: 60,
+    left: 10,
+    right: 210,
+    toJSON: () => ({}),
+  })
 })
 
 afterEach(() => {
@@ -55,7 +65,10 @@ function fixture(kind: 'plain' | 'document') {
   let hold = false
   let output = 'Translated draft'
   const translate = vi.fn(async (_texts: string[], _request: string) => {
-    if (hold) return await new Promise<{ ok: true; texts: string[] }>(resolve => { held = resolve })
+    if (hold)
+      return await new Promise<{ ok: true; texts: string[] }>((resolve) => {
+        held = resolve
+      })
     return { ok: true as const, texts: [output] }
   })
   const cancel = vi.fn()
@@ -66,11 +79,19 @@ function fixture(kind: 'plain' | 'document') {
     field.textContent = model
     return { status: 'ok', text: model, canReplace: true }
   })
-  const watcher = kind === 'plain'
-    ? createInputTranslation({ translate, cancel, t: key => key, autoReplaceDelayMs: () => 700 })
-    : createDocumentInputTranslation({ translate, cancel, t: key => key, enabled: () => true, editor, autoReplaceDelayMs: () => 700 })
+  const watcher =
+    kind === 'plain'
+      ? createInputTranslation({ translate, cancel, t: (key) => key, autoReplaceDelayMs: () => 700 })
+      : createDocumentInputTranslation({
+          translate,
+          cancel,
+          t: (key) => key,
+          enabled: () => true,
+          editor,
+          autoReplaceDelayMs: () => 700,
+        })
   watchers.push(watcher)
-  const read = () => field instanceof HTMLTextAreaElement ? field.value : model
+  const read = () => (field instanceof HTMLTextAreaElement ? field.value : model)
   const set = (value: string) => {
     model = value
     if (field instanceof HTMLTextAreaElement) field.value = value
@@ -80,36 +101,60 @@ function fixture(kind: 'plain' | 'document') {
     set(value)
     trusted(field, new InputEvent('input', { bubbles: true, composed: true, inputType }))
   }
-  return { field, root, other, translate, cancel, editor, read, set, type,
-    output: (text: string) => { output = text },
-    hold: () => { hold = true }, release: () => held?.({ ok: true, texts: ['Late translation'] }) }
+  return {
+    field,
+    root,
+    other,
+    translate,
+    cancel,
+    editor,
+    read,
+    set,
+    type,
+    output: (text: string) => {
+      output = text
+    },
+    hold: () => {
+      hold = true
+    },
+    release: () => held?.({ ok: true, texts: ['Late translation'] }),
+  }
 }
 
-describe.each(['plain', 'document'] as const)('automatic direct input lifecycle: %s', kind => {
-  it.each(['', 'This is the original English text', '1 2 3'])('ignores non-candidate drafts without a visible error: %j', async value => {
-    const f = fixture(kind)
-    f.type(value)
-    await vi.advanceTimersByTimeAsync(1000)
-    expect(f.translate).not.toHaveBeenCalled()
-    const host = document.querySelector<HTMLElement>('[data-wt-root]')
-    expect(host === null || host.style.display === 'none').toBe(true)
-    expect(f.read()).toBe(value)
-  })
-  it.each(['Already English', 'Translated draft'])('keeps a short phrase with insufficient language evidence eligible: %j', async value => {
-    const f = fixture(kind)
-    f.type(value)
-    await vi.advanceTimersByTimeAsync(1000)
-    expect(f.translate).toHaveBeenCalledTimes(1)
-  })
-  it.each(['', '   '])('ends loading without replacing when the model returns an empty translation: %j', async output => {
-    const f = fixture(kind)
-    f.output(output)
-    f.type('不能清空的中文')
-    await vi.advanceTimersByTimeAsync(700)
-    expect(f.read()).toBe('不能清空的中文')
-    expect(panel()?.querySelector('.popover')?.getAttribute('aria-busy')).toBe('false')
-    expect(panel()?.querySelector('[role="status"]')?.classList.contains('is-error')).toBe(true)
-  })
+describe.each(['plain', 'document'] as const)('automatic direct input lifecycle: %s', (kind) => {
+  it.each(['', 'This is the original English text', '1 2 3'])(
+    'ignores non-candidate drafts without a visible error: %j',
+    async (value) => {
+      const f = fixture(kind)
+      f.type(value)
+      await vi.advanceTimersByTimeAsync(1000)
+      expect(f.translate).not.toHaveBeenCalled()
+      const host = document.querySelector<HTMLElement>('[data-wt-root]')
+      expect(host === null || host.style.display === 'none').toBe(true)
+      expect(f.read()).toBe(value)
+    },
+  )
+  it.each(['Already English', 'Translated draft'])(
+    'keeps a short phrase with insufficient language evidence eligible: %j',
+    async (value) => {
+      const f = fixture(kind)
+      f.type(value)
+      await vi.advanceTimersByTimeAsync(1000)
+      expect(f.translate).toHaveBeenCalledTimes(1)
+    },
+  )
+  it.each(['', '   '])(
+    'ends loading without replacing when the model returns an empty translation: %j',
+    async (output) => {
+      const f = fixture(kind)
+      f.output(output)
+      f.type('不能清空的中文')
+      await vi.advanceTimersByTimeAsync(700)
+      expect(f.read()).toBe('不能清空的中文')
+      expect(panel()?.querySelector('.popover')?.getAttribute('aria-busy')).toBe('false')
+      expect(panel()?.querySelector('[role="status"]')?.classList.contains('is-error')).toBe(true)
+    },
+  )
   it('waits for the configured idle interval, writes once, restores exact text without requesting translation', async () => {
     const f = fixture(kind)
     f.type('先输入中文')
@@ -132,7 +177,7 @@ describe.each(['plain', 'document'] as const)('automatic direct input lifecycle:
     expect(panel()?.querySelector('[role="status"]')?.textContent).toBe('')
   })
 
-  it.each(['edit', 'target', 'blur', 'close'] as const)('rejects a late response after %s', async action => {
+  it.each(['edit', 'target', 'blur', 'close'] as const)('rejects a late response after %s', async (action) => {
     const f = fixture(kind)
     f.hold()
     f.type('等待处理的中文')
@@ -209,19 +254,32 @@ it('does not retranslate a managed editor undo when the editor consumes beforein
     field.focus()
     const textNode = field.querySelector('[data-slate-string]')!
     const translate = vi.fn(async () => ({ ok: true as const, texts: ['Translated draft'] }))
-    watchers.push(createInputTranslation({
-      translate, cancel: vi.fn(), t: key => key, autoReplaceDelayMs: () => 700,
-      replaceDiscordInput: async request => { textNode.textContent = request.text; return 'ok' },
-    }))
+    watchers.push(
+      createInputTranslation({
+        translate,
+        cancel: vi.fn(),
+        t: (key) => key,
+        autoReplaceDelayMs: () => 700,
+        replaceDiscordInput: async (request) => {
+          textNode.textContent = request.text
+          return 'ok'
+        },
+      }),
+    )
     trusted(field, new InputEvent('input', { bubbles: true, composed: true }))
     await vi.advanceTimersByTimeAsync(700)
     expect(textNode.textContent).toBe('Translated draft')
-    trusted(field, new InputEvent('beforeinput', { bubbles: true, composed: true, cancelable: true, inputType: 'historyUndo' }))
+    trusted(
+      field,
+      new InputEvent('beforeinput', { bubbles: true, composed: true, cancelable: true, inputType: 'historyUndo' }),
+    )
     textNode.textContent = '原始中文草稿'
     await vi.advanceTimersByTimeAsync(1500)
     expect(textNode.textContent).toBe('原始中文草稿')
     expect(translate).toHaveBeenCalledTimes(1)
-  } finally { happy.setURL('about:blank') }
+  } finally {
+    happy.setURL('about:blank')
+  }
 })
 
 it('does not refocus or restore a managed draft after it blurs during the bridge reply', async () => {
@@ -239,13 +297,19 @@ it('does not refocus or restore a managed draft after it blurs during the bridge
     let finish: ((value: 'ok') => void) | undefined
     const bridge = vi.fn(async (request: { text: string }) => {
       textNode.textContent = request.text
-      return await new Promise<'ok'>(resolve => { finish = resolve })
+      return await new Promise<'ok'>((resolve) => {
+        finish = resolve
+      })
     })
-    watchers.push(createInputTranslation({
-      translate: async () => ({ ok: true, texts: ['Translated draft'] }),
-      cancel: vi.fn(), t: key => key, autoReplaceDelayMs: () => 700,
-      replaceDiscordInput: bridge,
-    }))
+    watchers.push(
+      createInputTranslation({
+        translate: async () => ({ ok: true, texts: ['Translated draft'] }),
+        cancel: vi.fn(),
+        t: (key) => key,
+        autoReplaceDelayMs: () => 700,
+        replaceDiscordInput: bridge,
+      }),
+    )
     trusted(field, new InputEvent('input', { bubbles: true, composed: true }))
     await vi.advanceTimersByTimeAsync(700)
     expect(bridge).toHaveBeenCalledTimes(1)
@@ -258,7 +322,9 @@ it('does not refocus or restore a managed draft after it blurs during the bridge
     const host = document.querySelector<HTMLElement>('[data-wt-root]')
     expect(host === null || host.style.display === 'none').toBe(true)
     expect(textNode.textContent).toBe('Translated draft')
-  } finally { happy.setURL('about:blank') }
+  } finally {
+    happy.setURL('about:blank')
+  }
 })
 
 it('还原后受管编辑器在同一轮事件中编辑并改回原稿仍重新翻译', async () => {
@@ -272,13 +338,21 @@ it('还原后受管编辑器在同一轮事件中编辑并改回原稿仍重新�
     field.innerHTML = '<div data-slate-node="element"><span data-slate-string="true">原始中文草稿</span></div>'
     document.body.append(field)
     field.focus()
-    field.addEventListener('beforeinput', event => event.preventDefault())
+    field.addEventListener('beforeinput', (event) => event.preventDefault())
     const textNode = field.querySelector('[data-slate-string]')!
     const translate = vi.fn(async () => ({ ok: true as const, texts: ['Translated draft'] }))
-    watchers.push(createInputTranslation({
-      translate, cancel: vi.fn(), t: key => key, autoReplaceDelayMs: () => 700,
-      replaceDiscordInput: async request => { textNode.textContent = request.text; return 'ok' },
-    }))
+    watchers.push(
+      createInputTranslation({
+        translate,
+        cancel: vi.fn(),
+        t: (key) => key,
+        autoReplaceDelayMs: () => 700,
+        replaceDiscordInput: async (request) => {
+          textNode.textContent = request.text
+          return 'ok'
+        },
+      }),
+    )
     trusted(field, new InputEvent('input', { bubbles: true, composed: true }))
     await vi.advanceTimersByTimeAsync(700)
     expect(textNode.textContent).toBe('Translated draft')
@@ -286,14 +360,33 @@ it('还原后受管编辑器在同一轮事件中编辑并改回原稿仍重新�
     await vi.advanceTimersByTimeAsync(1500)
     expect(textNode.textContent).toBe('原始中文草稿')
     expect(translate).toHaveBeenCalledTimes(1)
-    trusted(field, new InputEvent('beforeinput', { bubbles: true, composed: true, cancelable: true, inputType: 'insertText', data: '！' }))
+    trusted(
+      field,
+      new InputEvent('beforeinput', {
+        bubbles: true,
+        composed: true,
+        cancelable: true,
+        inputType: 'insertText',
+        data: '！',
+      }),
+    )
     textNode.textContent = '原始中文草稿！'
-    trusted(field, new InputEvent('beforeinput', { bubbles: true, composed: true, cancelable: true, inputType: 'deleteContentBackward' }))
+    trusted(
+      field,
+      new InputEvent('beforeinput', {
+        bubbles: true,
+        composed: true,
+        cancelable: true,
+        inputType: 'deleteContentBackward',
+      }),
+    )
     textNode.textContent = '原始中文草稿'
     await vi.advanceTimersByTimeAsync(699)
     expect(translate).toHaveBeenCalledTimes(1)
     await vi.advanceTimersByTimeAsync(1)
     expect(translate).toHaveBeenCalledTimes(2)
     expect(textNode.textContent).toBe('Translated draft')
-  } finally { happy.setURL('about:blank') }
+  } finally {
+    happy.setURL('about:blank')
+  }
 })

@@ -8,7 +8,14 @@ import {
   readInputFrameDocuments,
   readInputFrameSnapshot,
 } from '../../../src/translation/input-frame'
-import { inputFrameScriptMatches, installSiteScriptSync, SITE_SCRIPT_ID, siteScriptMatches, syncAllSiteScripts, syncSiteTabs } from '../../../src/translation/registration'
+import {
+  inputFrameScriptMatches,
+  installSiteScriptSync,
+  SITE_SCRIPT_ID,
+  siteScriptMatches,
+  syncAllSiteScripts,
+  syncSiteTabs,
+} from '../../../src/translation/registration'
 import { customDictionariesItem } from '../../../src/translation/custom-dictionaries'
 import { fakeBrowser } from 'wxt/testing/fake-browser'
 import { translationConfigItem, DEFAULT_TRANSLATION_CONFIG } from '../../../src/translation/config'
@@ -38,67 +45,74 @@ describe('输入子框架注册兼容性', () => {
     return (await import('../../../src/translation/registration')).syncSiteScript
   }
 
-  it.each(['register', 'update'] as const)('%s 遇到旧浏览器不识别属性时降级一次，重复同步不重新写入', async (operation) => {
-    const sync = await freshSync()
-    const scripts = fakeContentScripts()
-    await translationConfigItem.setValue({ ...CONFIG, inputTranslationEnabled: true })
-    if (operation === 'update') {
-      scripts.registered.push({
-        id: INPUT_FRAME_SCRIPT_ID,
-        matches: ['https://editor.example/*'],
-        js: ['input-frame.js'],
-        allFrames: true,
-        runAt: 'document_idle',
-        persistAcrossSessions: true,
-      })
-    }
-    const method = operation === 'register' ? 'registerContentScripts' : 'updateContentScripts'
-    const apply = vi.mocked(fakeBrowser.scripting[method]).getMockImplementation()!
-    let rejectedProperty = 0
-    const attempts: Array<{ id: string; matchOriginAsFallback?: boolean }> = []
-    vi.spyOn(fakeBrowser.scripting, method).mockImplementation(async (definitions) => {
-      for (const definition of definitions) {
-        if (definition.id === INPUT_FRAME_SCRIPT_ID) {
-          const snapshot = { ...definition } as { id: string; matchOriginAsFallback?: boolean }
-          attempts.push(snapshot)
-          if ('matchOriginAsFallback' in snapshot) {
-            rejectedProperty += 1
-            throw new TypeError("Error at parameter 'scripts': Error at index 0: Unexpected property: 'matchOriginAsFallback'.")
+  it.each(['register', 'update'] as const)(
+    '%s 遇到旧浏览器不识别属性时降级一次，重复同步不重新写入',
+    async (operation) => {
+      const sync = await freshSync()
+      const scripts = fakeContentScripts()
+      await translationConfigItem.setValue({ ...CONFIG, inputTranslationEnabled: true })
+      if (operation === 'update') {
+        scripts.registered.push({
+          id: INPUT_FRAME_SCRIPT_ID,
+          matches: ['https://editor.example/*'],
+          js: ['input-frame.js'],
+          allFrames: true,
+          runAt: 'document_idle',
+          persistAcrossSessions: true,
+        })
+      }
+      const method = operation === 'register' ? 'registerContentScripts' : 'updateContentScripts'
+      const apply = vi.mocked(fakeBrowser.scripting[method]).getMockImplementation()!
+      let rejectedProperty = 0
+      const attempts: Array<{ id: string; matchOriginAsFallback?: boolean }> = []
+      vi.spyOn(fakeBrowser.scripting, method).mockImplementation(async (definitions) => {
+        for (const definition of definitions) {
+          if (definition.id === INPUT_FRAME_SCRIPT_ID) {
+            const snapshot = { ...definition } as { id: string; matchOriginAsFallback?: boolean }
+            attempts.push(snapshot)
+            if ('matchOriginAsFallback' in snapshot) {
+              rejectedProperty += 1
+              throw new TypeError(
+                "Error at parameter 'scripts': Error at index 0: Unexpected property: 'matchOriginAsFallback'.",
+              )
+            }
           }
         }
-      }
-      await apply(definitions, () => undefined)
-    })
+        await apply(definitions, () => undefined)
+      })
 
-    await sync()
-    expect(rejectedProperty).toBe(1)
-    expect(attempts).toHaveLength(2)
-    expect(attempts[0]?.matchOriginAsFallback).toBe(true)
-    expect(attempts[1]).not.toHaveProperty('matchOriginAsFallback')
-    expect(scripts.registered.find((script) => script.id === INPUT_FRAME_SCRIPT_ID)).toMatchObject({
-      allFrames: true,
-      matches: ['http://*/*', 'https://*/*'],
-      persistAcrossSessions: true,
-    })
-    const registerCount = vi.mocked(fakeBrowser.scripting.registerContentScripts).mock.calls.length
-    const updateCount = vi.mocked(fakeBrowser.scripting.updateContentScripts).mock.calls.length
-    await sync()
-    expect(vi.mocked(fakeBrowser.scripting.registerContentScripts).mock.calls).toHaveLength(registerCount)
-    expect(vi.mocked(fakeBrowser.scripting.updateContentScripts).mock.calls).toHaveLength(updateCount)
+      await sync()
+      expect(rejectedProperty).toBe(1)
+      expect(attempts).toHaveLength(2)
+      expect(attempts[0]?.matchOriginAsFallback).toBe(true)
+      expect(attempts[1]).not.toHaveProperty('matchOriginAsFallback')
+      expect(scripts.registered.find((script) => script.id === INPUT_FRAME_SCRIPT_ID)).toMatchObject({
+        allFrames: true,
+        matches: ['http://*/*', 'https://*/*'],
+        persistAcrossSessions: true,
+      })
+      const registerCount = vi.mocked(fakeBrowser.scripting.registerContentScripts).mock.calls.length
+      const updateCount = vi.mocked(fakeBrowser.scripting.updateContentScripts).mock.calls.length
+      await sync()
+      expect(vi.mocked(fakeBrowser.scripting.registerContentScripts).mock.calls).toHaveLength(registerCount)
+      expect(vi.mocked(fakeBrowser.scripting.updateContentScripts).mock.calls).toHaveLength(updateCount)
 
-    await translationConfigItem.setValue({
-      ...CONFIG,
-      inputTranslationEnabled: true,
-      siteScopeMode: 'exclude',
-      siteScopeHosts: ['blocked.example'],
-    })
-    await sync()
-    expect(scripts.registered.find((script) => script.id === INPUT_FRAME_SCRIPT_ID)).toMatchObject({
-      excludeMatches: ['http://*.blocked.example/*', 'https://*.blocked.example/*'],
-    })
-    expect(scripts.registered.find((script) => script.id === INPUT_FRAME_SCRIPT_ID)).not.toHaveProperty('matchOriginAsFallback')
-    expect(rejectedProperty).toBe(1)
-  })
+      await translationConfigItem.setValue({
+        ...CONFIG,
+        inputTranslationEnabled: true,
+        siteScopeMode: 'exclude',
+        siteScopeHosts: ['blocked.example'],
+      })
+      await sync()
+      expect(scripts.registered.find((script) => script.id === INPUT_FRAME_SCRIPT_ID)).toMatchObject({
+        excludeMatches: ['http://*.blocked.example/*', 'https://*.blocked.example/*'],
+      })
+      expect(scripts.registered.find((script) => script.id === INPUT_FRAME_SCRIPT_ID)).not.toHaveProperty(
+        'matchOriginAsFallback',
+      )
+      expect(rejectedProperty).toBe(1)
+    },
+  )
 
   it.each([
     'Cannot access contents of url: missing host permission',
@@ -131,8 +145,9 @@ describe('输入子框架注册兼容性', () => {
     const update = vi.spyOn(fakeBrowser.scripting, 'updateContentScripts').mockRejectedValue(error)
     await expect(sync()).rejects.toBe(error)
     expect(update).toHaveBeenCalledTimes(1)
-    expect(vi.mocked(fakeBrowser.scripting.registerContentScripts).mock.calls.flatMap(([definitions]) => definitions))
-      .not.toContainEqual(expect.objectContaining({ id: INPUT_FRAME_SCRIPT_ID }))
+    expect(
+      vi.mocked(fakeBrowser.scripting.registerContentScripts).mock.calls.flatMap(([definitions]) => definitions),
+    ).not.toContainEqual(expect.objectContaining({ id: INPUT_FRAME_SCRIPT_ID }))
   })
 
   it('降级后仍失败时保留错误，不循环重试', async () => {
@@ -176,7 +191,7 @@ describe('syncSiteTabs/sendToTab', () => {
     const exec = vi.spyOn(fakeBrowser.scripting, 'executeScript').mockImplementation(async () => undefined as never)
     await syncAllSiteScripts()
     expect(exec).toHaveBeenCalledTimes(1)
-    expect(((exec.mock.calls[0] as unknown as [{ target: { tabId: number } }])[0].target.tabId)).toBe(1)
+    expect((exec.mock.calls[0] as unknown as [{ target: { tabId: number } }])[0].target.tabId).toBe(1)
   })
 
   it('正常应答的标签页不重复注入', async () => {
@@ -276,10 +291,16 @@ describe('siteScriptMatches', () => {
       { id: 'custom:ok12', label: 'T', hosts: ['tools.example.com'], entries: { A: 'a' }, enabled: true },
       { id: 'custom:no12', label: 'N', hosts: ['other.example.com'], entries: { A: 'a' }, enabled: false },
     ])
-    vi.mocked(fakeBrowser.permissions.contains).mockImplementation(
-      async (perm) => (perm.origins ?? []).every((o) => o !== 'https://*.cursor.com/*'),
+    vi.mocked(fakeBrowser.permissions.contains).mockImplementation(async (perm) =>
+      (perm.origins ?? []).every((o) => o !== 'https://*.cursor.com/*'),
     )
-    const matches = await siteScriptMatches({ ...CONFIG, disabledDictionaries: ['cursor'], targetLanguage: 'zh-CN', selectionPopupEnabled: false, autoOrigins: [] } as never)
+    const matches = await siteScriptMatches({
+      ...CONFIG,
+      disabledDictionaries: ['cursor'],
+      targetLanguage: 'zh-CN',
+      selectionPopupEnabled: false,
+      autoOrigins: [],
+    } as never)
     expect(matches).toContain('https://*.devin.ai/*')
     expect(matches).toContain('https://*.tools.example.com/*')
     expect(matches).not.toContain('https://*.cursor.com/*')
@@ -290,42 +311,61 @@ describe('siteScriptMatches', () => {
 describe('siteScriptMatches 内置站点元数据', () => {
   it('原有站点按安装授权匹配；按需站点在获得授权（含「所有网站」）后才匹配', async () => {
     const config = {
-      ...CONFIG, disabledDictionaries: [], targetLanguage: 'zh-CN',
-      selectionPopupEnabled: false, autoOrigins: [],
+      ...CONFIG,
+      disabledDictionaries: [],
+      targetLanguage: 'zh-CN',
+      selectionPopupEnabled: false,
+      autoOrigins: [],
     } as never
     const installed = new Set(builtinHostPatterns())
-    vi.mocked(fakeBrowser.permissions.contains).mockImplementation(
-      async (perm) => (perm.origins ?? []).every((o) => installed.has(o)),
+    vi.mocked(fakeBrowser.permissions.contains).mockImplementation(async (perm) =>
+      (perm.origins ?? []).every((o) => installed.has(o)),
     )
     const matches = await siteScriptMatches(config)
     for (const pattern of [
-      'https://*.openrouter.ai/*', 'https://*.bolt.new/*', 'https://*.lovable.dev/*',
-      'https://*.app.netlify.com/*', 'https://*.railway.com/*', 'https://*.dashboard.render.com/*',
-    ]) expect(matches).toContain(pattern)
+      'https://*.openrouter.ai/*',
+      'https://*.bolt.new/*',
+      'https://*.lovable.dev/*',
+      'https://*.app.netlify.com/*',
+      'https://*.railway.com/*',
+      'https://*.dashboard.render.com/*',
+    ])
+      expect(matches).toContain(pattern)
     for (const pattern of ['https://*.gitlab.com/*', 'https://*.reddit.com/*', 'https://*.discord.com/*']) {
       expect(matches).not.toContain(pattern)
     }
 
     vi.mocked(fakeBrowser.permissions.contains).mockImplementation(async () => true)
     const all = await siteScriptMatches(config)
-    for (const pattern of ['https://*.gitlab.com/*', 'https://*.reddit.com/*', 'https://*.discord.com/*', 'https://*.openrouter.ai/*']) {
+    for (const pattern of [
+      'https://*.gitlab.com/*',
+      'https://*.reddit.com/*',
+      'https://*.discord.com/*',
+      'https://*.openrouter.ai/*',
+    ]) {
       expect(all).toContain(pattern)
     }
   })
 
   it('disabled 删除对应 pattern；拒绝权限不注册', async () => {
     const matches = await siteScriptMatches({
-      ...CONFIG, disabledDictionaries: ['openrouter'], targetLanguage: 'zh-CN',
-      selectionPopupEnabled: false, autoOrigins: [],
+      ...CONFIG,
+      disabledDictionaries: ['openrouter'],
+      targetLanguage: 'zh-CN',
+      selectionPopupEnabled: false,
+      autoOrigins: [],
     } as never)
     expect(matches).not.toContain('https://*.openrouter.ai/*')
     expect(matches).toContain('https://*.railway.com/*')
-    vi.spyOn(fakeBrowser.permissions, 'contains').mockImplementation(
-      async (perm) => (perm.origins ?? []).every((o) => o !== 'https://*.railway.com/*'),
+    vi.spyOn(fakeBrowser.permissions, 'contains').mockImplementation(async (perm) =>
+      (perm.origins ?? []).every((o) => o !== 'https://*.railway.com/*'),
     )
     const filtered = await siteScriptMatches({
-      ...CONFIG, disabledDictionaries: [], targetLanguage: 'zh-CN',
-      selectionPopupEnabled: false, autoOrigins: [],
+      ...CONFIG,
+      disabledDictionaries: [],
+      targetLanguage: 'zh-CN',
+      selectionPopupEnabled: false,
+      autoOrigins: [],
     } as never)
     expect(filtered).not.toContain('https://*.railway.com/*')
     expect(filtered).toContain('https://*.openrouter.ai/*')
@@ -333,9 +373,13 @@ describe('siteScriptMatches 内置站点元数据', () => {
 
   it('include 只保留名单覆盖的匹配', async () => {
     const matches = await siteScriptMatches({
-      ...CONFIG, disabledDictionaries: [], targetLanguage: 'zh-CN',
-      selectionPopupEnabled: false, autoOrigins: [],
-      siteScopeMode: 'include', siteScopeHosts: ['devin.ai'],
+      ...CONFIG,
+      disabledDictionaries: [],
+      targetLanguage: 'zh-CN',
+      selectionPopupEnabled: false,
+      autoOrigins: [],
+      siteScopeMode: 'include',
+      siteScopeHosts: ['devin.ai'],
     } as never)
     expect(matches).toContain('https://*.devin.ai/*')
     expect(matches).not.toContain('https://*.openrouter.ai/*')
@@ -388,11 +432,7 @@ describe('网站运行范围脚本注册', () => {
       siteScopeHosts: ['devin.ai'],
       selectionPopupEnabled: true,
     })
-    const tabs = [
-      { id: 1, url: 'https://app.devin.ai/x' },
-      { id: 2, url: 'https://other.example/' },
-      { id: 3 },
-    ]
+    const tabs = [{ id: 1, url: 'https://app.devin.ai/x' }, { id: 2, url: 'https://other.example/' }, { id: 3 }]
     vi.spyOn(fakeBrowser.tabs, 'query').mockImplementation(async () => tabs as never)
     vi.spyOn(fakeBrowser.tabs, 'get').mockImplementation(async (tabId) => {
       const found = tabs.find((item) => item.id === tabId)
@@ -518,65 +558,86 @@ describe('网站运行范围脚本注册', () => {
 })
 
 describe('同源输入子框架注册与同步', () => {
-  it.each(['', ':~:text=Editor'])('已打开页面只注入同源与继承来源框架，敏感、范围外和撤权时停止（指令 %j）', async (directive) => {
-    let topUrl = 'https://editor.example/document?v=1#/edit'
-    vi.spyOn(fakeBrowser.tabs, 'query').mockImplementation(async () => [{ id: 19, url: topUrl + directive }] as never)
-    const send = vi.spyOn(fakeBrowser.tabs, 'sendMessage').mockImplementation(async () => ({ ok: true }))
-    const injected: unknown[] = []
-    vi.spyOn(fakeBrowser.scripting, 'executeScript').mockImplementation((async (injection: {
-      target: unknown; files?: unknown; func?: unknown
-    }) => {
-      if (injection.func === readInputFrameSnapshot) {
-        return [
-          { frameId: 0, documentId: 'top', result: { url: topUrl, topUrl, focused: false } },
-          { frameId: 2, documentId: 'same', result: { url: 'https://editor.example/frame', topUrl, focused: true } },
-          { frameId: 3, documentId: 'blank', result: { url: 'about:blank', topUrl, focused: false } },
-          { frameId: 4, documentId: 'srcdoc', result: { url: 'about:srcdoc', topUrl, focused: false } },
-          { frameId: 5, documentId: 'cross', result: { url: 'https://other.example/frame', topUrl, focused: false } },
-          { frameId: 6, documentId: 'sensitive', result: { url: 'https://editor.example/account', topUrl, focused: false } },
-          { frameId: 7, documentId: 'stale', result: { url: 'https://editor.example/frame', topUrl: 'https://editor.example/previous', focused: false } },
-          { frameId: 8, documentId: 'stale-route', result: { url: 'about:blank', topUrl: topUrl + '/other', focused: false } },
-        ]
+  it.each(['', ':~:text=Editor'])(
+    '已打开页面只注入同源与继承来源框架，敏感、范围外和撤权时停止（指令 %j）',
+    async (directive) => {
+      let topUrl = 'https://editor.example/document?v=1#/edit'
+      vi.spyOn(fakeBrowser.tabs, 'query').mockImplementation(async () => [{ id: 19, url: topUrl + directive }] as never)
+      const send = vi.spyOn(fakeBrowser.tabs, 'sendMessage').mockImplementation(async () => ({ ok: true }))
+      const injected: unknown[] = []
+      vi.spyOn(fakeBrowser.scripting, 'executeScript').mockImplementation((async (injection: {
+        target: unknown
+        files?: unknown
+        func?: unknown
+      }) => {
+        if (injection.func === readInputFrameSnapshot) {
+          return [
+            { frameId: 0, documentId: 'top', result: { url: topUrl, topUrl, focused: false } },
+            { frameId: 2, documentId: 'same', result: { url: 'https://editor.example/frame', topUrl, focused: true } },
+            { frameId: 3, documentId: 'blank', result: { url: 'about:blank', topUrl, focused: false } },
+            { frameId: 4, documentId: 'srcdoc', result: { url: 'about:srcdoc', topUrl, focused: false } },
+            { frameId: 5, documentId: 'cross', result: { url: 'https://other.example/frame', topUrl, focused: false } },
+            {
+              frameId: 6,
+              documentId: 'sensitive',
+              result: { url: 'https://editor.example/account', topUrl, focused: false },
+            },
+            {
+              frameId: 7,
+              documentId: 'stale',
+              result: {
+                url: 'https://editor.example/frame',
+                topUrl: 'https://editor.example/previous',
+                focused: false,
+              },
+            },
+            {
+              frameId: 8,
+              documentId: 'stale-route',
+              result: { url: 'about:blank', topUrl: topUrl + '/other', focused: false },
+            },
+          ]
+        }
+        injected.push(injection.target)
+        return []
+      }) as never)
+      await translationConfigItem.setValue({ ...CONFIG, inputTranslationEnabled: true })
+      await syncAllSiteScripts()
+      expect(injected).toEqual([
+        { tabId: 19, documentIds: ['same'] },
+        { tabId: 19, documentIds: ['blank'] },
+        { tabId: 19, documentIds: ['srcdoc'] },
+      ])
+      for (const patch of [
+        { excludedHosts: ['editor.example'] },
+        { siteScopeMode: 'include' as const, siteScopeHosts: ['other.example'] },
+        { inputTranslationEnabled: false },
+      ]) {
+        injected.length = 0
+        send.mockClear()
+        await translationConfigItem.setValue({ ...CONFIG, inputTranslationEnabled: true, ...patch })
+        await syncSiteTabs(
+          { ...CONFIG, inputTranslationEnabled: true },
+          { ...CONFIG, inputTranslationEnabled: true, ...patch },
+        )
+        expect(injected).toEqual([])
+        expect(send).toHaveBeenCalledWith(19, { type: 'wt:stop-input-frame' })
       }
-      injected.push(injection.target)
-      return []
-    }) as never)
-    await translationConfigItem.setValue({ ...CONFIG, inputTranslationEnabled: true })
-    await syncAllSiteScripts()
-    expect(injected).toEqual([
-      { tabId: 19, documentIds: ['same'] },
-      { tabId: 19, documentIds: ['blank'] },
-      { tabId: 19, documentIds: ['srcdoc'] },
-    ])
-    for (const patch of [
-      { excludedHosts: ['editor.example'] },
-      { siteScopeMode: 'include' as const, siteScopeHosts: ['other.example'] },
-      { inputTranslationEnabled: false },
-    ]) {
       injected.length = 0
       send.mockClear()
-      await translationConfigItem.setValue({ ...CONFIG, inputTranslationEnabled: true, ...patch })
-      await syncSiteTabs(
-        { ...CONFIG, inputTranslationEnabled: true },
-        { ...CONFIG, inputTranslationEnabled: true, ...patch },
-      )
+      topUrl = 'https://editor.example/document#/account'
+      await translationConfigItem.setValue({ ...CONFIG, inputTranslationEnabled: true })
+      await syncAllSiteScripts()
       expect(injected).toEqual([])
       expect(send).toHaveBeenCalledWith(19, { type: 'wt:stop-input-frame' })
-    }
-    injected.length = 0
-    send.mockClear()
-    topUrl = 'https://editor.example/document#/account'
-    await translationConfigItem.setValue({ ...CONFIG, inputTranslationEnabled: true })
-    await syncAllSiteScripts()
-    expect(injected).toEqual([])
-    expect(send).toHaveBeenCalledWith(19, { type: 'wt:stop-input-frame' })
-    topUrl = 'https://editor.example/document#/edit'
-    vi.mocked(fakeBrowser.permissions.contains).mockImplementation(async () => false)
-    send.mockClear()
-    await syncAllSiteScripts()
-    expect(injected).toEqual([])
-    expect(send).toHaveBeenCalledWith(19, { type: 'wt:stop-input-frame' })
-  })
+      topUrl = 'https://editor.example/document#/edit'
+      vi.mocked(fakeBrowser.permissions.contains).mockImplementation(async () => false)
+      send.mockClear()
+      await syncAllSiteScripts()
+      expect(injected).toEqual([])
+      expect(send).toHaveBeenCalledWith(19, { type: 'wt:stop-input-frame' })
+    },
+  )
 
   it('URL 纯函数与快照解析严格校验同源 YouTube live_chat', async () => {
     expect(isYouTubePageUrl('https://www.youtube.com/watch?v=fixture')).toBe(true)
@@ -594,28 +655,16 @@ describe('同源输入子框架注册与同步', () => {
     expect(isYouTubeLiveChatUrl('https://www.youtube.com/watch?v=fixture')).toBe(false)
 
     expect(
-      isYouTubeInputFramePair(
-        'https://www.youtube.com/watch?v=fixture',
-        'https://www.youtube.com/live_chat?v=fixture',
-      ),
+      isYouTubeInputFramePair('https://www.youtube.com/watch?v=fixture', 'https://www.youtube.com/live_chat?v=fixture'),
     ).toBe(true)
     expect(
-      isYouTubeInputFramePair(
-        'https://youtube.com/watch?v=fixture',
-        'https://youtube.com/live_chat?v=fixture',
-      ),
+      isYouTubeInputFramePair('https://youtube.com/watch?v=fixture', 'https://youtube.com/live_chat?v=fixture'),
     ).toBe(true)
     expect(
-      isYouTubeInputFramePair(
-        'https://www.youtube.com/watch?v=fixture',
-        'https://youtube.com/live_chat?v=fixture',
-      ),
+      isYouTubeInputFramePair('https://www.youtube.com/watch?v=fixture', 'https://youtube.com/live_chat?v=fixture'),
     ).toBe(false)
     expect(
-      isYouTubeInputFramePair(
-        'https://outer.fixture.test/player',
-        'https://www.youtube.com/live_chat?v=fixture',
-      ),
+      isYouTubeInputFramePair('https://outer.fixture.test/player', 'https://www.youtube.com/live_chat?v=fixture'),
     ).toBe(false)
 
     vi.spyOn(fakeBrowser.scripting, 'executeScript').mockResolvedValueOnce([
@@ -887,4 +936,3 @@ describe('同源输入子框架注册与同步', () => {
     })
   })
 })
-

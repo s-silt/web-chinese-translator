@@ -30,8 +30,11 @@ function isAllowedDiscordMarkup(element: HTMLElement): boolean {
 }
 
 function isHarmlessLockedDescendant(node: Element): boolean {
-  return node.hasAttribute('data-slate-zero-width') || node.hasAttribute('data-slate-placeholder') ||
+  return (
+    node.hasAttribute('data-slate-zero-width') ||
+    node.hasAttribute('data-slate-placeholder') ||
     node.closest('[data-slate-zero-width]') !== null
+  )
 }
 
 export function isDiscordPlainEditor(element: Element): element is HTMLElement {
@@ -39,7 +42,11 @@ export function isDiscordPlainEditor(element: Element): element is HTMLElement {
   if (!isDiscordChatUrl(location.href)) return false
   if (!element.matches(SLATE_ROOT_SELECTOR) || !element.isConnected) return false
   if (element.getAttribute('aria-readonly') === 'true' || element.getAttribute('aria-disabled') === 'true') return false
-  if (element.hidden || element.inert || element.closest('[hidden],[inert],[aria-hidden="true"],[data-sensitive]') !== null) {
+  if (
+    element.hidden ||
+    element.inert ||
+    element.closest('[hidden],[inert],[aria-hidden="true"],[data-sensitive]') !== null
+  ) {
     return false
   }
   if (!isAllowedDiscordMarkup(element)) return false
@@ -52,7 +59,11 @@ export function isDiscordPlainEditor(element: Element): element is HTMLElement {
 }
 
 function readDiscordNode(node: Node): string {
-  if (node instanceof Element && (node.hasAttribute('data-slate-zero-width') || node.hasAttribute('data-slate-placeholder'))) return ''
+  if (
+    node instanceof Element &&
+    (node.hasAttribute('data-slate-zero-width') || node.hasAttribute('data-slate-placeholder'))
+  )
+    return ''
   if (node instanceof Text) return node.data
   if (node instanceof Element && node.tagName === 'BR') return '\n'
   let text = ''
@@ -81,7 +92,10 @@ export function replaceDiscordDraftInMainWorld(request: DiscordReplacementReques
     const elementId = input.elementId
     const expectedText = input.expectedText
     const text = input.text
-    if (typeof elementId !== 'string' || !/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i.test(elementId)) {
+    if (
+      typeof elementId !== 'string' ||
+      !/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i.test(elementId)
+    ) {
       return 'failed'
     }
     if (typeof expectedText !== 'string' || typeof text !== 'string') return 'failed'
@@ -124,9 +138,11 @@ export function replaceDiscordDraftInMainWorld(request: DiscordReplacementReques
     try {
       const url = new URL(value)
       const host = url.hostname.toLowerCase()
-      return url.protocol === 'https:' &&
+      return (
+        url.protocol === 'https:' &&
         (host === 'discord.com' || host === 'canary.discord.com' || host === 'ptb.discord.com') &&
         url.pathname.startsWith('/channels/')
+      )
     } catch {
       return false
     }
@@ -137,23 +153,45 @@ export function replaceDiscordDraftInMainWorld(request: DiscordReplacementReques
     for (let current = walker.nextNode(); current !== null; current = walker.nextNode()) {
       if (!(current instanceof Element)) continue
       const tag = current.tagName
-      if (tag !== 'DIV' && tag !== 'P' && tag !== 'SPAN' && tag !== 'BR' && tag !== 'STRONG' && tag !== 'EM' &&
-        tag !== 'B' && tag !== 'I' && tag !== 'U' && tag !== 'S') return false
+      if (
+        tag !== 'DIV' &&
+        tag !== 'P' &&
+        tag !== 'SPAN' &&
+        tag !== 'BR' &&
+        tag !== 'STRONG' &&
+        tag !== 'EM' &&
+        tag !== 'B' &&
+        tag !== 'I' &&
+        tag !== 'U' &&
+        tag !== 'S'
+      )
+        return false
     }
     return true
   }
 
   function harmlessLock(node: Element): boolean {
-    return node.hasAttribute('data-slate-zero-width') || node.hasAttribute('data-slate-placeholder') ||
+    return (
+      node.hasAttribute('data-slate-zero-width') ||
+      node.hasAttribute('data-slate-placeholder') ||
       node.closest('[data-slate-zero-width]') !== null
+    )
   }
 
   function plainEditor(element: HTMLElement): boolean {
-    if (!element.matches('[data-slate-editor="true"][contenteditable="true"][role="textbox"]') || !element.isConnected) {
+    if (
+      !element.matches('[data-slate-editor="true"][contenteditable="true"][role="textbox"]') ||
+      !element.isConnected
+    ) {
       return false
     }
-    if (element.getAttribute('aria-readonly') === 'true' || element.getAttribute('aria-disabled') === 'true') return false
-    if (element.hidden || element.inert || element.closest('[hidden],[inert],[aria-hidden="true"],[data-sensitive],[data-wt-root]') !== null) {
+    if (element.getAttribute('aria-readonly') === 'true' || element.getAttribute('aria-disabled') === 'true')
+      return false
+    if (
+      element.hidden ||
+      element.inert ||
+      element.closest('[hidden],[inert],[aria-hidden="true"],[data-sensitive],[data-wt-root]') !== null
+    ) {
       return false
     }
     const style = element.style
@@ -188,25 +226,49 @@ export function replaceDiscordDraftInMainWorld(request: DiscordReplacementReques
 
   function sensitiveField(element: HTMLElement): boolean {
     const autoComplete = (element.getAttribute('autocomplete') ?? '').trim().toLowerCase()
-    if (autoComplete !== '' && autoComplete.split(/\s+/).some((token) => /^(?:username|current-password|new-password|one-time-code|cc-[a-z-]+)$/i.test(token))) {
+    if (
+      autoComplete !== '' &&
+      autoComplete
+        .split(/\s+/)
+        .some((token) => /^(?:username|current-password|new-password|one-time-code|cc-[a-z-]+)$/i.test(token))
+    ) {
       return true
     }
     const metadata = labelText(element)
-    if (metadata !== '' && /(?:pass(?:word|code|phrase)?|pwd|token|secret|api[-_\s]?key|private[-_\s]?key|access[-_\s]?key|auth(?:entication)?[-_\s]?(?:code|key|token)?|otp|totp|2fa|mfa|verif(?:y|ication)[-_\s]?code|security[-_\s]?code|card[-_\s]?(?:number|no|num)|credit[-_\s]?card|debit[-_\s]?card|cvv|cvc|csc|pin(?:\b|[-_\s]?code)|ssn|tax[-_\s]?id|bank[-_\s]?account|routing[-_\s]?number|iban|swift|mnemonic|seed[-_\s]?phrase|密码|口令|密钥|秘钥|私钥|令牌|验证码|动态码|安全码|校验码|银行卡|信用卡|卡号|身份证|社保|支付密码|助记词|パスワード|暗証番号|トークン|シークレット|秘密鍵|APIキー|認証コード|確認コード|ワンタイム|セキュリティコード|カード番号|クレジットカード|口座番号)/i.test(metadata)) {
+    if (
+      metadata !== '' &&
+      /(?:pass(?:word|code|phrase)?|pwd|token|secret|api[-_\s]?key|private[-_\s]?key|access[-_\s]?key|auth(?:entication)?[-_\s]?(?:code|key|token)?|otp|totp|2fa|mfa|verif(?:y|ication)[-_\s]?code|security[-_\s]?code|card[-_\s]?(?:number|no|num)|credit[-_\s]?card|debit[-_\s]?card|cvv|cvc|csc|pin(?:\b|[-_\s]?code)|ssn|tax[-_\s]?id|bank[-_\s]?account|routing[-_\s]?number|iban|swift|mnemonic|seed[-_\s]?phrase|密码|口令|密钥|秘钥|私钥|令牌|验证码|动态码|安全码|校验码|银行卡|信用卡|卡号|身份证|社保|支付密码|助记词|パスワード|暗証番号|トークン|シークレット|秘密鍵|APIキー|認証コード|確認コード|ワンタイム|セキュリティコード|カード番号|クレジットカード|口座番号)/i.test(
+        metadata,
+      )
+    ) {
       return true
     }
     const form = element.closest('form')
     if (form === null) return false
     if (form.querySelector('input[type="password" i]') !== null) return true
-    const formMeta = [form.getAttribute('name'), form.getAttribute('id'), form.getAttribute('action'), form.getAttribute('aria-label')]
+    const formMeta = [
+      form.getAttribute('name'),
+      form.getAttribute('id'),
+      form.getAttribute('action'),
+      form.getAttribute('aria-label'),
+    ]
       .filter((value): value is string => typeof value === 'string' && value !== '')
       .join(' ')
-    return formMeta !== '' && /(?:pass(?:word|code|phrase)?|pwd|token|secret|api[-_\s]?key|private[-_\s]?key|密码|口令|密钥|验证码|パスワード|暗証番号)/i.test(formMeta)
+    return (
+      formMeta !== '' &&
+      /(?:pass(?:word|code|phrase)?|pwd|token|secret|api[-_\s]?key|private[-_\s]?key|密码|口令|密钥|验证码|パスワード|暗証番号)/i.test(
+        formMeta,
+      )
+    )
   }
 
   function draftText(element: HTMLElement): string {
     const readNode = (node: Node): string => {
-      if (node instanceof Element && (node.hasAttribute('data-slate-zero-width') || node.hasAttribute('data-slate-placeholder'))) return ''
+      if (
+        node instanceof Element &&
+        (node.hasAttribute('data-slate-zero-width') || node.hasAttribute('data-slate-placeholder'))
+      )
+        return ''
       if (node instanceof Text) return node.data
       if (node instanceof Element && node.tagName === 'BR') return '\n'
       let text = ''
@@ -270,7 +332,11 @@ export function replaceDiscordDraftInMainWorld(request: DiscordReplacementReques
   function asEditor(value: unknown, expected: string): EditorHandle | undefined {
     if (typeof value !== 'object' || value === null) return undefined
     const record = value as Record<string, unknown>
-    if (!Array.isArray(record.children) || typeof record.apply !== 'function' || typeof record.insertText !== 'function') {
+    if (
+      !Array.isArray(record.children) ||
+      typeof record.apply !== 'function' ||
+      typeof record.insertText !== 'function'
+    ) {
       return undefined
     }
     let model: ModelRead | undefined
@@ -351,11 +417,13 @@ export function replaceDiscordDraftInMainWorld(request: DiscordReplacementReques
   }
 
   function findEditor(element: HTMLElement, expected: string): EditorHandle | undefined {
-    const key = Object.keys(element).find((name) => name.startsWith('__reactFiber$') || name.startsWith('__reactInternalInstance$'))
+    const key = Object.keys(element).find(
+      (name) => name.startsWith('__reactFiber$') || name.startsWith('__reactInternalInstance$'),
+    )
     if (key === undefined) return undefined
     let fiber: unknown = (element as unknown as Record<string, unknown>)[key]
     const seen = new Set<unknown>()
-    for (let depth = 0; depth < 80 && (typeof fiber === 'object' && fiber !== null); depth += 1) {
+    for (let depth = 0; depth < 80 && typeof fiber === 'object' && fiber !== null; depth += 1) {
       if (seen.has(fiber)) break
       seen.add(fiber)
       const editor = editorOnFiber(fiber, expected)

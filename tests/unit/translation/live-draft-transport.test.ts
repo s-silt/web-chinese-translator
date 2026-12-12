@@ -4,8 +4,12 @@ import type { LiveLabels } from '../../../src/translation/live-surface'
 
 vi.mock('../../../src/translation/live-surface', () => ({
   createLiveSurface: () => ({
-    setEnabled: vi.fn(), setDormant: vi.fn(), render: vi.fn(), dispose: vi.fn(),
-    status: vi.fn(), action: vi.fn(),
+    setEnabled: vi.fn(),
+    setDormant: vi.fn(),
+    render: vi.fn(),
+    dispose: vi.fn(),
+    status: vi.fn(),
+    action: vi.fn(),
   }),
 }))
 
@@ -19,12 +23,16 @@ describe('native preview and remote final captions', () => {
   beforeEach(() => vi.useFakeTimers())
   afterEach(() => vi.useRealTimers())
 
-  it.each([false, true])('refines a final phrase remotely after a draft, local available=%s', async available => {
-    const local = vi.fn(async () => available ? ['本地草稿'] : undefined)
+  it.each([false, true])('refines a final phrase remotely after a draft, local available=%s', async (available) => {
+    const local = vi.fn(async () => (available ? ['本地草稿'] : undefined))
     const remote = vi.fn(async () => ['远端译文'])
     const captions = createLiveCaptions({
-      labels: {} as LiveLabels, translate: remote, translateDraft: local,
-      scene: 'meeting', enabled: true, observeNative: false,
+      labels: {} as LiveLabels,
+      translate: remote,
+      translateDraft: local,
+      scene: 'meeting',
+      enabled: true,
+      observeNative: false,
     })
     try {
       begin(captions)
@@ -42,11 +50,20 @@ describe('native preview and remote final captions', () => {
 
   it('does not issue a remote fallback for an abandoned local preview', async () => {
     let finish!: (r: undefined) => void
-    const local = vi.fn(() => new Promise<undefined>(resolve => { finish = resolve }))
+    const local = vi.fn(
+      () =>
+        new Promise<undefined>((resolve) => {
+          finish = resolve
+        }),
+    )
     const remote = vi.fn(async () => ['远端译文'])
     const captions = createLiveCaptions({
-      labels: {} as LiveLabels, translate: remote, translateDraft: local,
-      enabled: true, observeNative: false, scene: 'meeting',
+      labels: {} as LiveLabels,
+      translate: remote,
+      translateDraft: local,
+      enabled: true,
+      observeNative: false,
+      scene: 'meeting',
     })
     try {
       begin(captions)

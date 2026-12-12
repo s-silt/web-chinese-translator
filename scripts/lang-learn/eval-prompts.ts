@@ -4,7 +4,13 @@
  */
 import { writeFileSync } from 'node:fs'
 import { LANGUAGE_CODES } from '../../src/translation/language-catalog'
-import { coachSystemPrompt, glossSystemPrompt, parseCoachTip, parseGlossResult, registerInstruction } from '../../src/translation/learning-prompts'
+import {
+  coachSystemPrompt,
+  glossSystemPrompt,
+  parseCoachTip,
+  parseGlossResult,
+  registerInstruction,
+} from '../../src/translation/learning-prompts'
 
 const out = process.argv[2] ?? 'learning-prompt-report.json'
 const corpus = [
@@ -14,8 +20,14 @@ const corpus = [
   'Despite the ostensibly benign data, the committee reiterated that premature easing could entrench inflation expectations.',
 ]
 const adversarial = corpus.map((p) => [
-  { term: 'useEffect', gloss: 'x' }, { term: 'rebase', gloss: 'x' }, { term: 'fabricated', gloss: 'x' },
-  ...p.split(/\W+/).filter((w) => w.length > 8).slice(0, 6).map((term) => ({ term, gloss: '释义' })),
+  { term: 'useEffect', gloss: 'x' },
+  { term: 'rebase', gloss: 'x' },
+  { term: 'fabricated', gloss: 'x' },
+  ...p
+    .split(/\W+/)
+    .filter((w) => w.length > 8)
+    .slice(0, 6)
+    .map((term) => ({ term, gloss: '释义' })),
   { term: p.split(' ')[1]!, gloss: '' },
 ])
 const parsed = parseGlossResult(adversarial, corpus) ?? []
@@ -25,7 +37,8 @@ const required = ['2 to 4', 'Never choose function words', 'code identifiers', '
 const gloss = (['basic', 'advanced', 'expert'] as const).map((level) => glossSystemPrompt(level, 'zh-CN'))
 const coach = LANGUAGE_CODES.map((t) => coachSystemPrompt(t, 'zh-CN'))
 const report = {
-  method: 'rule-based audit (no LLM per speed directive): constraint coverage + parser safety on 4 real-style paragraphs',
+  method:
+    'rule-based audit (no LLM per speed directive): constraint coverage + parser safety on 4 real-style paragraphs',
   glossConstraintCoverage: required.filter((r) => gloss.every((g) => g.includes(r))).length / required.length,
   glossCodeSpanLeaks: codeLeaks,
   glossMaxPerParagraph: maxPer,

@@ -30,31 +30,128 @@ const CUSTOM_ID = /^custom:[a-zA-Z0-9-]{4,40}$/
 // 词典主机必须指向具体站点：单标签（如 com）会把整份词典铺到整个顶级域，
 // 常见公共后缀（co.uk、github.io 等）同理；导入或手填时一律拒绝。
 const DICTIONARY_PUBLIC_SUFFIXES: ReadonlySet<string> = new Set([
-  'ac.uk', 'co.uk', 'gov.uk', 'me.uk', 'net.uk', 'nhs.uk', 'org.uk', 'sch.uk',
-  'com.au', 'net.au', 'org.au', 'edu.au', 'gov.au',
-  'ac.nz', 'co.nz', 'net.nz', 'org.nz',
-  'ac.za', 'co.za', 'gov.za', 'net.za', 'org.za',
-  'ac.jp', 'co.jp', 'ed.jp', 'go.jp', 'gr.jp', 'ne.jp', 'or.jp',
-  'ac.cn', 'com.cn', 'edu.cn', 'gov.cn', 'net.cn', 'org.cn',
-  'com.hk', 'edu.hk', 'gov.hk', 'net.hk', 'org.hk',
-  'com.tw', 'gov.tw', 'net.tw', 'org.tw',
-  'co.kr', 'ne.kr', 'or.kr', 're.kr',
-  'com.sg', 'edu.sg', 'gov.sg', 'net.sg', 'org.sg', 'per.sg',
-  'com.my', 'edu.my', 'gov.my', 'net.my', 'org.my',
-  'ac.id', 'co.id', 'go.id', 'or.id', 'sch.id', 'web.id',
-  'com.br', 'edu.br', 'gov.br', 'net.br', 'org.br',
-  'com.mx', 'edu.mx', 'gob.mx', 'net.mx', 'org.mx',
-  'com.ar', 'gob.ar', 'net.ar', 'org.ar',
-  'com.co', 'edu.co', 'gov.co', 'net.co', 'org.co',
-  'com.tr', 'com.sa', 'com.ae',
-  'ac.il', 'co.il', 'gov.il', 'org.il',
-  'co.ke', 'ac.ke', 'go.ke', 'or.ke', 'ne.ke',
-  'com.eg', 'com.ng',
-  'github.io', 'gitlab.io', 'bitbucket.io', 'pages.dev', 'workers.dev',
-  'web.app', 'firebaseapp.com', 'vercel.app', 'netlify.app', 'herokuapp.com',
-  'onrender.com', 'fly.dev', 'surge.sh', 'glitch.me', 'repl.co', 'replit.app',
-  'blogspot.com', 'wordpress.com', 'wixsite.com', 'weebly.com',
-  'tripod.com', 'angelfire.com', 'readthedocs.io', 'pythonanywhere.com',
+  'ac.uk',
+  'co.uk',
+  'gov.uk',
+  'me.uk',
+  'net.uk',
+  'nhs.uk',
+  'org.uk',
+  'sch.uk',
+  'com.au',
+  'net.au',
+  'org.au',
+  'edu.au',
+  'gov.au',
+  'ac.nz',
+  'co.nz',
+  'net.nz',
+  'org.nz',
+  'ac.za',
+  'co.za',
+  'gov.za',
+  'net.za',
+  'org.za',
+  'ac.jp',
+  'co.jp',
+  'ed.jp',
+  'go.jp',
+  'gr.jp',
+  'ne.jp',
+  'or.jp',
+  'ac.cn',
+  'com.cn',
+  'edu.cn',
+  'gov.cn',
+  'net.cn',
+  'org.cn',
+  'com.hk',
+  'edu.hk',
+  'gov.hk',
+  'net.hk',
+  'org.hk',
+  'com.tw',
+  'gov.tw',
+  'net.tw',
+  'org.tw',
+  'co.kr',
+  'ne.kr',
+  'or.kr',
+  're.kr',
+  'com.sg',
+  'edu.sg',
+  'gov.sg',
+  'net.sg',
+  'org.sg',
+  'per.sg',
+  'com.my',
+  'edu.my',
+  'gov.my',
+  'net.my',
+  'org.my',
+  'ac.id',
+  'co.id',
+  'go.id',
+  'or.id',
+  'sch.id',
+  'web.id',
+  'com.br',
+  'edu.br',
+  'gov.br',
+  'net.br',
+  'org.br',
+  'com.mx',
+  'edu.mx',
+  'gob.mx',
+  'net.mx',
+  'org.mx',
+  'com.ar',
+  'gob.ar',
+  'net.ar',
+  'org.ar',
+  'com.co',
+  'edu.co',
+  'gov.co',
+  'net.co',
+  'org.co',
+  'com.tr',
+  'com.sa',
+  'com.ae',
+  'ac.il',
+  'co.il',
+  'gov.il',
+  'org.il',
+  'co.ke',
+  'ac.ke',
+  'go.ke',
+  'or.ke',
+  'ne.ke',
+  'com.eg',
+  'com.ng',
+  'github.io',
+  'gitlab.io',
+  'bitbucket.io',
+  'pages.dev',
+  'workers.dev',
+  'web.app',
+  'firebaseapp.com',
+  'vercel.app',
+  'netlify.app',
+  'herokuapp.com',
+  'onrender.com',
+  'fly.dev',
+  'surge.sh',
+  'glitch.me',
+  'repl.co',
+  'replit.app',
+  'blogspot.com',
+  'wordpress.com',
+  'wixsite.com',
+  'weebly.com',
+  'tripod.com',
+  'angelfire.com',
+  'readthedocs.io',
+  'pythonanywhere.com',
 ])
 
 // ccTLD 下的二级后缀（co.uk、com.cn、or.jp 等）未必都在上表，按模式一并拒绝。
@@ -66,15 +163,13 @@ export interface InvalidEntryLine {
 }
 
 export function normalizeDictionaryHost(value: string): string {
-  const trimmed = value.trim().replace(/^['"`“”‘’]+|['"`“”‘’]+$/g, '').trim()
+  const trimmed = value
+    .trim()
+    .replace(/^['"`“”‘’]+|['"`“”‘’]+$/g, '')
+    .trim()
   const candidate = trimmed.startsWith('//') ? `https:${trimmed}` : trimmed
   const host = normalizeExcludedHost(candidate)
-  if (
-    host === '' ||
-    !host.includes('.') ||
-    DICTIONARY_PUBLIC_SUFFIXES.has(host) ||
-    CCTLD_SECOND_LEVEL.test(host)
-  ) {
+  if (host === '' || !host.includes('.') || DICTIONARY_PUBLIC_SUFFIXES.has(host) || CCTLD_SECOND_LEVEL.test(host)) {
     return ''
   }
   return host
@@ -165,8 +260,29 @@ export function sanitizeCustomDictionaries(value: unknown): CustomDictionary[] {
 const MD_TABLE_DIVIDER = /^\|(?:\s*:?-+:?\s*\|)+\s*$/
 const MD_TABLE_ROW = /^\|([^|]*)\|([^|]*)\|$/
 const MD_HEADER_WORDS: ReadonlySet<string> = new Set([
-  'source', 'target', 'term', 'translation', 'original', 'translated', 'key', 'value', 'en', 'zh',
-  'english', 'chinese', '原文', '译文', '譯文', '源词', '源詞', '目标', '目標', '术语', '術語', '英文', '中文',
+  'source',
+  'target',
+  'term',
+  'translation',
+  'original',
+  'translated',
+  'key',
+  'value',
+  'en',
+  'zh',
+  'english',
+  'chinese',
+  '原文',
+  '译文',
+  '譯文',
+  '源词',
+  '源詞',
+  '目标',
+  '目標',
+  '术语',
+  '術語',
+  '英文',
+  '中文',
 ])
 const ENTRY_WS_OP = /(?:=>|->|(?<!=)=(?!=)|＝|→)(?=\s)(?!\s*=\s)|(?<=\s)(?:=>|->|(?<!=)=(?!=)|＝|→)(?!\s*=\s)/
 const ENTRY_COLON_WS_OP = /\s：\s(?!=\s)/
@@ -233,10 +349,7 @@ function parseSingleEntryLine(
     }
     return { source: md[1]!.trim(), target: md[2]!.trim() }
   }
-  const match =
-    ENTRY_WS_OP.exec(line) ??
-    ENTRY_COLON_WS_OP.exec(line) ??
-    ENTRY_OPERATOR.exec(line)
+  const match = ENTRY_WS_OP.exec(line) ?? ENTRY_COLON_WS_OP.exec(line) ?? ENTRY_OPERATOR.exec(line)
   if (match === null) return undefined
   return {
     source: line.slice(0, match.index).trim(),
@@ -445,7 +558,10 @@ function sanitizeEntriesFlexible(value: unknown): Record<string, string> {
 
 const HOST_ALIAS_SET: ReadonlySet<string> = new Set(HOST_ALIAS_FIELDS)
 
-function extractHostsFlexible(record: Record<string, unknown>, hasEntriesField: boolean): {
+function extractHostsFlexible(
+  record: Record<string, unknown>,
+  hasEntriesField: boolean,
+): {
   hosts: string[]
   hasHostField: boolean
 } {
@@ -478,7 +594,11 @@ function extractHostsFlexible(record: Record<string, unknown>, hasEntriesField: 
 
 function normalizeFallbackLabel(fallbackName?: string): string {
   if (typeof fallbackName !== 'string') return ''
-  return fallbackName.trim().replace(/\.json[c5]?$/i, '').trim().slice(0, 80)
+  return fallbackName
+    .trim()
+    .replace(/\.json[c5]?$/i, '')
+    .trim()
+    .slice(0, 80)
 }
 
 /** 接受完整词典形状、AI 数组对、常见域名别名及纯 {原文:译文}，自动容错 BOM/围栏/注释/尾逗号/智能弯引号。 */
@@ -552,9 +672,7 @@ export async function setCustomDictionaries(value: readonly CustomDictionary[]):
   return next
 }
 
-export function watchCustomDictionaries(
-  callback: (dictionaries: CustomDictionary[]) => void,
-): () => void {
+export function watchCustomDictionaries(callback: (dictionaries: CustomDictionary[]) => void): () => void {
   return customDictionariesItem.watch((value) => {
     callback(sanitizeCustomDictionaries(value))
   })

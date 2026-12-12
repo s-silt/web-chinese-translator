@@ -213,10 +213,7 @@ async function touch(
   }
 }
 
-async function purgeExpired(
-  entries: readonly (readonly [string, number])[],
-  generation: number,
-): Promise<void> {
+async function purgeExpired(entries: readonly (readonly [string, number])[], generation: number): Promise<void> {
   try {
     await serializeCacheMutation(() =>
       withStore<void>('readwrite', (store) => {
@@ -389,8 +386,10 @@ export async function writePersistentTranslations(
       const keys = await Promise.all(entries.map(([text]) => entryKey(scope, text)))
       if (generation !== clearGeneration) return
       const now = Date.now()
-      const host = isSiteHost(scope.host) && scope.host.toLowerCase() === scope.context?.currentPage.site.toLowerCase()
-        ? scope.host.toLowerCase() : undefined
+      const host =
+        isSiteHost(scope.host) && scope.host.toLowerCase() === scope.context?.currentPage.site.toLowerCase()
+          ? scope.host.toLowerCase()
+          : undefined
       let added = 0
       await withStore<void>('readwrite', (store) => {
         if (generation !== clearGeneration) return () => undefined
@@ -450,9 +449,11 @@ export function isPersistentCacheStats(value: unknown): value is PersistentCache
   const record = value as Record<string, unknown>
   return (
     [record.entries, record.approxBytes, record.expired].every(isCount) &&
-    Array.isArray(record.hosts) && record.hosts.length <= 20 &&
-    record.hosts.every(item =>
-      typeof item === 'object' && item !== null && isSiteHost(item.host) && isCount(item.entries))
+    Array.isArray(record.hosts) &&
+    record.hosts.length <= 20 &&
+    record.hosts.every(
+      (item) => typeof item === 'object' && item !== null && isSiteHost(item.host) && isCount(item.entries),
+    )
   )
 }
 
@@ -464,7 +465,7 @@ function isCount(value: unknown): value is number {
 export async function getPersistentCacheStats(now: number = Date.now()): Promise<PersistentCacheStats> {
   await mutationTail
   // 仅扫描索引键，查看统计无需把所有译文读入内存。
-  return withStore('readonly', store => {
+  return withStore('readonly', (store) => {
     const count = store.count()
     const expired = store.index(CREATED_INDEX).count(IDBKeyRange.upperBound(now - CACHE_TTL_MS))
     let approxBytes = 0
@@ -489,7 +490,9 @@ export async function getPersistentCacheStats(now: number = Date.now()): Promise
       entries: count.result,
       approxBytes,
       expired: expired.result,
-      hosts: [...hostCounts.entries()].sort((a, b) => b[1] - a[1]).slice(0, 20)
+      hosts: [...hostCounts.entries()]
+        .sort((a, b) => b[1] - a[1])
+        .slice(0, 20)
         .map(([host, entries]) => ({ host, entries })),
     })
   })

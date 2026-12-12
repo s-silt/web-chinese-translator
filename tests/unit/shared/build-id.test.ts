@@ -62,13 +62,10 @@ describe('构建标识（wxt.config.ts）', () => {
     'scripts/data/simplified-only.ts',
     'docs/PRIVACY.md',
     'LICENSE',
-  ])(
-    '收入：%s',
-    async (path) => {
-      const { excludedFromSources } = await loadConfig()
-      expect(excludedFromSources(path)).toBe(false)
-    },
-  )
+  ])('收入：%s', async (path) => {
+    const { excludedFromSources } = await loadConfig()
+    expect(excludedFromSources(path)).toBe(false)
+  })
 
   it('按路径排序，逐个写入「路径 + \\0 + 原始字节 + \\0」，sha256 取前 12 位', async () => {
     const { computeBuildId } = await loadConfig()
@@ -145,37 +142,38 @@ describe('构建标识（wxt.config.ts）', () => {
 })
 
 describe('清单权限', () => {
-  it.each(['chrome', 'edge', 'firefox'])('%s：权限按浏览器功能区分；不申请历史、tabs；快捷键只在 Chromium 声明', async (browser) => {
-    const { default: config } = await loadConfig()
-    const manifest = (await (config.manifest as UserManifestFn)({ ...ENV, browser })) as UserManifest
-    expect(manifest.permissions).toEqual(
-      browser === 'firefox'
-        ? ['storage', 'scripting']
-        : ['storage', 'scripting', 'activeTab', 'contextMenus', 'alarms'],
-    )
-    expect(manifest.optional_host_permissions).toEqual(
-      browser === 'firefox' ? [] : ['https://*/*', 'http://*/*'],
-    )
-    // 网页翻译功能只在 Chromium 构建里：翻译/恢复本页与翻译选中文字两条命令，描述走 _locales
-    if (browser === 'firefox') {
-      expect(manifest.commands).toBeUndefined()
-      expect(manifest.browser_specific_settings?.gecko?.id).toMatch(
-        /^\{[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}\}$/,
+  it.each(['chrome', 'edge', 'firefox'])(
+    '%s：权限按浏览器功能区分；不申请历史、tabs；快捷键只在 Chromium 声明',
+    async (browser) => {
+      const { default: config } = await loadConfig()
+      const manifest = (await (config.manifest as UserManifestFn)({ ...ENV, browser })) as UserManifest
+      expect(manifest.permissions).toEqual(
+        browser === 'firefox'
+          ? ['storage', 'scripting']
+          : ['storage', 'scripting', 'activeTab', 'contextMenus', 'alarms'],
       )
-      expect(manifest.browser_specific_settings?.gecko?.id).not.toBe('{4f5a7e2d-8b39-4c64-b87b-64cf6ba2987f}')
-    } else {
-      expect(Object.keys(manifest.commands ?? {})).toEqual(['toggle-page-translation', 'translate-selection'])
-      expect(manifest.commands?.['toggle-page-translation']).toEqual({
-        suggested_key: { default: 'Alt+T' },
-        description: '__MSG_cmdTogglePage__',
-      })
-      expect(manifest.commands?.['translate-selection']).toEqual({
-        suggested_key: { default: 'Alt+S' },
-        description: '__MSG_cmdTranslateSelection__',
-      })
-      expect(manifest.commands?.['translate-input']).toBeUndefined()
-    }
-  })
+      expect(manifest.optional_host_permissions).toEqual(browser === 'firefox' ? [] : ['https://*/*', 'http://*/*'])
+      // 网页翻译功能只在 Chromium 构建里：翻译/恢复本页与翻译选中文字两条命令，描述走 _locales
+      if (browser === 'firefox') {
+        expect(manifest.commands).toBeUndefined()
+        expect(manifest.browser_specific_settings?.gecko?.id).toMatch(
+          /^\{[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}\}$/,
+        )
+        expect(manifest.browser_specific_settings?.gecko?.id).not.toBe('{4f5a7e2d-8b39-4c64-b87b-64cf6ba2987f}')
+      } else {
+        expect(Object.keys(manifest.commands ?? {})).toEqual(['toggle-page-translation', 'translate-selection'])
+        expect(manifest.commands?.['toggle-page-translation']).toEqual({
+          suggested_key: { default: 'Alt+T' },
+          description: '__MSG_cmdTogglePage__',
+        })
+        expect(manifest.commands?.['translate-selection']).toEqual({
+          suggested_key: { default: 'Alt+S' },
+          description: '__MSG_cmdTranslateSelection__',
+        })
+        expect(manifest.commands?.['translate-input']).toBeUndefined()
+      }
+    },
+  )
 })
 
 describe('Firefox 构建剔除静态网页词典', () => {

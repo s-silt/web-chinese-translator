@@ -46,7 +46,16 @@ async function openPageScene(scene: 'article' | 'github', url: string) {
     if (!isTranslationMessage(message)) return undefined
     switch (message.type) {
       case 'wt:media-scene':
-        return { ok: true, scene, tabId, url, documentId: 'popup-document', enabled: false, pip: false, transcript: false }
+        return {
+          ok: true,
+          scene,
+          tabId,
+          url,
+          documentId: 'popup-document',
+          enabled: false,
+          pip: false,
+          transcript: false,
+        }
       case 'wt:get-config':
         return { ok: true, config: DEFAULT_TRANSLATION_CONFIG, keyState: 'none', hasKey: false }
       case 'wt:video-audio':
@@ -191,7 +200,10 @@ describe.skipIf(!App)('弹出页组件', () => {
     await openPageScene('article', 'https://medium.com/@writer/article')
     vi.spyOn(fakeBrowser.tabs, 'sendMessage').mockImplementation(async (_tabId, message: unknown) => {
       if (isContentTranslationMessage(message) && message.type === 'wt:status') {
-        return { ok: true, status: { supported: true, fixed: true, auto: false, paused: false, capped: false, failed: 0, error: '' } }
+        return {
+          ok: true,
+          status: { supported: true, fixed: true, auto: false, paused: false, capped: false, failed: 0, error: '' },
+        }
       }
       return undefined
     })
@@ -438,12 +450,20 @@ describe.skipIf(!App)('弹出页组件', () => {
           .filter((item) => item.element.closest('.popup-more, .popup-engines') === null)
           .map((item) => (item.element as HTMLButtonElement).disabled)
       expect(disabled()).toEqual([true, true])
-      expect((wrapper.get('[data-test="wt-popup-floating"] [role="switch"]').element as HTMLButtonElement).disabled).toBe(true)
-      expect((wrapper.get('[data-test="wt-popup-auto-interaction"] [role="switch"]').element as HTMLButtonElement).disabled).toBe(true)
+      expect(
+        (wrapper.get('[data-test="wt-popup-floating"] [role="switch"]').element as HTMLButtonElement).disabled,
+      ).toBe(true)
+      expect(
+        (wrapper.get('[data-test="wt-popup-auto-interaction"] [role="switch"]').element as HTMLButtonElement).disabled,
+      ).toBe(true)
       await settle()
       expect(disabled()).toEqual([false, false])
-      expect((wrapper.get('[data-test="wt-popup-floating"] [role="switch"]').element as HTMLButtonElement).disabled).toBe(true)
-      expect((wrapper.get('[data-test="wt-popup-auto-interaction"] [role="switch"]').element as HTMLButtonElement).disabled).toBe(true)
+      expect(
+        (wrapper.get('[data-test="wt-popup-floating"] [role="switch"]').element as HTMLButtonElement).disabled,
+      ).toBe(true)
+      expect(
+        (wrapper.get('[data-test="wt-popup-auto-interaction"] [role="switch"]').element as HTMLButtonElement).disabled,
+      ).toBe(true)
     })
 
     it('设置齿轮打开失败时提示显示在页面顶部，分区布局不变', async () => {
@@ -628,7 +648,14 @@ describe.skipIf(!App)('弹出页组件', () => {
       mockContent(contentWith())
       const wrapper = await render()
       // 「自动」括注识别结果，用界面语言书写；其余语言名用各自语言书写并标注 lang
-      expect(optionLabels(wrapper, 'ui-language')).toEqual(['自动（繁体中文）', '简体中文', '繁體中文', 'English', '日本語', '한국어'])
+      expect(optionLabels(wrapper, 'ui-language')).toEqual([
+        '自动（繁体中文）',
+        '简体中文',
+        '繁體中文',
+        'English',
+        '日本語',
+        '한국어',
+      ])
       expect(optionLabels(wrapper, 'page-language')).toEqual(['自动（繁体中文）', '简体中文', '繁體中文'])
       expect(optionLangs(wrapper, 'ui-language')).toEqual([undefined, 'zh-CN', 'zh-TW', 'en', 'ja', 'ko'])
       expect(optionLangs(wrapper, 'page-language')).toEqual([undefined, 'zh-CN', 'zh-TW'])

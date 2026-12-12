@@ -93,8 +93,12 @@ describe('gcn:page-translation', () => {
     expect(isContentMessage({ type: 'gcn:page-translation', action: 'retry-failed', url })).toBe(false)
     expect(isContentMessage({ type: 'gcn:page-translation', url })).toBe(false)
     expect(isContentMessage({ type: 'gcn:page-translation', action: 'restore' })).toBe(false)
-    expect(isContentMessage({ type: 'gcn:page-translation', action: 'restore', url: 'https://example.com/a' })).toBe(false)
-    expect(isContentMessage({ type: 'gcn:page-translation', action: 'restore', url: 'http://github.com/vuejs/core' })).toBe(false)
+    expect(isContentMessage({ type: 'gcn:page-translation', action: 'restore', url: 'https://example.com/a' })).toBe(
+      false,
+    )
+    expect(
+      isContentMessage({ type: 'gcn:page-translation', action: 'restore', url: 'http://github.com/vuejs/core' }),
+    ).toBe(false)
     expect(isContentMessage({ type: 'gcn:page-translation', action: 'restore', url: 1 })).toBe(false)
   })
 

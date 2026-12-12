@@ -72,7 +72,9 @@ describe('选项页真实挂载', () => {
     const popup = mount(TranslationControls)
     await flushPromises()
     await flushPromises()
-    expect(popup.get('[data-test="wt-popup-auto-interaction"] [role="switch"]').attributes('aria-checked')).toBe('false')
+    expect(popup.get('[data-test="wt-popup-auto-interaction"] [role="switch"]').attributes('aria-checked')).toBe(
+      'false',
+    )
     await popup.get('[data-test="wt-popup-auto-interaction"] [role="switch"]').trigger('click')
     await flushPromises()
     expect(patches).toEqual([{ autoInteractionEnabled: false }, { autoInteractionEnabled: true }])
@@ -82,12 +84,17 @@ describe('选项页真实挂载', () => {
 
   it('排除列表保存期间拒绝第二次增删，且不申请网站权限', async () => {
     let release!: (value: unknown) => void
-    const pending = new Promise((resolve) => { release = resolve })
+    const pending = new Promise((resolve) => {
+      release = resolve
+    })
     const saved: Record<string, unknown>[] = []
     const initial = { ...CONFIG, excludedHosts: ['existing.example'] }
     replies({
       'wt:get-config': () => ({ ok: true, config: initial, keyState: 'ready' }),
-      'wt:set-site-excluded': (message) => { saved.push(message); return pending },
+      'wt:set-site-excluded': (message) => {
+        saved.push(message)
+        return pending
+      },
     })
     const permission = vi.spyOn(fakeBrowser.permissions, 'request')
     const wrapper = mount(TranslationSection)
@@ -99,10 +106,15 @@ describe('选项页真实挂载', () => {
     expect(saved).toHaveLength(1)
     expect(saved[0]).toEqual({ type: 'wt:set-site-excluded', host: 'private.example', excluded: true })
     expect(wrapper.get('[data-test="wt-excluded-add"]').attributes('disabled')).toBeDefined()
-    release({ ok: true, config: { ...initial, excludedHosts: ['existing.example', 'private.example'] }, keyState: 'ready' })
+    release({
+      ok: true,
+      config: { ...initial, excludedHosts: ['existing.example', 'private.example'] },
+      keyState: 'ready',
+    })
     await flushPromises()
     expect(wrapper.findAll('[data-test="wt-excluded-host"]').map((row) => row.text())).toEqual([
-      'existing.example', 'private.example',
+      'existing.example',
+      'private.example',
     ])
     expect(wrapper.get('[data-test="wt-excluded-add"]').attributes('disabled')).toBeUndefined()
     expect(permission).not.toHaveBeenCalled()
@@ -133,7 +145,10 @@ describe('选项页真实挂载', () => {
       await second.get('[data-test="wt-excluded-input"]').setValue('b.example')
       await second.get('[data-test="wt-excluded-add"]').trigger('click')
       await flushPromises()
-      expect(second.findAll('[data-test="wt-excluded-host"]').map((row) => row.text())).toEqual(['a.example', 'b.example'])
+      expect(second.findAll('[data-test="wt-excluded-host"]').map((row) => row.text())).toEqual([
+        'a.example',
+        'b.example',
+      ])
       await first.get('[data-test="wt-excluded-remove"]').trigger('click')
       await flushPromises()
       expect(calls).toEqual([
@@ -183,8 +198,20 @@ describe('选项页真实挂载', () => {
   })
 
   it('跨来源档案先填入草稿，显式保存提交新密钥并清除旧接口的自定义数据', async () => {
-    const profile = { id: 'second', name: 'Second', baseUrl: 'https://second.example/v1', model: 'other', apiType: 'responses' as const, temperature: null }
-    const original = { ...CONFIG, requestParams: { fixture: 'old' }, customHeadersRevision: '11111111-2222-3333-4444-555555555555', modelProfiles: [profile] }
+    const profile = {
+      id: 'second',
+      name: 'Second',
+      baseUrl: 'https://second.example/v1',
+      model: 'other',
+      apiType: 'responses' as const,
+      temperature: null,
+    }
+    const original = {
+      ...CONFIG,
+      requestParams: { fixture: 'old' },
+      customHeadersRevision: '11111111-2222-3333-4444-555555555555',
+      modelProfiles: [profile],
+    }
     const save = vi.fn(() => ({ ok: true, config: { ...original, ...profile, requestParams: {} }, keyState: 'ready' }))
     replies({
       'wt:get-config': () => ({ ok: true, config: original, keyState: 'ready', customHeadersState: 'ready' }),
@@ -203,11 +230,21 @@ describe('选项页真实挂载', () => {
       await wrapper.get('input[type="password"]').setValue('fixture-second-key')
       await wrapper.get('[data-test="wt-save"]').trigger('click')
       await flushPromises()
-      expect(save).toHaveBeenCalledWith(expect.objectContaining({
-        patch: expect.objectContaining({ baseUrl: profile.baseUrl, model: profile.model, activeProfileId: profile.id, requestParams: {} }),
-        apiKey: 'fixture-second-key', customHeaders: {},
-      }))
-    } finally { wrapper.unmount() }
+      expect(save).toHaveBeenCalledWith(
+        expect.objectContaining({
+          patch: expect.objectContaining({
+            baseUrl: profile.baseUrl,
+            model: profile.model,
+            activeProfileId: profile.id,
+            requestParams: {},
+          }),
+          apiKey: 'fixture-second-key',
+          customHeaders: {},
+        }),
+      )
+    } finally {
+      wrapper.unmount()
+    }
   })
 
   it('工具页切换模型后连接徽章要求重测', async () => {
@@ -228,7 +265,9 @@ describe('选项页真实挂载', () => {
       await wrapper.vm.refreshSavedSettings()
       await flushPromises()
       expect(badge.text()).toBe(initial)
-    } finally { wrapper.unmount() }
+    } finally {
+      wrapper.unmount()
+    }
   })
 
   it('模式切换回复不覆盖未保存的接口/密钥草稿', async () => {
@@ -281,7 +320,11 @@ describe('选项页真实挂载', () => {
     expect(wrapper.find('[data-test="wt-smart-confirm"]').exists()).toBe(false)
     expect(wrapper.find('[data-test="wt-smart-cancel"]').exists()).toBe(false)
     expect(saved).toHaveLength(1)
-    expect(saved[0]?.patch).toEqual({ selectionPopupEnabled: true, selectionToolbarEnabled: false, proactiveAssistEnabled: true })
+    expect(saved[0]?.patch).toEqual({
+      selectionPopupEnabled: true,
+      selectionToolbarEnabled: false,
+      proactiveAssistEnabled: true,
+    })
     const select = wrapper.find('[data-test="wt-assist-mode"]')
     expect(select.text()).toContain(en.wtModeSmart)
     wrapper.unmount()
@@ -308,11 +351,16 @@ describe('选项页真实挂载', () => {
 
   it('清除翻译缓存发送消息，期间禁用按钮并提示结果', async () => {
     let release!: (value: unknown) => void
-    const pending = new Promise((resolve) => { release = resolve })
+    const pending = new Promise((resolve) => {
+      release = resolve
+    })
     const calls: Record<string, unknown>[] = []
     replies({
       'wt:get-config': () => ({ ok: true, config: CONFIG, keyState: 'ready' }),
-      'wt:clear-cache': (message) => { calls.push(message); return pending },
+      'wt:clear-cache': (message) => {
+        calls.push(message)
+        return pending
+      },
     })
     const wrapper = mount(TranslationSection)
     await flushPromises()
@@ -460,26 +508,31 @@ describe('选项页真实挂载', () => {
     }
   })
 
-  it.each([
-    { hosts: ['private.example'] },
-    { hosts: Array.from({ length: 50 }, (_, i) => `site${i}.example`) },
-  ])('已排除网站再次添加也由后台幂等处理（$hosts.length 项）', async ({ hosts }) => {
-    const saved: Record<string, unknown>[] = []
-    const config = { ...CONFIG, excludedHosts: hosts }
-    replies({
-      'wt:get-config': () => ({ ok: true, config, keyState: 'ready' }),
-      'wt:set-site-excluded': (message) => { saved.push(message); return { ok: true, config, keyState: 'ready' } },
-    })
-    const wrapper = mount(TranslationSection)
-    try {
-      await flushPromises()
-      await wrapper.get('[data-test="wt-excluded-input"]').setValue(hosts[0]!)
-      await wrapper.get('[data-test="wt-excluded-add"]').trigger('click')
-      await flushPromises()
-      expect(saved).toEqual([{ type: 'wt:set-site-excluded', host: hosts[0], excluded: true }])
-      expect(wrapper.findAll('[data-test="wt-excluded-host"]').map((row) => row.text())).toEqual(hosts)
-    } finally { wrapper.unmount() }
-  })
+  it.each([{ hosts: ['private.example'] }, { hosts: Array.from({ length: 50 }, (_, i) => `site${i}.example`) }])(
+    '已排除网站再次添加也由后台幂等处理（$hosts.length 项）',
+    async ({ hosts }) => {
+      const saved: Record<string, unknown>[] = []
+      const config = { ...CONFIG, excludedHosts: hosts }
+      replies({
+        'wt:get-config': () => ({ ok: true, config, keyState: 'ready' }),
+        'wt:set-site-excluded': (message) => {
+          saved.push(message)
+          return { ok: true, config, keyState: 'ready' }
+        },
+      })
+      const wrapper = mount(TranslationSection)
+      try {
+        await flushPromises()
+        await wrapper.get('[data-test="wt-excluded-input"]').setValue(hosts[0]!)
+        await wrapper.get('[data-test="wt-excluded-add"]').trigger('click')
+        await flushPromises()
+        expect(saved).toEqual([{ type: 'wt:set-site-excluded', host: hosts[0], excluded: true }])
+        expect(wrapper.findAll('[data-test="wt-excluded-host"]').map((row) => row.text())).toEqual(hosts)
+      } finally {
+        wrapper.unmount()
+      }
+    },
+  )
 
   it.each([49, 50])('后台上限回复统一显示本地化文案（本地 %i 项）', async (count) => {
     const hosts = fiftyHosts.slice(0, count)
@@ -500,16 +553,19 @@ describe('选项页真实挂载', () => {
       expect(saved).toEqual([{ type: 'wt:set-site-excluded', host: 'new.example', excluded: true }])
       expect(wrapper.text()).toContain(en.wtExcludedLimit)
       expect(wrapper.text()).not.toContain(EXCLUDED_LIMIT_ERROR)
-    } finally { wrapper.unmount() }
+    } finally {
+      wrapper.unmount()
+    }
   })
 
   it('补丁回归_额外读取失败不能用旧列表拦住添加', async () => {
     let reads = 0
     const saves: Record<string, unknown>[] = []
     replies({
-      'wt:get-config': () => ++reads === 1
-        ? { ok: true, config: { ...CONFIG, excludedHosts: ['private.example'] }, keyState: 'ready' }
-        : { ok: false, error: '临时读取失败' },
+      'wt:get-config': () =>
+        ++reads === 1
+          ? { ok: true, config: { ...CONFIG, excludedHosts: ['private.example'] }, keyState: 'ready' }
+          : { ok: false, error: '临时读取失败' },
       'wt:set-site-excluded': (message) => {
         saves.push(message)
         return { ok: true, config: { ...CONFIG, excludedHosts: ['private.example'] }, keyState: 'ready' }
@@ -522,7 +578,9 @@ describe('选项页真实挂载', () => {
       await wrapper.get('[data-test="wt-excluded-add"]').trigger('click')
       await flushPromises()
       expect(saves).toEqual([{ type: 'wt:set-site-excluded', host: 'private.example', excluded: true }])
-    } finally { wrapper.unmount() }
+    } finally {
+      wrapper.unmount()
+    }
   })
 
   it('网站运行范围切换模式，并用原子消息增删域名', async () => {
@@ -530,7 +588,11 @@ describe('选项页真实挂载', () => {
     let mode: 'all' | 'include' | 'exclude' = 'all'
     let hosts: string[] = []
     replies({
-      'wt:get-config': () => ({ ok: true, config: { ...CONFIG, siteScopeMode: mode, siteScopeHosts: hosts }, keyState: 'ready' }),
+      'wt:get-config': () => ({
+        ok: true,
+        config: { ...CONFIG, siteScopeMode: mode, siteScopeHosts: hosts },
+        keyState: 'ready',
+      }),
       'wt:save-config': (message) => {
         saves.push(message)
         mode = (message.patch as { siteScopeMode: typeof mode }).siteScopeMode
@@ -616,7 +678,11 @@ describe('选项页真实挂载', () => {
     let mode: 'all' | 'include' | 'exclude' = 'include'
     const hosts = ['docs.example']
     replies({
-      'wt:get-config': () => ({ ok: true, config: { ...CONFIG, siteScopeMode: mode, siteScopeHosts: hosts }, keyState: 'ready' }),
+      'wt:get-config': () => ({
+        ok: true,
+        config: { ...CONFIG, siteScopeMode: mode, siteScopeHosts: hosts },
+        keyState: 'ready',
+      }),
       'wt:save-config': (message) => {
         mode = (message.patch as { siteScopeMode: typeof mode }).siteScopeMode
         return { ok: true, config: { ...CONFIG, siteScopeMode: mode, siteScopeHosts: hosts }, keyState: 'ready' }
@@ -653,7 +719,13 @@ describe('选项页真实挂载', () => {
     let headersState: 'none' | 'ready' = 'none'
     const saves: Record<string, unknown>[] = []
     replies({
-      'wt:get-config': () => ({ ok: true, config: current, hasKey: true, keyState: 'ready', customHeadersState: headersState }),
+      'wt:get-config': () => ({
+        ok: true,
+        config: current,
+        hasKey: true,
+        keyState: 'ready',
+        customHeadersState: headersState,
+      }),
       'wt:save-config': (message) => {
         saves.push(message)
         const patch = message.patch as Partial<TranslationConfig>
@@ -685,7 +757,9 @@ describe('选项页真实挂载', () => {
       await flushPromises()
       const advanced = wrapper.get('[data-test="wt-advanced"]').element as HTMLDetailsElement
       expect(advanced.open).toBe(false)
-      expect(wrapper.get('[data-test="wt-endpoint-preview"]').text()).toContain('https://api.example.com/v1/chat/completions')
+      expect(wrapper.get('[data-test="wt-endpoint-preview"]').text()).toContain(
+        'https://api.example.com/v1/chat/completions',
+      )
       expect(wrapper.get('[data-test="wt-request-params"]').attributes('placeholder')).toContain('reasoning_effort')
 
       const apiSelect = wrapper.get('[data-test="wt-api-type"]')
@@ -717,7 +791,7 @@ describe('选项页真实挂载', () => {
       )
 
       saves.length = 0
-      const baselineOptionsKey = requestOptionsKey( CONFIG )
+      const baselineOptionsKey = requestOptionsKey(CONFIG)
       await wrapper.get('[data-test="wt-save"]').trigger('click')
       await flushPromises()
       expect(saves).toHaveLength(1)
@@ -836,7 +910,12 @@ describe('选项页真实挂载', () => {
       'wt:test': () => ({ ok: true }),
     })
     let release!: (granted: boolean) => void
-    vi.spyOn(fakeBrowser.permissions, 'request').mockImplementation(() => new Promise(resolve => { release = resolve }))
+    vi.spyOn(fakeBrowser.permissions, 'request').mockImplementation(
+      () =>
+        new Promise((resolve) => {
+          release = resolve
+        }),
+    )
     const wrapper = mount(TranslationSection)
     try {
       await flushPromises()
@@ -850,10 +929,12 @@ describe('选项页真实挂载', () => {
       await discard.trigger('click')
       release(true)
       await flushPromises()
-      expect(save).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({
-        patch: expect.objectContaining({ baseUrl, model: 'draft-model' }),
-        apiKey: 'fixture-key',
-      }))
+      expect(save).toHaveBeenCalledExactlyOnceWith(
+        expect.objectContaining({
+          patch: expect.objectContaining({ baseUrl, model: 'draft-model' }),
+          apiKey: 'fixture-key',
+        }),
+      )
     } finally {
       wrapper.unmount()
     }
@@ -911,7 +992,9 @@ describe('选项页真实挂载', () => {
     const saves: Record<string, unknown>[] = []
     let tests = 0
     let release!: (value: unknown) => void
-    const pending = new Promise<unknown>((resolve) => { release = resolve })
+    const pending = new Promise<unknown>((resolve) => {
+      release = resolve
+    })
     replies({
       'wt:get-config': () => ({ ok: true, config: CONFIG, keyState: 'ready', hasKey: true }),
       'wt:save-config': (message) => {
@@ -1293,9 +1376,7 @@ describe('选项页真实挂载', () => {
       await wrapper.get('[data-test="wt-model-input"]').setValue('keep-my-model')
       await wrapper.get('[data-test="wt-fetch-models"]').trigger('click')
       await flushPromises()
-      expect(await availableModels(wrapper)).toEqual([
-        'stored-key-model',
-      ])
+      expect(await availableModels(wrapper)).toEqual(['stored-key-model'])
       expect(wrapper.get('#wt-model-status').text()).toBe(en.wtModelsLoaded.replace('{count}', '1'))
 
       await wrapper.get('[data-test="wt-delete-key"]').trigger('click')
@@ -1337,10 +1418,16 @@ describe('选项页真实挂载', () => {
       expect(wrapper.get('[data-test="wt-sites-view"]').isVisible()).toBe(true)
       expect(wrapper.get('[data-test="wt-site-auto-details"]').element.tagName).toBe('DIV')
       await wrapper.setProps({ view: 'model' })
-      expect((wrapper.get('input[aria-labelledby="wt-base-url-label"]').element as HTMLInputElement).value).toBe('https://draft.example/v1')
-      expect((wrapper.get('input[aria-labelledby="wt-api-key-label"]').element as HTMLInputElement).value).toBe('synthetic-draft-key')
+      expect((wrapper.get('input[aria-labelledby="wt-base-url-label"]').element as HTMLInputElement).value).toBe(
+        'https://draft.example/v1',
+      )
+      expect((wrapper.get('input[aria-labelledby="wt-api-key-label"]').element as HTMLInputElement).value).toBe(
+        'synthetic-draft-key',
+      )
       expect((wrapper.get('[data-test="wt-model-input"]').element as HTMLInputElement).value).toBe('draft-model')
-      expect((wrapper.get('[data-test="wt-custom-headers"]').element as HTMLTextAreaElement).value).toBe('{"X-Test":"draft"}')
+      expect((wrapper.get('[data-test="wt-custom-headers"]').element as HTMLTextAreaElement).value).toBe(
+        '{"X-Test":"draft"}',
+      )
       expect(await availableModels(wrapper)).toEqual(['offered-model'])
       expect(save).not.toHaveBeenCalled()
     } finally {
@@ -1363,12 +1450,17 @@ describe('选项页真实挂载', () => {
       expect(await availableModels(wrapper)).toEqual(['fixture-model-a', 'fixture-model-b'])
       expect((input.element as HTMLInputElement).value).toBe(CONFIG.model)
       await input.setValue('MODEL-B')
-      expect(wrapper.findAll('[data-test="wt-model-options"] [role="option"]').map((n) => n.text())).toEqual(['fixture-model-b'])
+      expect(wrapper.findAll('[data-test="wt-model-options"] [role="option"]').map((n) => n.text())).toEqual([
+        'fixture-model-b',
+      ])
       await wrapper.get('[data-test="wt-model-options"] [role="option"]').trigger('click')
       expect((input.element as HTMLInputElement).value).toBe('fixture-model-b')
       expect(input.attributes('aria-expanded')).toBe('false')
       await input.trigger('keydown', { key: 'ArrowDown' })
-      expect(wrapper.findAll('[data-test="wt-model-options"] [role="option"]').map((n) => n.text())).toEqual(['fixture-model-a', 'fixture-model-b'])
+      expect(wrapper.findAll('[data-test="wt-model-options"] [role="option"]').map((n) => n.text())).toEqual([
+        'fixture-model-a',
+        'fixture-model-b',
+      ])
       await input.trigger('keydown', { key: 'Enter' })
       expect((input.element as HTMLInputElement).value).toBe('fixture-model-a')
       await input.trigger('keydown', { key: 'ArrowDown', altKey: true })
@@ -1399,7 +1491,9 @@ describe('选项页真实挂载', () => {
       expect(wrapper.find('[data-test="wt-model-menu"]').exists()).toBe(false)
       expect(wrapper.findAll('[data-test="wt-model-options"] [role="option"]')).toHaveLength(0)
       expect((input.element as HTMLInputElement).value).toBe('custom-manual-model')
-    } finally { wrapper.unmount() }
+    } finally {
+      wrapper.unmount()
+    }
   })
 
   it('模型候选限制同时渲染的数量，仍可筛选并选中后面的模型', async () => {
@@ -1420,12 +1514,16 @@ describe('选项页真实挂载', () => {
       expect(await availableModels(wrapper)).toHaveLength(100)
       expect(wrapper.text()).toContain(en.wtModelsMore)
       await input.setValue('z-last')
-      expect(wrapper.findAll('[data-test="wt-model-options"] [role="option"]').map((n) => n.text())).toEqual(['z-last-model'])
+      expect(wrapper.findAll('[data-test="wt-model-options"] [role="option"]').map((n) => n.text())).toEqual([
+        'z-last-model',
+      ])
       await wrapper.get('[data-test="wt-model-options"] [role="option"]').trigger('click')
       expect((input.element as HTMLInputElement).value).toBe('z-last-model')
       expect(input.attributes('aria-expanded')).toBe('false')
       expect(wrapper.findAll('[data-test="wt-model-options"] [role="option"]')).toHaveLength(0)
-    } finally { wrapper.unmount() }
+    } finally {
+      wrapper.unmount()
+    }
   })
 
   it.each(['denied', 'exception'] as const)('悬浮显示偏好不申请全站权限；显式授权%s可恢复操作', async (outcome) => {
@@ -1482,7 +1580,10 @@ describe('弹出页站点控制', () => {
 
   it('localhost:1234 按正确 pattern 请求权限且并发确认只请求一次', async () => {
     await settingsItem.setValue(DEFAULT_SETTINGS)
-    tabAndStatus('http://localhost:1234/x', { ok: true, status: { supported: true, fixed: false, auto: false, paused: false, capped: false, failed: 0, error: '' } })
+    tabAndStatus('http://localhost:1234/x', {
+      ok: true,
+      status: { supported: true, fixed: false, auto: false, paused: false, capped: false, failed: 0, error: '' },
+    })
     replies({
       'wt:get-config': () => ({ ok: true, config: { ...CONFIG } }),
       'wt:set-site-auto': () => ({ ok: true, config: { ...CONFIG, autoOrigins: ['http://localhost:1234'] } }),
@@ -1509,14 +1610,25 @@ describe('弹出页站点控制', () => {
 
   it('总开关关闭时不显示失败数量与已移除的站点状态控件', async () => {
     await settingsItem.setValue({ ...DEFAULT_SETTINGS, enabled: false })
-    tabAndStatus('https://app.devin.ai/work', { ok: true, status: { supported: true, fixed: false, auto: true, paused: false, capped: false, failed: 2, error: '' } })
+    tabAndStatus('https://app.devin.ai/work', {
+      ok: true,
+      status: { supported: true, fixed: false, auto: true, paused: false, capped: false, failed: 2, error: '' },
+    })
     replies({
       'wt:get-config': () => ({ ok: true, config: { ...CONFIG, autoOrigins: ['https://app.devin.ai'] } }),
     })
     const wrapper = mount(TranslationControls)
     await flushPromises()
     await flushPromises()
-    for (const removed of ['wt-state', 'wt-origin', 'wt-restore', 'wt-resume', 'wt-failed', 'wt-retry-failed', 'wt-data-hint']) {
+    for (const removed of [
+      'wt-state',
+      'wt-origin',
+      'wt-restore',
+      'wt-resume',
+      'wt-failed',
+      'wt-retry-failed',
+      'wt-data-hint',
+    ]) {
       expect(wrapper.find(`[data-test="${removed}"]`).exists()).toBe(false)
     }
     wrapper.unmount()
@@ -1608,7 +1720,14 @@ describe('弹出页站点控制', () => {
 
   it.each([
     ['selection', en.wtModeSelection, true, false, false, CONFIG],
-    ['off', en.wtModeOff, false, false, false, { ...CONFIG, selectionPopupEnabled: true, selectionToolbarEnabled: false, proactiveAssistEnabled: false }],
+    [
+      'off',
+      en.wtModeOff,
+      false,
+      false,
+      false,
+      { ...CONFIG, selectionPopupEnabled: true, selectionToolbarEnabled: false, proactiveAssistEnabled: false },
+    ],
   ] as const)('%s 写入 (%s)', async (_name, label, selection, toolbar, proactive, initial) => {
     const saved: Record<string, unknown>[] = []
     replies({
@@ -1664,14 +1783,16 @@ describe('弹出页站点控制', () => {
     const wrapper = mount(TranslationSection)
     await flushPromises()
     await chooseAssist(wrapper, en.wtModeToolbar)
-    expect(saved).toEqual([{
-      type: 'wt:save-config',
-      patch: {
-        selectionPopupEnabled: true,
-        selectionToolbarEnabled: true,
-        proactiveAssistEnabled: false,
+    expect(saved).toEqual([
+      {
+        type: 'wt:save-config',
+        patch: {
+          selectionPopupEnabled: true,
+          selectionToolbarEnabled: true,
+          proactiveAssistEnabled: false,
+        },
       },
-    }])
+    ])
     expect(assistLabel(wrapper)).toBe(en.wtModeOff)
     expect(wrapper.text()).toContain('保存失败')
     expect(wrapper.text()).not.toContain(en.wtSavedOk)
@@ -1717,13 +1838,15 @@ describe('弹出页站点控制', () => {
   }
 
   function mountStatusAndControls() {
-    // eslint-disable-next-line vue/one-component-per-file
-    return mount(defineComponent({
-      setup() {
-        provideTranslationControls()
-        return () => h('div', [h(PageStatusCard), h(TranslationControls)])
-      },
-    }))
+    return mount(
+      // eslint-disable-next-line vue/one-component-per-file
+      defineComponent({
+        setup() {
+          provideTranslationControls()
+          return () => h('div', [h(PageStatusCard), h(TranslationControls)])
+        },
+      }),
+    )
   }
 
   it('状态卡加载中只关联加载原因，不误报配置读取失败', async () => {
@@ -1800,7 +1923,16 @@ describe('弹出页站点控制', () => {
     await settingsItem.setValue(DEFAULT_SETTINGS)
     tabAndStatus('https://example.com/', {
       ok: true,
-      status: { supported: true, fixed: false, auto: false, paused: false, capped: true, budgetCapped: true, failed: 0, error: '' },
+      status: {
+        supported: true,
+        fixed: false,
+        auto: false,
+        paused: false,
+        capped: true,
+        budgetCapped: true,
+        failed: 0,
+        error: '',
+      },
     })
     replies({ 'wt:get-config': () => ({ ok: true, config: CONFIG }) })
     const create = vi.spyOn(fakeBrowser.tabs, 'create').mockResolvedValue({} as never)
@@ -1981,7 +2113,9 @@ describe('弹出页站点控制', () => {
       await flushPromises()
       expect(create).toHaveBeenCalledTimes(1)
       expect(create).toHaveBeenCalledWith({ url: expect.stringMatching(/options\.html#wt-title$/) })
-      const types = vi.mocked(fakeBrowser.runtime.sendMessage).mock.calls.map(([message]) => (message as { type?: string }).type)
+      const types = vi
+        .mocked(fakeBrowser.runtime.sendMessage)
+        .mock.calls.map(([message]) => (message as { type?: string }).type)
       expect(types).not.toContain('wt:translate-page')
       expect(types).not.toContain('wt:page-action')
     } finally {
@@ -2207,17 +2341,23 @@ describe('弹出页站点控制', () => {
     await flushPromises()
     await flushPromises()
     expect(wrapper.find('.popup-card-meter').exists()).toBe(false)
-    expect(wrapper.get('[data-test="wt-progress-text"]').text()).toBe(
-      '1.5K characters used (no limit) · 1 in progress',
-    )
+    expect(wrapper.get('[data-test="wt-progress-text"]').text()).toBe('1.5K characters used (no limit) · 1 in progress')
     wrapper.unmount()
   })
 
   it('进度卡分别提示排版保护和频繁重绘，不显示为模型失败', async () => {
     await settingsItem.setValue(DEFAULT_SETTINGS)
-    tabAndStatus('https://example.com/', progressStatus({
-      spent: 0, budget: 20000, translated: 0, queued: 0, layoutSkipped: 2, redrawSkipped: 1,
-    }))
+    tabAndStatus(
+      'https://example.com/',
+      progressStatus({
+        spent: 0,
+        budget: 20000,
+        translated: 0,
+        queued: 0,
+        layoutSkipped: 2,
+        redrawSkipped: 1,
+      }),
+    )
     replies({ 'wt:get-config': () => ({ ok: true, config: CONFIG }) })
     const wrapper = mountStatusCard()
     await flushPromises()
@@ -2240,7 +2380,12 @@ describe('弹出页站点控制', () => {
       { spent: 12000, budget: 20000, translated: 3, queued: 2 },
       { config: { ...CONFIG, siteScopeMode: 'include' as const, siteScopeHosts: ['other.example'] } },
     ],
-    ['总开关关闭', { url: 'https://example.com/', disabled: true }, { spent: 12000, budget: 20000, translated: 3, queued: 2 }, {}],
+    [
+      '总开关关闭',
+      { url: 'https://example.com/', disabled: true },
+      { spent: 12000, budget: 20000, translated: 3, queued: 2 },
+      {},
+    ],
     [
       '无自动/暂停/上限状态',
       { url: 'https://example.com/' },
@@ -2506,8 +2651,7 @@ describe('模型引导与连接试译', () => {
     })
     const create = vi.spyOn(fakeBrowser.windows, 'create').mockResolvedValue({} as never)
     const wrapper = mount(TranslationSection)
-    const trialShown = (): boolean =>
-      (wrapper.get('.wt-trial').element as HTMLElement).style.display !== 'none'
+    const trialShown = (): boolean => (wrapper.get('.wt-trial').element as HTMLElement).style.display !== 'none'
     try {
       await flushPromises()
       expect(trialShown()).toBe(false)
@@ -2537,8 +2681,7 @@ describe('模型引导与连接试译', () => {
       'wt:test': () => testReply,
     })
     const wrapper = mount(TranslationSection)
-    const trialShown = (): boolean =>
-      (wrapper.get('.wt-trial').element as HTMLElement).style.display !== 'none'
+    const trialShown = (): boolean => (wrapper.get('.wt-trial').element as HTMLElement).style.display !== 'none'
     try {
       await flushPromises()
       await wrapper.get('[data-test="wt-test-connection"]').trigger('click')
@@ -2616,7 +2759,9 @@ describe('模型引导与连接试译', () => {
         error: '',
         progress: { spent: 20000, budget: 20000, translated: 5, queued: 0 },
       }
-      vi.spyOn(fakeBrowser.tabs, 'query').mockResolvedValue([{ id: 9, url: 'https://example.com/article#:~:text=Cap' }] as never)
+      vi.spyOn(fakeBrowser.tabs, 'query').mockResolvedValue([
+        { id: 9, url: 'https://example.com/article#:~:text=Cap' },
+      ] as never)
       vi.spyOn(fakeBrowser.tabs, 'sendMessage').mockImplementation(async () => ({ ok: true, status: currentStatus }))
       const sent: Record<string, unknown>[] = []
       replies({
@@ -2646,12 +2791,14 @@ describe('模型引导与连接试译', () => {
         await restoreBtn.trigger('click')
         await flushPromises()
         await flushPromises()
-        expect(sent).toEqual([{
-          type: 'wt:page-action',
-          action: 'restore',
-          tabId: 9,
-          url: 'https://example.com/article',
-        }])
+        expect(sent).toEqual([
+          {
+            type: 'wt:page-action',
+            action: 'restore',
+            tabId: 9,
+            url: 'https://example.com/article',
+          },
+        ])
         expect(wrapper.get('[data-test="wt-page-state"]').text()).toBe(en.wtRestored)
         expect(wrapper.find('[data-test="wt-restore-page"]').exists()).toBe(false)
         expect(wrapper.get('[data-test="wt-translate-page"]').text()).toBe(en.wtResume)
@@ -2676,7 +2823,9 @@ describe('模型引导与连接试译', () => {
         await flushPromises()
         await flushPromises()
         expect(sensitiveWrapper.get('[data-test="wt-page-state"]').text()).toBe(en.wtSensitiveSkipped)
-        expect((sensitiveWrapper.get('[data-test="wt-translate-page"]').element as HTMLButtonElement).disabled).toBe(true)
+        expect((sensitiveWrapper.get('[data-test="wt-translate-page"]').element as HTMLButtonElement).disabled).toBe(
+          true,
+        )
       } finally {
         sensitiveWrapper.unmount()
       }

@@ -1,36 +1,46 @@
 import { expect, FIXTURE_URL, offlineTest, readFixture, repoTab, test } from './fixtures'
 
-offlineTest('protects the server tab until the simulated GitHub component commits its existing DOM', async ({ context }) => {
-  const page = await context.newPage()
-  const source = await readFixture('github-sim.js')
-  await page.route('**/__fixtures__/github-sim.js', route => route.fulfill({
-    contentType: 'application/javascript', body: 'window.commitFixture = function() {\n' + source + '\n}',
-  }))
-  await page.goto(FIXTURE_URL.repo)
-  const tab = repoTab(page, 'pull-requests')
-  const original = await tab.evaluateHandle(el => el.firstChild)
-  await page.evaluate(() => {
-    const active = document.createElement('button')
-    active.id = 'outside-hydration'
-    active.textContent = 'Cancel'
-    document.body.append(active)
-  })
-  await expect(page.locator('#outside-hydration')).toHaveText('取消')
-  await expect(tab).toHaveText('Pull requests')
-  await page.evaluate(() => {
-    const commit: unknown = Reflect.get(window, 'commitFixture')
-    if (typeof commit !== 'function') throw new Error('GitHub fixture bootstrap is missing')
-    commit()
-  })
-  await expect(tab).toHaveText('拉取请求')
-  expect(await tab.evaluate((el, node) => el.firstChild === node, original)).toBe(true)
-  await original.dispose()
-})
+offlineTest(
+  'protects the server tab until the simulated GitHub component commits its existing DOM',
+  async ({ context }) => {
+    const page = await context.newPage()
+    const source = await readFixture('github-sim.js')
+    await page.route('**/__fixtures__/github-sim.js', (route) =>
+      route.fulfill({
+        contentType: 'application/javascript',
+        body: 'window.commitFixture = function() {\n' + source + '\n}',
+      }),
+    )
+    await page.goto(FIXTURE_URL.repo)
+    const tab = repoTab(page, 'pull-requests')
+    const original = await tab.evaluateHandle((el) => el.firstChild)
+    await page.evaluate(() => {
+      const active = document.createElement('button')
+      active.id = 'outside-hydration'
+      active.textContent = 'Cancel'
+      document.body.append(active)
+    })
+    await expect(page.locator('#outside-hydration')).toHaveText('取消')
+    await expect(tab).toHaveText('Pull requests')
+    await page.evaluate(() => {
+      const commit: unknown = Reflect.get(window, 'commitFixture')
+      if (typeof commit !== 'function') throw new Error('GitHub fixture bootstrap is missing')
+      commit()
+    })
+    await expect(tab).toHaveText('拉取请求')
+    expect(await tab.evaluate((el, node) => el.firstChild === node, original)).toBe(true)
+    await original.dispose()
+  },
+)
 
-for (const url of ['https://github.com/octo-org/modal-fixture/issues', 'https://huggingface.co/settings/modal-fixture']) {
+for (const url of [
+  'https://github.com/octo-org/modal-fixture/issues',
+  'https://huggingface.co/settings/modal-fixture',
+]) {
   test('first frame of a mounted dialog and keyboard palette on ' + new URL(url).hostname, async ({ context }) => {
-    const html = '<!doctype html><button id="ready">Cancel</button><button id="launcher">Fixture launcher</button><main></main>'
-    await context.route(url, route => route.fulfill({ contentType: 'text/html; charset=utf-8', body: html }))
+    const html =
+      '<!doctype html><button id="ready">Cancel</button><button id="launcher">Fixture launcher</button><main></main>'
+    await context.route(url, (route) => route.fulfill({ contentType: 'text/html; charset=utf-8', body: html }))
     const page = await context.newPage()
     await page.goto(url)
     await expect(page.locator('#ready')).toHaveText('取消')
@@ -64,7 +74,7 @@ for (const url of ['https://github.com/octo-org/modal-fixture/issues', 'https://
         })
       }
       document.querySelector('#launcher')!.addEventListener('click', () => open(true))
-      document.addEventListener('keydown', event => {
+      document.addEventListener('keydown', (event) => {
         if (event.ctrlKey && event.key.toLowerCase() === 'k') {
           event.preventDefault()
           open(false)
@@ -79,14 +89,14 @@ for (const url of ['https://github.com/octo-org/modal-fixture/issues', 'https://
       await expect(panel).toHaveAttribute('data-identity', 'true')
       await expect(panel.locator('code')).toHaveText('Cancel')
       await expect(page.locator('.background button', { hasText: '取消' })).toHaveCount(160)
-      const late = await panel.evaluate(async element => {
+      const late = await panel.evaluate(async (element) => {
         const button = document.createElement('button')
         const label = document.createTextNode('Fixture skeleton')
         button.append(label)
         element.append(button)
-        await new Promise<void>(done => requestAnimationFrame(() => done()))
+        await new Promise<void>((done) => requestAnimationFrame(() => done()))
         label.data = 'Close'
-        await new Promise<void>(done => requestAnimationFrame(() => done()))
+        await new Promise<void>((done) => requestAnimationFrame(() => done()))
         return { text: label.data, sameNode: button.firstChild === label }
       })
       expect(late).toEqual({ text: '关闭', sameNode: true })
@@ -98,9 +108,13 @@ for (const url of ['https://github.com/octo-org/modal-fixture/issues', 'https://
   })
 }
 
-test('a native shadow popover is translated by the next frame and discarded portal hosts are collected', async ({ context }) => {
+test('a native shadow popover is translated by the next frame and discarded portal hosts are collected', async ({
+  context,
+}) => {
   const url = 'https://huggingface.co/settings/shadow-popover-fixture'
-  await context.route(url, route => route.fulfill({ contentType: 'text/html', body: '<button id="outside">Cancel</button>' }))
+  await context.route(url, (route) =>
+    route.fulfill({ contentType: 'text/html', body: '<button id="outside">Cancel</button>' }),
+  )
   const page = await context.newPage()
   await page.goto(url)
   await expect(page.locator('#outside')).toHaveText('取消')
@@ -112,7 +126,8 @@ test('a native shadow popover is translated by the next frame and discarded port
     for (let i = 0; i < 48; i++) {
       const host = document.createElement('x-owned-portal')
       const shadow = host.attachShadow({ mode: 'open' })
-      shadow.innerHTML = '<button class="sentinel">Cancel</button><div popover><button>Close</button><code>Close</code></div>'
+      shadow.innerHTML =
+        '<button class="sentinel">Cancel</button><div popover><button>Close</button><code>Close</code></div>'
       state.portalRefs.push(new WeakRef(host))
       group.append(host)
     }
@@ -122,9 +137,12 @@ test('a native shadow popover is translated by the next frame and discarded port
   const visible = await page.evaluate(async () => {
     const overlay = document.querySelector('x-owned-portal')!.shadowRoot!.querySelector<HTMLElement>('[popover]')!
     overlay.showPopover()
-    await new Promise<void>(done => requestAnimationFrame(() => done()))
-    return { open: overlay.matches(':popover-open'), button: overlay.querySelector('button')!.textContent,
-      code: overlay.querySelector('code')!.textContent }
+    await new Promise<void>((done) => requestAnimationFrame(() => done()))
+    return {
+      open: overlay.matches(':popover-open'),
+      button: overlay.querySelector('button')!.textContent,
+      code: overlay.querySelector('code')!.textContent,
+    }
   })
   expect(visible).toEqual({ open: true, button: '关闭', code: 'Close' })
   await page.evaluate(() => {
@@ -137,11 +155,18 @@ test('a native shadow popover is translated by the next frame and discarded port
   await expect(page.locator('#after-removal')).toHaveText('取消')
   const cdp = await context.newCDPSession(page)
   try {
-    await expect.poll(async () => {
-      await cdp.send('HeapProfiler.collectGarbage')
-      return page.evaluate(() => (window as unknown as { portalRefs: WeakRef<Element>[] })
-        .portalRefs.filter(ref => ref.deref()).length)
-    }, { timeout: 20_000 }).toBe(0)
+    await expect
+      .poll(
+        async () => {
+          await cdp.send('HeapProfiler.collectGarbage')
+          return page.evaluate(
+            () =>
+              (window as unknown as { portalRefs: WeakRef<Element>[] }).portalRefs.filter((ref) => ref.deref()).length,
+          )
+        },
+        { timeout: 20_000 },
+      )
+      .toBe(0)
   } finally {
     await cdp.detach()
   }

@@ -4,12 +4,7 @@ import { getTranslationConfig, hostPermissionPattern, normalizeOrigin, type Tran
 import { getSettings, watchSettings } from '../shared/settings'
 import { BUILTIN_DICTIONARY_META, hostMatchPattern } from './dictionaries/index'
 import { getCustomDictionaries, watchCustomDictionaries } from './custom-dictionaries'
-import {
-  INPUT_FRAME_SCRIPT_FILES,
-  INPUT_FRAME_SCRIPT_ID,
-  inputFrameUrl,
-  readInputFrameDocuments,
-} from './input-frame'
+import { INPUT_FRAME_SCRIPT_FILES, INPUT_FRAME_SCRIPT_ID, inputFrameUrl, readInputFrameDocuments } from './input-frame'
 import { documentFormOfBrowserUrl, matchesBrowserUrl } from './page-lifecycle'
 import { isExcludedSite, isSensitivePage } from './page-policy'
 import { isSiteScopeAllowed, restrictSitePatterns, siteScopeExclusions } from './site-scope'
@@ -57,19 +52,47 @@ export async function siteScriptMatches(config: TranslationConfig): Promise<stri
   const matches: string[] = []
   // Broad grants cover the known media platforms. Individually granted hosts may contain course or podcast players.
   if (config.videoSubtitleEnabled && config.baseUrl && config.model) {
-    const hosts = ['youtube.com', 'bilibili.com', 'twitch.tv', 'meet.google.com', 'teams.microsoft.com',
-      'teams.live.com', 'teams.cloud.microsoft', 'zoom.us', 'zoom.com', 'netflix.com',
-      'x.com', 'twitter.com', 'discord.com', 'discordapp.com', 'podcasts.apple.com', 'open.spotify.com']
-    const permissions = await Promise.resolve().then(() => browser.permissions.getAll()).catch(() => undefined)
-    const endpointHosts = new Set([config.baseUrl, config.asrBaseUrl, ...config.modelProfiles.map(p => p.baseUrl)]
-      .flatMap(url => { try { return [new URL(url).hostname] } catch { return [] } }))
+    const hosts = [
+      'youtube.com',
+      'bilibili.com',
+      'twitch.tv',
+      'meet.google.com',
+      'teams.microsoft.com',
+      'teams.live.com',
+      'teams.cloud.microsoft',
+      'zoom.us',
+      'zoom.com',
+      'netflix.com',
+      'x.com',
+      'twitter.com',
+      'discord.com',
+      'discordapp.com',
+      'podcasts.apple.com',
+      'open.spotify.com',
+    ]
+    const permissions = await Promise.resolve()
+      .then(() => browser.permissions.getAll())
+      .catch(() => undefined)
+    const endpointHosts = new Set(
+      [config.baseUrl, config.asrBaseUrl, ...config.modelProfiles.map((p) => p.baseUrl)].flatMap((url) => {
+        try {
+          return [new URL(url).hostname]
+        } catch {
+          return []
+        }
+      }),
+    )
     for (const origin of permissions?.origins ?? []) {
       const allowed = /^(?:\*|https):\/\/((?:\*\.)?[a-z0-9.-]+|\*)\/\*$/i.exec(origin)?.[1]
       if (!allowed) continue
       // Exact grants also cover independently hosted courses and podcasts. Endpoint grants are for network requests.
       if (!allowed.includes('*') && !endpointHosts.has(allowed)) matches.push('https://' + allowed + '/*')
       for (const host of hosts) {
-        if (allowed === '*' || allowed === '*.' + host || (allowed.startsWith('*.') && host.endsWith(allowed.slice(1)))) {
+        if (
+          allowed === '*' ||
+          allowed === '*.' + host ||
+          (allowed.startsWith('*.') && host.endsWith(allowed.slice(1)))
+        ) {
           matches.push('https://*.' + host + '/*')
         } else if (allowed === host || allowed.endsWith('.' + host)) {
           matches.push('https://' + allowed + '/*')
@@ -153,7 +176,10 @@ async function syncMainScript(config: TranslationConfig, masterOn: boolean): Pro
     current.runAt === 'document_idle' &&
     current.persistAcrossSessions !== false &&
     current.allFrames !== true &&
-    sameSet(current.js?.map((path) => path.replace(/^\//, '')), [REGISTERED_JS]) &&
+    sameSet(
+      current.js?.map((path) => path.replace(/^\//, '')),
+      [REGISTERED_JS],
+    ) &&
     sameSet(current.matches, matches) &&
     sameSet(current.excludeMatches ?? [], exclusions)
   ) {
@@ -194,8 +220,12 @@ async function syncInputFrameScript(config: TranslationConfig, masterOn: boolean
     current.runAt === 'document_idle' &&
     current.persistAcrossSessions !== false &&
     current.allFrames === true &&
-    (!matchOriginAsFallbackSupported || (current as { matchOriginAsFallback?: boolean }).matchOriginAsFallback === true) &&
-    sameSet(current.js?.map((path) => path.replace(/^\//, '')), [REGISTERED_INPUT_FRAME_JS]) &&
+    (!matchOriginAsFallbackSupported ||
+      (current as { matchOriginAsFallback?: boolean }).matchOriginAsFallback === true) &&
+    sameSet(
+      current.js?.map((path) => path.replace(/^\//, '')),
+      [REGISTERED_INPUT_FRAME_JS],
+    ) &&
     sameSet(current.matches, matches) &&
     sameSet(current.excludeMatches ?? [], exclusions)
   ) {
@@ -229,7 +259,8 @@ async function syncInputFrameScript(config: TranslationConfig, masterOn: boolean
       !matchOriginAsFallbackSupported ||
       !(error instanceof Error) ||
       !/Unexpected property: ['"]matchOriginAsFallback['"]\.?/.test(error.message)
-    ) throw error
+    )
+      throw error
     matchOriginAsFallbackSupported = false
     delete script.matchOriginAsFallback
     await apply()
@@ -379,19 +410,20 @@ async function syncInputFramesInTab(
     matching.map(async (doc) => {
       try {
         const injected = await withTimeout(
-          scripting.executeScript({
-            target: { tabId, documentIds: [doc.documentId] },
-            files: INPUT_FRAME_SCRIPT_FILES,
-            injectImmediately: true,
-          }).then(() => true, () => false),
+          scripting
+            .executeScript({
+              target: { tabId, documentIds: [doc.documentId] },
+              files: INPUT_FRAME_SCRIPT_FILES,
+              injectImmediately: true,
+            })
+            .then(
+              () => true,
+              () => false,
+            ),
           false,
         )
         if (!injected) return
-        await sendInputFrameControl(
-          tabId,
-          { type: 'wt:refresh-input-frame' },
-          { documentId: doc.documentId },
-        )
+        await sendInputFrameControl(tabId, { type: 'wt:refresh-input-frame' }, { documentId: doc.documentId })
       } catch {
         void 0
       }
@@ -434,18 +466,20 @@ export function syncSiteTabs(previous: TranslationConfig, next: TranslationConfi
       : []
     if (seq !== tabSyncSeq) return
     let tabQueryOk = true
-    const allTabs = (await tabs.query({}).catch(() => {
-      tabQueryOk = false
-      return [] as Browser.tabs.Tab[]
-    })).filter(
-      (tab) => typeof tab.id === 'number',
-    )
-    if (seq !== tabSyncSeq) return
-    const matched =
-      after.size === 0 ? [] : (await tabs.query({ url: [...after] }).catch(() => {
+    const allTabs = (
+      await tabs.query({}).catch(() => {
         tabQueryOk = false
         return [] as Browser.tabs.Tab[]
-      }))
+      })
+    ).filter((tab) => typeof tab.id === 'number')
+    if (seq !== tabSyncSeq) return
+    const matched =
+      after.size === 0
+        ? []
+        : await tabs.query({ url: [...after] }).catch(() => {
+            tabQueryOk = false
+            return [] as Browser.tabs.Tab[]
+          })
     if (seq !== tabSyncSeq) return
     const eligible =
       current.siteScopeMode === 'all'
@@ -481,27 +515,48 @@ export function syncSiteTabs(previous: TranslationConfig, next: TranslationConfi
                 normalizeOrigin(fresh.url) !== normalizeOrigin(tab.url ?? '') ||
                 !isSiteScopeAllowed(fresh.url, current) ||
                 seq !== tabSyncSeq
-              ) return
-              const webNavGetFrame = (browser as { webNavigation?: { getFrame?: (d: { tabId: number; frameId: number }) => Promise<{ url?: string; documentId?: string } | null | undefined> } }).webNavigation?.getFrame
+              )
+                return
+              const webNavGetFrame = (
+                browser as {
+                  webNavigation?: {
+                    getFrame?: (d: {
+                      tabId: number
+                      frameId: number
+                    }) => Promise<{ url?: string; documentId?: string } | null | undefined>
+                  }
+                }
+              ).webNavigation?.getFrame
               let target: { tabId: number; documentIds?: [string] } = { tabId: id }
               if (typeof webNavGetFrame === 'function') {
                 const topFrame = await withTimeout(
                   Promise.resolve()
                     .then(() => webNavGetFrame({ tabId: id, frameId: 0 }))
                     .catch((error: unknown) =>
-                      error instanceof Error && error.message.includes('not implemented') ? ('unimplemented' as const) : undefined,
+                      error instanceof Error && error.message.includes('not implemented')
+                        ? ('unimplemented' as const)
+                        : undefined,
                     ),
                   undefined,
                 )
                 if (topFrame !== 'unimplemented') {
                   if (!topFrame) return
-                  if (typeof topFrame.url === 'string' && (normalizeOrigin(topFrame.url) !== normalizeOrigin(fresh.url) || !isSiteScopeAllowed(topFrame.url, current))) return
-                  if (typeof topFrame.documentId === 'string') target = { tabId: id, documentIds: [topFrame.documentId] }
+                  if (
+                    typeof topFrame.url === 'string' &&
+                    (normalizeOrigin(topFrame.url) !== normalizeOrigin(fresh.url) ||
+                      !isSiteScopeAllowed(topFrame.url, current))
+                  )
+                    return
+                  if (typeof topFrame.documentId === 'string')
+                    target = { tabId: id, documentIds: [topFrame.documentId] }
                 }
               }
               if (seq !== tabSyncSeq) return
               const injected = await withTimeout(
-                scripting.executeScript({ target, files: SITE_SCRIPT_FILES, injectImmediately: true }).then(() => true, () => false),
+                scripting.executeScript({ target, files: SITE_SCRIPT_FILES, injectImmediately: true }).then(
+                  () => true,
+                  () => false,
+                ),
                 false,
               )
               if (!injected || seq !== tabSyncSeq) return

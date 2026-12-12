@@ -1,12 +1,31 @@
-import { isMaskActive, MASK_HOST_ATTR, MASK_TARGET_ATTR, SHADOW_MASK_CSS, subscribeLearningMask, toggleMaskReveal } from './learning-mask'
+import {
+  isMaskActive,
+  MASK_HOST_ATTR,
+  MASK_TARGET_ATTR,
+  SHADOW_MASK_CSS,
+  subscribeLearningMask,
+  toggleMaskReveal,
+} from './learning-mask'
 import { createLiveCaptionView } from './live-caption-view'
 import { createMediaHud, HUD_CSS } from './live-hud'
-import type { HudAction, MediaHudLabels, MediaLanguageHooks, MediaResult, MediaStatus, SaveMediaVocab } from './live-media'
+import type {
+  HudAction,
+  MediaHudLabels,
+  MediaLanguageHooks,
+  MediaResult,
+  MediaStatus,
+  SaveMediaVocab,
+} from './live-media'
 import { createLiveMinutes, MINUTES_CSS } from './live-minutes'
 import { createMediaPip } from './live-pip'
 import { extractCaptionVocab, readRootSelection } from './media-vocab'
 import type { TargetLanguage } from './target-language'
-import { applySurfacePreferences, DEFAULT_SURFACE_PREFERENCES, SURFACE_CSS, type SurfacePreferences } from './ui-surface'
+import {
+  applySurfacePreferences,
+  DEFAULT_SURFACE_PREFERENCES,
+  SURFACE_CSS,
+  type SurfacePreferences,
+} from './ui-surface'
 
 export interface LiveLabels extends MediaHudLabels {
   collapse: string
@@ -66,7 +85,7 @@ export function createLiveSurface(
   mode: 'bilingual' | 'translation',
   appearance?: () => SurfacePreferences,
   scene: 'live' | 'meeting' = 'meeting',
-  targetLanguage: () => TargetLanguage = ()=>'zh-CN',
+  targetLanguage: () => TargetLanguage = () => 'zh-CN',
   surfaceHooks: { languageHooks?: MediaLanguageHooks; saveVocab?: SaveMediaVocab } = {},
 ) {
   const doc = document
@@ -75,13 +94,14 @@ export function createLiveSurface(
   const host = doc.createElement('div')
   host.dataset.wtRoot = ''
   host.dir = 'auto'
-  host.style.cssText = 'all:initial!important;position:fixed!important;left:0!important;top:0!important;' +
+  host.style.cssText =
+    'all:initial!important;position:fixed!important;left:0!important;top:0!important;' +
     'z-index:2147483647!important;pointer-events:none!important;display:block!important;width:max-content!important;contain:content!important;'
   const root = host.attachShadow({ mode: 'closed' })
   const sheet = new CSSStyleSheet()
   sheet.replaceSync(SURFACE_CSS + LIVE_CSS + MINUTES_CSS + HUD_CSS + SHADOW_MASK_CSS)
   root.adoptedStyleSheets = [sheet]
-  const unwatchMask = subscribeLearningMask(blurred => {
+  const unwatchMask = subscribeLearningMask((blurred) => {
     if (blurred) host.setAttribute(MASK_HOST_ATTR, '1')
     else host.removeAttribute(MASK_HOST_ATTR)
   })
@@ -103,7 +123,8 @@ export function createLiveSurface(
   idle.textContent = labels.start
 
   let enabled = false
-  let dormant = false, preferencesKey = ''
+  let dormant = false,
+    preferencesKey = ''
   let inPip = false
   let drawerOpen = false
   let feed: readonly LiveLine[] = []
@@ -188,9 +209,10 @@ export function createLiveSurface(
     const maxY = Math.max(0, window.innerHeight - box.height)
     const inset = 12
     const center = video ? video.left + (video.width - box.width) / 2 : maxX / 2
-    const bottom = video ? video.bottom - box.height - Math.min(56, video.height * .1) : maxY - 88
-    const left = edge === 'left' ? inset : edge === 'right' ? maxX - inset : x ?? (scene === 'live' ? center : maxX - 18)
-    const top = edge === 'top' ? inset : edge === 'bottom' ? maxY - inset : y ?? bottom
+    const bottom = video ? video.bottom - box.height - Math.min(56, video.height * 0.1) : maxY - 88
+    const left =
+      edge === 'left' ? inset : edge === 'right' ? maxX - inset : (x ?? (scene === 'live' ? center : maxX - 18))
+    const top = edge === 'top' ? inset : edge === 'bottom' ? maxY - inset : (y ?? bottom)
     const tx = Math.round(Math.max(0, Math.min(left, maxX)))
     const ty = Math.round(Math.max(0, Math.min(top, maxY)))
     host.style.setProperty('transform', `translate3d(${tx}px, ${ty}px, 0)`, 'important')
@@ -198,7 +220,10 @@ export function createLiveSurface(
 
   function queuePosition() {
     if (frame !== undefined || life.signal.aborted || dormant || inPip) return
-    frame = requestAnimationFrame(() => { frame = undefined; position() })
+    frame = requestAnimationFrame(() => {
+      frame = undefined
+      position()
+    })
   }
 
   function endDrag(event: PointerEvent) {
@@ -208,10 +233,12 @@ export function createLiveSurface(
       y = event.clientY - drag.dy
       const box = panel.getBoundingClientRect()
       const distances: [Edge, number][] = [
-        ['left', x], ['right', window.innerWidth - box.width - x],
-        ['top', y], ['bottom', window.innerHeight - box.height - y],
+        ['left', x],
+        ['right', window.innerWidth - box.width - x],
+        ['top', y],
+        ['bottom', window.innerHeight - box.height - y],
       ]
-      edge = distances.reduce((best, current) => current[1] < best[1] ? current : best)[0]
+      edge = distances.reduce((best, current) => (current[1] < best[1] ? current : best))[0]
     } else if (event.type === 'pointerup' && !drag.moved && enabled) {
       const hitMask = isMaskActive() && Boolean((event.target as Element | null)?.closest(`[${MASK_TARGET_ATTR}="1"]`))
       if (!hitMask) showDrawer(!drawerOpen)
@@ -220,57 +247,86 @@ export function createLiveSurface(
     queuePosition()
   }
 
-  panel.addEventListener('click', event => {
-    if (!event.isTrusted || !isMaskActive()) return
-    const target = (event.target as Element | null)?.closest<HTMLElement>(`[${MASK_TARGET_ATTR}="1"]`)
-    if (!target) return
-    event.stopPropagation()
-    toggleMaskReveal(target)
-  }, opt)
-  panel.addEventListener('keydown', event => {
-    if (!event.isTrusted || !isMaskActive() || (event.key !== 'Enter' && event.key !== ' ')) return
-    const target = (event.target as Element | null)?.closest<HTMLElement>(`[${MASK_TARGET_ATTR}="1"]`)
-    if (!target) return
-    event.preventDefault()
-    event.stopPropagation()
-    toggleMaskReveal(target)
-  }, opt)
+  panel.addEventListener(
+    'click',
+    (event) => {
+      if (!event.isTrusted || !isMaskActive()) return
+      const target = (event.target as Element | null)?.closest<HTMLElement>(`[${MASK_TARGET_ATTR}="1"]`)
+      if (!target) return
+      event.stopPropagation()
+      toggleMaskReveal(target)
+    },
+    opt,
+  )
+  panel.addEventListener(
+    'keydown',
+    (event) => {
+      if (!event.isTrusted || !isMaskActive() || (event.key !== 'Enter' && event.key !== ' ')) return
+      const target = (event.target as Element | null)?.closest<HTMLElement>(`[${MASK_TARGET_ATTR}="1"]`)
+      if (!target) return
+      event.preventDefault()
+      event.stopPropagation()
+      toggleMaskReveal(target)
+    },
+    opt,
+  )
 
   if (scene === 'meeting') {
     face.tabIndex = 0
-    face.setAttribute('role','button')
-    face.addEventListener('keydown',event=>{
-      if (event.isTrusted && enabled && (event.key === 'Enter' || event.key === ' ')) {
-        if (isMaskActive() && (event.target as Element | null)?.closest(`[${MASK_TARGET_ATTR}="1"]`)) return
-        event.preventDefault(); showDrawer(!drawerOpen)
-      }
-    },opt)
-    face.addEventListener('click',event=>{
-      if (inPip && enabled && event.isTrusted) {
-        if (isMaskActive() && (event.target as Element | null)?.closest(`[${MASK_TARGET_ATTR}="1"]`)) return
-        showDrawer(!drawerOpen)
-      }
-    },opt)
-    face.addEventListener('pointerdown', event => {
-      if (!event.isTrusted || inPip || !event.isPrimary || event.button !== 0) return
-      const box = panel.getBoundingClientRect()
-      drag = {
-        id: event.pointerId, startX: event.clientX, startY: event.clientY,
-        dx: event.clientX - box.left, dy: event.clientY - box.top, moved: false,
-      }
-    }, opt)
-    face.addEventListener('pointermove', event => {
-      if (drag?.id !== event.pointerId) return
-      if (!drag.moved) {
-        if (Math.hypot(event.clientX - drag.startX, event.clientY - drag.startY) < 4) return
-        drag.moved = true
-        face.setPointerCapture(event.pointerId)
-      }
-      edge = undefined
-      x = event.clientX - drag.dx
-      y = event.clientY - drag.dy
-      queuePosition()
-    }, opt)
+    face.setAttribute('role', 'button')
+    face.addEventListener(
+      'keydown',
+      (event) => {
+        if (event.isTrusted && enabled && (event.key === 'Enter' || event.key === ' ')) {
+          if (isMaskActive() && (event.target as Element | null)?.closest(`[${MASK_TARGET_ATTR}="1"]`)) return
+          event.preventDefault()
+          showDrawer(!drawerOpen)
+        }
+      },
+      opt,
+    )
+    face.addEventListener(
+      'click',
+      (event) => {
+        if (inPip && enabled && event.isTrusted) {
+          if (isMaskActive() && (event.target as Element | null)?.closest(`[${MASK_TARGET_ATTR}="1"]`)) return
+          showDrawer(!drawerOpen)
+        }
+      },
+      opt,
+    )
+    face.addEventListener(
+      'pointerdown',
+      (event) => {
+        if (!event.isTrusted || inPip || !event.isPrimary || event.button !== 0) return
+        const box = panel.getBoundingClientRect()
+        drag = {
+          id: event.pointerId,
+          startX: event.clientX,
+          startY: event.clientY,
+          dx: event.clientX - box.left,
+          dy: event.clientY - box.top,
+          moved: false,
+        }
+      },
+      opt,
+    )
+    face.addEventListener(
+      'pointermove',
+      (event) => {
+        if (drag?.id !== event.pointerId) return
+        if (!drag.moved) {
+          if (Math.hypot(event.clientX - drag.startX, event.clientY - drag.startY) < 4) return
+          drag.moved = true
+          face.setPointerCapture(event.pointerId)
+        }
+        edge = undefined
+        x = event.clientX - drag.dx
+        y = event.clientY - drag.dy
+        queuePosition()
+      },
+      opt,
+    )
     face.addEventListener('pointerup', endDrag, opt)
     face.addEventListener('pointercancel', endDrag, opt)
     face.addEventListener('lostpointercapture', endDrag, opt)
@@ -293,7 +349,8 @@ export function createLiveSurface(
     const time = video.currentTime
     if (!Number.isFinite(time) || time < 0) return
     const text = [line.speaker, mode === 'bilingual' ? line.text : '', line.translation].filter(Boolean).join('\n')
-    if (cue && cueTrack === pipTracks.get(video) && cue.text === text && cue.startTime <= time && time < cue.endTime) return
+    if (cue && cueTrack === pipTracks.get(video) && cue.text === text && cue.startTime <= time && time < cue.endTime)
+      return
     clearNativePip()
     let track = pipTracks.get(video)
     if (!track) {
@@ -310,7 +367,7 @@ export function createLiveSurface(
     if (!minutes || drawerOpen === open) return
     const restoreFocus = !open && minutes.element.contains(root.activeElement)
     drawerOpen = open
-    face.setAttribute('aria-expanded',String(open))
+    face.setAttribute('aria-expanded', String(open))
     minutes.setOpen(open)
     if (restoreFocus) panel.focus({ preventScroll: true })
     queuePosition()
@@ -319,12 +376,15 @@ export function createLiveSurface(
   function refresh() {
     if (dormant || life.signal.aborted) return
     const prefs = appearance?.() ?? DEFAULT_SURFACE_PREFERENCES
-    const key = [prefs.language,prefs.theme,prefs.uiStyle].join('/')
-    if (key !== preferencesKey) { preferencesKey = key; applySurfacePreferences(host,prefs) }
+    const key = [prefs.language, prefs.theme, prefs.uiStyle].join('/')
+    if (key !== preferencesKey) {
+      preferencesKey = key
+      applySurfacePreferences(host, prefs)
+    }
     panel.style.fontSize = fontSize + 'px'
     panel.toggleAttribute('data-enabled', enabled)
     panel.setAttribute('aria-label', enabled ? labels.expand : labels.start)
-    if (minutes) face.setAttribute('aria-label',drawerOpen ? labels.collapse : labels.expand)
+    if (minutes) face.setAttribute('aria-label', drawerOpen ? labels.collapse : labels.expand)
     idle.hidden = enabled
     view.render(enabled ? feed : [], mode === 'bilingual')
     syncNativePip()
@@ -333,7 +393,7 @@ export function createLiveSurface(
   function render(next: readonly LiveLine[], changed?: readonly LiveLine[]) {
     if (life.signal.aborted) return
     feed = next
-    minutes?.update(next,changed)
+    minutes?.update(next, changed)
     refresh()
   }
 
@@ -383,7 +443,11 @@ export function createLiveSurface(
       case 'vocab-save': {
         if (!surfaceHooks.saveVocab || !enabled) return { ok: false }
         const line = view.current()
-        const item = extractCaptionVocab(readRootSelection(root, host.ownerDocument), line?.text ?? '', line?.translation ?? '')
+        const item = extractCaptionVocab(
+          readRootSelection(root, host.ownerDocument),
+          line?.text ?? '',
+          line?.translation ?? '',
+        )
         if (!item) return { ok: false }
         const ok = await surfaceHooks.saveVocab(item)
         if (ok && !life.signal.aborted) hud.markVocabSaved()
@@ -395,45 +459,58 @@ export function createLiveSurface(
     return { ok: true }
   }
 
-  panel.addEventListener('keydown', event => {
-    if (event.isTrusted && drawerOpen && event.key === 'Escape') {
-      event.stopPropagation()
-      showDrawer(false)
-    }
-  }, opt)
+  panel.addEventListener(
+    'keydown',
+    (event) => {
+      if (event.isTrusted && drawerOpen && event.key === 'Escape') {
+        event.stopPropagation()
+        showDrawer(false)
+      }
+    },
+    opt,
+  )
   const resize = new ResizeObserver(queuePosition)
   let geometries: AbortController
   function activateGeometry() {
     geometries = new AbortController()
-    const capture = {signal:geometries.signal,capture:true,passive:true}
+    const capture = { signal: geometries.signal, capture: true, passive: true }
     resize.observe(panel)
     if (scene === 'live') {
       if (player) resize.observe(player)
-      doc.addEventListener('visibilitychange',view.clockMoved,capture)
-      doc.addEventListener('playing', queuePosition,capture)
-      doc.addEventListener('scroll', queuePosition,capture)
+      doc.addEventListener('visibilitychange', view.clockMoved, capture)
+      doc.addEventListener('playing', queuePosition, capture)
+      doc.addEventListener('scroll', queuePosition, capture)
     }
-    window.addEventListener('resize',queuePosition,capture)
-    doc.addEventListener('fullscreenchange',queuePosition,capture)
-    doc.addEventListener('enterpictureinpicture',syncNativePip,capture)
-    doc.addEventListener('leavepictureinpicture',clearNativePip,capture)
-    doc.addEventListener('timeupdate', event => {
-      if (event.target === doc.pictureInPictureElement) syncNativePip()
-    },capture)
+    window.addEventListener('resize', queuePosition, capture)
+    doc.addEventListener('fullscreenchange', queuePosition, capture)
+    doc.addEventListener('enterpictureinpicture', syncNativePip, capture)
+    doc.addEventListener('leavepictureinpicture', clearNativePip, capture)
+    doc.addEventListener(
+      'timeupdate',
+      (event) => {
+        if (event.target === doc.pictureInPictureElement) syncNativePip()
+      },
+      capture,
+    )
   }
   function setDormant(value: boolean) {
     if (life.signal.aborted || dormant === value) return
     dormant = value
     if (value) {
-      geometries.abort(); resize.disconnect()
+      geometries.abort()
+      resize.disconnect()
       if (frame !== undefined) cancelAnimationFrame(frame)
-      frame = undefined; clearNativePip(); view.dispose()
+      frame = undefined
+      clearNativePip()
+      view.dispose()
       if (drawerOpen) minutes?.setOpen(false)
-      host.style.setProperty('display','none','important')
+      host.style.setProperty('display', 'none', 'important')
     } else {
-      host.style.setProperty('display','block','important'); activateGeometry()
+      host.style.setProperty('display', 'block', 'important')
+      activateGeometry()
       if (drawerOpen) minutes?.setOpen(true)
-      refresh(); queuePosition()
+      refresh()
+      queuePosition()
     }
   }
   activateGeometry()
@@ -442,10 +519,16 @@ export function createLiveSurface(
   position()
 
   return {
-    render, setEnabled, setDormant, status, action,
+    render,
+    setEnabled,
+    setDormant,
+    status,
+    action,
     refresh() {
-      idle.textContent = labels.start; minutes?.refreshLabels(); refresh()
-      hud.setState(enabled,mode==='bilingual',Boolean(minutes))
+      idle.textContent = labels.start
+      minutes?.refreshLabels()
+      refresh()
+      hud.setState(enabled, mode === 'bilingual', Boolean(minutes))
     },
     dispose() {
       if (life.signal.aborted) return

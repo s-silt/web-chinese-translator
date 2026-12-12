@@ -10,9 +10,19 @@ import ko from '../../public/dictionaries/ko/common.json'
 
 const tables = { 'zh-CN': zhCN, 'zh-TW': zhTW, ja, ko }
 export async function measure(source: string, lang: keyof typeof tables) {
-  const custom = {'zh-CN':'组件预览','zh-TW':'元件預覽',ja:'コンポーネントのプレビュー',ko:'구성 요소 미리보기'}
-  const table = await mergeFixedEntries([], [{entries:{'Component preview': custom[lang]}}], lang,
-    async (id, language) => id === 'common' && language === lang ? tables[lang] : {}, new URL(location.href))
+  const custom = {
+    'zh-CN': '组件预览',
+    'zh-TW': '元件預覽',
+    ja: 'コンポーネントのプレビュー',
+    ko: '구성 요소 미리보기',
+  }
+  const table = await mergeFixedEntries(
+    [],
+    [{ entries: { 'Component preview': custom[lang] } }],
+    lang,
+    async (id, language) => (id === 'common' && language === lang ? tables[lang] : {}),
+    new URL(location.href),
+  )
   const expected = fixedTranslationWith(table, source)
   if (!expected) throw Error('Source absent from real common table: ' + source)
   const els = [...document.querySelectorAll('[data-radix-popper-content-wrapper] p,[data-sonner-toast] [data-title]')]

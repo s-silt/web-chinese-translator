@@ -26,8 +26,16 @@ describe('cooperative DOM tasks', () => {
   it('yields inside the posted callback and cancels a suspended continuation', async () => {
     let start!: () => Promise<void>
     let resume!: () => void
-    const postTask = vi.fn((fn: () => Promise<void>) => { start = fn; return Promise.resolve() })
-    const yieldSlice = vi.fn(() => new Promise<void>(resolve => { resume = resolve }))
+    const postTask = vi.fn((fn: () => Promise<void>) => {
+      start = fn
+      return Promise.resolve()
+    })
+    const yieldSlice = vi.fn(
+      () =>
+        new Promise<void>((resolve) => {
+          resume = resolve
+        }),
+    )
     vi.stubGlobal('scheduler', { postTask, yield: yieldSlice })
     const task = new AbortController()
     const slice = vi.fn(() => true)
@@ -49,13 +57,28 @@ describe('cooperative DOM tasks', () => {
     const frames = new Map<number, FrameRequestCallback>()
     const jobs: (() => void)[] = []
     let id = 0
-    vi.stubGlobal('requestAnimationFrame', (fn: FrameRequestCallback) => { frames.set(++id, fn); return id })
+    vi.stubGlobal('requestAnimationFrame', (fn: FrameRequestCallback) => {
+      frames.set(++id, fn)
+      return id
+    })
     vi.stubGlobal('cancelAnimationFrame', (key: number) => frames.delete(key))
-    vi.stubGlobal('scheduler', { postTask: (fn: () => void) => { jobs.push(fn); return Promise.resolve() } })
-    const paint = () => { const ready = [...frames.values()]; frames.clear(); ready.forEach(fn => fn(0)) }
+    vi.stubGlobal('scheduler', {
+      postTask: (fn: () => void) => {
+        jobs.push(fn)
+        return Promise.resolve()
+      },
+    })
+    const paint = () => {
+      const ready = [...frames.values()]
+      frames.clear()
+      ready.forEach((fn) => fn(0))
+    }
     const text = document.body.appendChild(document.createTextNode('source'))
     const task = new AbortController()
-    runFrameWrites(() => { text.appendData('!'); return true }, task.signal)
+    runFrameWrites(() => {
+      text.appendData('!')
+      return true
+    }, task.signal)
     paint()
     expect(text.data).toBe('source')
     jobs.shift()!()
@@ -66,7 +89,10 @@ describe('cooperative DOM tasks', () => {
     jobs.shift()!()
     expect(text.data).toBe('source!')
     const pending = new AbortController()
-    runFrameWrites(() => { text.data = 'stale'; return false }, pending.signal)
+    runFrameWrites(() => {
+      text.data = 'stale'
+      return false
+    }, pending.signal)
     pending.abort()
     expect(frames.size).toBe(0)
     paint()
@@ -84,10 +110,16 @@ describe('cooperative DOM tasks', () => {
     })
     document.body.innerHTML = '<main>ordinary</main><aside>first<b>second</b></aside>'
     const visited: string[] = []
-    const scanner = createDomScanner({ writesPerTask: 1, visitText(text) { visited.push(text.data); return 1 } })
+    const scanner = createDomScanner({
+      writesPerTask: 1,
+      visitText(text) {
+        visited.push(text.data)
+        return 1
+      },
+    })
     scanner.queue(document.querySelector('main')!)
     scanner.expedite(document.querySelector('aside')!)
-    expect(jobs.map(job => job.priority)).toEqual(['background', 'user-visible'])
+    expect(jobs.map((job) => job.priority)).toEqual(['background', 'user-visible'])
     await jobs[1]!.run()
     expect(visited).toEqual(['first'])
     expect(jobs[2]?.priority).toBe('user-visible')
@@ -110,7 +142,7 @@ describe('cooperative DOM tasks', () => {
       fixedEnabled: () => true,
       autoEnabled: () => false,
       targetLanguage: () => 'zh-CN',
-      translateFixed: text => (text === 'Cancel' ? '取消' : text === 'Close' ? '关闭' : undefined),
+      translateFixed: (text) => (text === 'Cancel' ? '取消' : text === 'Close' ? '关闭' : undefined),
       onAutoBatch() {},
     })
     engine.start()
@@ -141,7 +173,13 @@ describe('cooperative DOM tasks', () => {
     vi.stubGlobal('scheduler', undefined)
     document.body.innerHTML = '<code>excluded</code>'.repeat(12) + '<p>tail</p>'
     const visited: string[] = []
-    const scanner = createDomScanner({ nodesPerTask: 4, visitText(node) { visited.push(node.data); return 0 } })
+    const scanner = createDomScanner({
+      nodesPerTask: 4,
+      visitText(node) {
+        visited.push(node.data)
+        return 0
+      },
+    })
     scanner.queue(document.body)
     await vi.runOnlyPendingTimersAsync()
     expect(visited).toEqual([])
@@ -162,7 +200,11 @@ describe('cooperative DOM tasks', () => {
     await expect(postUiTask(callback, task.signal)).rejects.toBe(error)
     expect(vi.getTimerCount()).toBe(0)
     expect(callback).not.toHaveBeenCalled()
-    const failed = expect(postUiTask(() => { throw error })).rejects.toBe(error)
+    const failed = expect(
+      postUiTask(() => {
+        throw error
+      }),
+    ).rejects.toBe(error)
     await vi.runAllTimersAsync()
     await failed
   })
@@ -177,9 +219,15 @@ function page() {
   vi.spyOn(Element.prototype, 'getBoundingClientRect').mockReturnValue(box)
   const batches: { texts: string[]; apply: AutoBatchApply }[] = []
   engine = createDomEngine({
-    fixedEnabled: () => false, autoEnabled: () => true, captionsEnabled: () => true,
-    targetLanguage: () => 'zh-CN', autoBudget: 200, debounceMs: 5,
-    onAutoBatch(texts, apply) { batches.push({ texts, apply }) },
+    fixedEnabled: () => false,
+    autoEnabled: () => true,
+    captionsEnabled: () => true,
+    targetLanguage: () => 'zh-CN',
+    autoBudget: 200,
+    debounceMs: 5,
+    onAutoBatch(texts, apply) {
+      batches.push({ texts, apply })
+    },
   })
   return { dom: engine, batches }
 }
@@ -189,7 +237,10 @@ describe('document scan suspension', () => {
     const { dom, batches } = page()
     vi.spyOn(document, 'readyState', 'get').mockReturnValue('complete')
     let frame!: FrameRequestCallback
-    const requestFrame = vi.fn((fn: FrameRequestCallback) => { frame = fn; return 1 })
+    const requestFrame = vi.fn((fn: FrameRequestCallback) => {
+      frame = fn
+      return 1
+    })
     const requestIdle = vi.fn(() => 9)
     const cancelIdle = vi.fn()
     vi.stubGlobal('requestAnimationFrame', requestFrame)
@@ -241,7 +292,7 @@ describe('document scan suspension', () => {
     await vi.advanceTimersByTimeAsync(50)
     expect(batches[0]!.texts).toEqual([source])
     batches[0]!.apply(['阅读这段文字。'])
-    const contents = () => Array.from(document.querySelectorAll('p'), p => p.textContent)
+    const contents = () => Array.from(document.querySelectorAll('p'), (p) => p.textContent)
     const partial = contents()
     expect(new Set(partial)).toEqual(new Set([source, '阅读这段文字。']))
     dom.setDocumentHidden(true)
@@ -254,79 +305,116 @@ describe('document scan suspension', () => {
     expect(batches).toHaveLength(1)
   })
 
-  it.each(['fit', 'mixed', 'singleton', 'overflow', 'author edit', 'editor move', 'hide', 'invalidate', 'no delivery'] as const)(
-    'validates one paid group after native layout: %s', async outcome => {
-      const { dom, batches } = page()
-      const source = 'Read this paragraph.', translation = '阅读这段文字。'
-      const tags: string[] = outcome === 'mixed' ? ['button', 'p', 'p'] : outcome === 'singleton' ? ['aside'] : Array(8).fill('p')
-      document.body.innerHTML = tags.map(tag => `<${tag} dir="rtl">${source}</${tag}>`).join('')
-      dom.start()
-      await vi.advanceTimersByTimeAsync(50)
-      const targets = Array.from(document.querySelectorAll<HTMLElement>('body > p,body > aside,body > button'))
-      const values = () => targets.map(el => el.textContent)
-      const jobs: (() => void | Promise<void>)[] = []
-      const frames = new Map<number, FrameRequestCallback>()
-      let id = 0, postWriteReads = 0, disconnects = 0
-      let deliver!: () => void
-      vi.stubGlobal('scheduler', { postTask: (job: () => void | Promise<void>) => { jobs.push(job); return Promise.resolve() } })
-      vi.stubGlobal('requestAnimationFrame', (cb: FrameRequestCallback) => { frames.set(++id, cb); return id })
-      vi.stubGlobal('cancelAnimationFrame', (key: number) => frames.delete(key))
-      vi.stubGlobal('ResizeObserver', class {
-        constructor(cb: () => void) { deliver = cb }
-        observe() {}
-        disconnect() { disconnects++ }
-      })
-      vi.spyOn(HTMLElement.prototype, 'scrollWidth', 'get').mockImplementation(function (this: HTMLElement) {
-        if (this === document.documentElement && targets[0]!.textContent === translation) {
-          postWriteReads++
-          if (outcome === 'overflow') return 9999
+  it.each([
+    'fit',
+    'mixed',
+    'singleton',
+    'overflow',
+    'author edit',
+    'editor move',
+    'hide',
+    'invalidate',
+    'no delivery',
+  ] as const)('validates one paid group after native layout: %s', async (outcome) => {
+    const { dom, batches } = page()
+    const source = 'Read this paragraph.',
+      translation = '阅读这段文字。'
+    const tags: string[] =
+      outcome === 'mixed' ? ['button', 'p', 'p'] : outcome === 'singleton' ? ['aside'] : Array(8).fill('p')
+    document.body.innerHTML = tags.map((tag) => `<${tag} dir="rtl">${source}</${tag}>`).join('')
+    dom.start()
+    await vi.advanceTimersByTimeAsync(50)
+    const targets = Array.from(document.querySelectorAll<HTMLElement>('body > p,body > aside,body > button'))
+    const values = () => targets.map((el) => el.textContent)
+    const jobs: (() => void | Promise<void>)[] = []
+    const frames = new Map<number, FrameRequestCallback>()
+    let id = 0,
+      postWriteReads = 0,
+      disconnects = 0
+    let deliver!: () => void
+    vi.stubGlobal('scheduler', {
+      postTask: (job: () => void | Promise<void>) => {
+        jobs.push(job)
+        return Promise.resolve()
+      },
+    })
+    vi.stubGlobal('requestAnimationFrame', (cb: FrameRequestCallback) => {
+      frames.set(++id, cb)
+      return id
+    })
+    vi.stubGlobal('cancelAnimationFrame', (key: number) => frames.delete(key))
+    vi.stubGlobal(
+      'ResizeObserver',
+      class {
+        constructor(cb: () => void) {
+          deliver = cb
         }
-        return 10
-      })
-      const frame = async () => {
-        const callbacks = Array.from(frames.values()); frames.clear()
-        for (const cb of callbacks) cb(0)
-        while (jobs.length) await jobs.shift()!()
+        observe() {}
+        disconnect() {
+          disconnects++
+        }
+      },
+    )
+    vi.spyOn(HTMLElement.prototype, 'scrollWidth', 'get').mockImplementation(function (this: HTMLElement) {
+      if (this === document.documentElement && targets[0]!.textContent === translation) {
+        postWriteReads++
+        if (outcome === 'overflow') return 9999
       }
-      batches[0]!.apply([translation])
+      return 10
+    })
+    const frame = async () => {
+      const callbacks = Array.from(frames.values())
+      frames.clear()
+      for (const cb of callbacks) cb(0)
+      while (jobs.length) await jobs.shift()!()
+    }
+    batches[0]!.apply([translation])
+    await frame()
+    expect(values()).toEqual(tags.map(() => translation))
+    expect(dom.progress().translated).toBe(0)
+    expect(postWriteReads).toBe(0)
+    if (outcome === 'author edit') targets[0]!.firstChild!.nodeValue = 'Changed by the page.'
+    let editor: HTMLElement | undefined
+    if (outcome === 'editor move') {
+      editor = document.body.appendChild(document.createElement('div'))
+      editor.contentEditable = 'true'
+      editor.appendChild(targets[0]!.firstChild!)
+    }
+    if (outcome === 'hide') dom.setDocumentHidden(true)
+    if (outcome === 'invalidate') dom.invalidate()
+    if (outcome === 'no delivery') {
       await frame()
-      expect(values()).toEqual(tags.map(() => translation))
+      await frame()
+    }
+    deliver()
+    expect(disconnects).toBe(1)
+    if (outcome === 'fit' || outcome === 'mixed' || outcome === 'singleton') {
+      expect(postWriteReads).toBe(1)
+      expect(dom.progress().translated).toBe(tags.length)
+    } else {
+      expect(values()).toEqual([
+        editor ? '' : outcome === 'author edit' ? 'Changed by the page.' : source,
+        ...Array(7).fill(source),
+      ])
+      expect(targets.every((el) => el.dir === 'rtl')).toBe(true)
+      if (editor) expect(editor.textContent).toBe(source)
       expect(dom.progress().translated).toBe(0)
-      expect(postWriteReads).toBe(0)
-      if (outcome === 'author edit') targets[0]!.firstChild!.nodeValue = 'Changed by the page.'
-      let editor: HTMLElement | undefined
-      if (outcome === 'editor move') {
-        editor = document.body.appendChild(document.createElement('div'))
-        editor.contentEditable = 'true'
-        editor.appendChild(targets[0]!.firstChild!)
+    }
+    if (outcome === 'hide') dom.setDocumentHidden(false)
+    if (outcome === 'hide' || outcome === 'no delivery' || outcome === 'overflow') {
+      for (let i = 0; i < 4; i++) await frame()
+      expect(values()).toEqual([outcome === 'overflow' ? source : translation, ...Array(7).fill(translation)])
+    }
+    expect(batches).toHaveLength(1)
+    expect(dom.progress().spent).toBe(source.length)
+    if (outcome === 'author edit' || outcome === 'editor move') {
+      for (let i = 0; i < 5; i++) {
+        await frame()
+        await vi.advanceTimersByTimeAsync(30)
       }
-      if (outcome === 'hide') dom.setDocumentHidden(true)
-      if (outcome === 'invalidate') dom.invalidate()
-      if (outcome === 'no delivery') { await frame(); await frame() }
-      deliver()
-      expect(disconnects).toBe(1)
-      if (outcome === 'fit' || outcome === 'mixed' || outcome === 'singleton') {
-        expect(postWriteReads).toBe(1)
-        expect(dom.progress().translated).toBe(tags.length)
-      } else {
-        expect(values()).toEqual([editor ? '' : outcome === 'author edit' ? 'Changed by the page.' : source, ...Array(7).fill(source)])
-        expect(targets.every(el => el.dir === 'rtl')).toBe(true)
-        if (editor) expect(editor.textContent).toBe(source)
-        expect(dom.progress().translated).toBe(0)
-      }
-      if (outcome === 'hide') dom.setDocumentHidden(false)
-      if (outcome === 'hide' || outcome === 'no delivery' || outcome === 'overflow') {
-        for (let i = 0; i < 4; i++) await frame()
-        expect(values()).toEqual([outcome === 'overflow' ? source : translation, ...Array(7).fill(translation)])
-      }
-      expect(batches).toHaveLength(1)
-      expect(dom.progress().spent).toBe(source.length)
-      if (outcome === 'author edit' || outcome === 'editor move') {
-        for (let i = 0; i < 5; i++) { await frame(); await vi.advanceTimersByTimeAsync(30) }
-        expect(batches.slice(1).map(batch => batch.texts)).toEqual(editor ? [] : [['Changed by the page.']])
-      }
-    },
-  )
+      expect(batches.slice(1).map((batch) => batch.texts)).toEqual(editor ? [] : [['Changed by the page.']])
+    }
+  })
 
   it('keeps a stopped or capture-only page dormant across visibility changes', async () => {
     const { dom, batches } = page()

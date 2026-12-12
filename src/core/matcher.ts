@@ -182,7 +182,9 @@ const PROTOTYPE_LEAK_RE = /\[native code\]|\[object Object\]/
 function callReplacer(source: string, replace: () => string): string | undefined {
   try {
     const result = replace()
-    return result.includes('[') && PROTOTYPE_LEAK_RE.test(result) && !PROTOTYPE_LEAK_RE.test(source) ? undefined : result
+    return result.includes('[') && PROTOTYPE_LEAK_RE.test(result) && !PROTOTYPE_LEAK_RE.test(source)
+      ? undefined
+      : result
   } catch {
     return undefined
   }
@@ -197,7 +199,7 @@ function tagSlotRegExp(re: RegExp): RegExp | undefined {
   const src = re.source
   let out = ''
   let inClass = false
-  for (let i = 0; i < src.length; ) {
+  for (let i = 0; i < src.length;) {
     const ch = src[i]!
     if (ch === '\\') {
       if (inClass && src.startsWith('\\ue000-\\ue001', i)) {
@@ -282,7 +284,7 @@ function preservesInlineSlotOrder(key: string, rule: RegExpRule): boolean {
   let u = 0
   let expected = 0
   INLINE_PROBE_RE.lastIndex = 0
-  for (let m: RegExpExecArray | null; (m = INLINE_PROBE_RE.exec(probe)) !== null; ) {
+  for (let m: RegExpExecArray | null; (m = INLINE_PROBE_RE.exec(probe)) !== null;) {
     const tok = m[0]
     if (tok[0] === '{') {
       if (u >= uncaptured.length || uncaptured[u++] !== expected++) return false
@@ -304,7 +306,9 @@ export function applyRule(text: string, rule: RegExpRule): string | undefined {
       if (stateful) re.lastIndex = 0
       return text.replace(re, rule[1])
     }
-    return callReplacer(text, () => (rule[1] as RegExpReplacer)(match[0], ...match.slice(1).map((group) => group ?? '')))
+    return callReplacer(text, () =>
+      (rule[1] as RegExpReplacer)(match[0], ...match.slice(1).map((group) => group ?? '')),
+    )
   } finally {
     if (stateful) re.lastIndex = 0
   }
@@ -457,9 +461,7 @@ export function createMatcher(bundle: LocaleBundle, options: MatcherOptions = {}
     }
     const re = rules.length > 0 ? createRegExpLookup(rules) : null
     compiled.regexp = re
-    compiled.missTailRe = re?.wildAnchorSource
-      ? new RegExp(`(?:${re.wildAnchorSource}|[.!?]\\s+[A-Z])`)
-      : null
+    compiled.missTailRe = re?.wildAnchorSource ? new RegExp(`(?:${re.wildAnchorSource}|[.!?]\\s+[A-Z])`) : null
     return re
   }
 

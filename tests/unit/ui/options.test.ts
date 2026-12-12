@@ -118,10 +118,30 @@ describe.skipIf(!App)('设置页组件', () => {
     it('默认显示网页与输入翻译，五个流程保留原有控件', async () => {
       const wrapper = await render()
       expect(wrapper.get('h1').text()).toBe('网页汉化助手')
-      expect(headings(wrapper)).toEqual([zhCN.optFlowDictionary, zhCN.optFlowWeb, zhCN.wtStyleLabel, 'GitHub 规则',
-        '排除路径（GitHub）', '自定义词条（GitHub）', zhCN.optFlowAppearance, zhCN.wtLearnSection, '关于'])
-      expect(wrapper.findAll('.options-nav-group').at(0)?.findAll('a').map(link => link.text())).toEqual([
-        zhCN.optFlowAppearance, zhCN.optFlowWeb, zhCN.optFlowVideo, zhCN.wtLearnSection, zhCN.optFlowProfiles, zhCN.optFlowDictionary,
+      expect(headings(wrapper)).toEqual([
+        zhCN.optFlowDictionary,
+        zhCN.optFlowWeb,
+        zhCN.wtStyleLabel,
+        'GitHub 规则',
+        '排除路径（GitHub）',
+        '自定义词条（GitHub）',
+        zhCN.optFlowAppearance,
+        zhCN.wtLearnSection,
+        '关于',
+      ])
+      expect(
+        wrapper
+          .findAll('.options-nav-group')
+          .at(0)
+          ?.findAll('a')
+          .map((link) => link.text()),
+      ).toEqual([
+        zhCN.optFlowAppearance,
+        zhCN.optFlowWeb,
+        zhCN.optFlowVideo,
+        zhCN.wtLearnSection,
+        zhCN.optFlowProfiles,
+        zhCN.optFlowDictionary,
       ])
       expect(wrapper.get('[data-test="wt-general-view"]').isVisible()).toBe(true)
       expect(wrapper.get('[data-test="wt-model-view"]').isVisible()).toBe(false)
@@ -130,7 +150,9 @@ describe.skipIf(!App)('设置页组件', () => {
       expect(wrapper.get('[data-test="wt-hover-translate"] [role="switch"]').attributes('aria-checked')).toBe('false')
       expect(wrapper.find('[data-test="wt-video-subtitles-toggle"]').exists()).toBe(false)
       expect(wrapper.find('[data-test="wt-video-captions"]').exists()).toBe(false)
-      expect(wrapper.get('[data-test="wt-input-translation-toggle"] [role="switch"]').attributes('aria-checked')).toBe('false')
+      expect(wrapper.get('[data-test="wt-input-translation-toggle"] [role="switch"]').attributes('aria-checked')).toBe(
+        'false',
+      )
       expect(wrapper.get('[data-test="wt-dict-devin"]').find('[role="switch"]').exists()).toBe(true)
       expect(wrapper.get('[data-test="wt-dict-cursor"]').find('[role="switch"]').exists()).toBe(true)
       expect(wrapper.get('[data-test="wt-dict-colab"] [role="switch"]').attributes('aria-checked')).toBe('true')
@@ -169,7 +191,12 @@ describe.skipIf(!App)('设置页组件', () => {
     })
 
     it.each([
-      ['en', 'Web Chinese Translator', ['GitHub rules', 'Excluded paths (GitHub)', 'Custom entries (GitHub)'], 'GitHub repository'],
+      [
+        'en',
+        'Web Chinese Translator',
+        ['GitHub rules', 'Excluded paths (GitHub)', 'Custom entries (GitHub)'],
+        'GitHub repository',
+      ],
       ['zh-TW', '網頁漢化助手', ['GitHub 規則', '排除路徑（GitHub）', '自訂詞條（GitHub）'], 'GitHub 儲存庫'],
     ] as const)('界面语言随设置（如在弹出页修改）切换：%s', async (uiLanguage, title, sections, repository) => {
       const wrapper = await render()
@@ -177,20 +204,47 @@ describe.skipIf(!App)('设置页组件', () => {
       await settle()
       expect(wrapper.get('h1').text()).toBe(title)
       const labels = MESSAGES[uiLanguage]
-      expect(headings(wrapper)).toEqual([labels.optFlowDictionary, labels.optFlowWeb, labels.wtStyleLabel,
-        ...sections, labels.optFlowAppearance, labels.wtLearnSection, labels.about])
+      expect(headings(wrapper)).toEqual([
+        labels.optFlowDictionary,
+        labels.optFlowWeb,
+        labels.wtStyleLabel,
+        ...sections,
+        labels.optFlowAppearance,
+        labels.wtLearnSection,
+        labels.about,
+      ])
       expect(wrapper.get('dt').text()).toBe(repository)
       expect(document.documentElement.lang).toBe(uiLanguage)
     })
 
     it.each([
-      ['ja', ['言語と外観', 'ウェブページと入力テキストの翻訳', '動画・ライブ配信・音声同時通訳', '語学学習', 'モデルと音声認識の接続先プロファイル', '辞書と用語集']],
-      ['ko', ['언어 및 화면 설정', '웹페이지 및 입력 텍스트 번역', '동영상, 실시간 방송 및 음성 동시통역', '언어 학습', '모델 및 음성 인식 엔드포인트 프로필', '사전 및 용어집']],
+      [
+        'ja',
+        [
+          '言語と外観',
+          'ウェブページと入力テキストの翻訳',
+          '動画・ライブ配信・音声同時通訳',
+          '語学学習',
+          'モデルと音声認識の接続先プロファイル',
+          '辞書と用語集',
+        ],
+      ],
+      [
+        'ko',
+        [
+          '언어 및 화면 설정',
+          '웹페이지 및 입력 텍스트 번역',
+          '동영상, 실시간 방송 및 음성 동시통역',
+          '언어 학습',
+          '모델 및 음성 인식 엔드포인트 프로필',
+          '사전 및 용어집',
+        ],
+      ],
     ] as const)('%s 界面的六个流程使用本地化导航名称', async (uiLanguage, labels) => {
       await settingsItem.setValue({ ...ZH_SETTINGS, uiLanguage })
       const wrapper = await render()
       const nav = wrapper.get(`nav[aria-label="${MESSAGES[uiLanguage].navSections}"]`)
-      expect(nav.findAll('a').map(link => link.text())).toEqual(labels)
+      expect(nav.findAll('a').map((link) => link.text())).toEqual(labels)
       expect(nav.get('[aria-current="page"]').text()).toBe(labels[1])
     })
 

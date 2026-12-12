@@ -1,10 +1,7 @@
 import { sendTranslationMessage } from './client'
 import { createId } from './id'
 import type { AssistInput, RequestedAssistIntent } from './intent'
-import {
-  TRANSLATION_CONFIG_CHANGED_ERROR,
-  TRANSLATION_PERMISSION_REMOVED_ERROR,
-} from './messages'
+import { TRANSLATION_CONFIG_CHANGED_ERROR, TRANSLATION_PERMISSION_REMOVED_ERROR } from './messages'
 import type { TranslationPanel } from './panel'
 import { collectPageContext, readSelectionRange, readVisibleContext, selectionContext } from './reading-context'
 import type { ReadingCandidate } from './reading-signals'
@@ -119,12 +116,7 @@ export function createAssistance(o: AssistOptions) {
     }
   }
 
-  function literal(
-    source: string,
-    anchor?: SelectionAnchor,
-    guard?: () => boolean,
-    manualSelectionId?: string,
-  ): void {
+  function literal(source: string, anchor?: SelectionAnchor, guard?: () => boolean, manualSelectionId?: string): void {
     if (!o.enabled()) {
       cancel()
       o.panel.showNotice(message('wtAssistDisabled'))
@@ -167,11 +159,12 @@ export function createAssistance(o: AssistOptions) {
       if (reply.ok && reply.texts !== undefined && reply.texts.length === 1) {
         o.panel.showSelectionResult(source, reply.texts)
       } else if (!reply.ok && reply.code === 'cancelled' && manualSelectionId !== undefined) {
-        const key = reply.error === TRANSLATION_PERMISSION_REMOVED_ERROR
-          ? 'wtTranslationPermissionRemoved'
-          : reply.error === TRANSLATION_CONFIG_CHANGED_ERROR
-            ? 'wtTranslationConfigChanged'
-            : 'wtManualSelectionExpired'
+        const key =
+          reply.error === TRANSLATION_PERMISSION_REMOVED_ERROR
+            ? 'wtTranslationPermissionRemoved'
+            : reply.error === TRANSLATION_CONFIG_CHANGED_ERROR
+              ? 'wtTranslationConfigChanged'
+              : 'wtManualSelectionExpired'
         lastManualCancellationNotice = key === 'wtManualSelectionExpired' ? undefined : key
         o.panel.showNotice(message(key))
       } else {
@@ -214,32 +207,36 @@ export function createAssistance(o: AssistOptions) {
       signals: { method, dwellMs: 0, visits: 1 },
       ...(requestedIntent === undefined ? {} : { requestedIntent }),
     }
-    void sendTranslationMessage({ type: 'wt:assist', requestId: id, input, page: collectPageContext(), pageId: doc }).then(
-      (reply) => {
-        if (activeRequestId === id) activeRequestId = ''
-        if (!current()) return
-        if (!valid()) {
-          cancel()
-          o.panel.close()
-          return
-        }
-        if (!reply.ok) {
-          o.panel.showError(reply.error)
-          return
-        }
-        const result = reply.result
-        if (result === undefined) {
-          o.panel.showError(message('wtAssistInvalidResult'))
-          return
-        }
-        if (result.decision === 'silent') {
-          o.panel.close()
-          return
-        }
-        o.panel.setAnchor(anchor)
-        o.panel.showAssist(text, result)
-      },
-    )
+    void sendTranslationMessage({
+      type: 'wt:assist',
+      requestId: id,
+      input,
+      page: collectPageContext(),
+      pageId: doc,
+    }).then((reply) => {
+      if (activeRequestId === id) activeRequestId = ''
+      if (!current()) return
+      if (!valid()) {
+        cancel()
+        o.panel.close()
+        return
+      }
+      if (!reply.ok) {
+        o.panel.showError(reply.error)
+        return
+      }
+      const result = reply.result
+      if (result === undefined) {
+        o.panel.showError(message('wtAssistInvalidResult'))
+        return
+      }
+      if (result.decision === 'silent') {
+        o.panel.close()
+        return
+      }
+      o.panel.setAnchor(anchor)
+      o.panel.showAssist(text, result)
+    })
   }
 
   function revisit(candidate: ReadingCandidate): void {
@@ -267,20 +264,24 @@ export function createAssistance(o: AssistOptions) {
       trigger: 'revisit',
       signals: { method: 'none', dwellMs: candidate.dwellMs, visits: candidate.visits },
     }
-    void sendTranslationMessage({ type: 'wt:assist', requestId: id, input, page: collectPageContext(), pageId: doc }).then(
-      (reply) => {
-        if (activeRequestId === id) activeRequestId = ''
-        if (!current()) return
-        if (!valid() || !o.smart() || o.panel.isOpen()) return
-        if (!reply.ok || reply.result === undefined || reply.result.decision !== 'show') return
-        const result = reply.result
-        o.panel.showHint(candidate.anchor, () => {
-          if (!valid() || !o.smart()) return
-          o.panel.setAnchor(candidate.anchor)
-          o.panel.showAssist(candidate.text, result)
-        })
-      },
-    )
+    void sendTranslationMessage({
+      type: 'wt:assist',
+      requestId: id,
+      input,
+      page: collectPageContext(),
+      pageId: doc,
+    }).then((reply) => {
+      if (activeRequestId === id) activeRequestId = ''
+      if (!current()) return
+      if (!valid() || !o.smart() || o.panel.isOpen()) return
+      if (!reply.ok || reply.result === undefined || reply.result.decision !== 'show') return
+      const result = reply.result
+      o.panel.showHint(candidate.anchor, () => {
+        if (!valid() || !o.smart()) return
+        o.panel.setAnchor(candidate.anchor)
+        o.panel.showAssist(candidate.text, result)
+      })
+    })
   }
 
   function repeatLiteral(): void {

@@ -13,23 +13,29 @@ export function needsNonstructuralCaption(element: Element): boolean {
   while (root instanceof ShadowRoot) {
     const host = root.host
     const customized = host.getAttribute('is')
-    if (host.localName.includes('-') || (customized && doc.defaultView?.customElements.get(customized)) ||
-      root.querySelector('slot')) return true
+    if (
+      host.localName.includes('-') ||
+      (customized && doc.defaultView?.customElements.get(customized)) ||
+      root.querySelector('slot')
+    )
+      return true
     root = host.getRootNode()
   }
   return doc.querySelector(frameworkRoots) !== null
 }
 
 const slots = ['after', 'before'] as const
-const attrFor = (side: typeof slots[number]) => `data-wt-caption-${side}`
+const attrFor = (side: (typeof slots)[number]) => `data-wt-caption-${side}`
 const variantAttr = 'data-wt-caption-style'
-const css = slots.map(side => {
-  const attr = attrFor(side)
-  const selector = `[${attr}]`
-  return `${selector}::${side}{content:attr(${attr});display:block;white-space:pre-wrap;pointer-events:none;font-size:.94em;line-height:1.55;opacity:.88}
+const css = slots
+  .map((side) => {
+    const attr = attrFor(side)
+    const selector = `[${attr}]`
+    return `${selector}::${side}{content:attr(${attr});display:block;white-space:pre-wrap;pointer-events:none;font-size:.94em;line-height:1.55;opacity:.88}
     ${selector}[${variantAttr}="highlight"]::${side}{border-inline-start:3px solid currentColor;padding-inline-start:.55em}
     ${selector}[${variantAttr}="underline"]::${side}{text-decoration:underline}`
-}).join('\n')
+  })
+  .join('\n')
 
 const sheets = new WeakMap<Document | ShadowRoot, { sheet: CSSStyleSheet; count: number }>()
 export interface FrameworkCaption {
@@ -38,13 +44,22 @@ export interface FrameworkCaption {
 }
 
 /** Use a free pseudo-element. A constructed stylesheet adds no children to an owned tree. */
-export function attachFrameworkCaption(element: Element, text: string, style: BilingualStyle = 'subtle'): FrameworkCaption | undefined {
+export function attachFrameworkCaption(
+  element: Element,
+  text: string,
+  style: BilingualStyle = 'subtle',
+): FrameworkCaption | undefined {
   const tree = element.getRootNode()
   const view = element.ownerDocument.defaultView
-  if (!view || !(tree instanceof Document || tree instanceof ShadowRoot) ||
-    !('adoptedStyleSheets' in tree) || element.hasAttribute(variantAttr) ||
-    slots.some(side => element.hasAttribute(attrFor(side)))) return undefined
-  const side = slots.find(s => {
+  if (
+    !view ||
+    !(tree instanceof Document || tree instanceof ShadowRoot) ||
+    !('adoptedStyleSheets' in tree) ||
+    element.hasAttribute(variantAttr) ||
+    slots.some((side) => element.hasAttribute(attrFor(side)))
+  )
+    return undefined
+  const side = slots.find((s) => {
     const content = view.getComputedStyle(element, `::${s}`).content
     return !content || content === 'none' || content === 'normal'
   })
@@ -68,8 +83,12 @@ export function attachFrameworkCaption(element: Element, text: string, style: Bi
   let variant: BilingualStyle = 'subtle'
   let removed = false
   function setStyle(next: BilingualStyle): void {
-    if (removed || element.getAttribute(attr) !== text ||
-      element.getAttribute(variantAttr) !== (variant === 'subtle' ? null : variant)) return
+    if (
+      removed ||
+      element.getAttribute(attr) !== text ||
+      element.getAttribute(variantAttr) !== (variant === 'subtle' ? null : variant)
+    )
+      return
     if (next !== 'subtle') element.setAttribute(variantAttr, next)
     else if (variant !== 'subtle') element.removeAttribute(variantAttr)
     variant = next
@@ -83,7 +102,7 @@ export function attachFrameworkCaption(element: Element, text: string, style: Bi
       if (element.getAttribute(attr) === text) element.removeAttribute(attr)
       if (variant !== 'subtle' && element.getAttribute(variantAttr) === variant) element.removeAttribute(variantAttr)
       if (--lease.count === 0) {
-        tree.adoptedStyleSheets = tree.adoptedStyleSheets.filter(sheet => sheet !== lease.sheet)
+        tree.adoptedStyleSheets = tree.adoptedStyleSheets.filter((sheet) => sheet !== lease.sheet)
         sheets.delete(tree)
       }
     },

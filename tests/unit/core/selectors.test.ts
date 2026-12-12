@@ -94,8 +94,14 @@ describe('conditionHolds', () => {
     const second = compileIgnoreIndex(inverse, control)
     beginSelectorRound()
     try {
-      for (const value of ['Run', 'Close', 'x-ok', ...Array.from({ length: 260 }, (_, i) => `row-${i}`),
-        'Run', `Run${'x'.repeat(520)}`]) {
+      for (const value of [
+        'Run',
+        'Close',
+        'x-ok',
+        ...Array.from({ length: 260 }, (_, i) => `row-${i}`),
+        'Run',
+        `Run${'x'.repeat(520)}`,
+      ]) {
         control.className = value
         for (const parent of [menu, other]) {
           parent.append(control)
@@ -112,12 +118,27 @@ describe('conditionHolds', () => {
 
   it('keeps each attribute rule independent across ASCII folding, CSS spaces and later edits', () => {
     const el = document.createElement('button')
-    const selectors = ['[data-key^="Run" i]', '[data-key$="Open" i]', '[data-key*="rc-" i]',
-      '[data-key~="ACT" i]', '[data-key|="view" i]', '[data-key="Éx" i]']
+    const selectors = [
+      '[data-key^="Run" i]',
+      '[data-key$="Open" i]',
+      '[data-key*="rc-" i]',
+      '[data-key~="ACT" i]',
+      '[data-key|="view" i]',
+      '[data-key="Éx" i]',
+    ]
     const index = compileIgnoreIndex(selectors, el)
     for (const space of [' ', '\t', '\r', '\n', '\f', '\u00a0']) {
-      for (const [value, expected] of [[`menu${space}ACT`, space !== '\u00a0'], ['RUNNER', true], ['prc-Button', true],
-        ['reOPEN', true], ['VIEW-menu', true], ['Éx', true], ['éX', false], ['react', false], ['', false]] as const) {
+      for (const [value, expected] of [
+        [`menu${space}ACT`, space !== '\u00a0'],
+        ['RUNNER', true],
+        ['prc-Button', true],
+        ['reOPEN', true],
+        ['VIEW-menu', true],
+        ['Éx', true],
+        ['éX', false],
+        ['react', false],
+        ['', false],
+      ] as const) {
         el.setAttribute('data-key', value)
         expect(attributeMatches(index, el, 'data-key', value)).toBe(expected)
       }

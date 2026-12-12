@@ -123,7 +123,10 @@ describe('translateTexts 请求', () => {
       }),
     )
     await translateTexts({ ...CONFIG, apiType: 'responses', temperature: null }, ['Hello'], '', fetcher as never)
-    const body = JSON.parse((fetcher.mock.calls[0] as [string, RequestInit])[1].body as string) as Record<string, unknown>
+    const body = JSON.parse((fetcher.mock.calls[0] as [string, RequestInit])[1].body as string) as Record<
+      string,
+      unknown
+    >
     expect('temperature' in body).toBe(false)
   })
 
@@ -156,12 +159,7 @@ describe('translateTexts 请求', () => {
   )('受限附加参数 %s / %s 在发起 fetch 前拒绝', async (apiType, key) => {
     const fetcher = fetchWith(completion(['你好']))
     await expect(
-      translateTexts(
-        { ...CONFIG, apiType, requestParams: { [key]: true } },
-        ['Hello'],
-        '',
-        fetcher as never,
-      ),
+      translateTexts({ ...CONFIG, apiType, requestParams: { [key]: true } }, ['Hello'], '', fetcher as never),
     ).rejects.toThrow(TranslationError)
     expect(fetcher).not.toHaveBeenCalled()
   })
@@ -194,7 +192,14 @@ describe('translateTexts 请求', () => {
       recentPages: [{ title: 'r', heading: 'rh', site: 'other.example' }],
     }
     const contextual = fetchWith(completion(['你好']))
-    await translateTexts({ ...CONFIG, sourceLanguage: 'auto' }, ['Hello'], 'key', contextual as never, undefined, context)
+    await translateTexts(
+      { ...CONFIG, sourceLanguage: 'auto' },
+      ['Hello'],
+      'key',
+      contextual as never,
+      undefined,
+      context,
+    )
     const contextBody = JSON.parse((contextual.mock.calls[0] as [string, RequestInit])[1].body as string) as {
       messages: { content: string }[]
     }
@@ -217,7 +222,12 @@ describe('translateTexts 请求', () => {
 
   it('手动源语言写入 system，语境版同样带上且只多一段说明', async () => {
     const jaFetcher = fetchWith(completion(['Hello']))
-    await translateTexts({ ...CONFIG, targetLanguage: 'en', sourceLanguage: 'ja' }, ['こんにちは'], 'key', jaFetcher as never)
+    await translateTexts(
+      { ...CONFIG, targetLanguage: 'en', sourceLanguage: 'ja' },
+      ['こんにちは'],
+      'key',
+      jaFetcher as never,
+    )
     const jaBody = JSON.parse((jaFetcher.mock.calls[0] as [string, RequestInit])[1].body as string) as {
       messages: { content: string }[]
     }
@@ -248,9 +258,9 @@ describe('translateTexts 请求', () => {
 
   it('未配置接口地址时报固定错误，不发请求', async () => {
     const fetcher = fetchWith(completion(['x']))
-    await expect(translateTexts({ baseUrl: '', model: 'm', targetLanguage: 'zh-CN' as const }, ['a'], '', fetcher as never)).rejects.toThrow(
-      TranslationError,
-    )
+    await expect(
+      translateTexts({ baseUrl: '', model: 'm', targetLanguage: 'zh-CN' as const }, ['a'], '', fetcher as never),
+    ).rejects.toThrow(TranslationError)
     expect(fetcher).not.toHaveBeenCalled()
   })
 })
@@ -291,7 +301,9 @@ describe('translateTexts 响应解析', () => {
           ],
         }),
       )
-      await expect(translateTexts({ ...CONFIG, apiType: 'responses' }, ['Hello'], '', fetcher as never)).rejects.toMatchObject({
+      await expect(
+        translateTexts({ ...CONFIG, apiType: 'responses' }, ['Hello'], '', fetcher as never),
+      ).rejects.toMatchObject({
         code: 'bad_output',
       })
     },
@@ -363,7 +375,9 @@ describe('translateTexts 响应解析', () => {
   it('translateTexts 严格：任一项不合格都报错；translateTextsPartial 保留合格项', async () => {
     const content = '["甲","","丙",5]'
     const strict = fetchWith(jsonResponse({ choices: [{ message: { content } }] }))
-    await expect(translateTexts(CONFIG, ['a', 'b', 'c', 'd'], '', strict as never)).rejects.toThrow('翻译服务返回格式不正确')
+    await expect(translateTexts(CONFIG, ['a', 'b', 'c', 'd'], '', strict as never)).rejects.toThrow(
+      '翻译服务返回格式不正确',
+    )
     const lenient = fetchWith(jsonResponse({ choices: [{ message: { content } }] }))
     await expect(translateTextsPartial(CONFIG, ['a', 'b', 'c', 'd'], '', lenient as never)).resolves.toEqual([
       '甲',
@@ -376,7 +390,9 @@ describe('translateTexts 响应解析', () => {
   it('translateTextsPartial 在条数不符或全部不合格时仍报错', async () => {
     for (const content of ['["甲"]', '["",""]', 'not json']) {
       const fetcher = fetchWith(jsonResponse({ choices: [{ message: { content } }] }))
-      await expect(translateTextsPartial(CONFIG, ['a', 'b'], '', fetcher as never)).rejects.toThrow('翻译服务返回格式不正确')
+      await expect(translateTextsPartial(CONFIG, ['a', 'b'], '', fetcher as never)).rejects.toThrow(
+        '翻译服务返回格式不正确',
+      )
     }
   })
 

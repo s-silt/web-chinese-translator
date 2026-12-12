@@ -10,12 +10,16 @@ import type { GlossLevel } from './learning-settings'
 export const GLOSS_HIGHLIGHT = 'wt-gloss'
 const PARAGRAPH_SELECTOR = 'p, li, blockquote, dd, figcaption'
 const CODE_SELECTOR = 'code, kbd, samp, pre, var, tt'
-const SKIP_SELECTOR = 'script, style, noscript, textarea, input, [contenteditable=""], [contenteditable="true"], [data-wt-root], [data-wt-bilingual]'
+const SKIP_SELECTOR =
+  'script, style, noscript, textarea, input, [contenteditable=""], [contenteditable="true"], [data-wt-root], [data-wt-bilingual]'
 const MIN_CHARS = 80
 const MAX_REQUESTS = 12
 
 /** 段落文本：行内代码包进反引号，提示词据此避开它们；返回文本与对应的文本节点区间 */
-export function paragraphText(el: Element): { text: string; spans: Array<{ node: Text; start: number; code: boolean }> } {
+export function paragraphText(el: Element): {
+  text: string
+  spans: Array<{ node: Text; start: number; code: boolean }>
+} {
   const spans: Array<{ node: Text; start: number; code: boolean }> = []
   let text = ''
   const walker = el.ownerDocument.createTreeWalker(el, NodeFilter.SHOW_TEXT)
@@ -48,7 +52,12 @@ export function glossRange(el: Element, term: string): StaticRange | undefined {
     if (span === undefined || span.code) continue
     const offset = index - span.start
     if (offset + term.length > (span.node.nodeValue ?? '').length) continue
-    return new StaticRange({ startContainer: span.node, startOffset: offset, endContainer: span.node, endOffset: offset + term.length })
+    return new StaticRange({
+      startContainer: span.node,
+      startOffset: offset,
+      endContainer: span.node,
+      endOffset: offset + term.length,
+    })
   }
 }
 
@@ -77,9 +86,18 @@ export interface GlossRuntime {
   dispose(): void
 }
 
-export function createGlossRuntime(doc: Document = document, runtimeOptions: GlossRuntimeOptions = {}): GlossRuntime | undefined {
+export function createGlossRuntime(
+  doc: Document = document,
+  runtimeOptions: GlossRuntimeOptions = {},
+): GlossRuntime | undefined {
   const win = globalThis
-  if (typeof win.Highlight !== 'function' || typeof win.CSS?.highlights?.set !== 'function' || typeof win.IntersectionObserver !== 'function' || typeof win.StaticRange !== 'function') return undefined
+  if (
+    typeof win.Highlight !== 'function' ||
+    typeof win.CSS?.highlights?.set !== 'function' ||
+    typeof win.IntersectionObserver !== 'function' ||
+    typeof win.StaticRange !== 'function'
+  )
+    return undefined
   let level: GlossLevel = 'off'
   let epoch = 0
   let requests = 0
@@ -95,7 +113,8 @@ export function createGlossRuntime(doc: Document = document, runtimeOptions: Glo
   sheet.replaceSync(HIGHLIGHT_CSS)
   const host = doc.createElement('div')
   host.setAttribute('data-wt-root', '')
-  host.style.cssText = 'all: initial !important; position: fixed !important; inset: 0 !important; pointer-events: none !important; z-index: 2147483646 !important; contain: strict !important;'
+  host.style.cssText =
+    'all: initial !important; position: fixed !important; inset: 0 !important; pointer-events: none !important; z-index: 2147483646 !important; contain: strict !important;'
   const shadow = host.attachShadow({ mode: 'closed' })
   const style = doc.createElement('style')
   style.textContent = OVERLAY_CSS
@@ -172,24 +191,27 @@ export function createGlossRuntime(doc: Document = document, runtimeOptions: Glo
     const currentEpoch = epoch
     const requestId = createId()
     activeRequests.add(requestId)
-    void sendLearningMessage({ type: 'wt:learn-gloss', requestId, level: requested, paragraphs }).then((reply) => {
-      activeRequests.delete(requestId)
-      if (level !== requested || currentEpoch !== epoch) {
+    void sendLearningMessage({ type: 'wt:learn-gloss', requestId, level: requested, paragraphs }).then(
+      (reply) => {
+        activeRequests.delete(requestId)
+        if (level !== requested || currentEpoch !== epoch) {
+          settle(0)
+          return
+        }
+        if (!reply.ok || reply.glosses === undefined) {
+          settle(0)
+          refused = true
+          return
+        }
+        settle(chars)
+        apply(batch, reply.glosses)
+        flush()
+      },
+      () => {
+        activeRequests.delete(requestId)
         settle(0)
-        return
-      }
-      if (!reply.ok || reply.glosses === undefined) {
-        settle(0)
-        refused = true
-        return
-      }
-      settle(chars)
-      apply(batch, reply.glosses)
-      flush()
-    }, () => {
-      activeRequests.delete(requestId)
-      settle(0)
-    })
+      },
+    )
   }
 
   const observer = new IntersectionObserver((entries) => {

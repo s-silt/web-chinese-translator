@@ -21,7 +21,10 @@ const path = (lang: string, id: string): string => `public/dictionaries/${lang}/
 const read = (lang: string, id: string): Table => JSON.parse(readFileSync(path(lang, id), 'utf8')) as Table
 
 const filesOf = (lang: string): string[] =>
-  readdirSync(`public/dictionaries/${lang}`).filter((file) => file.endsWith('.json')).map((file) => file.slice(0, -5)).sort()
+  readdirSync(`public/dictionaries/${lang}`)
+    .filter((file) => file.endsWith('.json'))
+    .map((file) => file.slice(0, -5))
+    .sort()
 /** 已生成的语言与站点：GPU 补译前只有原有语言与原有站点 */
 const LANGS = DICTIONARY_LANGUAGES.filter((lang) => existsSync(`public/dictionaries/${lang}`))
 const present = new Set(filesOf('zh-CN'))

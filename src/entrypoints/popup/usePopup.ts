@@ -232,7 +232,11 @@ export function usePopup(): UsePopup {
   const onTabChange = (): void => {
     void load()
   }
-  const onTabUpdated = (_tabId: number, info: { url?: string; status?: string }, changedTab: { active?: boolean }): void => {
+  const onTabUpdated = (
+    _tabId: number,
+    info: { url?: string; status?: string },
+    changedTab: { active?: boolean },
+  ): void => {
     if (changedTab.active && (info.url !== undefined || info.status === 'complete')) void load()
   }
   browser.tabs?.onActivated?.addListener?.(onTabChange)

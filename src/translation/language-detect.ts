@@ -36,7 +36,12 @@ let model: Model | undefined
 function loadModel(): Model {
   if (model) return model
   const latin: Array<readonly [LatinClass, Table]> = []
-  const second: Record<'ru' | 'uk' | 'id' | 'ms', Table> = { ru: new Map(), uk: new Map(), id: new Map(), ms: new Map() }
+  const second: Record<'ru' | 'uk' | 'id' | 'ms', Table> = {
+    ru: new Map(),
+    uk: new Map(),
+    id: new Map(),
+    ms: new Map(),
+  }
   for (const line of LANGUAGE_DETECT_MODEL.split('\n')) {
     const eq = line.indexOf('=')
     const key = line.slice(0, eq)
@@ -103,7 +108,14 @@ export interface Detection {
 
 /** 短句里易混的近亲语言对 */
 export const KIN_OF: Readonly<Partial<Record<LanguageCode | 'idms', LanguageCode>>> = {
-  id: 'ms', ms: 'id', es: 'it', it: 'es', ru: 'uk', uk: 'ru', ar: 'fa', fa: 'ar',
+  id: 'ms',
+  ms: 'id',
+  es: 'it',
+  it: 'es',
+  ru: 'uk',
+  uk: 'ru',
+  ar: 'fa',
+  fa: 'ar',
 }
 /** 近亲之间至少领先这么多分才算「已是目标语言」 */
 export const KIN_MARGIN = 6
@@ -220,7 +232,13 @@ function nativeDetector(): Promise<NativeDetector | undefined> {
 }
 
 const NATIVE_ALIASES: Readonly<Record<string, LanguageCode>> = {
-  zh: 'zh-CN', 'zh-Hans': 'zh-CN', 'zh-Hant': 'zh-TW', 'zh-TW': 'zh-TW', fil: 'tl', iw: 'he', in: 'id',
+  zh: 'zh-CN',
+  'zh-Hans': 'zh-CN',
+  'zh-Hant': 'zh-TW',
+  'zh-TW': 'zh-TW',
+  fil: 'tl',
+  iw: 'he',
+  in: 'id',
 }
 
 /** 渐进增强：原生检测器可信（≥0.7）时采用它；中文简繁仍以本地字表区分 */

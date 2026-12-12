@@ -28,7 +28,8 @@ export const INPUT_LEARNING_CSS = `
 .tip { font-size: 12px; opacity: 0.8; overflow-wrap: anywhere; unicode-bidi: plaintext; }
 `
 
-const CONTEXT_SELECTOR = 'article, [role="article"], [role="comment"], li, [data-testid*="comment" i], [class*="comment" i], [class*="message" i], [class*="post" i]'
+const CONTEXT_SELECTOR =
+  'article, [role="article"], [role="comment"], li, [data-testid*="comment" i], [class*="comment" i], [class*="message" i], [class*="post" i]'
 const CONTEXT_MAX = 1200
 const CONTEXT_MARGIN = 4
 
@@ -51,12 +52,18 @@ function textOutside(container: Element, field: Element): string {
   const walker = doc.createTreeWalker(container, NodeFilter.SHOW_TEXT, {
     acceptNode(node) {
       const parent = node.parentElement
-      if (parent === null || field.contains(node) || parent.closest('script,style,noscript,[contenteditable="true"],textarea,input,[data-wt-root]') !== null) return NodeFilter.FILTER_REJECT
+      if (
+        parent === null ||
+        field.contains(node) ||
+        parent.closest('script,style,noscript,[contenteditable="true"],textarea,input,[data-wt-root]') !== null
+      )
+        return NodeFilter.FILTER_REJECT
       return NodeFilter.FILTER_ACCEPT
     },
   })
   let out = ''
-  for (let node = walker.nextNode(); node !== null && out.length < CONTEXT_MAX; node = walker.nextNode()) out += ` ${node.nodeValue ?? ''}`
+  for (let node = walker.nextNode(); node !== null && out.length < CONTEXT_MAX; node = walker.nextNode())
+    out += ` ${node.nodeValue ?? ''}`
   return out.replace(/\s+/g, ' ').trim().slice(0, CONTEXT_MAX)
 }
 
@@ -85,7 +92,11 @@ export function createInputLearningExtras(
   element.dataset.action = 'learning'
   let token = 0
 
-  function chipButton(code: LanguageCode, current: LanguageCode, ui: InputLearningState['uiLanguage']): HTMLButtonElement {
+  function chipButton(
+    code: LanguageCode,
+    current: LanguageCode,
+    ui: InputLearningState['uiLanguage'],
+  ): HTMLButtonElement {
     const info = LANGUAGE_CATALOG[code]
     const button = document.createElement('button')
     button.type = 'button'

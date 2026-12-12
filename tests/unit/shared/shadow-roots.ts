@@ -4,7 +4,10 @@ const capturedRoots = new WeakMap<Element, ShadowRoot>()
 const nativeAttachShadow = Element.prototype.attachShadow
 
 export function installShadowRootCapture(): () => void {
-  const spy = vi.spyOn(Element.prototype, 'attachShadow').mockImplementation(function (this: Element, init: ShadowRootInit) {
+  const spy = vi.spyOn(Element.prototype, 'attachShadow').mockImplementation(function (
+    this: Element,
+    init: ShadowRootInit,
+  ) {
     const root = nativeAttachShadow.call(this, init)
     capturedRoots.set(this, root)
     return root
