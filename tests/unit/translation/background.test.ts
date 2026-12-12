@@ -1,4 +1,6 @@
 import { customDictionariesItem } from '../../../src/translation/custom-dictionaries'
+import { recordLanguageUse } from '../../../src/translation/language-preferences'
+import { syncSiteScript } from '../../../src/translation/registration'
 import { beforeEach, describe, expect, it, vi, type MockInstance } from 'vitest'
 import { fakeBrowser } from 'wxt/testing/fake-browser'
 import type { Browser } from 'wxt/browser'
@@ -2212,6 +2214,30 @@ describe('wt:page-modes 词典 fixedEntries', () => {
 })
 
 describe('wt:page-modes 词典加载门控', () => {
+  it('以站点阅读语言决定需要的词典，不为非中文读取自定义词条', async () => {
+    await translationConfigItem.setValue({ ...VALID_CONFIG, targetLanguage: 'en' })
+    // Drain the independent startup registration, which also reads custom dictionaries.
+    await syncSiteScript()
+    const read = vi.spyOn(customDictionariesItem, 'getValue')
+    vi.mocked(mergeFixedEntries).mockClear()
+    try {
+      const pageModes = () => trigger({ type: 'wt:page-modes' }, contentSender)
+      expect(await pageModes()).toMatchObject({ ok: true, modes: { fixed: false } })
+      expect(mergeFixedEntries).not.toHaveBeenCalled()
+      const site = { host: 'app.devin.ai', slot: 'reading' } as const
+      await recordLanguageUse('ja', site)
+      expect(await pageModes()).toMatchObject({
+        ok: true, modes: { fixed: true, readingLanguage: 'ja', fixedEntries: { Settings: '設定' } },
+      })
+      expect(read).not.toHaveBeenCalled()
+      await recordLanguageUse('zh-TW', site)
+      expect(await pageModes()).toMatchObject({ ok: true, modes: { fixed: true, readingLanguage: 'zh-TW' } })
+      expect(read).toHaveBeenCalledTimes(1)
+    } finally {
+      read.mockRestore()
+    }
+  })
+
   it('save-config targetLanguage=ja 真实保存并下发日语词条', async () => {
     const save = await trigger(
       { type: 'wt:save-config', patch: { targetLanguage: 'ja' } },

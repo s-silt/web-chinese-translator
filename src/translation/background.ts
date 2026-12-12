@@ -60,7 +60,7 @@ import {
 } from './manual-page'
 import { documentFormOfBrowserUrl, matchesBrowserUrl } from './page-lifecycle'
 import { languageEnvironment } from '../shared/language-env'
-import { resolveUiLanguage, type UiLanguage } from '../shared/locale'
+import { isPageLocale, resolveUiLanguage, type UiLanguage } from '../shared/locale'
 import { parseGitHubUrl } from '../shared/github'
 import { isGitHubPageReply } from '../shared/messages'
 import { getSettings, watchSettings } from '../shared/settings'
@@ -168,7 +168,7 @@ import {
   SITE_SCOPE_LIMIT_ERROR,
 } from './site-scope'
 import { dictionariesForHostname, BUILTIN_DICTIONARY_META } from './dictionaries/index'
-import { mergeFixedEntries } from './dictionaries/entries'
+import { hasBundledDictionary, mergeFixedEntries } from './dictionaries/entries'
 import { getCustomDictionaries } from './custom-dictionaries'
 import {
   translationOutputChanged,
@@ -2108,8 +2108,9 @@ async function dispatch(message: TranslationMessage, sender: MessageSender): Pro
       const hostname = new URL(origin).hostname
       const readingLanguage = resolveReadingLanguage(config.targetLanguage, prefs, hostname)
       const disabled = new Set(config.disabledDictionaries)
-      const custom = allowed ? await getCustomDictionaries().catch(() => []) : []
-      const matchedBuiltin = allowed
+      // Imported tables have no language metadata and apply only to Chinese page locales.
+      const custom = allowed && isPageLocale(readingLanguage) ? await getCustomDictionaries().catch(() => []) : []
+      const matchedBuiltin = allowed && hasBundledDictionary(readingLanguage)
         ? dictionariesForHostname(BUILTIN_DICTIONARY_META, hostname).filter((d) => !disabled.has(d.id))
         : []
       const matchedCustom = dictionariesForHostname(custom.filter((d) => d.enabled), hostname)
