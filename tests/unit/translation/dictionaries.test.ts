@@ -362,6 +362,39 @@ describe('mergeFixedEntries', () => {
     expect(withCustom['Settings']).toBe('自定义设置')
     expect(withCustom['CustomKey']).toBe('自定义值')
   })
+
+  it('空原型合并不拷贝原型链属性、保留反序键序与特殊键名且不共享可变输出', async () => {
+    const inherited = Object.assign(Object.create({ Leaked: '泄漏' }) as Record<string, string>, {
+      First: 'A1',
+      Shared: 'A',
+      constructor: '构造A',
+    })
+    const latest = {
+      Shared: 'B',
+      Second: 'B2',
+      toString: '转串B',
+    }
+    const load: DictionaryLoader = async (id): Promise<Record<string, string>> =>
+      id === 'common' ? { CommonOnly: '底表', Shared: '底' } : { SiteOnly: '站点' }
+    const first = await mergeFixedEntries(['cursor'], [{ entries: inherited }, { entries: latest }], 'zh-CN', load)
+    const second = await mergeFixedEntries(['cursor'], [{ entries: inherited }, { entries: latest }], 'zh-CN', load)
+    expect(Object.getPrototypeOf(first)).toBeNull()
+    expect(first).not.toBe(second)
+    expect(first).not.toBe(latest)
+    expect(first['Leaked']).toBeUndefined()
+    expect(first['valueOf']).toBeUndefined()
+    expect(first['constructor']).toBe('构造A')
+    expect(first['toString']).toBe('转串B')
+    expect(Object.keys(first)).toEqual([
+      'Shared',
+      'Second',
+      'toString',
+      'First',
+      'constructor',
+      'SiteOnly',
+      'CommonOnly',
+    ])
+  })
 })
 
 describe('built-in dictionary assets', () => {
@@ -523,6 +556,13 @@ describe('createBuiltinLoader', () => {
       const exhausted = createBuiltinLoader()
       await expect(exhausted('cursor', 'ko')).resolves.toEqual({})
       expect(fetchMock).toHaveBeenCalledTimes(2)
+
+      const parsed = JSON.parse('{"Direct":"冻结原对象"}') as Record<string, string>
+      fetchMock.mockReset()
+      fetchMock.mockResolvedValueOnce({ ok: true, json: async () => parsed } as Response)
+      const direct = await createBuiltinLoader()('devin', 'de')
+      expect(direct).toEqual(parsed)
+      expect(Object.isFrozen(direct)).toBe(true)
     } finally {
       vi.unstubAllGlobals()
     }
@@ -534,6 +574,96 @@ describe('createBuiltinLoader', () => {
     expect(await loader('devin', 'ja')).toEqual({})
     expect(await loader('devin', 'ja')).toEqual({ Settings: '設定' })
     expect(read).toHaveBeenCalledTimes(2)
+  })
+
+  it('超过 8 个未结算并发时首 key 仍复用同一 Promise 且不重复读取；跨语言并发隔离；拒绝不挤占成功 LRU 且可恢复', async () => {
+    interface Deferred {
+      resolve: (entries: Record<string, string>) => void
+      reject: (error: Error) => void
+    }
+    const deferred = new Map<string, Deferred>()
+    const impl: DictionaryLoader = (id, language) =>
+      new Promise<Record<string, string>>((resolve, reject) => {
+        deferred.set(`${language}:${id}`, { resolve, reject })
+      })
+    const read = vi.fn(impl)
+    const loader = createBuiltinLoader(read)
+    const ids = [
+      'devin',
+      'cursor',
+      'claude',
+      'linear',
+      'figma',
+      'vercel',
+      'supabase',
+      'npm',
+      'dockerhub',
+      'openrouter',
+    ] as const
+
+    const firstZh = loader(ids[0], 'zh-CN')
+    const firstJa = loader(ids[0], 'ja')
+    const firstDe = loader(ids[0], 'de')
+    const restZh = ids.slice(1).map((id) => loader(id, 'zh-CN'))
+    const cursorJa = loader('cursor', 'ja')
+
+    await Promise.resolve()
+    expect(deferred.size).toBe(13)
+    expect(read).toHaveBeenCalledTimes(13)
+    expect(loader(ids[0], 'zh-CN')).toBe(firstZh)
+    expect(loader(ids[0], 'ja')).toBe(firstJa)
+    expect(loader(ids[0], 'de')).toBe(firstDe)
+    expect(firstJa).not.toBe(firstZh)
+    expect(firstDe).not.toBe(firstZh)
+    expect(read).toHaveBeenCalledTimes(13)
+
+    for (const id of ids.slice(1, 9)) {
+      deferred.get(`zh-CN:${id}`)!.resolve({ Id: id })
+    }
+    await Promise.all(restZh.slice(0, 8))
+    expect(loader(ids[0], 'zh-CN')).toBe(firstZh)
+    expect(read).toHaveBeenCalledTimes(13)
+
+    const duplicateFailingZh = loader('openrouter', 'zh-CN')
+    expect(duplicateFailingZh).toBe(restZh[8]!)
+    deferred.get('zh-CN:openrouter')!.reject(new Error('boom-zh'))
+    deferred.get('ja:cursor')!.reject(new Error('boom-ja'))
+    await expect(restZh[8]!).resolves.toEqual({})
+    await expect(duplicateFailingZh).resolves.toEqual({})
+    await expect(cursorJa).resolves.toEqual({})
+
+    const callsBeforeHit = read.mock.calls.length
+    for (const id of ids.slice(2, 9)) {
+      await expect(loader(id, 'zh-CN')).resolves.toEqual({ Id: id })
+    }
+    await expect(loader('cursor', 'zh-CN')).resolves.toEqual({ Id: 'cursor' })
+    expect(read).toHaveBeenCalledTimes(callsBeforeHit)
+
+    deferred.get('zh-CN:devin')!.resolve({ Lang: 'zh-CN' })
+    deferred.get('ja:devin')!.resolve({ Lang: 'ja' })
+    deferred.get('de:devin')!.resolve({ Lang: 'de' })
+    await expect(firstZh).resolves.toEqual({ Lang: 'zh-CN' })
+    await expect(firstJa).resolves.toEqual({ Lang: 'ja' })
+    await expect(firstDe).resolves.toEqual({ Lang: 'de' })
+
+    const callsAfterSettle = read.mock.calls.length
+    await expect(loader('cursor', 'zh-CN')).resolves.toEqual({ Id: 'cursor' })
+    await expect(loader('devin', 'zh-CN')).resolves.toEqual({ Lang: 'zh-CN' })
+    await expect(loader('devin', 'ja')).resolves.toEqual({ Lang: 'ja' })
+    await expect(loader('devin', 'de')).resolves.toEqual({ Lang: 'de' })
+    expect(read).toHaveBeenCalledTimes(callsAfterSettle)
+
+    const retryZh = loader('openrouter', 'zh-CN')
+    const retryJa = loader('cursor', 'ja')
+    await Promise.resolve()
+    expect(read).toHaveBeenCalledTimes(callsAfterSettle + 2)
+    deferred.get('zh-CN:openrouter')!.resolve({ Recovered: 'zh-CN' })
+    deferred.get('ja:cursor')!.resolve({ Recovered: 'ja' })
+    await expect(retryZh).resolves.toEqual({ Recovered: 'zh-CN' })
+    await expect(retryJa).resolves.toEqual({ Recovered: 'ja' })
+    expect(await loader('openrouter', 'zh-CN')).toBe(await retryZh)
+    expect(await loader('cursor', 'ja')).toBe(await retryJa)
+    expect(read).toHaveBeenCalledTimes(callsAfterSettle + 2)
   })
 })
 
