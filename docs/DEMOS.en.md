@@ -20,17 +20,25 @@ Select a sentence to see a translation next to it.
 
 ![Selected text translation](demos/en-US/03-reading.gif)
 
-## Multilingual drafts & 30-language translation
+## Find a target language
 
-The demo auto-detects Arabic, French, and Swahili drafts and translates them into Chinese. Mutual translation now spans 30 target languages with recent-language quick pills, multi-alias fuzzy search, and per-site language memory.
+The text translator supports 30 languages. Open the language menu, search for Español and choose Spanish. You can also set separate languages for reading and writing on a site.
 
-![Multilingual drafts translated into Chinese](demos/en-US/04-languages.gif)
+![Search for Spanish in the text translator](demos/en-US/04-languages.gif)
 
 ## Offline interface dictionaries
 
 Translate menus and buttons on GitHub and 101 popular websites across 14 languages (27 default preset sites plus 74 on-demand sites) with local dictionaries. This works offline without a model endpoint.
 
-![Offline interface dictionaries](demos/en-US/05-dictionaries.gif)
+Search for Colab, toggle its dictionary and look up Docker. Switching settings sections preserves an unsaved custom dictionary draft in the same tab.
+
+![Find and manage built-in dictionaries by site](demos/en-US/05-dictionaries.gif)
+
+## Learning preferences and vocabulary
+
+Choose a gloss level, turn on writing tips and review saved words. The vocabulary list stays on your device and can be exported.
+
+![Learning preferences and the local vocabulary list](demos/en-US/06-learning.gif)
 
 ## Video captions, live transcripts & language learning
 
@@ -41,6 +49,6 @@ Translate menus and buttons on GitHub and 101 popular websites across 14 languag
 
 ![Extension popup](images/popup.en.png)
 
-![Model settings with a local demo endpoint](images/options-model.en.png)
+![Model settings with a provider preset and no API key](images/options-model.en.png)
 
-Existing GIFs and screenshots were captured on synthetic demo pages using a local demo endpoint; actual translation quality depends on the model you configure. See the [README](../README.en.md) and [Usage guide in Chinese](USAGE.md) for full details.
+These step-by-step recordings show the 0.6.4 interface with sample pages and vocabulary. The test profile had access to the demo site and a local endpoint that returned example translations. Your results depend on the model you configure. See the [README](../README.en.md) and [usage guide in Chinese](USAGE.md).
