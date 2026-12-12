@@ -59,12 +59,10 @@ $positive=Invoke-OwnedCaptionActivation -TargetPid ${targetPid} -TargetHwnd $tar
         positive: { visibleOwnedCaption: boolean; mouseEventsSent: number; foregroundAfter: number }
       }
     })
-    await test
-      .info()
-      .attach('native-activation-results', {
-        body: Buffer.from(JSON.stringify(result)),
-        contentType: 'application/json',
-      })
+    await test.info().attach('native-activation-results', {
+      body: Buffer.from(JSON.stringify(result)),
+      contentType: 'application/json',
+    })
     expect(result.wrongPid).toMatchObject({ visibleOwnedCaption: false, mouseEventsSent: 0 })
     expect(result.invalidWindow).toMatchObject({ visibleOwnedCaption: false, mouseEventsSent: 0 })
     expect(result.nonCaptionEvents).toBe(0)
