@@ -56,6 +56,7 @@ export function createTranslator(options: TranslatorOptions): Translator {
   const scanner = createScanner(s, applier)
   let hidden = false
   let pendingRetranslate = false
+  let resumeStartup = false
 
   function retranslate(): void {
     if (hydration.pending) {
@@ -67,7 +68,7 @@ export function createTranslator(options: TranslatorOptions): Translator {
   }
 
   function checkLocation(): boolean {
-    if (!s.active) return false
+    if (!s.active || hidden) return false
     const href = s.host.location.href
     if (href === s.lastHref) return false
     s.lastHref = href
@@ -95,6 +96,7 @@ export function createTranslator(options: TranslatorOptions): Translator {
     atNativeOpen(event, s.doc, (root, opening) => {
       if (
         !s.active ||
+        hidden ||
         hydration.pending ||
         s.doc.readyState === 'loading' ||
         s.roundSources !== null ||
@@ -178,6 +180,7 @@ export function createTranslator(options: TranslatorOptions): Translator {
       if (s.active) return
       s.active = true
       pendingRetranslate = false
+      resumeStartup = hidden
       s.lastHref = s.host.location.href
       s.untranslated.startVisit()
       applier.updateCollectHere()
@@ -206,6 +209,7 @@ export function createTranslator(options: TranslatorOptions): Translator {
       if (!s.active) return
       if (next) {
         flush()
+        resumeStartup = hydration.pending || hydration.watchingParser
         hydration.stop()
         scanner.stop()
         s.observer?.disconnect()
@@ -218,12 +222,16 @@ export function createTranslator(options: TranslatorOptions): Translator {
       if (s.doc.readyState === 'loading') s.doc.addEventListener('DOMContentLoaded', restoreParsed)
       const full = pendingRetranslate
       pendingRetranslate = false
+      if (full) applier.compileIgnore()
+      // stop() drops unresolved roots. Re-establish their boundary before any URL or locale rescan.
+      const scanned = resumeStartup && hydration.start()
+      resumeStartup = false
+      if (!s.active) return
       if (checkLocation()) return
       if (full) {
-        applier.compileIgnore()
         retranslate()
-        if (s.active) applier.processAllTime()
-      } else if (!hydration.pending) {
+        if (s.active && !hydration.pending) applier.processAllTime()
+      } else if (!scanned && !hydration.pending) {
         scanner.walkDocument('translate')
         if (!s.active) return
         applier.syncTitle()

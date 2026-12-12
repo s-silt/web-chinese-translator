@@ -313,7 +313,7 @@ it.each([true, false])(
 it('preserves a positively pending renderer past the fallback and reads only the current fiber', () => {
   const page = browser()
   document.body.innerHTML =
-    '<main id="app"><!--$--><button>Settings</button><!--/$--></main><p>Close</p><script>void 0</script>'
+    '<main id="app"><!--$--><button title="Settings">Settings</button><!--/$--></main><p>Close</p><script>void 0</script>'
   const app = document.querySelector('main')!
   const marker = app.firstChild!
   const button = app.querySelector('button')!
@@ -338,10 +338,39 @@ it('preserves a positively pending renderer past the fallback and reads only the
   vi.advanceTimersByTime(6000)
   expect(button.textContent).toBe('Settings')
   expect(document.querySelector('p')!.textContent).toBe('关闭')
+  tr.setHidden(true)
+  tr.setHidden(false)
+  page.renderIdle()
+  expect(button.textContent).toBe('Settings')
+  expect(button.title).toBe('Settings')
+  expect(document.querySelector('p')!.textContent).toBe('关闭')
   suspense.memoizedState = null
   vi.advanceTimersByTime(1100)
   expect(button.firstChild).toBe(original)
   expect(button.textContent).toBe('设置')
+  expect(button.title).toBe('设置')
+  tr.stop()
+  expect(button.textContent).toBe('Settings')
+  expect(button.title).toBe('Settings')
+})
+
+it('resumes a hidden startup with the current matcher without touching the uncommitted root', () => {
+  const page = browser()
+  document.body.innerHTML = '<main id="app"><button title="Settings">Settings</button></main><script>void 0</script>'
+  const button = document.querySelector('button')!
+  const tr = createTranslator({ host: window, matcher: cn })
+  cleanups.push(() => tr.stop())
+  tr.setHidden(true)
+  tr.start()
+  tr.setMatcher(tw)
+  tr.setHidden(false)
+  expect(button.title).toBe('Settings')
+  expect(button.textContent).toBe('Settings')
+  page.renderIdle()
+  vi.advanceTimersByTime(STARTUP_QUIET_MS + 200)
+  page.renderIdle()
+  expect(button.title).toBe('設定')
+  expect(button.textContent).toBe('設定')
   tr.stop()
   expect(button.textContent).toBe('Settings')
 })
