@@ -108,7 +108,11 @@ export function useSelectCombobox(options: {
   readonly root: Ref<HTMLElement | undefined>
   readonly trigger: Ref<HTMLButtonElement | undefined>
   readonly list: Ref<HTMLElement | undefined>
-  readonly props: { readonly modelValue?: string; readonly options: readonly UiSelectOption[]; readonly disabled?: boolean }
+  readonly props: {
+    readonly modelValue?: string
+    readonly options: readonly UiSelectOption[]
+    readonly disabled?: boolean
+  }
   readonly onSelect: (value: string) => void
 }) {
   const open = ref(false)
@@ -166,7 +170,9 @@ export function useSelectCombobox(options: {
       e.preventDefault()
       show(selectedIndex.value, true)
       clearTimeout(timer)
-      timer = setTimeout(() => { typed = '' }, 500)
+      timer = setTimeout(() => {
+        typed = ''
+      }, 500)
       typed += key.toLocaleLowerCase()
       const c0 = typed.charAt(0)
       const hit =
@@ -175,18 +181,41 @@ export function useSelectCombobox(options: {
       if (hit === undefined) typed = ''
       else activate(hit, true)
     } else if (!open.value) {
-      const idx = key === 'Home' ? 0 : key === 'End' ? last : ['ArrowDown', 'ArrowUp', 'Enter', ' '].includes(key) ? selectedIndex.value : undefined
-      if (idx !== undefined) { e.preventDefault(); show(idx, true) }
+      const idx =
+        key === 'Home'
+          ? 0
+          : key === 'End'
+            ? last
+            : ['ArrowDown', 'ArrowUp', 'Enter', ' '].includes(key)
+              ? selectedIndex.value
+              : undefined
+      if (idx !== undefined) {
+        e.preventDefault()
+        show(idx, true)
+      }
     } else if (key === 'Tab') {
       choose(active.value)
     } else if (key === 'Escape') {
-      e.stopPropagation(); e.preventDefault(); hide()
+      e.stopPropagation()
+      e.preventDefault()
+      hide()
     } else if (key === 'Enter' || key === ' ' || (key === 'ArrowUp' && altKey)) {
-      e.preventDefault(); choose(active.value)
+      e.preventDefault()
+      choose(active.value)
     } else {
       const a = active.value
-      const moves: Record<string, number> = { ArrowDown: a + 1, ArrowUp: a - 1, PageDown: a + 10, PageUp: a - 10, Home: 0, End: last }
-      if (key in moves) { e.preventDefault(); activate(moves[key]!, true) }
+      const moves: Record<string, number> = {
+        ArrowDown: a + 1,
+        ArrowUp: a - 1,
+        PageDown: a + 10,
+        PageUp: a - 10,
+        Home: 0,
+        End: last,
+      }
+      if (key in moves) {
+        e.preventDefault()
+        activate(moves[key]!, true)
+      }
     }
   }
 

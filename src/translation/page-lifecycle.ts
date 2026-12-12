@@ -15,13 +15,15 @@ export function decodePageFragment(hash: string): string | undefined {
   })
 }
 
-const POLICY_FRAGMENT_RE = /(?:settings|security|privacy|billing|tokens?|keys?|passwords?|accounts?|auth|oauth|admin|secrets?)/i
+const POLICY_FRAGMENT_RE =
+  /(?:settings|security|privacy|billing|tokens?|keys?|passwords?|accounts?|auth|oauth|admin|secrets?)/i
 
 export function pageIdentity(href: string): string {
   const url = new URL(href)
   const fragment = decodePageFragment(url.hash)
   if (fragment === undefined) return href
-  const route = fragment.startsWith('/') || fragment.startsWith('!') || POLICY_FRAGMENT_RE.test(fragment) ? url.hash : ''
+  const route =
+    fragment.startsWith('/') || fragment.startsWith('!') || POLICY_FRAGMENT_RE.test(fragment) ? url.hash : ''
   return `${url.origin}${url.pathname}${url.search}${route}`
 }
 

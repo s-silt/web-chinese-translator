@@ -13,8 +13,12 @@ export function isColabDocument(doc: Document): boolean {
 }
 
 export function isColabAddTextButton(element: Element | null): boolean {
-  return element?.localName === 'colab-toolbar-button' && isColabDocument(element.ownerDocument) &&
-    element.matches('#toolbar-add-text[command="add-text"]') && element.closest('colab-notebook-toolbar') !== null
+  return (
+    element?.localName === 'colab-toolbar-button' &&
+    isColabDocument(element.ownerDocument) &&
+    element.matches('#toolbar-add-text[command="add-text"]') &&
+    element.closest('colab-notebook-toolbar') !== null
+  )
 }
 
 type ComposedClosest = (element: Element, selector: string) => Element | null
@@ -29,7 +33,10 @@ function insideNotebookData(element: Element, closest: ComposedClosest): boolean
 /** Text can be assigned to a protected slot while its light-DOM parent remains an ordinary control. */
 export function isColabContent(element: Element, closest: ComposedClosest, text?: Text): boolean {
   if (!isColabDocument(element.ownerDocument)) return false
-  return insideNotebookData(element, closest) || Boolean(text?.assignedSlot && insideNotebookData(text.assignedSlot, closest))
+  return (
+    insideNotebookData(element, closest) ||
+    Boolean(text?.assignedSlot && insideNotebookData(text.assignedSlot, closest))
+  )
 }
 
 /** 属性条件：运算符与小写值；运算符为空表示只要求属性存在 */
@@ -403,7 +410,9 @@ const nativeMatches = typeof Element !== 'undefined' ? Element.prototype.matches
 function getParentElement(el: Element): Element | null {
   return parentElementGetter
     ? parentElementGetter.call(el)
-    : (el.parentNode?.nodeType === 1 ? (el.parentNode as Element) : null)
+    : el.parentNode?.nodeType === 1
+      ? (el.parentNode as Element)
+      : null
 }
 
 function getOwnerDocument(el: Element): Document | null | undefined {
@@ -702,7 +711,7 @@ export function attributeMatches(index: IgnoreIndex, element: Element, name: str
   } else if (indexed) {
     for (let i = 0; i < indexed.length; i++) {
       const entry = indexed[i]!
-      if (entry.condition?.operator && !foldedConditionHolds(entry.condition, folded ??= asciiLower(value))) continue
+      if (entry.condition?.operator && !foldedConditionHolds(entry.condition, (folded ??= asciiLower(value)))) continue
       if (fastSafeMatches(element, entry.selector)) return true
     }
   }

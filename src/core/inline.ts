@@ -19,7 +19,15 @@
  * 同一轮里同一节点不论经过几条路径都只取一次。全角标点两侧的空白见 fit.ts。
  */
 import { COMMENT_NODE, ELEMENT_NODE, isTextNode, textRun } from './dom'
-import { hasSlotMarker, MAX_SENTENCE_CHILDREN, MAX_SENTENCE_KEY, NUM_SLOT, SLOT, sentenceKey, splitTemplate } from './inline-key'
+import {
+  hasSlotMarker,
+  MAX_SENTENCE_CHILDREN,
+  MAX_SENTENCE_KEY,
+  NUM_SLOT,
+  SLOT,
+  sentenceKey,
+  splitTemplate,
+} from './inline-key'
 import { normalizeText, withLeading, withTrailing } from './matcher'
 import { CONTESTED, type Contested, type RecordStore } from './records'
 
@@ -177,7 +185,10 @@ function splitAt(
  * 先找独立出现的 kbd 文字，只在相邻 kbd 直接拼接（中间段为空串）时放宽到词内匹配。
  */
 export function splitByKeys(text: string, keys: readonly string[], texts?: readonly string[]): string[] | undefined {
-  return splitAt(text, keys, true) ?? (texts === undefined || texts.slice(1, -1).includes('') ? splitAt(text, keys, false, texts) : undefined)
+  return (
+    splitAt(text, keys, true) ??
+    (texts === undefined || texts.slice(1, -1).includes('') ? splitAt(text, keys, false, texts) : undefined)
+  )
 }
 
 // ---------- 孤立标点 ----------

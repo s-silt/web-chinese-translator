@@ -302,19 +302,22 @@ export function createTimeHelpers(words: TimeWords): TimeHelpers {
  * regexp / ignore / attributeRules / inline / mergeText / labelRegexp 依次拼接
  */
 export function mergeDictionaries(...dicts: readonly PageDictionary[]): PageDictionary {
-  return recordDictionaryMerge({
-    static: mergeTables(dicts.map((dict) => dict.static)),
-    scoped: mergeTables(dicts.map((dict) => dict.scoped)),
-    regexp: dicts.flatMap((dict) => dict.regexp ?? []),
-    ignore: dicts.flatMap((dict) => dict.ignore ?? []),
-    attributeRules: dicts.flatMap((dict) => dict.attributeRules ?? []),
-    inline: dicts.flatMap((dict) => dict.inline ?? []),
-    mergeText: dicts.flatMap((dict) => dict.mergeText ?? []),
-    labels: mergeTables(dicts.map((dict) => dict.labels)),
-    labelDescriptions: mergeTables(dicts.map((dict) => dict.labelDescriptions)),
-    labelRegexp: dicts.flatMap((dict) => dict.labelRegexp ?? []),
-    listNames: mergeTables(dicts.map((dict) => dict.listNames)),
-  }, dicts)
+  return recordDictionaryMerge(
+    {
+      static: mergeTables(dicts.map((dict) => dict.static)),
+      scoped: mergeTables(dicts.map((dict) => dict.scoped)),
+      regexp: dicts.flatMap((dict) => dict.regexp ?? []),
+      ignore: dicts.flatMap((dict) => dict.ignore ?? []),
+      attributeRules: dicts.flatMap((dict) => dict.attributeRules ?? []),
+      inline: dicts.flatMap((dict) => dict.inline ?? []),
+      mergeText: dicts.flatMap((dict) => dict.mergeText ?? []),
+      labels: mergeTables(dicts.map((dict) => dict.labels)),
+      labelDescriptions: mergeTables(dicts.map((dict) => dict.labelDescriptions)),
+      labelRegexp: dicts.flatMap((dict) => dict.labelRegexp ?? []),
+      listNames: mergeTables(dicts.map((dict) => dict.listNames)),
+    },
+    dicts,
+  )
 }
 
 /** 供单源语言包编译阶段读取与写入词条表（仅此处直接访问 .static / .scoped） */

@@ -27,7 +27,6 @@ import { createTranslationModuleUrls } from './translation-module-fixture'
 
 type FixtureChrome = typeof import('wxt/browser').browser
 
-
 test.describe.configure({ timeout: 90000 })
 
 test.describe('网页翻译真实流程', () => {
@@ -78,7 +77,7 @@ test.describe('网页翻译真实流程', () => {
     await options.evaluate(async () => {
       const { chrome } = globalThis as unknown as { chrome: FixtureChrome }
       const stored = await chrome.storage.sync.get('settings')
-      await chrome.storage.sync.set({ settings: { ...(stored.settings as object ?? {}), uiLanguage: 'zh-CN' } })
+      await chrome.storage.sync.set({ settings: { ...((stored.settings as object) ?? {}), uiLanguage: 'zh-CN' } })
     })
     await options.locator('input[aria-labelledby="wt-base-url-label"]').fill(api.url)
     await options.locator('input[aria-labelledby="wt-api-key-label"]').fill('sk-e2e-fake')
@@ -97,11 +96,15 @@ test.describe('网页翻译真实流程', () => {
         }
         const config = await chrome.storage.local.get('translationConfig')
         return {
-          granted: await chrome.permissions.contains({ origins: [`${new URL(endpoint).protocol}//${new URL(endpoint).hostname}/*`] }),
+          granted: await chrome.permissions.contains({
+            origins: [`${new URL(endpoint).protocol}//${new URL(endpoint).hostname}/*`],
+          }),
           saved: config.translationConfig?.baseUrl === endpoint,
         }
       }, api.url)
-      throw new Error(`Fixture connection state: ${JSON.stringify({ ...state, requests: api.calls.length })}`, { cause: error })
+      throw new Error(`Fixture connection state: ${JSON.stringify({ ...state, requests: api.calls.length })}`, {
+        cause: error,
+      })
     }
     return options
   }
@@ -111,30 +114,40 @@ test.describe('网页翻译真实流程', () => {
     await options.locator('[data-test="wt-assist-mode"]').click()
     await options.getByRole('option', { name: /Selection assist|划词辅助|劃詞輔助/ }).click()
     await acceptOwnedPermission(options, ['http://*/*', 'https://*/*'])
-    await expect.poll(() => options.evaluate(async () => {
-      const { chrome } = globalThis as unknown as {
-        chrome: {
-          storage: { local: { get(key: string): Promise<Record<string, { selectionPopupEnabled?: boolean }>> } }
-          permissions: { contains(query: { origins: string[] }): Promise<boolean> }
-        }
-      }
-      const data = await chrome.storage.local.get('translationConfig')
-      return data.translationConfig?.selectionPopupEnabled === true &&
-        await chrome.permissions.contains({ origins: ['http://*/*', 'https://*/*'] })
-    })).toBe(true)
+    await expect
+      .poll(() =>
+        options.evaluate(async () => {
+          const { chrome } = globalThis as unknown as {
+            chrome: {
+              storage: { local: { get(key: string): Promise<Record<string, { selectionPopupEnabled?: boolean }>> } }
+              permissions: { contains(query: { origins: string[] }): Promise<boolean> }
+            }
+          }
+          const data = await chrome.storage.local.get('translationConfig')
+          return (
+            data.translationConfig?.selectionPopupEnabled === true &&
+            (await chrome.permissions.contains({ origins: ['http://*/*', 'https://*/*'] }))
+          )
+        }),
+      )
+      .toBe(true)
     await expect(options.locator('[data-test="wt-assist-mode"]')).toBeEnabled()
   }
 
   async function dragText(page: Page, selector: string): Promise<void> {
     await page.bringToFront()
     await page.locator(selector).scrollIntoViewIfNeeded()
-    if (await page.locator(selector).evaluate((element) => {
-      const selection = getSelection()
-      return selection !== null && !selection.isCollapsed && element.contains(selection.anchorNode)
-    })) {
+    if (
+      await page.locator(selector).evaluate((element) => {
+        const selection = getSelection()
+        return selection !== null && !selection.isCollapsed && element.contains(selection.anchorNode)
+      })
+    ) {
       await page.mouse.click(4, 4)
     }
-    await page.evaluate(() => new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))))
+    await page.evaluate(
+      () => new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))),
+    )
     const points = await page.locator(selector).evaluate((element) => {
       const range = document.createRange()
       range.selectNodeContents(element)
@@ -222,18 +235,21 @@ test.describe('网页翻译真实流程', () => {
             ['Environment', '环境'],
             ['Keyboard shortcuts', '键盘快捷键'],
           ] as const
-          await page.evaluate((keys) => {
-            const nav = document.createElement('nav')
-            keys.forEach((key, index) => {
-              const button = document.createElement('button')
-              button.setAttribute('data-test', `key-${index}`)
-              const p = document.createElement('p')
-              p.textContent = key
-              button.append(p)
-              nav.append(button)
-            })
-            document.body.append(nav)
-          }, entries.map(([key]) => key))
+          await page.evaluate(
+            (keys) => {
+              const nav = document.createElement('nav')
+              keys.forEach((key, index) => {
+                const button = document.createElement('button')
+                button.setAttribute('data-test', `key-${index}`)
+                const p = document.createElement('p')
+                p.textContent = key
+                button.append(p)
+                nav.append(button)
+              })
+              document.body.append(nav)
+            },
+            entries.map(([key]) => key),
+          )
           for (const [index, [, expected]] of entries.entries()) {
             await expect(page.locator(`[data-test="key-${index}"] p`)).toHaveText(expected)
           }
@@ -299,13 +315,17 @@ test.describe('网页翻译真实流程', () => {
       await writeLanguage('ja')
       const page = await context.newPage()
       await page.goto(`${readingUrl()}/page`)
-      await expect.poll(() => options.evaluate(async (url) => {
-        const { chrome } = globalThis as unknown as { chrome: FixtureChrome }
-        const tab = (await chrome.tabs.query({})).find((candidate) => candidate.url === url)
-        if (tab?.id === undefined) return false
-        const reply = await chrome.tabs.sendMessage(tab.id, { type: 'wt:status' }).catch(() => undefined)
-        return (reply as { status?: { supported?: boolean } } | undefined)?.status?.supported === true
-      }, page.url())).toBe(true)
+      await expect
+        .poll(() =>
+          options.evaluate(async (url) => {
+            const { chrome } = globalThis as unknown as { chrome: FixtureChrome }
+            const tab = (await chrome.tabs.query({})).find((candidate) => candidate.url === url)
+            if (tab?.id === undefined) return false
+            const reply = await chrome.tabs.sendMessage(tab.id, { type: 'wt:status' }).catch(() => undefined)
+            return (reply as { status?: { supported?: boolean } } | undefined)?.status?.supported === true
+          }, page.url()),
+        )
+        .toBe(true)
       await dragText(page, '#p1')
       await expect(page.locator('.panel-target')).not.toBeEmpty()
       await expect(page.locator('[aria-label="翻訳結果"]')).toBeVisible()
@@ -327,13 +347,17 @@ test.describe('网页翻译真实流程', () => {
       await enableSelection(options)
       const page = await context.newPage()
       await page.goto(`${readingUrl()}/page`)
-      await expect.poll(() => options.evaluate(async (url) => {
-        const { chrome } = globalThis as unknown as { chrome: FixtureChrome }
-        const tab = (await chrome.tabs.query({})).find((candidate) => candidate.url === url)
-        if (tab?.id === undefined) return false
-        const reply = await chrome.tabs.sendMessage(tab.id, { type: 'wt:status' }).catch(() => undefined)
-        return (reply as { status?: { supported?: boolean } } | undefined)?.status?.supported === true
-      }, page.url())).toBe(true)
+      await expect
+        .poll(() =>
+          options.evaluate(async (url) => {
+            const { chrome } = globalThis as unknown as { chrome: FixtureChrome }
+            const tab = (await chrome.tabs.query({})).find((candidate) => candidate.url === url)
+            if (tab?.id === undefined) return false
+            const reply = await chrome.tabs.sendMessage(tab.id, { type: 'wt:status' }).catch(() => undefined)
+            return (reply as { status?: { supported?: boolean } } | undefined)?.status?.supported === true
+          }, page.url()),
+        )
+        .toBe(true)
       const before = api.calls.filter((call) => call.kind === 'assist').length
       await dragText(page, '#p1')
       expect(await page.evaluate(() => getSelection()?.toString())).toBe(PHYSICS)
@@ -345,7 +369,14 @@ test.describe('网页翻译真实流程', () => {
       await dragText(page, '#term')
       await expect.poll(() => api.calls.filter((call) => call.kind === 'assist').length).toBe(before + 2)
       expect(api.calls.at(-1)?.payload.text).toBe('token')
-      for (const marker of ['HIDDEN_FIXTURE_MARKER', 'SENSITIVE_FIXTURE_MARKER', 'CODE_FIXTURE_MARKER', 'EDITABLE_FIXTURE_MARKER', 'TRANSPARENT_FIXTURE_MARKER', 'TRANSPARENT_ANCESTOR_MARKER']) {
+      for (const marker of [
+        'HIDDEN_FIXTURE_MARKER',
+        'SENSITIVE_FIXTURE_MARKER',
+        'CODE_FIXTURE_MARKER',
+        'EDITABLE_FIXTURE_MARKER',
+        'TRANSPARENT_FIXTURE_MARKER',
+        'TRANSPARENT_ANCESTOR_MARKER',
+      ]) {
         expect(JSON.stringify(api.calls.at(-1)?.payload)).not.toContain(marker)
       }
       await expect(page.locator('.panel-target')).toHaveText('量子退相干')
@@ -431,15 +462,22 @@ test.describe('网页翻译真实流程', () => {
         if (tab?.id === undefined) throw new Error('Fixture tab missing')
         return tab.id
       }, page.url())
-      const bounds = () => page.locator('.panel').evaluate((panel) => {
-        const rect = panel.getBoundingClientRect()
-        return {
-          x: rect.x, y: rect.y, right: rect.right, bottom: rect.bottom,
-          viewportW: innerWidth, viewportH: innerHeight,
-          scrollW: panel.scrollWidth, clientW: panel.clientWidth,
-          scrollH: panel.scrollHeight, clientH: panel.clientHeight,
-        }
-      })
+      const bounds = () =>
+        page.locator('.panel').evaluate((panel) => {
+          const rect = panel.getBoundingClientRect()
+          return {
+            x: rect.x,
+            y: rect.y,
+            right: rect.right,
+            bottom: rect.bottom,
+            viewportW: innerWidth,
+            viewportH: innerHeight,
+            scrollW: panel.scrollWidth,
+            clientW: panel.clientWidth,
+            scrollH: panel.scrollHeight,
+            clientH: panel.clientHeight,
+          }
+        })
       const assertInViewport = async (): Promise<void> => {
         const box = await bounds()
         expect(box.x).toBeGreaterThanOrEqual(0)
@@ -466,61 +504,74 @@ test.describe('网页翻译真实流程', () => {
       for (const style of ['cyber', 'glass'] as const) {
         await setUiStyle(options, style)
         for (const variant of [
-        { width: 1280, height: 800, zoom: 1 },
-        { width: 360, height: 640, zoom: 1 },
-        { width: 360, height: 640, zoom: 2 },
-        { width: 760, height: 640, zoom: 0.8 },
-      ]) {
-        await page.setViewportSize({ width: variant.width, height: variant.height })
-        await worker.evaluate(async ({ id, zoom }) => {
-          const { chrome } = globalThis as unknown as {
-            chrome: { tabs: { setZoom(id: number, zoom: number): Promise<void> } }
+          { width: 1280, height: 800, zoom: 1 },
+          { width: 360, height: 640, zoom: 1 },
+          { width: 360, height: 640, zoom: 2 },
+          { width: 760, height: 640, zoom: 0.8 },
+        ]) {
+          await page.setViewportSize({ width: variant.width, height: variant.height })
+          await worker.evaluate(
+            async ({ id, zoom }) => {
+              const { chrome } = globalThis as unknown as {
+                chrome: { tabs: { setZoom(id: number, zoom: number): Promise<void> } }
+              }
+              await chrome.tabs.setZoom(id, zoom)
+            },
+            { id: tabId, zoom: variant.zoom },
+          )
+          // setZoom 返回时页面可能仍用旧缩放布局；先等 CSS viewport 生效再采集基线。
+          await expect
+            .poll(() => page.evaluate(() => ({ width: innerWidth, height: innerHeight })))
+            .toEqual({
+              width: Math.round(variant.width / variant.zoom),
+              height: Math.round(variant.height / variant.zoom),
+            })
+          await page.evaluate(() => {
+            document.documentElement.classList.add('hostile')
+            scrollTo(0, 0)
+          })
+          const before = await page.locator('#p1').boundingBox()
+          await dragText(page, '#p1')
+          expect(await page.evaluate(() => getSelection()?.toString())).toBe(PHYSICS)
+          await expect(page.locator('.panel-target')).toHaveText(LONG_RESULT)
+          await assertInViewport()
+          expect(await page.evaluate(() => document.activeElement?.tagName)).toBe('BODY')
+          expect(await page.locator('#p1').boundingBox()).toEqual(before)
+          const overlap = await page.locator('.panel').evaluate((panel) => {
+            const range = getSelection()?.getRangeAt(0)
+            if (range === undefined) throw new Error('Missing selection or card')
+            const a = range.getBoundingClientRect()
+            const b = panel.getBoundingClientRect()
+            return {
+              collides: a.left < b.right && a.right > b.left && a.top < b.bottom && a.bottom > b.top,
+              selected: a.toJSON(),
+              panel: b.toJSON(),
+              maxHeight: (panel as HTMLElement).style.maxHeight,
+              viewport: [innerWidth, innerHeight],
+              root: [document.documentElement.getBoundingClientRect().width, document.documentElement.offsetWidth],
+            }
+          })
+          expect(overlap.collides, JSON.stringify({ ...variant, ...overlap })).toBe(false)
+          await expect(page.locator('.panel')).toHaveAttribute('data-style', style)
+          await page.screenshot({
+            path: testInfo.outputPath(`layout-${style}-${variant.width}-zoom-${variant.zoom}.png`),
+          })
+          if (variant.zoom === 0.8) {
+            const target = await page.locator('.panel-target').boundingBox()
+            expect(target).not.toBeNull()
+            await page.mouse.move(target!.x + 4, target!.y + 12)
+            await page.mouse.down()
+            await page.mouse.move(target!.x + 50, target!.y + 12, { steps: 5 })
+            await page.mouse.up()
+            await page.keyboard.press('Control+c')
+            await expect(page.getByRole('dialog', { name: '翻译结果' })).toBeVisible()
+            const scrollBefore = await page.evaluate(() => scrollY)
+            await page.mouse.wheel(0, 280)
+            await expect.poll(() => page.locator('.panel').evaluate((panel) => panel.scrollTop)).toBeGreaterThan(0)
+            expect(await page.evaluate(() => scrollY)).toBe(scrollBefore)
+            await expect(page.getByRole('dialog', { name: '翻译结果' })).toBeVisible()
           }
-          await chrome.tabs.setZoom(id, zoom)
-        }, { id: tabId, zoom: variant.zoom })
-        // setZoom 返回时页面可能仍用旧缩放布局；先等 CSS viewport 生效再采集基线。
-        await expect.poll(() => page.evaluate(() => ({ width: innerWidth, height: innerHeight }))).toEqual({
-          width: Math.round(variant.width / variant.zoom),
-          height: Math.round(variant.height / variant.zoom),
-        })
-        await page.evaluate(() => { document.documentElement.classList.add('hostile'); scrollTo(0, 0) })
-        const before = await page.locator('#p1').boundingBox()
-        await dragText(page, '#p1')
-        expect(await page.evaluate(() => getSelection()?.toString())).toBe(PHYSICS)
-        await expect(page.locator('.panel-target')).toHaveText(LONG_RESULT)
-        await assertInViewport()
-        expect(await page.evaluate(() => document.activeElement?.tagName)).toBe('BODY')
-        expect(await page.locator('#p1').boundingBox()).toEqual(before)
-        const overlap = await page.locator('.panel').evaluate((panel) => {
-          const range = getSelection()?.getRangeAt(0)
-          if (range === undefined) throw new Error('Missing selection or card')
-          const a = range.getBoundingClientRect()
-          const b = panel.getBoundingClientRect()
-          return {
-            collides: a.left < b.right && a.right > b.left && a.top < b.bottom && a.bottom > b.top,
-            selected: a.toJSON(), panel: b.toJSON(), maxHeight: (panel as HTMLElement).style.maxHeight,
-            viewport: [innerWidth, innerHeight], root: [document.documentElement.getBoundingClientRect().width, document.documentElement.offsetWidth],
-          }
-        })
-        expect(overlap.collides, JSON.stringify({ ...variant, ...overlap })).toBe(false)
-        await expect(page.locator('.panel')).toHaveAttribute('data-style', style)
-        await page.screenshot({ path: testInfo.outputPath(`layout-${style}-${variant.width}-zoom-${variant.zoom}.png`) })
-        if (variant.zoom === 0.8) {
-          const target = await page.locator('.panel-target').boundingBox()
-          expect(target).not.toBeNull()
-          await page.mouse.move(target!.x + 4, target!.y + 12)
-          await page.mouse.down()
-          await page.mouse.move(target!.x + 50, target!.y + 12, { steps: 5 })
-          await page.mouse.up()
-          await page.keyboard.press('Control+c')
-          await expect(page.getByRole('dialog', { name: '翻译结果' })).toBeVisible()
-          const scrollBefore = await page.evaluate(() => scrollY)
-          await page.mouse.wheel(0, 280)
-          await expect.poll(() => page.locator('.panel').evaluate((panel) => panel.scrollTop)).toBeGreaterThan(0)
-          expect(await page.evaluate(() => scrollY)).toBe(scrollBefore)
-          await expect(page.getByRole('dialog', { name: '翻译结果' })).toBeVisible()
-        }
-        await page.keyboard.press('Escape')
+          await page.keyboard.press('Escape')
         }
       }
     } finally {
@@ -537,13 +588,17 @@ test.describe('网页翻译真实流程', () => {
       api.longResults()
       const page = await context.newPage()
       await page.goto(`${readingUrl()}/page`)
-      await expect.poll(() => options.evaluate(async (url) => {
-        const { chrome } = globalThis as unknown as { chrome: FixtureChrome }
-        const tab = (await chrome.tabs.query({})).find((candidate) => candidate.url === url)
-        if (tab?.id === undefined) return false
-        const reply = await chrome.tabs.sendMessage(tab.id, { type: 'wt:status' }).catch(() => undefined)
-        return (reply as { status?: { supported?: boolean } } | undefined)?.status?.supported === true
-      }, page.url())).toBe(true)
+      await expect
+        .poll(() =>
+          options.evaluate(async (url) => {
+            const { chrome } = globalThis as unknown as { chrome: FixtureChrome }
+            const tab = (await chrome.tabs.query({})).find((candidate) => candidate.url === url)
+            if (tab?.id === undefined) return false
+            const reply = await chrome.tabs.sendMessage(tab.id, { type: 'wt:status' }).catch(() => undefined)
+            return (reply as { status?: { supported?: boolean } } | undefined)?.status?.supported === true
+          }, page.url()),
+        )
+        .toBe(true)
       await page.evaluate((physics) => {
         const dialog = document.createElement('dialog')
         dialog.id = 'modal-fixture'
@@ -586,9 +641,9 @@ test.describe('网页翻译真实流程', () => {
       await expect(page.locator('.panel')).toBeVisible()
       await page.locator('#modal-fixture').evaluate((dialog) => (dialog as HTMLDialogElement).close())
       await expect(page.locator('.panel')).toBeHidden()
-      await expect.poll(() =>
-        page.locator('[data-wt-root]').evaluate((host) => host.matches(':popover-open')),
-      ).toBe(false)
+      await expect
+        .poll(() => page.locator('[data-wt-root]').evaluate((host) => host.matches(':popover-open')))
+        .toBe(false)
       await expect(page.locator('.floating-entry')).toBeVisible()
       await page.locator('#modal-fixture').evaluate((dialog) => dialog.remove())
       await dragText(page, '#p2')
@@ -638,9 +693,13 @@ window.addEventListener('pageshow',e=>window.fixturePersisted=e.persisted);</scr
       await expect(options.locator('[data-test="wt-origin"]')).toHaveText('https://app.devin.ai')
       await page.bringToFront()
       await expect(page.locator('#body')).toHaveText('中文译文')
-      await expect.poll(() => api.calls.some((call) =>
-        Array.isArray(call.payload.texts) && call.payload.texts.includes('A constrained table label'),
-      )).toBe(true)
+      await expect
+        .poll(() =>
+          api.calls.some(
+            (call) => Array.isArray(call.payload.texts) && call.payload.texts.includes('A constrained table label'),
+          ),
+        )
+        .toBe(true)
       for (const id of ['flex', 'grid', 'table']) {
         await expect(page.locator(`#${id}`)).toHaveText(`A constrained ${id} label`)
       }
@@ -650,7 +709,13 @@ window.addEventListener('pageshow',e=>window.fixturePersisted=e.persisted);</scr
         return a.right > b.left
       })
       expect(collision).toBe(false)
-      for (const marker of ['INPUT_FIXTURE_MARKER', 'TEXTAREA_FIXTURE_MARKER', 'CODE_FIXTURE_MARKER', 'HIDDEN_FIXTURE_MARKER', 'SENSITIVE_FIXTURE_MARKER']) {
+      for (const marker of [
+        'INPUT_FIXTURE_MARKER',
+        'TEXTAREA_FIXTURE_MARKER',
+        'CODE_FIXTURE_MARKER',
+        'HIDDEN_FIXTURE_MARKER',
+        'SENSITIVE_FIXTURE_MARKER',
+      ]) {
         expect(JSON.stringify(api.calls.map((call) => call.payload))).not.toContain(marker)
       }
       const nodes = await page.locator('body *').count()
@@ -679,17 +744,25 @@ window.addEventListener('pageshow',e=>window.fixturePersisted=e.persisted);</scr
         await page.locator('#fixed').click()
         expect(await page.locator('body *').count()).toBe(nodes)
       }
-      expect(await page.evaluate(() => {
-        const state = window as Window & { fixtureButton?: Element; fixtureClicks?: number }
-        return { same: state.fixtureButton === document.querySelector('#fixed'), clicks: state.fixtureClicks }
-      })).toEqual({ same: true, clicks: 10 })
+      expect(
+        await page.evaluate(() => {
+          const state = window as Window & { fixtureButton?: Element; fixtureClicks?: number }
+          return { same: state.fixtureButton === document.querySelector('#fixed'), clicks: state.fixtureClicks }
+        }),
+      ).toEqual({ same: true, clicks: 10 })
 
       api.hold(oldRoute)
-      await page.locator('#body').evaluate((node, text) => { node.textContent = text }, oldRoute)
-      await expect.poll(() => api.calls.some((call) =>
-        Array.isArray(call.payload.texts) && call.payload.texts.includes(oldRoute),
-      )).toBe(true)
-      const oldCall = api.calls.find((call) => Array.isArray(call.payload.texts) && call.payload.texts.includes(oldRoute))!
+      await page.locator('#body').evaluate((node, text) => {
+        node.textContent = text
+      }, oldRoute)
+      await expect
+        .poll(() =>
+          api.calls.some((call) => Array.isArray(call.payload.texts) && call.payload.texts.includes(oldRoute)),
+        )
+        .toBe(true)
+      const oldCall = api.calls.find(
+        (call) => Array.isArray(call.payload.texts) && call.payload.texts.includes(oldRoute),
+      )!
       await page.evaluate((text) => {
         history.pushState({}, '', '/work/second')
         document.querySelector('#body')!.textContent = text
@@ -698,11 +771,12 @@ window.addEventListener('pageshow',e=>window.fixturePersisted=e.persisted);</scr
       await expect.poll(() => oldCall.aborted).toBe(true)
       api.release(oldRoute, true)
       await expect(page.locator('#body')).toHaveText('中文译文')
-      const master = (enabled: boolean) => options.evaluate(async (value) => {
-        const { chrome } = globalThis as unknown as { chrome: FixtureChrome }
-        const saved = await chrome.storage.sync.get('settings')
-        await chrome.storage.sync.set({ settings: { ...(saved.settings as object ?? {}), enabled: value } })
-      }, enabled)
+      const master = (enabled: boolean) =>
+        options.evaluate(async (value) => {
+          const { chrome } = globalThis as unknown as { chrome: FixtureChrome }
+          const saved = await chrome.storage.sync.get('settings')
+          await chrome.storage.sync.set({ settings: { ...((saved.settings as object) ?? {}), enabled: value } })
+        }, enabled)
       await master(false)
       await expect(page.locator('#body')).toHaveText(newRoute)
       await expect(page.locator('#fixed')).toHaveText('Settings')
@@ -742,15 +816,21 @@ window.addEventListener('pageshow',e=>window.fixturePersisted=e.persisted);</scr
       await expect(options.locator('[data-test="wt-assist-mode"]')).toBeEnabled()
       const page = await context.newPage()
       await page.goto('https://reading.example.test/physics')
-      await expect.poll(() => options.evaluate(async (url) => {
-        const { chrome } = globalThis as unknown as { chrome: FixtureChrome }
-        const tab = (await chrome.tabs.query({})).find((candidate) => candidate.url === url)
-        if (tab?.id === undefined) return false
-        const reply = await chrome.tabs.sendMessage(tab.id, { type: 'wt:status' }).catch(() => undefined)
-        return (reply as { status?: { supported?: boolean } } | undefined)?.status?.supported === true
-      }, page.url())).toBe(true)
+      await expect
+        .poll(() =>
+          options.evaluate(async (url) => {
+            const { chrome } = globalThis as unknown as { chrome: FixtureChrome }
+            const tab = (await chrome.tabs.query({})).find((candidate) => candidate.url === url)
+            if (tab?.id === undefined) return false
+            const reply = await chrome.tabs.sendMessage(tab.id, { type: 'wt:status' }).catch(() => undefined)
+            return (reply as { status?: { supported?: boolean } } | undefined)?.status?.supported === true
+          }, page.url()),
+        )
+        .toBe(true)
       await page.bringToFront()
-      await page.evaluate(() => new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))))
+      await page.evaluate(
+        () => new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))),
+      )
       const box = await page.locator('#p1').boundingBox()
       expect(box).not.toBeNull()
       const point = { x: box!.x + 60, y: box!.y + box!.height / 2 }
@@ -772,14 +852,17 @@ window.addEventListener('pageshow',e=>window.fixturePersisted=e.persisted);</scr
       await expect(page.locator('.panel-target')).toHaveText('中文译文')
       expect(api.calls.at(-1)?.payload.texts).toEqual([PHYSICS])
       await page.keyboard.press('Escape')
-      const memory = () => options.evaluate(async () => {
-        const { chrome } = globalThis as unknown as { chrome: FixtureChrome }
-        return (await chrome.storage.session.get('wtReadingContext')).wtReadingContext as
-          { entries: Array<{ page: { title: string } }> } | undefined
-      })
-      await expect.poll(async () => (await memory())?.entries.some((entry) => entry.page.title === 'Physics notes'), {
-        timeout: 12000,
-      }).toBe(true)
+      const memory = () =>
+        options.evaluate(async () => {
+          const { chrome } = globalThis as unknown as { chrome: FixtureChrome }
+          return (await chrome.storage.session.get('wtReadingContext')).wtReadingContext as
+            { entries: Array<{ page: { title: string } }> } | undefined
+        })
+      await expect
+        .poll(async () => (await memory())?.entries.some((entry) => entry.page.title === 'Physics notes'), {
+          timeout: 12000,
+        })
+        .toBe(true)
       const auth = await context.newPage()
       await auth.goto('https://reading.example.test/protocol-guide')
       await dragText(auth, '#p1')
@@ -787,13 +870,17 @@ window.addEventListener('pageshow',e=>window.fixturePersisted=e.persisted);</scr
       const authCall = api.calls.find((call) => call.payload.text === authText)!
       expect(authCall.payload.currentPage).toMatchObject({ title: 'Authentication guide' })
       expect(authCall.payload.recentPages).toContainEqual({
-        title: 'Physics notes', heading: 'Physics notes', site: 'reading.example.test',
+        title: 'Physics notes',
+        heading: 'Physics notes',
+        site: 'reading.example.test',
       })
 
       await options.bringToFront()
       await enableSelection(options)
       await expect.poll(memory).toBeUndefined()
-      await auth.locator('#p1').evaluate((node, text) => { node.textContent = text }, freshText)
+      await auth.locator('#p1').evaluate((node, text) => {
+        node.textContent = text
+      }, freshText)
       await dragText(auth, '#p1')
       const freshSelection = await auth.evaluate(() => getSelection()?.toString().trim() ?? '')
       expect(freshSelection.length).toBeGreaterThan(0)
@@ -805,10 +892,12 @@ window.addEventListener('pageshow',e=>window.fixturePersisted=e.persisted);</scr
         return chrome.permissions.remove({ origins: ['https://*/*'] })
       })
       expect(removed).toBe(true)
-      expect(await options.evaluate(async () => {
-        const { chrome } = globalThis as unknown as { chrome: FixtureChrome }
-        return chrome.permissions.contains({ origins: ['https://reading.example.test/*'] })
-      })).toBe(false)
+      expect(
+        await options.evaluate(async () => {
+          const { chrome } = globalThis as unknown as { chrome: FixtureChrome }
+          return chrome.permissions.contains({ origins: ['https://reading.example.test/*'] })
+        }),
+      ).toBe(false)
       await expect(auth.getByRole('dialog', { name: '翻译结果' })).not.toBeVisible()
       const revokedCount = api.calls.length
       await dragText(auth, '#p2')
@@ -835,18 +924,27 @@ window.addEventListener('pageshow',e=>window.fixturePersisted=e.persisted);</scr
     const chosen = 'Only this deliberately selected synthetic phrase may be sent.'
     const title = 'Synthetic private credentials heading'
     try {
-      const html = PAGE_HTML.replaceAll('Physics notes', title).replace(PHYSICS, chosen)
+      const html = PAGE_HTML.replaceAll('Physics notes', title)
+        .replace(PHYSICS, chosen)
         .replace('<main>', '<nav><button id="fixed">Settings</button></nav><main>')
       await context.route('https://app.devin.ai/**', (route) => route.fulfill({ contentType: 'text/html', body: html }))
       const options = await saveAndConnect(context, extensionId)
       await enableSelection(options)
-      expect(await options.evaluate(async () => {
-        const { chrome } = globalThis as unknown as { chrome: FixtureChrome }
-        return chrome.runtime.sendMessage({ type: 'wt:set-site-auto', origin: 'https://app.devin.ai', enabled: true })
-      })).toMatchObject({ ok: true })
+      expect(
+        await options.evaluate(async () => {
+          const { chrome } = globalThis as unknown as { chrome: FixtureChrome }
+          return chrome.runtime.sendMessage({ type: 'wt:set-site-auto', origin: 'https://app.devin.ai', enabled: true })
+        }),
+      ).toMatchObject({ ok: true })
       const page = await context.newPage()
       const before = api.calls.length
-      for (const path of ['/settings/keys', '/settings/personal-access-tokens', '/settings//tokens', '/settings/%74okens', '/#/settings/tokens']) {
+      for (const path of [
+        '/settings/keys',
+        '/settings/personal-access-tokens',
+        '/settings//tokens',
+        '/settings/%74okens',
+        '/#/settings/tokens',
+      ]) {
         await page.goto(`https://app.devin.ai${path}`)
         await expect(page.locator('#fixed')).toHaveText('设置')
         await dragText(page, '#p1')
@@ -872,7 +970,8 @@ window.addEventListener('pageshow',e=>window.fixturePersisted=e.persisted);</scr
     const { context, extensionId } = await launch()
     const url = 'https://app.devin.ai/org/fixture-org/settings/review'
     const outsideReviewUrl = new URL('appearance', url).href
-    const passingExplanation = "When the check turns green. To block merges on it, mark it as required in your repository's branch rules."
+    const passingExplanation =
+      "When the check turns green. To block merges on it, mark it as required in your repository's branch rules."
     const html = `<!doctype html><html lang="en"><meta charset="utf-8"><body>
       <main>
         <div>
@@ -920,15 +1019,19 @@ window.addEventListener('pageshow',e=>window.fixturePersisted=e.persisted);</scr
     </body></html>`
     try {
       await context.route(url, (route) => route.fulfill({ contentType: 'text/html; charset=utf-8', body: html }))
-      await context.route(outsideReviewUrl, (route) => route.fulfill({
-        contentType: 'text/html; charset=utf-8',
-        body: '<!doctype html><main><h1 id="outside-review-term">Analyze</h1><h2>Settings</h2></main>',
-      }))
+      await context.route(outsideReviewUrl, (route) =>
+        route.fulfill({
+          contentType: 'text/html; charset=utf-8',
+          body: '<!doctype html><main><h1 id="outside-review-term">Analyze</h1><h2>Settings</h2></main>',
+        }),
+      )
       const options = await saveAndConnect(context, extensionId)
-      expect(await options.evaluate(async (origin) => {
-        const { chrome } = globalThis as unknown as { chrome: FixtureChrome }
-        return chrome.runtime.sendMessage({ type: 'wt:set-site-auto', origin, enabled: true })
-      }, new URL(url).origin)).toMatchObject({ ok: true })
+      expect(
+        await options.evaluate(async (origin) => {
+          const { chrome } = globalThis as unknown as { chrome: FixtureChrome }
+          return chrome.runtime.sendMessage({ type: 'wt:set-site-auto', origin, enabled: true })
+        }, new URL(url).origin),
+      ).toMatchObject({ ok: true })
 
       await waitForSiteScriptRegistration(options, { url, autoOrigin: new URL(url).origin })
       const page = await context.newPage()
@@ -936,13 +1039,17 @@ window.addEventListener('pageshow',e=>window.fixturePersisted=e.persisted);</scr
       await page.goto(url)
       await waitForSiteContentReady(options, page, { fixed: true, auto: false })
       await expect(page.getByRole('heading', { name: '代码审查' })).toBeVisible()
-      await expect(page.locator('#review-description')).toHaveText('设置 Devin 如何分析拉取请求、批准哪些请求，以及如何计费。')
+      await expect(page.locator('#review-description')).toHaveText(
+        '设置 Devin 如何分析拉取请求、批准哪些请求，以及如何计费。',
+      )
       await expect(page.locator('#analysis-heading')).toHaveText('自动分析')
       await expect(page.getByRole('button', { name: '添加仓库或用户' })).toBeVisible()
       await expect(page.locator('#analyze')).toHaveText('分析')
       await expect(page.locator('#analyze-description')).toHaveText('Devin 会自动分析符合条件的拉取请求。')
       await expect(page.getByRole('heading', { name: '通过条件' })).toBeVisible()
-      await expect(page.locator('#passing-description')).toHaveText('检查何时标记为通过。若要在检查未通过时阻止合并，请在仓库的分支规则中将此检查设为必需。')
+      await expect(page.locator('#passing-description')).toHaveText(
+        '检查何时标记为通过。若要在检查未通过时阻止合并，请在仓库的分支规则中将此检查设为必需。',
+      )
       await expect(page.getByRole('combobox').locator('span')).toHaveText('审查完成时')
       await expect(page.getByRole('heading', { name: '分析强度', exact: true })).toBeVisible()
       await expect(page.locator('#effort-description')).toHaveText('选择默认的成本与表现取舍。')
@@ -995,10 +1102,12 @@ window.addEventListener('pageshow',e=>window.fixturePersisted=e.persisted);</scr
       )
       const options = await saveAndConnect(context, launched.extensionId)
       await enableSelection(options)
-      expect(await options.evaluate(async (origin) => {
-        const { chrome } = globalThis as unknown as { chrome: FixtureChrome }
-        return chrome.runtime.sendMessage({ type: 'wt:set-site-auto', origin, enabled: true })
-      }, url.origin)).toMatchObject({ ok: true })
+      expect(
+        await options.evaluate(async (origin) => {
+          const { chrome } = globalThis as unknown as { chrome: FixtureChrome }
+          return chrome.runtime.sendMessage({ type: 'wt:set-site-auto', origin, enabled: true })
+        }, url.origin),
+      ).toMatchObject({ ok: true })
 
       await waitForSiteScriptRegistration(options, {
         url: url.href,
@@ -1038,8 +1147,14 @@ window.addEventListener('pageshow',e=>window.fixturePersisted=e.persisted);</scr
 
       await translate.click()
       await expect(page.locator('#p1')).toHaveText('中文译文')
-      expect(api.calls.slice(before).some((call) => call.kind === 'texts' &&
-        Array.isArray(call.payload.texts) && call.payload.texts.includes(PHYSICS))).toBe(true)
+      expect(
+        api.calls
+          .slice(before)
+          .some(
+            (call) =>
+              call.kind === 'texts' && Array.isArray(call.payload.texts) && call.payload.texts.includes(PHYSICS),
+          ),
+      ).toBe(true)
 
       await expect(translate).toHaveText(zhCN.wtRestore)
       await translate.click()
@@ -1087,10 +1202,12 @@ window.addEventListener('pageshow',e=>window.fixturePersisted=e.persisted);</scr
       expect(api.calls).toHaveLength(before)
       await expect(page.locator('#p1')).toHaveText(PHYSICS)
       await expect(page.getByRole('dialog', { name: '翻译结果' })).not.toBeVisible()
-      expect(await options.evaluate(async () => {
-        const { chrome } = globalThis as unknown as { chrome: FixtureChrome }
-        return JSON.stringify(await chrome.storage.session.get('wtReadingContext'))
-      })).not.toContain('reading.example.test')
+      expect(
+        await options.evaluate(async () => {
+          const { chrome } = globalThis as unknown as { chrome: FixtureChrome }
+          return JSON.stringify(await chrome.storage.session.get('wtReadingContext'))
+        }),
+      ).not.toContain('reading.example.test')
       await options.bringToFront()
       await options.locator('[data-test="wt-remove"]').click()
       await expect(options.locator('[data-test="wt-origin"]')).toHaveCount(0)
@@ -1120,11 +1237,12 @@ window.addEventListener('pageshow',e=>window.fixturePersisted=e.persisted);</scr
       await enableSelection(options)
       const page = await context.newPage()
       await page.goto(`${readingUrl()}/page`)
-      const raw = () => options.evaluate(async () => {
-        const { chrome } = globalThis as unknown as { chrome: FixtureChrome }
-        return (await chrome.storage.session.get('wtReadingContext')).wtReadingContext as
-          { entries: Array<{ pageId: string; at: number }> } | undefined
-      })
+      const raw = () =>
+        options.evaluate(async () => {
+          const { chrome } = globalThis as unknown as { chrome: FixtureChrome }
+          return (await chrome.storage.session.get('wtReadingContext')).wtReadingContext as
+            { entries: Array<{ pageId: string; at: number }> } | undefined
+        })
       await options.evaluate(async () => {
         const { chrome } = globalThis as unknown as { chrome: FixtureChrome }
         const page = { site: 'fixture.example', title: 'Synthetic context', heading: 'Synthetic heading' }
@@ -1139,21 +1257,26 @@ window.addEventListener('pageshow',e=>window.fixturePersisted=e.persisted);</scr
         })
         await chrome.alarms.create('wt-context-expiry', { when: now + 500 })
       })
-      await expect.poll(async () => (await raw())?.entries.map((entry) => entry.pageId), {
-        timeout: 45000,
-      }).toEqual(['fresh-fixture'])
+      await expect
+        .poll(async () => (await raw())?.entries.map((entry) => entry.pageId), {
+          timeout: 45000,
+        })
+        .toEqual(['fresh-fixture'])
       const access = await options.evaluate(async (url) => {
         const { chrome } = globalThis as unknown as { chrome: FixtureChrome }
         const tab = (await chrome.tabs.query({})).find((item) => item.url === url)
         if (tab?.id === undefined) throw new Error('Fixture tab missing')
         return chrome.scripting.executeScript({
-          target: { tabId: tab.id }, world: 'ISOLATED',
+          target: { tabId: tab.id },
+          world: 'ISOLATED',
           func: async () => {
             const { chrome } = globalThis as unknown as { chrome: FixtureChrome }
             try {
               await chrome.storage.session.get('wtReadingContext')
               return true
-            } catch { return false }
+            } catch {
+              return false
+            }
           },
         })
       }, page.url())
@@ -1168,14 +1291,18 @@ window.addEventListener('pageshow',e=>window.fixturePersisted=e.persisted);</scr
       })
       const session = await context.newCDPSession(options)
       const { targetInfos } = await session.send('Target.getTargets')
-      const target = targetInfos.find((item) => item.type === 'service_worker' && item.url.startsWith(`chrome-extension://${extensionId}/`))
+      const target = targetInfos.find(
+        (item) => item.type === 'service_worker' && item.url.startsWith(`chrome-extension://${extensionId}/`),
+      )
       expect(target).toBeDefined()
       await session.send('Target.closeTarget', { targetId: target!.targetId })
       await session.detach()
-      expect(await options.evaluate(async () => {
-        const { chrome } = globalThis as unknown as { chrome: FixtureChrome }
-        return chrome.runtime.sendMessage({ type: 'wt:get-config' })
-      })).toMatchObject({ ok: true })
+      expect(
+        await options.evaluate(async () => {
+          const { chrome } = globalThis as unknown as { chrome: FixtureChrome }
+          return chrome.runtime.sendMessage({ type: 'wt:get-config' })
+        }),
+      ).toMatchObject({ ok: true })
       await expect.poll(raw).toBeUndefined()
     } finally {
       await closePersistentContext(context)
@@ -1185,13 +1312,17 @@ window.addEventListener('pageshow',e=>window.fixturePersisted=e.persisted);</scr
   test('后台唤醒后保留已翻译内容并继续处理新内容', async () => {
     const { context, extensionId } = await launch()
     try {
-      await context.route('https://app.devin.ai/**', (route) => route.fulfill({ contentType: 'text/html', body: PAGE_HTML }))
+      await context.route('https://app.devin.ai/**', (route) =>
+        route.fulfill({ contentType: 'text/html', body: PAGE_HTML }),
+      )
       const options = await saveAndConnect(context, extensionId)
       await enableSelection(options)
-      expect(await options.evaluate(async () => {
-        const { chrome } = globalThis as unknown as { chrome: FixtureChrome }
-        return chrome.runtime.sendMessage({ type: 'wt:set-site-auto', origin: 'https://app.devin.ai', enabled: true })
-      })).toMatchObject({ ok: true })
+      expect(
+        await options.evaluate(async () => {
+          const { chrome } = globalThis as unknown as { chrome: FixtureChrome }
+          return chrome.runtime.sendMessage({ type: 'wt:set-site-auto', origin: 'https://app.devin.ai', enabled: true })
+        }),
+      ).toMatchObject({ ok: true })
       const page = await context.newPage()
       await page.goto('https://app.devin.ai/work')
       await expect(page.locator('#p1')).toHaveText('中文译文')
@@ -1208,14 +1339,18 @@ window.addEventListener('pageshow',e=>window.fixturePersisted=e.persisted);</scr
       })
       const session = await context.newCDPSession(options)
       const { targetInfos } = await session.send('Target.getTargets')
-      const target = targetInfos.find((item) => item.type === 'service_worker' && item.url.startsWith(`chrome-extension://${extensionId}/`))
+      const target = targetInfos.find(
+        (item) => item.type === 'service_worker' && item.url.startsWith(`chrome-extension://${extensionId}/`),
+      )
       expect(target).toBeDefined()
       await session.send('Target.closeTarget', { targetId: target!.targetId })
       await session.detach()
-      expect(await options.evaluate(async () => {
-        const { chrome } = globalThis as unknown as { chrome: FixtureChrome }
-        return chrome.runtime.sendMessage({ type: 'wt:get-config' })
-      })).toMatchObject({ ok: true })
+      expect(
+        await options.evaluate(async () => {
+          const { chrome } = globalThis as unknown as { chrome: FixtureChrome }
+          return chrome.runtime.sendMessage({ type: 'wt:get-config' })
+        }),
+      ).toMatchObject({ ok: true })
       await page.waitForTimeout(800)
       expect(await page.locator('#p1').textContent()).toBe('中文译文')
       expect(await page.locator('html').getAttribute('data-p1-mutated')).not.toBe('true')
@@ -1240,9 +1375,17 @@ window.addEventListener('pageshow',e=>window.fixturePersisted=e.persisted);</scr
         document.querySelector('main')?.append(p)
       }, held)
       await page.locator('#held').scrollIntoViewIfNeeded()
-      await expect.poll(() => api.calls.some((call) => call.kind === 'texts' && JSON.stringify(call.payload.texts).includes('held paragraph'))).toBe(true)
+      await expect
+        .poll(() =>
+          api.calls.some(
+            (call) => call.kind === 'texts' && JSON.stringify(call.payload.texts).includes('held paragraph'),
+          ),
+        )
+        .toBe(true)
       const callsWhileHeld = api.calls.filter((call) => call.kind === 'texts').length
-      await page.evaluate(() => { location.hash = 'section' })
+      await page.evaluate(() => {
+        location.hash = 'section'
+      })
       await page.waitForTimeout(400)
       api.release(held)
       await expect(page.locator('#held')).toHaveText('中文译文')
@@ -1271,7 +1414,9 @@ window.addEventListener('pageshow',e=>window.fixturePersisted=e.persisted);</scr
     const { context, extensionId } = await launch()
     try {
       const targetUrl = 'http://reader.insecure.test/page'
-      await context.route('http://reader.insecure.test/**', (route) => route.fulfill({ contentType: 'text/html', body: PAGE_HTML }))
+      await context.route('http://reader.insecure.test/**', (route) =>
+        route.fulfill({ contentType: 'text/html', body: PAGE_HTML }),
+      )
       const options = await saveAndConnect(context, extensionId)
       await enableSelection(options)
       await waitForSiteScriptRegistration(options, {
@@ -1288,7 +1433,8 @@ window.addEventListener('pageshow',e=>window.fixturePersisted=e.persisted);</scr
         const tab = (await chrome.tabs.query({})).find((item) => item.url === url)
         if (tab?.id === undefined) throw new Error('Fixture tab missing')
         return chrome.scripting.executeScript({
-          target: { tabId: tab.id }, world: 'ISOLATED',
+          target: { tabId: tab.id },
+          world: 'ISOLATED',
           func: () => ({ secure: isSecureContext, uuid: typeof crypto.randomUUID }),
         })
       }, page.url())
@@ -1306,16 +1452,20 @@ window.addEventListener('pageshow',e=>window.fixturePersisted=e.persisted);</scr
     const { context, extensionId } = await launch()
     try {
       const targetUrl = 'https://app.devin.ai/list'
-      const items = Array.from({ length: 1200 }, (_, i) => `<p id="n${i}">Offscreen list entry number ${i}.</p>`).join('')
+      const items = Array.from({ length: 1200 }, (_, i) => `<p id="n${i}">Offscreen list entry number ${i}.</p>`).join(
+        '',
+      )
       // 固定行高，避免中英文字体度量差异把滚入视口的末项再次推到屏外。
       const html = `<!doctype html><html><head><style>p{line-height:22px}</style></head><body><main>${items}</main></body></html>`
       await context.route('https://app.devin.ai/**', (route) => route.fulfill({ contentType: 'text/html', body: html }))
       const options = await saveAndConnect(context, extensionId)
       await enableSelection(options)
-      expect(await options.evaluate(async () => {
-        const { chrome } = globalThis as unknown as { chrome: FixtureChrome }
-        return chrome.runtime.sendMessage({ type: 'wt:set-site-auto', origin: 'https://app.devin.ai', enabled: true })
-      })).toMatchObject({ ok: true })
+      expect(
+        await options.evaluate(async () => {
+          const { chrome } = globalThis as unknown as { chrome: FixtureChrome }
+          return chrome.runtime.sendMessage({ type: 'wt:set-site-auto', origin: 'https://app.devin.ai', enabled: true })
+        }),
+      ).toMatchObject({ ok: true })
       await waitForSiteScriptRegistration(options, {
         url: targetUrl,
         autoOrigin: 'https://app.devin.ai',
@@ -1327,12 +1477,16 @@ window.addEventListener('pageshow',e=>window.fixturePersisted=e.persisted);</scr
       await expect(page.locator('#n0')).toHaveText('中文译文', { timeout: 20000 })
       const tailPhrase = 'Offscreen list entry number 1199.'
       const tail = page.locator('#n1199')
-      expect(api.calls.filter((call) => JSON.stringify(call.payload.texts ?? []).includes('number 1199'))).toHaveLength(0)
+      expect(api.calls.filter((call) => JSON.stringify(call.payload.texts ?? []).includes('number 1199'))).toHaveLength(
+        0,
+      )
       await tail.scrollIntoViewIfNeeded()
       await expect(tail).toBeInViewport({ ratio: 1 })
       await expect(tail).toHaveText('中文译文', { timeout: 30000 })
       await expect(tail).toBeInViewport({ ratio: 1 })
-      expect(api.calls.filter((call) => JSON.stringify(call.payload.texts ?? []).includes(tailPhrase)).length).toBeGreaterThan(0)
+      expect(
+        api.calls.filter((call) => JSON.stringify(call.payload.texts ?? []).includes(tailPhrase)).length,
+      ).toBeGreaterThan(0)
     } finally {
       await closePersistentContext(context)
     }
@@ -1341,7 +1495,8 @@ window.addEventListener('pageshow',e=>window.fixturePersisted=e.persisted);</scr
   for (const { url, markup } of [
     {
       url: 'https://x.com/wt-fixture/status/1',
-      markup: '<article><div data-testid="tweetText"><span id="reply">A reply under the main post.</span></div></article>',
+      markup:
+        '<article><div data-testid="tweetText"><span id="reply">A reply under the main post.</span></div></article>',
     },
     {
       url: 'https://dev.to/wt-fixture/discussion',
@@ -1362,19 +1517,23 @@ window.addEventListener('pageshow',e=>window.fixturePersisted=e.persisted);</scr
         const id = await waitForSiteContentReady(options, page, { auto: false })
         const reply = page.locator('#reply')
         const source = await reply.textContent()
-        expect(await options.evaluate(async ({ id, url }) => {
-          const { chrome } = globalThis as unknown as { chrome: FixtureChrome }
-          return chrome.runtime.sendMessage({ type: 'wt:translate-page', tabId: id, url })
-        }, { id, url })).toMatchObject({ ok: true })
+        expect(
+          await options.evaluate(
+            async ({ id, url }) => {
+              const { chrome } = globalThis as unknown as { chrome: FixtureChrome }
+              return chrome.runtime.sendMessage({ type: 'wt:translate-page', tabId: id, url })
+            },
+            { id, url },
+          ),
+        ).toMatchObject({ ok: true })
         await expect(page.locator('#start')).toHaveText('中文译文')
 
         await reply.evaluate((el) => scrollBy(0, el.getBoundingClientRect().top - innerHeight))
         await expect.poll(() => reply.evaluate((el) => el.getBoundingClientRect().top - innerHeight)).toBe(0)
         // 让边界相切时的 IntersectionObserver 回调和延迟复查先跑完。
         await page.waitForTimeout(350)
-        const callsForReply = (): MockCall[] => api.calls.filter(
-          (call) => Array.isArray(call.payload.texts) && call.payload.texts.includes(source),
-        )
+        const callsForReply = (): MockCall[] =>
+          api.calls.filter((call) => Array.isArray(call.payload.texts) && call.payload.texts.includes(source))
         expect(callsForReply()).toHaveLength(0)
         await page.evaluate(() => scrollBy(0, 80))
         await expect(reply).toBeInViewport({ ratio: 1 })
@@ -1399,17 +1558,25 @@ window.addEventListener('pageshow',e=>window.fixturePersisted=e.persisted);</scr
       await context.route('https://app.devin.ai/**', (route) => route.fulfill({ contentType: 'text/html', body: html }))
       const options = await saveAndConnect(context, extensionId)
       await enableSelection(options)
-      expect(await options.evaluate(async () => {
-        const { chrome } = globalThis as unknown as { chrome: FixtureChrome }
-        return chrome.runtime.sendMessage({ type: 'wt:set-site-auto', origin: 'https://app.devin.ai', enabled: true })
-      })).toMatchObject({ ok: true })
+      expect(
+        await options.evaluate(async () => {
+          const { chrome } = globalThis as unknown as { chrome: FixtureChrome }
+          return chrome.runtime.sendMessage({ type: 'wt:set-site-auto', origin: 'https://app.devin.ai', enabled: true })
+        }),
+      ).toMatchObject({ ok: true })
       const page = await context.newPage()
       await page.goto('https://app.devin.ai/reveal')
       await expect(page.locator('#visible')).toHaveText('中文译文', { timeout: 20000 })
-      const phrase = (id: string): number => api.calls.filter((call) => JSON.stringify(call.payload.texts ?? []).includes(id)).length
+      const phrase = (id: string): number =>
+        api.calls.filter((call) => JSON.stringify(call.payload.texts ?? []).includes(id)).length
       await page.mouse.move(10, 10)
       await page.waitForTimeout(1200)
-      for (const hidden of ['Hidden detail fixture phrase', 'Hidden dialog fixture phrase', 'Hidden popover fixture phrase', 'Hidden menu fixture phrase']) {
+      for (const hidden of [
+        'Hidden detail fixture phrase',
+        'Hidden dialog fixture phrase',
+        'Hidden popover fixture phrase',
+        'Hidden menu fixture phrase',
+      ]) {
         expect(phrase(hidden)).toBe(0)
       }
       await page.locator('#det summary').click()
@@ -1422,9 +1589,9 @@ window.addEventListener('pageshow',e=>window.fixturePersisted=e.persisted);</scr
         ;(document.getElementById('dlg') as HTMLDialogElement).close()
         ;(document.getElementById('pop') as HTMLElement).hidePopover()
       })
-      const menuCalls = (): number => api.calls.filter(
-        (call) => JSON.stringify(call.payload.texts ?? []).includes('Hidden menu fixture phrase'),
-      ).length
+      const menuCalls = (): number =>
+        api.calls.filter((call) => JSON.stringify(call.payload.texts ?? []).includes('Hidden menu fixture phrase'))
+          .length
       await page.locator('#mbtn').hover()
       await expect(page.locator('#mp')).toHaveText('中文译文', { timeout: 20000 })
       expect(menuCalls()).toBe(1)
@@ -1446,27 +1613,34 @@ window.addEventListener('pageshow',e=>window.fixturePersisted=e.persisted);</scr
       await context.route('https://app.devin.ai/**', (route) => route.fulfill({ contentType: 'text/html', body: html }))
       const options = await saveAndConnect(context, extensionId)
       await enableSelection(options)
-      expect(await options.evaluate(async () => {
-        const { chrome } = globalThis as unknown as { chrome: FixtureChrome }
-        return chrome.runtime.sendMessage({ type: 'wt:set-site-auto', origin: 'https://app.devin.ai', enabled: true })
-      })).toMatchObject({ ok: true })
+      expect(
+        await options.evaluate(async () => {
+          const { chrome } = globalThis as unknown as { chrome: FixtureChrome }
+          return chrome.runtime.sendMessage({ type: 'wt:set-site-auto', origin: 'https://app.devin.ai', enabled: true })
+        }),
+      ).toMatchObject({ ok: true })
       return options
     }
 
     async function appendParagraph(page: Page, id: string, text: string): Promise<void> {
-      await page.evaluate(({ id, text }) => {
-        const p = document.createElement('p')
-        p.id = id
-        p.textContent = text
-        document.querySelector('main')?.append(p)
-      }, { id, text })
+      await page.evaluate(
+        ({ id, text }) => {
+          const p = document.createElement('p')
+          p.id = id
+          p.textContent = text
+          document.querySelector('main')?.append(p)
+        },
+        { id, text },
+      )
     }
 
     async function setMinimumPageBudget(options: Page): Promise<void> {
-      expect(await options.evaluate(async () => {
-        const { chrome } = globalThis as unknown as { chrome: FixtureChrome }
-        return chrome.runtime.sendMessage({ type: 'wt:save-config', patch: { pageCharLimit: 20_000 } })
-      })).toMatchObject({ ok: true })
+      expect(
+        await options.evaluate(async () => {
+          const { chrome } = globalThis as unknown as { chrome: FixtureChrome }
+          return chrome.runtime.sendMessage({ type: 'wt:save-config', patch: { pageCharLimit: 20_000 } })
+        }),
+      ).toMatchObject({ ok: true })
     }
 
     test('达到单页上限后，网页重新渲染仍保留译文且不重发', async () => {
@@ -1526,9 +1700,11 @@ window.addEventListener('pageshow',e=>window.fixturePersisted=e.persisted);</scr
       try {
         const template = 'Click <1>here</1> to <2>continue</2>.'
         const long = 'This fixture leaves too little space for the next model request. '.repeat(400).slice(0, 19_990)
-        api.setTextTranslator((text) => text === template ? '点击<1>这里</1>以<2>继续</2>。' : '中文译文')
+        api.setTextTranslator((text) => (text === template ? '点击<1>这里</1>以<2>继续</2>。' : '中文译文'))
         const options = await prepareAutoSite(
-          context, extensionId, paragraphs('Click <a href="#details">here</a> to <strong>continue</strong>.', long),
+          context,
+          extensionId,
+          paragraphs('Click <a href="#details">here</a> to <strong>continue</strong>.', long),
         )
         await setMinimumPageBudget(options)
         const page = await context.newPage()
@@ -1707,7 +1883,11 @@ window.addEventListener('pageshow',e=>window.fixturePersisted=e.persisted);</scr
         await retry.click()
         await expect(page.locator('#p3')).toHaveText('中文译文')
         await expect(chip).toBeHidden()
-        expect(textCalls().slice(beforeRetry).map((call) => call.payload.texts)).toEqual([[poison]])
+        expect(
+          textCalls()
+            .slice(beforeRetry)
+            .map((call) => call.payload.texts),
+        ).toEqual([[poison]])
         api.wrongCountWhen((texts) => texts.some((text) => text.startsWith('Another poison')))
         await appendParagraph(page, 'second-failure', 'Another poison paragraph.')
         await expect(chip).toBeVisible()
@@ -1751,9 +1931,7 @@ window.addEventListener('pageshow',e=>window.fixturePersisted=e.persisted);</scr
         api.hold(last)
         const page = await context.newPage()
         await page.goto('https://app.devin.ai/reparent-long')
-        await expect.poll(() => textCalls().some((call) =>
-          (call.payload.texts as string[]).includes(first),
-        )).toBe(true)
+        await expect.poll(() => textCalls().some((call) => (call.payload.texts as string[]).includes(first))).toBe(true)
         await page.evaluate(() => {
           const node = document.querySelector('#p1')!.firstChild!
           const marker = document.createElement('button')
@@ -1764,15 +1942,19 @@ window.addEventListener('pageshow',e=>window.fixturePersisted=e.persisted);</scr
         // 词典处理到文本之后的按钮，证明搬动后的扫描已经执行。
         await expect(page.locator('#scan-marker')).toHaveText('设置')
         api.release(first)
-        await expect.poll(() => textCalls().some((call) =>
-          (call.payload.texts as string[]).includes(last),
-        )).toBe(true)
+        await expect.poll(() => textCalls().some((call) => (call.payload.texts as string[]).includes(last))).toBe(true)
         await expect.poll(() => page.locator('#target').evaluate((el) => el.firstChild?.textContent)).toBe(source)
         api.release(last)
-        await expect.poll(() => page.locator('#target').evaluate((el) => el.firstChild?.textContent)).toBe('中文译文'.repeat(3))
+        await expect
+          .poll(() => page.locator('#target').evaluate((el) => el.firstChild?.textContent))
+          .toBe('中文译文'.repeat(3))
         await expect(page.locator('#p1')).toHaveText('')
         await expect(page.locator('.pause-status')).toBeHidden()
-        expect(textCalls().flatMap((call) => call.payload.texts as string[]).every((text) => text.length <= 1500)).toBe(true)
+        expect(
+          textCalls()
+            .flatMap((call) => call.payload.texts as string[])
+            .every((text) => text.length <= 1500),
+        ).toBe(true)
       } finally {
         await closePersistentContext(context)
       }
@@ -1869,7 +2051,9 @@ window.addEventListener('pageshow',e=>window.fixturePersisted=e.persisted);</scr
         const first = textCalls()[0]!
         const session = await context.newCDPSession(options)
         const { targetInfos } = await session.send('Target.getTargets')
-        const target = targetInfos.find((item) => item.type === 'service_worker' && item.url.startsWith(`chrome-extension://${extensionId}/`))
+        const target = targetInfos.find(
+          (item) => item.type === 'service_worker' && item.url.startsWith(`chrome-extension://${extensionId}/`),
+        )
         expect(target).toBeDefined()
         await session.send('Target.closeTarget', { targetId: target!.targetId })
         await session.detach()
@@ -1878,10 +2062,12 @@ window.addEventListener('pageshow',e=>window.fixturePersisted=e.persisted);</scr
         await expect(page.locator('#p1')).toHaveText('中文译文')
         expect(textCalls()).toHaveLength(2)
         await expect(page.locator('.pause-status')).toBeHidden()
-        expect(await options.evaluate(async () => {
-          const { chrome } = globalThis as unknown as { chrome: FixtureChrome }
-          return chrome.runtime.sendMessage({ type: 'wt:get-config' })
-        })).toMatchObject({ ok: true })
+        expect(
+          await options.evaluate(async () => {
+            const { chrome } = globalThis as unknown as { chrome: FixtureChrome }
+            return chrome.runtime.sendMessage({ type: 'wt:get-config' })
+          }),
+        ).toMatchObject({ ok: true })
       } finally {
         await closePersistentContext(context)
       }
@@ -1891,7 +2077,7 @@ window.addEventListener('pageshow',e=>window.fixturePersisted=e.persisted);</scr
   async function entryConfig(options: Page): Promise<{ baseUrl: string; model: string; autoOrigins: string[] }> {
     return options.evaluate(async () => {
       const { chrome } = globalThis as unknown as { chrome: FixtureChrome }
-      const reply = await chrome.runtime.sendMessage({ type: 'wt:get-config' }) as {
+      const reply = (await chrome.runtime.sendMessage({ type: 'wt:get-config' })) as {
         ok: boolean
         config?: { baseUrl: string; model: string; autoOrigins: string[] }
       }
@@ -1928,12 +2114,14 @@ window.addEventListener('pageshow',e=>window.fixturePersisted=e.persisted);</scr
       await expect(choices).toHaveCount(2)
       expect((await choices.allTextContents()).sort()).toEqual(['fixture-model-a', 'fixture-model-b'])
       await model.press('Escape')
-      expect(api.modelCalls).toEqual([{
-        path: '/v1/models',
-        auth: 'Bearer sk-e2e-model-list',
-        customHeader: 'synthetic-entry-header',
-        status: 200,
-      }])
+      expect(api.modelCalls).toEqual([
+        {
+          path: '/v1/models',
+          auth: 'Bearer sk-e2e-model-list',
+          customHeader: 'synthetic-entry-header',
+          status: 200,
+        },
+      ])
       await expect(model).toHaveValue('keep-model')
       expect(api.calls).toHaveLength(0)
       expect(await entryConfig(options)).toMatchObject({ baseUrl: '', model: '', autoOrigins: [] })
@@ -2046,10 +2234,12 @@ window.addEventListener('pageshow',e=>window.fixturePersisted=e.persisted);</scr
     try {
       const options = await saveAndConnect(context, extensionId)
       const url = 'https://aistudio.google.com/start'
-      await context.route(url, (route) => route.fulfill({
-        contentType: 'text/html; charset=utf-8',
-        body: `<!doctype html><html lang="zh-CN"><body><button>Settings</button><div role="alert">${notice}</div></body></html>`,
-      }))
+      await context.route(url, (route) =>
+        route.fulfill({
+          contentType: 'text/html; charset=utf-8',
+          body: `<!doctype html><html lang="zh-CN"><body><button>Settings</button><div role="alert">${notice}</div></body></html>`,
+        }),
+      )
       await waitForSiteScriptRegistration(options, { url })
       const page = await context.newPage()
       await page.goto(url)
@@ -2062,7 +2252,9 @@ window.addEventListener('pageshow',e=>window.fixturePersisted=e.persisted);</scr
       await invokePageTranslation(page, alert)
       await expect(alert).toHaveText('中文译文')
       await expect(page.getByRole('button', { name: '设置' })).toBeVisible()
-      expect(api.calls.filter((call) => call.kind === 'texts').map((call) => call.payload.texts)).toContainEqual([notice])
+      expect(api.calls.filter((call) => call.kind === 'texts').map((call) => call.payload.texts)).toContainEqual([
+        notice,
+      ])
       await invokePageTranslation(page, alert)
       await expect(alert).toHaveText(notice)
       expect((await entryConfig(options)).autoOrigins).toEqual([])
@@ -2089,14 +2281,21 @@ window.addEventListener('pageshow',e=>window.fixturePersisted=e.persisted);</scr
       const options = await saveAndConnect(context, extensionId)
       const protectedCode = 'The code sample should remain in English.'
       const authoredText = 'I wrote this sentence myself.'
-      await context.route(`${readingUrl()}/page`, (route) => route.fulfill({
-        contentType: 'text/html; charset=utf-8',
-        body: PAGE_HTML.replace('</main>', `<pre id="entry-protected-code">${protectedCode}</pre><div id="entry-authored" contenteditable>${authoredText}</div></main>`),
-      }))
-      expect(await options.evaluate(async () => {
-        const { chrome } = globalThis as unknown as { chrome: FixtureChrome }
-        return chrome.permissions.contains({ origins: ['http://reader.fixture.test/*'] })
-      })).toBe(false)
+      await context.route(`${readingUrl()}/page`, (route) =>
+        route.fulfill({
+          contentType: 'text/html; charset=utf-8',
+          body: PAGE_HTML.replace(
+            '</main>',
+            `<pre id="entry-protected-code">${protectedCode}</pre><div id="entry-authored" contenteditable>${authoredText}</div></main>`,
+          ),
+        }),
+      )
+      expect(
+        await options.evaluate(async () => {
+          const { chrome } = globalThis as unknown as { chrome: FixtureChrome }
+          return chrome.permissions.contains({ origins: ['http://reader.fixture.test/*'] })
+        }),
+      ).toBe(false)
       expect((await entryConfig(options)).autoOrigins).toEqual([])
       const page = await context.newPage()
       await page.goto(`${readingUrl()}/page`)
@@ -2294,7 +2493,9 @@ window.addEventListener('pageshow',e=>window.fixturePersisted=e.persisted);</scr
       for (const style of ['cyber', 'glass'] as const) {
         await setUiStyle(options, style)
         await expect(popup.locator('html')).toHaveAttribute('data-style', style)
-        expect(await popup.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true)
+        expect(
+          await popup.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth),
+        ).toBe(true)
         await popup.screenshot({ path: test.info().outputPath(`entry-native-popup-${style}.png`) })
       }
       expect((await entryConfig(options)).autoOrigins).toEqual([])
@@ -2313,7 +2514,7 @@ window.addEventListener('pageshow',e=>window.fixturePersisted=e.persisted);</scr
     await options.evaluate(async () => {
       const { chrome } = globalThis as unknown as { chrome: FixtureChrome }
       const stored = await chrome.storage.sync.get('settings')
-      await chrome.storage.sync.set({ settings: { ...(stored.settings as object ?? {}), uiLanguage: 'zh-CN' } })
+      await chrome.storage.sync.set({ settings: { ...((stored.settings as object) ?? {}), uiLanguage: 'zh-CN' } })
     })
     await expect(options.locator('[data-test="wt-assist-mode"]')).toBeEnabled()
     return options
@@ -2322,8 +2523,10 @@ window.addEventListener('pageshow',e=>window.fixturePersisted=e.persisted);</scr
   async function configFlag(options: Page, key: string): Promise<boolean> {
     return options.evaluate(async (name) => {
       const { chrome } = globalThis as unknown as { chrome: FixtureChrome }
-      const reply = await chrome.runtime.sendMessage({ type: 'wt:get-config' }) as
-        { ok: boolean; config?: Record<string, unknown> }
+      const reply = (await chrome.runtime.sendMessage({ type: 'wt:get-config' })) as {
+        ok: boolean
+        config?: Record<string, unknown>
+      }
       if (!reply.ok || reply.config === undefined) throw new Error('Fixture config read failed')
       return reply.config[name] === true
     }, key)
@@ -2333,13 +2536,14 @@ window.addEventListener('pageshow',e=>window.fixturePersisted=e.persisted);</scr
     await showOptionsSection(options, 'general')
     const toggle = options.locator('[data-test="wt-floating-toggle"] [role="switch"]')
     await expect(toggle).toBeEnabled()
-    if (await toggle.getAttribute('aria-checked') !== 'true') await toggle.click()
+    if ((await toggle.getAttribute('aria-checked')) !== 'true') await toggle.click()
     await expect(toggle).toHaveAttribute('aria-checked', 'true')
-    const hasAccess = (): Promise<boolean> => options.evaluate(async () => {
-      const { chrome } = globalThis as unknown as { chrome: FixtureChrome }
-      return chrome.permissions.contains({ origins: ['http://*/*', 'https://*/*'] })
-    })
-    if (!await hasAccess()) {
+    const hasAccess = (): Promise<boolean> =>
+      options.evaluate(async () => {
+        const { chrome } = globalThis as unknown as { chrome: FixtureChrome }
+        return chrome.permissions.contains({ origins: ['http://*/*', 'https://*/*'] })
+      })
+    if (!(await hasAccess())) {
       await options.locator('[data-test="wt-floating-grant"]').click()
       await acceptOwnedPermission(options, ['http://*/*', 'https://*/*'])
     }
@@ -2360,7 +2564,7 @@ window.addEventListener('pageshow',e=>window.fixturePersisted=e.persisted);</scr
     await options.evaluate(async (uiStyle) => {
       const { chrome } = globalThis as unknown as { chrome: FixtureChrome }
       const stored = await chrome.storage.sync.get('settings')
-      await chrome.storage.sync.set({ settings: { ...(stored.settings as object ?? {}), uiStyle } })
+      await chrome.storage.sync.set({ settings: { ...((stored.settings as object) ?? {}), uiStyle } })
     }, style)
   }
 
@@ -2376,14 +2580,18 @@ window.addEventListener('pageshow',e=>window.fixturePersisted=e.persisted);</scr
     }, page.url())
   }
 
-  async function pageStatus(context: BrowserContext, tabId: number): Promise<{ auto?: boolean; paused?: boolean; fixed?: boolean; failed?: number } | undefined> {
+  async function pageStatus(
+    context: BrowserContext,
+    tabId: number,
+  ): Promise<{ auto?: boolean; paused?: boolean; fixed?: boolean; failed?: number } | undefined> {
     const worker = context.serviceWorkers()[0]!
     return worker.evaluate(async (id) => {
       const { chrome } = globalThis as unknown as {
         chrome: { tabs: { sendMessage(id: number, message: unknown): Promise<unknown> } }
       }
       const reply = await chrome.tabs.sendMessage(id, { type: 'wt:status' }).catch(() => undefined)
-      return (reply as { status?: { auto?: boolean; paused?: boolean; fixed?: boolean; failed?: number } } | undefined)?.status
+      return (reply as { status?: { auto?: boolean; paused?: boolean; fixed?: boolean; failed?: number } } | undefined)
+        ?.status
     }, tabId)
   }
 
@@ -2445,7 +2653,9 @@ window.addEventListener('pageshow',e=>window.fixturePersisted=e.persisted);</scr
       await page.mouse.move(210, 300, { steps: 10 })
       await page.mouse.up()
       await page.mouse.move(600, 500)
-      await expect.poll(() => entry.boundingBox().then((b) => Math.abs(b!.x + 20)), { timeout: 10_000 }).toBeLessThan(1.5)
+      await expect
+        .poll(() => entry.boundingBox().then((b) => Math.abs(b!.x + 20)), { timeout: 10_000 })
+        .toBeLessThan(1.5)
       const collapsed = (await entry.boundingBox())!
       expect(Math.abs(collapsed.x + 20)).toBeLessThan(1.5)
       expect(Math.abs(collapsed.x + collapsed.width - 20)).toBeLessThan(1.5)
@@ -2467,22 +2677,37 @@ window.addEventListener('pageshow',e=>window.fixturePersisted=e.persisted);</scr
       // 键盘：Shift+↑ 上移 20px，Shift+→ 切到右侧
       const yBefore = (await entry.boundingBox())!.y
       await entry.press('Shift+ArrowUp')
-      await expect.poll(() => entry.boundingBox().then((b) => Math.abs(b!.y - (yBefore - 20))), { timeout: 5_000 }).toBeLessThan(1.5)
+      await expect
+        .poll(() => entry.boundingBox().then((b) => Math.abs(b!.y - (yBefore - 20))), { timeout: 5_000 })
+        .toBeLessThan(1.5)
       await entry.press('Shift+ArrowRight')
-      await expect.poll(() => entry.boundingBox().then((b) => Math.abs(b!.x - (w - 40))), { timeout: 5_000 }).toBeLessThan(1.5)
-      await expect.poll(() => options.evaluate(async () => {
-        const { chrome } = globalThis as unknown as { chrome: FixtureChrome }
-        const data = await chrome.storage.local.get('translationFloatingPosition')
-        return (data.translationFloatingPosition as { side?: string; collapsed?: boolean } | undefined)
-      }), { timeout: 5_000 }).toMatchObject({ side: 'right', collapsed: true })
+      await expect
+        .poll(() => entry.boundingBox().then((b) => Math.abs(b!.x - (w - 40))), { timeout: 5_000 })
+        .toBeLessThan(1.5)
+      await expect
+        .poll(
+          () =>
+            options.evaluate(async () => {
+              const { chrome } = globalThis as unknown as { chrome: FixtureChrome }
+              const data = await chrome.storage.local.get('translationFloatingPosition')
+              return data.translationFloatingPosition as { side?: string; collapsed?: boolean } | undefined
+            }),
+          { timeout: 5_000 },
+        )
+        .toMatchObject({ side: 'right', collapsed: true })
       // 刷新后位置保持（新脚本先按默认位置出现，再读到存储的位置：等它落到保存的位置）
       const saved = (await entry.boundingBox())!
       await page.reload()
       await expect(entry).toBeVisible({ timeout: 15_000 })
-      await expect.poll(async () => {
-        const after = (await entry.boundingBox())!
-        return Math.max(Math.abs(after.x - (w - 20)), Math.abs(after.y - saved.y))
-      }, { timeout: 10_000 }).toBeLessThan(2)
+      await expect
+        .poll(
+          async () => {
+            const after = (await entry.boundingBox())!
+            return Math.max(Math.abs(after.x - (w - 20)), Math.abs(after.y - saved.y))
+          },
+          { timeout: 10_000 },
+        )
+        .toBeLessThan(2)
     } finally {
       await closePersistentContext(context)
     }
@@ -2520,7 +2745,9 @@ window.addEventListener('pageshow',e=>window.fixturePersisted=e.persisted);</scr
       await options.close()
       await page.bringToFront()
       await page.locator('.floating-settings').click()
-      await expect.poll(() => context.pages().filter((p) => p.url().includes('options.html')).length, { timeout: 10_000 }).toBe(1)
+      await expect
+        .poll(() => context.pages().filter((p) => p.url().includes('options.html')).length, { timeout: 10_000 })
+        .toBe(1)
       await expect(page.locator('.floating-error')).toBeHidden()
       const reopened = context.pages().find((p) => p.url().includes('options.html'))!
       await reopened.waitForLoadState('domcontentloaded')
@@ -2563,7 +2790,9 @@ window.addEventListener('pageshow',e=>window.fixturePersisted=e.persisted);</scr
       const callsBefore = api.calls.length
       await primary.click()
       const tabId = await tabIdOf(context, page)
-      await expect.poll(() => pageStatus(context, tabId).then((status) => status?.auto === true), { timeout: 15_000 }).toBe(true)
+      await expect
+        .poll(() => pageStatus(context, tabId).then((status) => status?.auto === true), { timeout: 15_000 })
+        .toBe(true)
       await expect(page.locator('#p1')).toHaveText('中文译文', { timeout: 15_000 })
       expect(api.calls.length).toBeGreaterThan(callsBefore)
       // 恢复本页原文 → 继续翻译（开启后的重载可能关闭菜单，同样重试到稳定）
@@ -2692,10 +2921,12 @@ window.addEventListener('pageshow',e=>window.fixturePersisted=e.persisted);</scr
       const optionsPrefix = `chrome-extension://${extensionId}/options.html`
       const optionsPromise = context.waitForEvent('page')
       await popup.locator('[data-test="settings"]').click()
-      await Promise.race([
-        optionsPromise.then((page) => page.waitForLoadState('domcontentloaded')),
-        popup.waitForURL(optionsUrlRegex),
-      ].map((pending) => pending.catch(() => undefined)))
+      await Promise.race(
+        [
+          optionsPromise.then((page) => page.waitForLoadState('domcontentloaded')),
+          popup.waitForURL(optionsUrlRegex),
+        ].map((pending) => pending.catch(() => undefined)),
+      )
       await expect.poll(() => context.pages().some((page) => page.url().startsWith(optionsPrefix))).toBe(true)
       const options = context.pages().find((page) => page.url().startsWith(optionsPrefix))!
       await options.waitForLoadState('domcontentloaded')
@@ -2718,7 +2949,7 @@ window.addEventListener('pageshow',e=>window.fixturePersisted=e.persisted);</scr
       await context.serviceWorkers()[0]!.evaluate(async () => {
         const { chrome } = globalThis as unknown as { chrome: FixtureChrome }
         const stored = await chrome.storage.sync.get('settings')
-        await chrome.storage.sync.set({ settings: { ...(stored.settings as object ?? {}), uiLanguage: 'zh-CN' } })
+        await chrome.storage.sync.set({ settings: { ...((stored.settings as object) ?? {}), uiLanguage: 'zh-CN' } })
       })
       await popup.goto(`chrome-extension://${extensionId}/popup.html`)
       await expect(popup.locator('[role="switch"]')).toHaveCount(5)
@@ -2742,7 +2973,7 @@ window.addEventListener('pageshow',e=>window.fixturePersisted=e.persisted);</scr
         const stored = await chrome.storage.sync.get('settings')
         await chrome.storage.sync.set({
           settings: {
-            ...(stored.settings as object ?? {}),
+            ...((stored.settings as object) ?? {}),
             uiLanguage: 'zh-CN',
             language: 'zh-TW',
             translateTime: false,
@@ -2757,10 +2988,12 @@ window.addEventListener('pageshow',e=>window.fixturePersisted=e.persisted);</scr
       await popup.locator('button[data-test="settings"]').click()
       // Full-page extension views reuse the popup target, so openOptionsPage may
       // navigate this page instead of opening a new one. Either landing is valid.
-      await Promise.race([
-        optionsPromise.then((page) => page.waitForLoadState('domcontentloaded')),
-        popup.waitForURL(optionsUrlRegex),
-      ].map((pending) => pending.catch(() => undefined)))
+      await Promise.race(
+        [
+          optionsPromise.then((page) => page.waitForLoadState('domcontentloaded')),
+          popup.waitForURL(optionsUrlRegex),
+        ].map((pending) => pending.catch(() => undefined)),
+      )
       await expect.poll(() => context.pages().some((page) => page.url().startsWith(optionsPrefix))).toBe(true)
       const options = context.pages().find((page) => page.url().startsWith(optionsPrefix))!
       await options.waitForLoadState('domcontentloaded')
@@ -2829,33 +3062,53 @@ window.addEventListener('pageshow',e=>window.fixturePersisted=e.persisted);</scr
       })
       expect(commands).not.toContain('translate-input')
 
-      expect(await options.evaluate(async () => {
-        const { chrome } = globalThis as unknown as { chrome: FixtureChrome }
-        return chrome.runtime.sendMessage({
-          type: 'wt:save-config',
-          patch: {
-            inputTargetLanguage: 'es',
-            targetLanguage: 'ja',
-            inputAutoReplaceDelayMs: 600,
-            autoInteractionEnabled: false,
-            floatingButtonEnabled: false,
-          },
-        })
-      })).toMatchObject({
+      expect(
+        await options.evaluate(async () => {
+          const { chrome } = globalThis as unknown as { chrome: FixtureChrome }
+          return chrome.runtime.sendMessage({
+            type: 'wt:save-config',
+            patch: {
+              inputTargetLanguage: 'es',
+              targetLanguage: 'ja',
+              inputAutoReplaceDelayMs: 600,
+              autoInteractionEnabled: false,
+              floatingButtonEnabled: false,
+            },
+          })
+        }),
+      ).toMatchObject({
         ok: true,
-        config: { inputTargetLanguage: 'es', targetLanguage: 'ja', inputAutoReplaceDelayMs: 600, autoInteractionEnabled: false },
+        config: {
+          inputTargetLanguage: 'es',
+          targetLanguage: 'ja',
+          inputAutoReplaceDelayMs: 600,
+          autoInteractionEnabled: false,
+        },
       })
       const page = await context.newPage()
       await page.goto(targetUrl)
       await waitForSiteScriptRegistration(options, { url: targetUrl })
       await waitForSiteContentReady(options, page, { supported: true })
-      const readModel = (): Promise<string> => page.evaluate(() => {
-        const root = document.getElementById('chat-editor') as (HTMLElement & { editor?: { state: { doc: { content: { size: number }; textBetween(from: number, to: number, blockSeparator: string, leafText: string): string } } } }) | null
-        const current = root?.editor
-        if (current === undefined) return ''
-        return current.state.doc.textBetween(0, current.state.doc.content.size, '\n', '\n')
-      })
-      const readSent = (): Promise<string[]> => page.evaluate(() => (window as unknown as { __sentDrafts?: string[] }).__sentDrafts ?? [])
+      const readModel = (): Promise<string> =>
+        page.evaluate(() => {
+          const root = document.getElementById('chat-editor') as
+            | (HTMLElement & {
+                editor?: {
+                  state: {
+                    doc: {
+                      content: { size: number }
+                      textBetween(from: number, to: number, blockSeparator: string, leafText: string): string
+                    }
+                  }
+                }
+              })
+            | null
+          const current = root?.editor
+          if (current === undefined) return ''
+          return current.state.doc.textBetween(0, current.state.doc.content.size, '\n', '\n')
+        })
+      const readSent = (): Promise<string[]> =>
+        page.evaluate(() => (window as unknown as { __sentDrafts?: string[] }).__sentDrafts ?? [])
       await page.bringToFront()
       const editor = page.locator('#chat-editor')
       const readDOM = (): Promise<string> => editor.innerText()
@@ -2869,11 +3122,15 @@ window.addEventListener('pageshow',e=>window.fixturePersisted=e.persisted);</scr
         return call.kind === 'texts' && Array.isArray(texts) && texts[0] === '请检查这段代码'
       })
       expect(JSON.stringify(spanish?.requestBody)).toContain('Spanish')
-      expect(await options.evaluate(async () => {
-        const { chrome } = globalThis as unknown as { chrome: FixtureChrome }
-        const reply = await chrome.runtime.sendMessage({ type: 'wt:get-config' }) as { config?: { targetLanguage?: string } }
-        return reply.config?.targetLanguage
-      })).toBe('ja')
+      expect(
+        await options.evaluate(async () => {
+          const { chrome } = globalThis as unknown as { chrome: FixtureChrome }
+          const reply = (await chrome.runtime.sendMessage({ type: 'wt:get-config' })) as {
+            config?: { targetLanguage?: string }
+          }
+          return reply.config?.targetLanguage
+        }),
+      ).toBe('ja')
       await inspectClosedShadowPage(page)
       const popover = page.locator('[data-wt-root] .popover')
       const status = popover.locator('[role="status"]')
@@ -2891,10 +3148,12 @@ window.addEventListener('pageshow',e=>window.fixturePersisted=e.persisted);</scr
       expect(api.calls).toHaveLength(callsBeforeRestore)
       await page.screenshot({ path: testInfo.outputPath('native-restored-dismissed.png') })
 
-      expect(await options.evaluate(async () => {
-        const { chrome } = globalThis as unknown as { chrome: FixtureChrome }
-        return chrome.runtime.sendMessage({ type: 'wt:save-config', patch: { inputTargetLanguage: 'ja' } })
-      })).toMatchObject({ ok: true, config: { inputTargetLanguage: 'ja', targetLanguage: 'ja' } })
+      expect(
+        await options.evaluate(async () => {
+          const { chrome } = globalThis as unknown as { chrome: FixtureChrome }
+          return chrome.runtime.sendMessage({ type: 'wt:save-config', patch: { inputTargetLanguage: 'ja' } })
+        }),
+      ).toMatchObject({ ok: true, config: { inputTargetLanguage: 'ja', targetLanguage: 'ja' } })
       await page.bringToFront()
       await editor.click()
       await page.keyboard.press('Control+A')
@@ -2937,10 +3196,12 @@ window.addEventListener('pageshow',e=>window.fixturePersisted=e.persisted);</scr
       const options = await saveAndConnect(context, extensionId)
       await enableToolbarMode(options)
       const origin = new URL(readingUrl()).origin
-      expect(await options.evaluate(async (targetOrigin) => {
-        const { chrome } = globalThis as unknown as { chrome: FixtureChrome }
-        return chrome.runtime.sendMessage({ type: 'wt:set-site-auto', origin: targetOrigin, enabled: true })
-      }, origin)).toMatchObject({ ok: true })
+      expect(
+        await options.evaluate(async (targetOrigin) => {
+          const { chrome } = globalThis as unknown as { chrome: FixtureChrome }
+          return chrome.runtime.sendMessage({ type: 'wt:set-site-auto', origin: targetOrigin, enabled: true })
+        }, origin),
+      ).toMatchObject({ ok: true })
       const targetUrl = `${readingUrl()}/page`
       await waitForSiteScriptRegistration(options, {
         url: targetUrl,
@@ -2958,7 +3219,9 @@ window.addEventListener('pageshow',e=>window.fixturePersisted=e.persisted);</scr
       await context.serviceWorkers()[0]!.evaluate(() => {
         const probe = globalThis as unknown as { chrome: FixtureChrome; __wtNativeCommands: string[] }
         probe.__wtNativeCommands = []
-        probe.chrome.commands.onCommand.addListener((command) => { probe.__wtNativeCommands.push(command) })
+        probe.chrome.commands.onCommand.addListener((command) => {
+          probe.__wtNativeCommands.push(command)
+        })
       })
       const readNativeCommands = (): Promise<string[]> =>
         context.serviceWorkers()[0]!.evaluate(() => {
@@ -2994,7 +3257,11 @@ window.addEventListener('pageshow',e=>window.fixturePersisted=e.persisted);</scr
       const translateShortcut = await sendOwnedBrowserAltShortcut(
         page,
         'S',
-        async () => (await page.locator('.panel-target').isVisible().catch(() => false)),
+        async () =>
+          await page
+            .locator('.panel-target')
+            .isVisible()
+            .catch(() => false),
       )
       expect(translateShortcut.sent, translateShortcut.reason).toBe(true)
       await expect(page.locator('.panel-target')).toHaveText('中文译文', { timeout: 10_000 })
@@ -3003,7 +3270,11 @@ window.addEventListener('pageshow',e=>window.fixturePersisted=e.persisted);</scr
       const emptyShortcut = await sendOwnedBrowserAltShortcut(
         page,
         'S',
-        async () => (await page.locator('.panel .panel-status').isVisible().catch(() => false)),
+        async () =>
+          await page
+            .locator('.panel .panel-status')
+            .isVisible()
+            .catch(() => false),
       )
       expect(emptyShortcut.sent, emptyShortcut.reason).toBe(true)
       await expect(page.locator('.panel .panel-status')).toHaveText('请先选中要翻译的文字', { timeout: 10_000 })
@@ -3109,7 +3380,9 @@ window.addEventListener('pageshow',e=>window.fixturePersisted=e.persisted);</scr
       const selectAndRightClick = async (source: Locator, expected: string): Promise<void> => {
         await page.bringToFront()
         await source.scrollIntoViewIfNeeded()
-        await source.evaluate(() => new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))))
+        await source.evaluate(
+          () => new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))),
+        )
         const local = await source.evaluate((element) => {
           const range = element.ownerDocument.createRange()
           range.selectNodeContents(element)
@@ -3141,7 +3414,9 @@ window.addEventListener('pageshow',e=>window.fixturePersisted=e.persisted);</scr
       api.hold(A)
       await selectAndRightClick(page.locator('#manual-source'), A)
       await expect
-        .poll(() => api.calls.some((call) => call.kind === 'texts' && JSON.stringify(call.payload.texts) === JSON.stringify([A])))
+        .poll(() =>
+          api.calls.some((call) => call.kind === 'texts' && JSON.stringify(call.payload.texts) === JSON.stringify([A])),
+        )
         .toBe(true)
       await page.locator('#manual-source').evaluate((alert) => alert.remove())
       await page.locator('#noise').evaluate((el, url) => {
@@ -3156,7 +3431,9 @@ window.addEventListener('pageshow',e=>window.fixturePersisted=e.persisted);</scr
       const topMultiline = 'First fixture line.\nSecond fixture line.'
       await selectAndRightClick(page.locator('#top-multiline'), topMultiline)
       await expect(page.locator('.panel-target')).toHaveText('中文译文')
-      expect(api.calls.filter((call) => call.kind === 'texts').map((call) => call.payload.texts)).toContainEqual([topMultiline])
+      expect(api.calls.filter((call) => call.kind === 'texts').map((call) => call.payload.texts)).toContainEqual([
+        topMultiline,
+      ])
 
       await page.keyboard.press('Escape')
       await expect(page.locator('.panel')).toBeHidden()
@@ -3181,12 +3458,16 @@ window.addEventListener('pageshow',e=>window.fixturePersisted=e.persisted);</scr
       await page.locator('#source-frame').evaluate((el) => {
         ;(el as HTMLIFrameElement).src = 'https://manual-frame.fixture.test/b'
       })
-      await expect(page.frameLocator('#source-frame').locator('#frame-source')).toHaveText(/Pending frame fixture\.\s*Do not deliver a stale response\./)
+      await expect(page.frameLocator('#source-frame').locator('#frame-source')).toHaveText(
+        /Pending frame fixture\.\s*Do not deliver a stale response\./,
+      )
       const C = 'Pending frame fixture.\nDo not deliver a stale response.'
       api.hold(C)
       await selectAndRightClick(page.frameLocator('#source-frame').locator('#frame-source'), C)
       await expect
-        .poll(() => api.calls.some((call) => call.kind === 'texts' && JSON.stringify(call.payload.texts) === JSON.stringify([C])))
+        .poll(() =>
+          api.calls.some((call) => call.kind === 'texts' && JSON.stringify(call.payload.texts) === JSON.stringify([C])),
+        )
         .toBe(true)
       await page.locator('#source-frame').evaluate((el) => {
         ;(el as HTMLIFrameElement).src = 'https://manual-frame.fixture.test/replacement'
@@ -3224,12 +3505,14 @@ window.addEventListener('pageshow',e=>window.fixturePersisted=e.persisted);</scr
         options.evaluate(async (uiLanguage) => {
           const { chrome } = globalThis as unknown as { chrome: FixtureChrome }
           const stored = await chrome.storage.sync.get('settings')
-          await chrome.storage.sync.set({ settings: { ...(stored.settings as object ?? {}), uiLanguage } })
+          await chrome.storage.sync.set({ settings: { ...((stored.settings as object) ?? {}), uiLanguage } })
         }, language)
       await setLanguage('en')
       await expect(rows.nth(0)).toContainText('Translate page / show original')
       await expect(rows.nth(1)).toContainText('Translate selected text')
-      await expect(options.getByText('Used by model translation and the built-in site dictionaries', { exact: false })).toBeVisible()
+      await expect(
+        options.getByText('Used by model translation and the built-in site dictionaries', { exact: false }),
+      ).toBeVisible()
       await options.screenshot({ path: `${SCREENS}/options-shortcuts-en.png` })
       await setLanguage('zh-CN')
       await options.locator('[data-test="nav-github-title"]').click()
@@ -3237,7 +3520,9 @@ window.addEventListener('pageshow',e=>window.fixturePersisted=e.persisted);</scr
       await expect(hint).toBeVisible()
       await expect(hint).toHaveText('仅决定 GitHub 内置词典用简体还是繁体；其他网站和模型翻译跟随「翻译目标语言」。')
       await expect(options.getByText('GitHub 词典语言', { exact: true })).toBeVisible()
-      expect(await options.locator('[data-test="page-language"]').getAttribute('aria-describedby')).toBe('page-language-hint')
+      expect(await options.locator('[data-test="page-language"]').getAttribute('aria-describedby')).toBe(
+        'page-language-hint',
+      )
       const popup = await context.newPage()
       await popup.goto(`chrome-extension://${extensionId}/popup.html`)
       await expect(popup.locator('[data-test="settings"]')).toBeVisible()
@@ -3278,17 +3563,28 @@ window.addEventListener('pageshow',e=>window.fixturePersisted=e.persisted);</scr
         const { w, h } = await cssViewport(page)
         // 半收起入口保持可点击；悬停展开后才检查整个入口在视口内。
         const initial = await cssRect(entry)
-        await page.mouse.move(Math.min(w - 5, Math.max(5, initial.x + initial.width / 2)), initial.y + initial.height / 2)
-        await expect.poll(async () => inside(await cssRect(entry), w, h), { timeout: 5_000, message: `${label} 入口在视口内` }).toBe(true)
+        await page.mouse.move(
+          Math.min(w - 5, Math.max(5, initial.x + initial.width / 2)),
+          initial.y + initial.height / 2,
+        )
+        await expect
+          .poll(async () => inside(await cssRect(entry), w, h), { timeout: 5_000, message: `${label} 入口在视口内` })
+          .toBe(true)
         await entry.click()
         await expect(menu).toBeVisible({ timeout: 10_000 })
-        await expect.poll(async () => inside(await cssRect(menu), w, h), { timeout: 5_000, message: `${label} 菜单在视口内` }).toBe(true)
+        await expect
+          .poll(async () => inside(await cssRect(menu), w, h), { timeout: 5_000, message: `${label} 菜单在视口内` })
+          .toBe(true)
         const mb = await cssRect(menu)
         expect(mb.width, label).toBeLessThanOrEqual(w - 24 + 0.5)
         expect(await menu.evaluate((el) => el.scrollWidth <= el.clientWidth + 1), label).toBe(true)
         // 菜单压住入口时入口让位；空间够时保持可见
         const entryBox = await cssRect(entry)
-        const overlaps = mb.x < entryBox.x + entryBox.width && mb.x + mb.width > entryBox.x && mb.y < entryBox.y + entryBox.height && mb.y + mb.height > entryBox.y
+        const overlaps =
+          mb.x < entryBox.x + entryBox.width &&
+          mb.x + mb.width > entryBox.x &&
+          mb.y < entryBox.y + entryBox.height &&
+          mb.y + mb.height > entryBox.y
         expect(await entry.evaluate((el) => el.classList.contains('is-covered')), label).toBe(overlaps)
       }
       await check('400x700')
@@ -3297,7 +3593,9 @@ window.addEventListener('pageshow',e=>window.fixturePersisted=e.persisted);</scr
       await expect(menu).toBeHidden()
       const tabId = await tabIdOf(context, page)
       await context.serviceWorkers()[0]!.evaluate(async (id) => {
-        const { chrome } = globalThis as unknown as { chrome: { tabs: { setZoom(id: number, zoom: number): Promise<void> } } }
+        const { chrome } = globalThis as unknown as {
+          chrome: { tabs: { setZoom(id: number, zoom: number): Promise<void> } }
+        }
         await chrome.tabs.setZoom(id, 2)
       }, tabId)
       await expect.poll(() => page.evaluate(() => innerWidth), { timeout: 10_000 }).toBe(200)
@@ -3325,13 +3623,14 @@ window.addEventListener('pageshow',e=>window.fixturePersisted=e.persisted);</scr
         )
         .toBe(true)
       await settingsBtn.press('Enter')
-      await expect.poll(() => context.pages().filter((p) => p.url().includes('options.html')).length, { timeout: 10_000 }).toBe(1)
+      await expect
+        .poll(() => context.pages().filter((p) => p.url().includes('options.html')).length, { timeout: 10_000 })
+        .toBe(1)
       await expect(page.locator('.floating-error')).toBeHidden()
     } finally {
       await closePersistentContext(context)
     }
   })
-
 
   test('本地词表站点：六个新增站点不调用模型，热切语言和禁用后恢复', async () => {
     const { context, extensionId } = await launch()
@@ -3362,10 +3661,12 @@ window.addEventListener('pageshow',e=>window.fixturePersisted=e.persisted);</scr
       )
       const options = await context.newPage()
       await options.goto(`chrome-extension://${extensionId}/options.html`)
-      expect(await options.evaluate(async () => {
-        const { chrome } = globalThis as unknown as { chrome: FixtureChrome }
-        return chrome.runtime.sendMessage({ type: 'wt:get-config' })
-      })).toMatchObject({
+      expect(
+        await options.evaluate(async () => {
+          const { chrome } = globalThis as unknown as { chrome: FixtureChrome }
+          return chrome.runtime.sendMessage({ type: 'wt:get-config' })
+        }),
+      ).toMatchObject({
         ok: true,
         config: { baseUrl: '', model: '', targetLanguage: 'zh-CN', autoOrigins: [] },
       })
@@ -3373,7 +3674,9 @@ window.addEventListener('pageshow',e=>window.fixturePersisted=e.persisted);</scr
       await waitForSiteScriptRegistration(options, { requiredMatches })
       const matches = await options.evaluate(async () => {
         const { chrome } = globalThis as unknown as {
-          chrome: { scripting: { getRegisteredContentScripts(filter: { ids: string[] }): Promise<{ matches?: string[] }[]> } }
+          chrome: {
+            scripting: { getRegisteredContentScripts(filter: { ids: string[] }): Promise<{ matches?: string[] }[]> }
+          }
         }
         const scripts = await chrome.scripting.getRegisteredContentScripts({ ids: ['wt-sites'] })
         return scripts.flatMap((s) => s.matches ?? [])
@@ -3382,22 +3685,41 @@ window.addEventListener('pageshow',e=>window.fixturePersisted=e.persisted);</scr
         expect(matches).toContain(pattern)
       }
       for (const excluded of [
-        'gitlab.com', 'pypi.org', 'dash.cloudflare.com', 'notion.so', 'notion.site',
-        'atlassian.net', 'slack.com', 'chatgpt.com', 'chat.openai.com', 'perplexity.ai',
-        'x.com', 'twitter.com', 'reddit.com', 'linkedin.com', 'threads.net',
-        'threads.com', 'discord.com', 'gemini.google.com',
+        'gitlab.com',
+        'pypi.org',
+        'dash.cloudflare.com',
+        'notion.so',
+        'notion.site',
+        'atlassian.net',
+        'slack.com',
+        'chatgpt.com',
+        'chat.openai.com',
+        'perplexity.ai',
+        'x.com',
+        'twitter.com',
+        'reddit.com',
+        'linkedin.com',
+        'threads.net',
+        'threads.com',
+        'discord.com',
+        'gemini.google.com',
         'stackoverflow.com',
-        'netlify.app', 'onrender.com', 'railway.app', 'bolt.host', 'lovable.app',
+        'netlify.app',
+        'onrender.com',
+        'railway.app',
+        'bolt.host',
+        'lovable.app',
       ]) {
         expect(matches.some((m) => m.includes(excluded))).toBe(false)
       }
       expect(matches).not.toContain('http://*/*')
       expect(matches).not.toContain('https://*/*')
       expect(matches).not.toContain('<all_urls>')
-      const setConfig = (patch: Record<string, unknown>) => options.evaluate(async (p) => {
-        const { chrome } = globalThis as unknown as { chrome: FixtureChrome }
-        return chrome.runtime.sendMessage({ type: 'wt:save-config', patch: p })
-      }, patch)
+      const setConfig = (patch: Record<string, unknown>) =>
+        options.evaluate(async (p) => {
+          const { chrome } = globalThis as unknown as { chrome: FixtureChrome }
+          return chrome.runtime.sendMessage({ type: 'wt:save-config', patch: p })
+        }, patch)
       const pages = new Map<string, Page>()
       for (const site of SITES) {
         const page = await context.newPage()
@@ -3455,16 +3777,20 @@ window.addEventListener('pageshow',e=>window.fixturePersisted=e.persisted);</scr
   test('自定义 hostname 词典：真实授权保存后本地翻译，删除后原位恢复', async () => {
     const { context, extensionId } = await launch()
     try {
-      await context.route('https://dictionary.fixture.test/**', (route) => route.fulfill({
-        contentType: 'text/html; charset=utf-8',
-        body: '<!doctype html><html><body><nav><button id="custom-settings">Settings</button></nav><code>Settings</code></body></html>',
-      }))
+      await context.route('https://dictionary.fixture.test/**', (route) =>
+        route.fulfill({
+          contentType: 'text/html; charset=utf-8',
+          body: '<!doctype html><html><body><nav><button id="custom-settings">Settings</button></nav><code>Settings</code></body></html>',
+        }),
+      )
       const options = await context.newPage()
       await options.goto(`chrome-extension://${extensionId}/options.html`)
-      expect(await options.evaluate(async () => {
-        const { chrome } = globalThis as unknown as { chrome: FixtureChrome }
-        return chrome.runtime.sendMessage({ type: 'wt:get-config' })
-      })).toMatchObject({ ok: true, config: { baseUrl: '', model: '', targetLanguage: 'zh-CN' } })
+      expect(
+        await options.evaluate(async () => {
+          const { chrome } = globalThis as unknown as { chrome: FixtureChrome }
+          return chrome.runtime.sendMessage({ type: 'wt:get-config' })
+        }),
+      ).toMatchObject({ ok: true, config: { baseUrl: '', model: '', targetLanguage: 'zh-CN' } })
       await showOptionsSection(options, 'sites')
       await options.locator('[data-test="wt-dict-new"]').click()
       await options.locator('[data-test="wt-dict-name"]').fill('Synthetic custom')
@@ -3475,20 +3801,25 @@ window.addEventListener('pageshow',e=>window.fixturePersisted=e.persisted);</scr
       await expect(options.locator('[data-test="wt-dict-form"]')).toBeHidden()
       const row = options.locator('[data-test^="wt-custom-dict-"]', { hasText: 'Synthetic custom' })
       await expect(row).toBeVisible()
-      const savedDictionaries = () => options.evaluate(async () => {
-        const { chrome } = globalThis as unknown as { chrome: FixtureChrome }
-        return (await chrome.storage.local.get('customDictionaries')).customDictionaries
-      })
-      await expect.poll(savedDictionaries).toEqual([expect.objectContaining({
-        label: 'Synthetic custom',
-        hosts: ['dictionary.fixture.test'],
-        entries: { Settings: '自定义设置' },
-        enabled: true,
-      })])
-      expect(await options.evaluate(async () => {
-        const { chrome } = globalThis as unknown as { chrome: FixtureChrome }
-        return chrome.permissions.contains({ origins: ['https://*.dictionary.fixture.test/*'] })
-      })).toBe(true)
+      const savedDictionaries = () =>
+        options.evaluate(async () => {
+          const { chrome } = globalThis as unknown as { chrome: FixtureChrome }
+          return (await chrome.storage.local.get('customDictionaries')).customDictionaries
+        })
+      await expect.poll(savedDictionaries).toEqual([
+        expect.objectContaining({
+          label: 'Synthetic custom',
+          hosts: ['dictionary.fixture.test'],
+          entries: { Settings: '自定义设置' },
+          enabled: true,
+        }),
+      ])
+      expect(
+        await options.evaluate(async () => {
+          const { chrome } = globalThis as unknown as { chrome: FixtureChrome }
+          return chrome.permissions.contains({ origins: ['https://*.dictionary.fixture.test/*'] })
+        }),
+      ).toBe(true)
       const page = await context.newPage()
       await page.goto('https://dictionary.fixture.test/')
       await expect(page.locator('#custom-settings')).toHaveText('自定义设置', { timeout: 15_000 })
@@ -3510,25 +3841,30 @@ window.addEventListener('pageshow',e=>window.fixturePersisted=e.persisted);</scr
     const { context, extensionId } = await launch()
     const template = 'Unique lead <1>movable fragment</1> unique tail.'
     const nextTemplate = 'Unique lead <1></1> unique tail.'
-    const callsFor = (text: string): MockCall[] => api.calls.filter((call) =>
-      call.kind === 'texts' && (call.payload.texts as string[]).includes(text))
+    const callsFor = (text: string): MockCall[] =>
+      api.calls.filter((call) => call.kind === 'texts' && (call.payload.texts as string[]).includes(text))
     let originalReleased = false
     try {
-      await context.route('https://app.devin.ai/**', (route) => route.fulfill({
-        contentType: 'text/html; charset=utf-8',
-        body: '<!doctype html><html><body><p id="inline-target">Unique lead <span id="moving">movable fragment</span> unique tail.</p></body></html>',
-      }))
+      await context.route('https://app.devin.ai/**', (route) =>
+        route.fulfill({
+          contentType: 'text/html; charset=utf-8',
+          body: '<!doctype html><html><body><p id="inline-target">Unique lead <span id="moving">movable fragment</span> unique tail.</p></body></html>',
+        }),
+      )
       const options = await saveAndConnect(context, extensionId)
       await enableSelection(options)
-      expect(await options.evaluate(async () => {
-        const { chrome } = globalThis as unknown as { chrome: FixtureChrome }
-        return chrome.runtime.sendMessage({ type: 'wt:set-site-auto', origin: 'https://app.devin.ai', enabled: true })
-      })).toMatchObject({ ok: true })
+      expect(
+        await options.evaluate(async () => {
+          const { chrome } = globalThis as unknown as { chrome: FixtureChrome }
+          return chrome.runtime.sendMessage({ type: 'wt:set-site-auto', origin: 'https://app.devin.ai', enabled: true })
+        }),
+      ).toMatchObject({ ok: true })
       const page = await context.newPage()
       api.hold(template)
       await page.goto('https://app.devin.ai/page')
-      await expect.poll(() => callsFor(template).some((call) => call.respondedAt === undefined),
-        { timeout: 15_000 }).toBe(true)
+      await expect
+        .poll(() => callsFor(template).some((call) => call.respondedAt === undefined), { timeout: 15_000 })
+        .toBe(true)
       const inFlight = callsFor(template)[0]!
       // 新快照的合法结果也先挂起，避免它覆盖旧回包造成的错误写入。
       api.hold(nextTemplate)
@@ -3544,8 +3880,9 @@ window.addEventListener('pageshow',e=>window.fixturePersisted=e.persisted);</scr
       api.release(template)
       originalReleased = true
       await expect.poll(() => inFlight.respondedAt, { timeout: 15_000 }).toBeDefined()
-      await expect.poll(() => callsFor(nextTemplate).some((call) => call.respondedAt === undefined),
-        { timeout: 15_000 }).toBe(true)
+      await expect
+        .poll(() => callsFor(nextTemplate).some((call) => call.respondedAt === undefined), { timeout: 15_000 })
+        .toBe(true)
       // 此时只允许旧回包完成，新快照仍在途；不要求释放新快照后安全片段永远无中文。
       await expect(page.locator('#protected')).toHaveText('movable fragment')
       await expect(page.locator('#moving')).toHaveText('')
@@ -3564,27 +3901,35 @@ window.addEventListener('pageshow',e=>window.fixturePersisted=e.persisted);</scr
   test('shadow 恢复：restore → start → shadow 新增 p 重新翻译', async () => {
     const { context, extensionId } = await launch()
     try {
-      await context.route('https://app.devin.ai/**', (route) => route.fulfill({ contentType: 'text/html', body: PAGE_HTML }))
+      await context.route('https://app.devin.ai/**', (route) =>
+        route.fulfill({ contentType: 'text/html', body: PAGE_HTML }),
+      )
       const options = await saveAndConnect(context, extensionId)
       await enableSelection(options)
-      expect(await options.evaluate(async () => {
-        const { chrome } = globalThis as unknown as { chrome: FixtureChrome }
-        return chrome.runtime.sendMessage({ type: 'wt:set-site-auto', origin: 'https://app.devin.ai', enabled: true })
-      })).toMatchObject({ ok: true })
+      expect(
+        await options.evaluate(async () => {
+          const { chrome } = globalThis as unknown as { chrome: FixtureChrome }
+          return chrome.runtime.sendMessage({ type: 'wt:set-site-auto', origin: 'https://app.devin.ai', enabled: true })
+        }),
+      ).toMatchObject({ ok: true })
       const page = await context.newPage()
       await page.goto('https://app.devin.ai/page')
-      const shadowText = () => page.evaluate(() =>
-        document.getElementById('shadow-host')?.shadowRoot?.querySelector('#shadow-p')?.textContent)
+      const shadowText = () =>
+        page.evaluate(() => document.getElementById('shadow-host')?.shadowRoot?.querySelector('#shadow-p')?.textContent)
       await expect.poll(shadowText, { timeout: 15_000 }).toBe('中文译文')
       // 恢复 → 原文还原
       await options.evaluate(async () => {
-        const { chrome } = globalThis as unknown as { chrome: { storage: { sync: { set(i: Record<string, unknown>): Promise<void> } } } }
+        const { chrome } = globalThis as unknown as {
+          chrome: { storage: { sync: { set(i: Record<string, unknown>): Promise<void> } } }
+        }
         await chrome.storage.sync.set({ settings: { enabled: false } })
       })
       await expect.poll(shadowText, { timeout: 15_000 }).toBe('Shadow DOM paragraph to translate.')
       // 重启 → 重新翻译
       await options.evaluate(async () => {
-        const { chrome } = globalThis as unknown as { chrome: { storage: { sync: { set(i: Record<string, unknown>): Promise<void> } } } }
+        const { chrome } = globalThis as unknown as {
+          chrome: { storage: { sync: { set(i: Record<string, unknown>): Promise<void> } } }
+        }
         await chrome.storage.sync.set({ settings: { enabled: true } })
       })
       await expect.poll(shadowText, { timeout: 15_000 }).toBe('中文译文')
@@ -3596,12 +3941,28 @@ window.addEventListener('pageshow',e=>window.fixturePersisted=e.persisted);</scr
         p.textContent = 'Newly added shadow paragraph.'
         document.getElementById('shadow-host')!.shadowRoot!.appendChild(p)
       })
-      await expect.poll(() =>
-        api.calls.slice(callsBefore).some((c) => ((c.payload.texts as string[] | undefined) ?? []).some((t) => t.includes('Newly added shadow paragraph'))),
-        { timeout: 15_000 }).toBe(true)
-      await expect.poll(() => page.evaluate(() =>
-        document.getElementById('shadow-host')?.shadowRoot?.querySelector('#shadow-p2')?.textContent),
-        { timeout: 15_000 }).toBe('中文译文')
+      await expect
+        .poll(
+          () =>
+            api.calls
+              .slice(callsBefore)
+              .some((c) =>
+                ((c.payload.texts as string[] | undefined) ?? []).some((t) =>
+                  t.includes('Newly added shadow paragraph'),
+                ),
+              ),
+          { timeout: 15_000 },
+        )
+        .toBe(true)
+      await expect
+        .poll(
+          () =>
+            page.evaluate(
+              () => document.getElementById('shadow-host')?.shadowRoot?.querySelector('#shadow-p2')?.textContent,
+            ),
+          { timeout: 15_000 },
+        )
+        .toBe('中文译文')
     } finally {
       await closePersistentContext(context)
     }
@@ -3610,17 +3971,21 @@ window.addEventListener('pageshow',e=>window.fixturePersisted=e.persisted);</scr
   test('open shadow DOM 内段落被扫描并原处替换', async () => {
     const { context, extensionId } = await launch()
     try {
-      await context.route('https://app.devin.ai/**', (route) => route.fulfill({ contentType: 'text/html', body: PAGE_HTML }))
+      await context.route('https://app.devin.ai/**', (route) =>
+        route.fulfill({ contentType: 'text/html', body: PAGE_HTML }),
+      )
       const options = await saveAndConnect(context, extensionId)
       await enableSelection(options)
-      expect(await options.evaluate(async () => {
-        const { chrome } = globalThis as unknown as { chrome: FixtureChrome }
-        return chrome.runtime.sendMessage({ type: 'wt:set-site-auto', origin: 'https://app.devin.ai', enabled: true })
-      })).toMatchObject({ ok: true })
+      expect(
+        await options.evaluate(async () => {
+          const { chrome } = globalThis as unknown as { chrome: FixtureChrome }
+          return chrome.runtime.sendMessage({ type: 'wt:set-site-auto', origin: 'https://app.devin.ai', enabled: true })
+        }),
+      ).toMatchObject({ ok: true })
       const page = await context.newPage()
       await page.goto('https://app.devin.ai/page')
-      const shadowText = () => page.evaluate(() =>
-        document.getElementById('shadow-host')?.shadowRoot?.querySelector('#shadow-p')?.textContent)
+      const shadowText = () =>
+        page.evaluate(() => document.getElementById('shadow-host')?.shadowRoot?.querySelector('#shadow-p')?.textContent)
       await expect.poll(shadowText, { timeout: 15_000 }).toBe('中文译文')
       expect(api.calls.flatMap((call) => call.payload.texts ?? [])).toContain('Shadow DOM paragraph to translate.')
     } finally {
@@ -3721,8 +4086,7 @@ window.addEventListener('pageshow',e=>window.fixturePersisted=e.persisted);</scr
         const storedConfig = await options.evaluate(async () => {
           const { chrome } = globalThis as unknown as { chrome: FixtureChrome }
           return (await chrome.storage.local.get('translationConfig')).translationConfig as
-            | Record<string, unknown>
-            | undefined
+            Record<string, unknown> | undefined
         })
         expect(storedConfig).toMatchObject({
           apiType: entry.apiType,
@@ -3742,9 +4106,7 @@ window.addEventListener('pageshow',e=>window.fixturePersisted=e.persisted);</scr
         await expect(options.locator('[data-test="wt-temperature"]')).toHaveValue('0')
         expect(JSON.parse(await options.locator('[data-test="wt-request-params"]').inputValue())).toEqual(entry.params)
         await expect(options.locator('[data-test="wt-custom-headers"]')).toHaveValue('')
-        await expect(
-          options.getByText(/已保存请求头|Headers are saved/),
-        ).toBeVisible()
+        await expect(options.getByText(/已保存请求头|Headers are saved/)).toBeVisible()
 
         await enableSelection(options)
         await waitForRegistration(context, 'http://*/*')
@@ -3785,8 +4147,7 @@ window.addEventListener('pageshow',e=>window.fixturePersisted=e.persisted);</scr
         const clearedConfig = await options.evaluate(async () => {
           const { chrome } = globalThis as unknown as { chrome: FixtureChrome }
           return (await chrome.storage.local.get('translationConfig')).translationConfig as
-            | { customHeadersRevision?: string }
-            | undefined
+            { customHeadersRevision?: string } | undefined
         })
         expect(clearedConfig?.customHeadersRevision).toBe('')
       } finally {
@@ -3900,7 +4261,8 @@ window.addEventListener('pageshow',e=>window.fixturePersisted=e.persisted);</scr
             scrollBy({ top: textarea.getBoundingClientRect().top - (innerHeight - 32), behavior: 'instant' })
           })
           const clipped = await field.evaluate((el) => ({
-            bottom: el.getBoundingClientRect().bottom, height: innerHeight,
+            bottom: el.getBoundingClientRect().bottom,
+            height: innerHeight,
           }))
           expect(clipped.bottom).toBeGreaterThan(clipped.height)
           await options.keyboard.press('Tab')
@@ -3916,7 +4278,9 @@ window.addEventListener('pageshow',e=>window.fixturePersisted=e.persisted);</scr
         const cdp = await context.newCDPSession(options)
         try {
           const image = await cdp.send('Page.captureScreenshot', {
-            format: 'png', captureBeyondViewport: false, fromSurface: true,
+            format: 'png',
+            captureBeyondViewport: false,
+            fromSurface: true,
           })
           await writeFile(testInfo.outputPath(`wt-advanced-${style}-zoom-200.png`), Buffer.from(image.data, 'base64'))
         } finally {
@@ -4038,9 +4402,20 @@ window.addEventListener('pageshow',e=>window.fixturePersisted=e.persisted);</scr
         await expect(options.locator(`[data-test="wt-dict-group-${category}"]`)).toBeVisible()
       }
       const expectedSites = BUILTIN_DICTIONARY_META.map((meta) => meta.id).sort()
-      await expect.poll(() => options.locator('.wt-builtin-card').evaluateAll(cards =>
-        cards.map(card => card.querySelector('[data-test]')?.getAttribute('data-test')?.replace(/^wt-dict-/, '')).sort(),
-      )).toEqual(expectedSites)
+      await expect
+        .poll(() =>
+          options.locator('.wt-builtin-card').evaluateAll((cards) =>
+            cards
+              .map((card) =>
+                card
+                  .querySelector('[data-test]')
+                  ?.getAttribute('data-test')
+                  ?.replace(/^wt-dict-/, ''),
+              )
+              .sort(),
+          ),
+        )
+        .toEqual(expectedSites)
       for (const retiredId of ['jira', 'linkedin', 'threads']) {
         await expect(options.locator(`[data-test="wt-dict-${retiredId}"]`)).toHaveCount(0)
       }
@@ -4072,13 +4447,14 @@ window.addEventListener('pageshow',e=>window.fixturePersisted=e.persisted);</scr
       await openrouterSwitch.press('Space')
       await expect(openrouterSwitch).toHaveAttribute('aria-checked', 'false')
       await expect(openrouterSwitch).toBeEnabled()
-      const getDisabled = () => options.evaluate(async () => {
-        const { chrome } = globalThis as unknown as { chrome: FixtureChrome }
-        const reply = await chrome.runtime.sendMessage({ type: 'wt:get-config' }) as {
-          config?: { disabledDictionaries?: string[] }
-        }
-        return reply.config?.disabledDictionaries ?? []
-      })
+      const getDisabled = () =>
+        options.evaluate(async () => {
+          const { chrome } = globalThis as unknown as { chrome: FixtureChrome }
+          const reply = (await chrome.runtime.sendMessage({ type: 'wt:get-config' })) as {
+            config?: { disabledDictionaries?: string[] }
+          }
+          return reply.config?.disabledDictionaries ?? []
+        })
       expect(await getDisabled()).toContain('openrouter')
       await openrouterSwitch.focus()
       await openrouterSwitch.press('Space')
@@ -4135,11 +4511,7 @@ window.addEventListener('pageshow',e=>window.fixturePersisted=e.persisted);</scr
 
       const options = await saveAndConnect(context, extensionId)
       api.setTextTranslator((t) =>
-        t === '请检查这段代码'
-          ? 'Please review this code.'
-          : t === '你好\n世界'
-            ? 'Hello\nworld'
-            : `English: ${t}`,
+        t === '请检查这段代码' ? 'Please review this code.' : t === '你好\n世界' ? 'Hello\nworld' : `English: ${t}`,
       )
 
       const page = await context.newPage()
@@ -4184,7 +4556,9 @@ window.addEventListener('pageshow',e=>window.fixturePersisted=e.persisted);</scr
       await waitForSiteScriptRegistration(options, { url: targetUrl })
       await waitForSiteContentReady(options, page, { supported: true })
       expect(navigations).toBe(1)
-      expect(await page.evaluate(() => (window as unknown as { __aliveMarker?: string }).__aliveMarker)).toBe('stay-on-page')
+      expect(await page.evaluate(() => (window as unknown as { __aliveMarker?: string }).__aliveMarker)).toBe(
+        'stay-on-page',
+      )
 
       await page.bringToFront()
       const callsBeforeDraft = api.calls.length
@@ -4360,22 +4734,29 @@ window.addEventListener('pageshow',e=>window.fixturePersisted=e.persisted);</scr
       await waitForSiteContentReady(options, page, { supported: true })
       const editor = page.locator('#discord-editor')
       await expect(editor).toHaveAttribute('data-slate-editor', 'true')
-      const readDraft = (): Promise<string> => page.evaluate(() => {
-        const root = document.querySelector('[data-slate-editor="true"]')
-        if (!(root instanceof HTMLElement)) return ''
-        const readNode = (node: Node): string => {
-          if (node instanceof Element && (node.hasAttribute('data-slate-zero-width') || node.hasAttribute('data-slate-placeholder'))) return ''
-          if (node instanceof Text) return node.data
-          if (node instanceof Element && node.tagName === 'BR') return '\n'
-          let text = ''
-          for (const child of node.childNodes) text += readNode(child)
-          return text
-        }
-        const blocks = [...root.children].filter((child) => child.getAttribute('data-slate-node') === 'element')
-        return blocks.length === 0 ? readNode(root) : blocks.map((block) => readNode(block)).join('\n')
-      })
-      const readModel = (): Promise<string> => page.evaluate(() => (window as unknown as { __discordModelText?: string }).__discordModelText ?? '')
-      const readSent = (): Promise<string[]> => page.evaluate(() => (window as unknown as { __sentDrafts?: string[] }).__sentDrafts ?? [])
+      const readDraft = (): Promise<string> =>
+        page.evaluate(() => {
+          const root = document.querySelector('[data-slate-editor="true"]')
+          if (!(root instanceof HTMLElement)) return ''
+          const readNode = (node: Node): string => {
+            if (
+              node instanceof Element &&
+              (node.hasAttribute('data-slate-zero-width') || node.hasAttribute('data-slate-placeholder'))
+            )
+              return ''
+            if (node instanceof Text) return node.data
+            if (node instanceof Element && node.tagName === 'BR') return '\n'
+            let text = ''
+            for (const child of node.childNodes) text += readNode(child)
+            return text
+          }
+          const blocks = [...root.children].filter((child) => child.getAttribute('data-slate-node') === 'element')
+          return blocks.length === 0 ? readNode(root) : blocks.map((block) => readNode(block)).join('\n')
+        })
+      const readModel = (): Promise<string> =>
+        page.evaluate(() => (window as unknown as { __discordModelText?: string }).__discordModelText ?? '')
+      const readSent = (): Promise<string[]> =>
+        page.evaluate(() => (window as unknown as { __sentDrafts?: string[] }).__sentDrafts ?? [])
 
       const callsBeforeDraft = api.calls.length
       await editor.click()
@@ -4383,8 +4764,8 @@ window.addEventListener('pageshow',e=>window.fixturePersisted=e.persisted);</scr
       const popover = page.locator('[data-wt-root] .popover')
       const status = popover.locator('[role="status"]')
       await expect.poll(readModel).toBe('water water water water water water')
-        await inspectClosedShadowPage(page)
-        await expect(status).toHaveText(zhCN.wtInputRestoreHint)
+      await inspectClosedShadowPage(page)
+      await expect(status).toHaveText(zhCN.wtInputRestoreHint)
       expect(await readDraft()).toBe('water water water water water water')
       expect(await readModel()).toBe('water water water water water water')
       const draftCalls = api.calls.slice(callsBeforeDraft).filter((call) => call.kind === 'texts')
@@ -4396,8 +4777,20 @@ window.addEventListener('pageshow',e=>window.fixturePersisted=e.persisted);</scr
       await page.evaluate(() => {
         const target = window as unknown as { __uiEvents?: string[] }
         target.__uiEvents = []
-        document.addEventListener('keydown', (event) => { target.__uiEvents?.push(`keydown:${event.key}`) }, true)
-        document.addEventListener('submit', () => { target.__uiEvents?.push('submit') }, true)
+        document.addEventListener(
+          'keydown',
+          (event) => {
+            target.__uiEvents?.push(`keydown:${event.key}`)
+          },
+          true,
+        )
+        document.addEventListener(
+          'submit',
+          () => {
+            target.__uiEvents?.push('submit')
+          },
+          true,
+        )
       })
       await expect.poll(readModel).toBe('water water water water water water')
       await expect.poll(readDraft).toBe('water water water water water water')
@@ -4439,8 +4832,8 @@ window.addEventListener('pageshow',e=>window.fixturePersisted=e.persisted);</scr
       await page.keyboard.press('Enter')
       await page.keyboard.type('第三行')
       await expect.poll(readModel).toBe('Line one\n\nLine three')
-        await inspectClosedShadowPage(page)
-        await expect(status).toHaveText(zhCN.wtInputRestoreHint)
+      await inspectClosedShadowPage(page)
+      await expect(status).toHaveText(zhCN.wtInputRestoreHint)
       const multilineCall = api.calls.findLast((call) => {
         const texts = call.payload.texts
         return call.kind === 'texts' && Array.isArray(texts) && texts[0] === '第一行\n\n第三行'
@@ -4456,9 +4849,13 @@ window.addEventListener('pageshow',e=>window.fixturePersisted=e.persisted);</scr
       await page.evaluate(() => {
         const state = window as unknown as { __compositionEndTrusted?: boolean }
         delete state.__compositionEndTrusted
-        document.addEventListener('compositionend', (event) => {
-          state.__compositionEndTrusted = event.isTrusted
-        }, { capture: true, once: true })
+        document.addEventListener(
+          'compositionend',
+          (event) => {
+            state.__compositionEndTrusted = event.isTrusted
+          },
+          { capture: true, once: true },
+        )
       })
       const callsBeforeIme = api.calls.length
       await editor.click()
@@ -4476,11 +4873,18 @@ window.addEventListener('pageshow',e=>window.fixturePersisted=e.persisted);</scr
       await expect.poll(readModel).toBe('提交的中文')
       await expect.poll(readDraft).toBe('提交的中文')
       let endTrusted: boolean | undefined
-      await expect.poll(async () => {
-        endTrusted = await page.evaluate(() => (window as unknown as { __compositionEndTrusted?: boolean }).__compositionEndTrusted)
-        return endTrusted
-      }).not.toBeUndefined()
-      await testInfo.attach('ime-end-trust', { body: JSON.stringify({ trusted: endTrusted, driver: 'CDP', nativeOsImeTested: false }), contentType: 'application/json' })
+      await expect
+        .poll(async () => {
+          endTrusted = await page.evaluate(
+            () => (window as unknown as { __compositionEndTrusted?: boolean }).__compositionEndTrusted,
+          )
+          return endTrusted
+        })
+        .not.toBeUndefined()
+      await testInfo.attach('ime-end-trust', {
+        body: JSON.stringify({ trusted: endTrusted, driver: 'CDP', nativeOsImeTested: false }),
+        contentType: 'application/json',
+      })
       if (endTrusted === true) {
         await expect.poll(readModel).toBe('Committed Chinese')
         await inspectClosedShadowPage(page)
@@ -4556,34 +4960,60 @@ window.addEventListener('pageshow',e=>window.fixturePersisted=e.persisted);</scr
         await waitForSiteContentReady(options, page, { supported: true })
         const editor = page.locator('#chat-editor')
         await expect(editor).toHaveClass(/ProseMirror/)
-        const readDraft = (): Promise<string> => page.evaluate(() => {
-          const root = document.getElementById('chat-editor')
-          if (!(root instanceof HTMLElement)) return ''
-          const ignored = (node: Element): boolean => node.classList.contains('ProseMirror-trailingBreak') ||
-            node.hasAttribute('data-slate-zero-width') || node.hasAttribute('data-slate-placeholder')
-          const readBlock = (block: HTMLElement): string => {
-            const meaningful = [...block.childNodes].filter((child) => !(child instanceof Element && ignored(child)) && !(child instanceof Text && child.data === ''))
-            if (meaningful.length === 1 && meaningful[0] instanceof HTMLBRElement &&
-              block.querySelector('.ProseMirror-trailingBreak') === null) return ''
-            let text = ''
-            for (const child of block.childNodes) {
-              if (child instanceof Element && ignored(child)) continue
-              if (child instanceof Text) text += child.data
-              else if (child instanceof HTMLBRElement) text += '\n'
-              else if (child instanceof HTMLElement) text += readBlock(child)
+        const readDraft = (): Promise<string> =>
+          page.evaluate(() => {
+            const root = document.getElementById('chat-editor')
+            if (!(root instanceof HTMLElement)) return ''
+            const ignored = (node: Element): boolean =>
+              node.classList.contains('ProseMirror-trailingBreak') ||
+              node.hasAttribute('data-slate-zero-width') ||
+              node.hasAttribute('data-slate-placeholder')
+            const readBlock = (block: HTMLElement): string => {
+              const meaningful = [...block.childNodes].filter(
+                (child) =>
+                  !(child instanceof Element && ignored(child)) && !(child instanceof Text && child.data === ''),
+              )
+              if (
+                meaningful.length === 1 &&
+                meaningful[0] instanceof HTMLBRElement &&
+                block.querySelector('.ProseMirror-trailingBreak') === null
+              )
+                return ''
+              let text = ''
+              for (const child of block.childNodes) {
+                if (child instanceof Element && ignored(child)) continue
+                if (child instanceof Text) text += child.data
+                else if (child instanceof HTMLBRElement) text += '\n'
+                else if (child instanceof HTMLElement) text += readBlock(child)
+              }
+              return text
             }
-            return text
-          }
-          const blocks = [...root.children].filter((child): child is HTMLElement => child instanceof HTMLElement && (child.tagName === 'P' || child.tagName === 'DIV'))
-          return blocks.length === 0 ? readBlock(root) : blocks.map((block) => readBlock(block)).join('\n')
-        })
-        const readModel = (): Promise<string> => page.evaluate(() => {
-          const root = document.getElementById('chat-editor') as (HTMLElement & { editor?: { state: { doc: { content: { size: number }; textBetween(from: number, to: number, blockSeparator: string, leafText: string): string } } } }) | null
-          const current = root?.editor
-          if (current === undefined) return ''
-          return current.state.doc.textBetween(0, current.state.doc.content.size, '\n', '\n')
-        })
-        const readSent = (): Promise<string[]> => page.evaluate(() => (window as unknown as { __sentDrafts?: string[] }).__sentDrafts ?? [])
+            const blocks = [...root.children].filter(
+              (child): child is HTMLElement =>
+                child instanceof HTMLElement && (child.tagName === 'P' || child.tagName === 'DIV'),
+            )
+            return blocks.length === 0 ? readBlock(root) : blocks.map((block) => readBlock(block)).join('\n')
+          })
+        const readModel = (): Promise<string> =>
+          page.evaluate(() => {
+            const root = document.getElementById('chat-editor') as
+              | (HTMLElement & {
+                  editor?: {
+                    state: {
+                      doc: {
+                        content: { size: number }
+                        textBetween(from: number, to: number, blockSeparator: string, leafText: string): string
+                      }
+                    }
+                  }
+                })
+              | null
+            const current = root?.editor
+            if (current === undefined) return ''
+            return current.state.doc.textBetween(0, current.state.doc.content.size, '\n', '\n')
+          })
+        const readSent = (): Promise<string[]> =>
+          page.evaluate(() => (window as unknown as { __sentDrafts?: string[] }).__sentDrafts ?? [])
 
         const callsBeforeDraft = api.calls.length
         await editor.click()
@@ -4604,8 +5034,20 @@ window.addEventListener('pageshow',e=>window.fixturePersisted=e.persisted);</scr
         await page.evaluate(() => {
           const target = window as unknown as { __uiEvents?: string[] }
           target.__uiEvents = []
-          document.addEventListener('keydown', (event) => { target.__uiEvents?.push(`keydown:${event.key}`) }, true)
-          document.addEventListener('submit', () => { target.__uiEvents?.push('submit') }, true)
+          document.addEventListener(
+            'keydown',
+            (event) => {
+              target.__uiEvents?.push(`keydown:${event.key}`)
+            },
+            true,
+          )
+          document.addEventListener(
+            'submit',
+            () => {
+              target.__uiEvents?.push('submit')
+            },
+            true,
+          )
         })
         await expect.poll(readModel).toBe('Please review this code.')
         await expect.poll(readDraft).toBe('Please review this code.')
@@ -4719,21 +5161,28 @@ window.addEventListener('pageshow',e=>window.fixturePersisted=e.persisted);</scr
           return `EN:${text}`
         })
         await enableRealtimeFeature(options, 'input')
-        expect(await options.evaluate(async () => {
-          const { chrome } = globalThis as unknown as { chrome: FixtureChrome }
-          return chrome.runtime.sendMessage({
-            type: 'wt:save-config',
-            patch: { inputTargetLanguage: 'en', targetLanguage: 'ja', floatingButtonEnabled: false },
-          })
-        })).toMatchObject({ ok: true, config: { inputTranslationEnabled: true, inputTargetLanguage: 'en', targetLanguage: 'ja' } })
+        expect(
+          await options.evaluate(async () => {
+            const { chrome } = globalThis as unknown as { chrome: FixtureChrome }
+            return chrome.runtime.sendMessage({
+              type: 'wt:save-config',
+              patch: { inputTargetLanguage: 'en', targetLanguage: 'ja', floatingButtonEnabled: false },
+            })
+          }),
+        ).toMatchObject({
+          ok: true,
+          config: { inputTranslationEnabled: true, inputTargetLanguage: 'en', targetLanguage: 'ja' },
+        })
         const page = await context.newPage()
         await page.goto(targetUrl)
         await waitForSiteScriptRegistration(options, { url: targetUrl })
         await waitForSiteContentReady(options, page, { supported: true })
         const editor = page.locator('#chat-editor')
         await expect(editor).toHaveAttribute('role', 'textbox')
-        const readModel = (): Promise<string> => page.evaluate(() => (window as unknown as { __chatModelText?: string }).__chatModelText ?? '')
-        const readDraft = (): Promise<string> => page.evaluate(() => (window as unknown as { __chatDraftState?: string }).__chatDraftState ?? '')
+        const readModel = (): Promise<string> =>
+          page.evaluate(() => (window as unknown as { __chatModelText?: string }).__chatModelText ?? '')
+        const readDraft = (): Promise<string> =>
+          page.evaluate(() => (window as unknown as { __chatDraftState?: string }).__chatDraftState ?? '')
         const clearDraft = async (): Promise<void> => {
           await editor.click()
           if (site.kind === 'rooster') {
@@ -4742,7 +5191,12 @@ window.addEventListener('pageshow',e=>window.fixturePersisted=e.persisted);</scr
               probe.__wtSelectionReady = false
               const onChange = (): void => {
                 const selection = getSelection()
-                if (selection !== null && !selection.isCollapsed && root.contains(selection.anchorNode) && root.contains(selection.focusNode)) {
+                if (
+                  selection !== null &&
+                  !selection.isCollapsed &&
+                  root.contains(selection.anchorNode) &&
+                  root.contains(selection.focusNode)
+                ) {
                   probe.__wtSelectionReady = true
                   document.removeEventListener('selectionchange', onChange)
                 }
@@ -4752,14 +5206,20 @@ window.addEventListener('pageshow',e=>window.fixturePersisted=e.persisted);</scr
           }
           await page.keyboard.press('Control+A')
           if (site.kind === 'rooster') {
-            await page.waitForFunction(() => (window as unknown as { __wtSelectionReady?: boolean }).__wtSelectionReady === true, undefined, { timeout: 2000 })
+            await page.waitForFunction(
+              () => (window as unknown as { __wtSelectionReady?: boolean }).__wtSelectionReady === true,
+              undefined,
+              { timeout: 2000 },
+            )
           }
           await page.keyboard.press('Backspace')
           await expect.poll(readModel).toBe('')
           await expect.poll(readDraft).toBe('')
         }
-        const readSent = (): Promise<string[]> => page.evaluate(() => (window as unknown as { __sentDrafts?: string[] }).__sentDrafts ?? [])
-        const readInjected = (): Promise<number> => page.evaluate(() => document.querySelectorAll('#chat-editor b, #chat-editor img, #chat-editor a').length)
+        const readSent = (): Promise<string[]> =>
+          page.evaluate(() => (window as unknown as { __sentDrafts?: string[] }).__sentDrafts ?? [])
+        const readInjected = (): Promise<number> =>
+          page.evaluate(() => document.querySelectorAll('#chat-editor b, #chat-editor img, #chat-editor a').length)
         await page.bringToFront()
         await editor.click()
         await expect(editor).toBeEditable()
@@ -4771,7 +5231,9 @@ window.addEventListener('pageshow',e=>window.fixturePersisted=e.persisted);</scr
         await expect(status).toHaveText(zhCN.wtInputRestoreHint)
         await expect.poll(readModel).toBe('Please review this code.')
         await expect.poll(readDraft).toBe('Please review this code.')
-        expect(JSON.stringify(api.calls.findLast((call) => call.kind === 'texts')?.requestBody)).not.toContain('CHAT_HISTORY_SENTINEL')
+        expect(JSON.stringify(api.calls.findLast((call) => call.kind === 'texts')?.requestBody)).not.toContain(
+          'CHAT_HISTORY_SENTINEL',
+        )
         await page.screenshot({ path: test.info().outputPath('managed-input-replaced.png') })
         await expect.poll(readModel).toBe('Please review this code.')
         await expect.poll(() => editor.innerText()).toBe('Please review this code.')
@@ -4875,23 +5337,26 @@ window.addEventListener('pageshow',e=>window.fixturePersisted=e.persisted);</scr
           api.setTextTranslator((text) => {
             if (text === '请检查这段代码') return 'このコードを確認してください。'
             if (text === '请保留换行') return '改行を保持してください。\n'
-            if (text.includes('第一行') && text.includes('第三行')) return text.replace('第一行', '一行目').replace('第三行', '三行目')
+            if (text.includes('第一行') && text.includes('第三行'))
+              return text.replace('第一行', '一行目').replace('第三行', '三行目')
             if (text === '<b>不是标签</b>') return '<b>タグではありません</b>'
             return `EN:${text}`
           })
           await enableRealtimeFeature(options, 'input')
-          expect(await options.evaluate(async (autoInteraction) => {
-            const { chrome } = globalThis as unknown as { chrome: FixtureChrome }
-            return chrome.runtime.sendMessage({
-              type: 'wt:save-config',
-              patch: {
-                inputTargetLanguage: 'ja',
-                targetLanguage: 'en',
-                floatingButtonEnabled: false,
-                autoInteractionEnabled: autoInteraction,
-              },
-            })
-          }, site.autoInteraction)).toMatchObject({ ok: true, config: { inputTranslationEnabled: true, inputTargetLanguage: 'ja' } })
+          expect(
+            await options.evaluate(async (autoInteraction) => {
+              const { chrome } = globalThis as unknown as { chrome: FixtureChrome }
+              return chrome.runtime.sendMessage({
+                type: 'wt:save-config',
+                patch: {
+                  inputTargetLanguage: 'ja',
+                  targetLanguage: 'en',
+                  floatingButtonEnabled: false,
+                  autoInteractionEnabled: autoInteraction,
+                },
+              })
+            }, site.autoInteraction),
+          ).toMatchObject({ ok: true, config: { inputTranslationEnabled: true, inputTargetLanguage: 'ja' } })
           const page = await context.newPage()
           await page.goto(site.pageUrl)
           await page.waitForLoadState('domcontentloaded')
@@ -4899,11 +5364,14 @@ window.addEventListener('pageshow',e=>window.fixturePersisted=e.persisted);</scr
           await waitForSiteContentReady(options, page, { supported: true })
           const editor = page.locator(site.editor)
           await expect(editor).toBeAttached()
-          const readDraft = (): Promise<string> => page.evaluate(() => (window as unknown as { __chatDraftState?: string }).__chatDraftState ?? '')
-          const readSent = (): Promise<string[]> => page.evaluate(() => (window as unknown as { __sentDrafts?: string[] }).__sentDrafts ?? [])
+          const readDraft = (): Promise<string> =>
+            page.evaluate(() => (window as unknown as { __chatDraftState?: string }).__chatDraftState ?? '')
+          const readSent = (): Promise<string[]> =>
+            page.evaluate(() => (window as unknown as { __sentDrafts?: string[] }).__sentDrafts ?? [])
           const readDom = async (): Promise<string> =>
             site.vue === true ? await editor.inputValue() : await editor.innerText()
-          const readTrusted = (): Promise<number> => page.evaluate(() => (window as unknown as { __trustedInputCount?: number }).__trustedInputCount ?? 0)
+          const readTrusted = (): Promise<number> =>
+            page.evaluate(() => (window as unknown as { __trustedInputCount?: number }).__trustedInputCount ?? 0)
           const clearDraft = async (): Promise<void> => {
             await editor.click()
             await page.keyboard.press('Control+A')
@@ -4943,7 +5411,10 @@ window.addEventListener('pageshow',e=>window.fixturePersisted=e.persisted);</scr
             const translated = multiline.replace('第一行', '一行目').replace('第三行', '三行目')
             await expect.poll(readDom).toBe(translated)
             await expect.poll(readDraft).toBe(translated)
-            expect(textCalls().findLast((call) => (call.payload.texts as string[] | undefined)?.[0] === multiline)?.payload.texts).toEqual([multiline])
+            expect(
+              textCalls().findLast((call) => (call.payload.texts as string[] | undefined)?.[0] === multiline)?.payload
+                .texts,
+            ).toEqual([multiline])
             await inspectClosedShadowPage(page)
             await popover.locator('button[data-action="restore"]').click()
             await expect.poll(readDom).toBe(multiline)
@@ -4955,10 +5426,15 @@ window.addEventListener('pageshow',e=>window.fixturePersisted=e.persisted);</scr
             await expect.poll(readDom).toBe('请保留换行')
             await expect.poll(readDraft).toBe('请保留换行')
             const trustedBeforeReject = await readTrusted()
-            await expect.poll(async () => {
-              await inspectClosedShadowPage(page)
-              return await popover.locator('[role="status"].is-error').textContent().catch(() => '')
-            }).toBe(zhCN.wtInputReplaceFailed)
+            await expect
+              .poll(async () => {
+                await inspectClosedShadowPage(page)
+                return await popover
+                  .locator('[role="status"].is-error')
+                  .textContent()
+                  .catch(() => '')
+              })
+              .toBe(zhCN.wtInputReplaceFailed)
             await inspectClosedShadowPage(page)
             await expect(popover.locator('button[data-action="copy"]')).toBeVisible()
             expect(await readDom()).toBe('请保留换行')
@@ -5021,15 +5497,12 @@ window.addEventListener('pageshow',e=>window.fixturePersisted=e.persisted);</scr
                   })
                   .catch(() => [])
                 const frame = frames.find(
-                  (item) =>
-                    typeof item.frameId === 'number' && item.frameId > 0 && item.result === expectedFrameUrl,
+                  (item) => typeof item.frameId === 'number' && item.frameId > 0 && item.result === expectedFrameUrl,
                 )
                 if (frame?.frameId === undefined) return { ok: false, reason: 'frame-not-found' }
                 const reply = (await chrome.tabs
                   .sendMessage(tab.id, { type: 'wt:status' }, { frameId: frame.frameId })
-                  .catch(() => undefined)) as
-                  | { ok?: boolean; status?: { supported?: boolean } }
-                  | undefined
+                  .catch(() => undefined)) as { ok?: boolean; status?: { supported?: boolean } } | undefined
                 if (!reply?.ok || reply.status === undefined) {
                   return { ok: false, reason: 'status-no-reply', frameId: frame.frameId }
                 }
@@ -5133,9 +5606,9 @@ window.addEventListener('pageshow',e=>window.fixturePersisted=e.persisted);</scr
               const { chrome } = globalThis as unknown as {
                 chrome: {
                   scripting: {
-                    getRegisteredContentScripts(filter?: { ids?: string[] }): Promise<
-                      Array<{ id: string; allFrames?: boolean; matches?: string[] }>
-                    >
+                    getRegisteredContentScripts(filter?: {
+                      ids?: string[]
+                    }): Promise<Array<{ id: string; allFrames?: boolean; matches?: string[] }>>
                   }
                 }
               }
@@ -5205,12 +5678,14 @@ window.addEventListener('pageshow',e=>window.fixturePersisted=e.persisted);</scr
         await expect.poll(readDraft).toBe(heldText)
 
         const heldCallsBefore = api.calls.length
-        await expect.poll(() =>
-          api.calls.slice(heldCallsBefore).some((call) => {
-            const texts = call.payload.texts
-            return call.kind === 'texts' && Array.isArray(texts) && texts[0] === heldText
-          }),
-        ).toBe(true)
+        await expect
+          .poll(() =>
+            api.calls.slice(heldCallsBefore).some((call) => {
+              const texts = call.payload.texts
+              return call.kind === 'texts' && Array.isArray(texts) && texts[0] === heldText
+            }),
+          )
+          .toBe(true)
 
         expect(
           await options.evaluate(async () => {
@@ -5322,14 +5797,18 @@ window.addEventListener('pageshow',e=>window.fixturePersisted=e.persisted);</scr
       })
       expect(reply).not.toMatchObject({ config: { videoSubtitlesEnabled: true } })
       const targetUrl = 'https://www.youtube.com/watch?v=removed-fixture'
-      await context.route(targetUrl, route => route.fulfill({ contentType: 'text/html', body:
-        '<html><body><p id="article">Normal paragraph for translation.</p><div class="ytp-caption-window-container"><span class="ytp-caption-segment">SUBTITLE_SENTINEL</span></div><video></video></body></html>' }))
+      await context.route(targetUrl, (route) =>
+        route.fulfill({
+          contentType: 'text/html',
+          body: '<html><body><p id="article">Normal paragraph for translation.</p><div class="ytp-caption-window-container"><span class="ytp-caption-segment">SUBTITLE_SENTINEL</span></div><video></video></body></html>',
+        }),
+      )
       const page = await context.newPage()
       await page.goto(targetUrl)
       await waitForSiteContentReady(options, page, { supported: true })
       const before = api.calls.length
       await page.waitForTimeout(1200)
-      expect(api.calls.slice(before).filter(call => call.kind === 'texts')).toEqual([])
+      expect(api.calls.slice(before).filter((call) => call.kind === 'texts')).toEqual([])
       const translated = await options.evaluate(async (url) => {
         const { chrome } = globalThis as unknown as { chrome: FixtureChrome }
         const [tab] = await chrome.tabs.query({ url })
@@ -5337,12 +5816,14 @@ window.addEventListener('pageshow',e=>window.fixturePersisted=e.persisted);</scr
         return chrome.runtime.sendMessage({ type: 'wt:translate-page', tabId: tab.id, url })
       }, targetUrl)
       expect(translated).toMatchObject({ ok: true })
-      await expect.poll(() => api.calls.slice(before).some(call => call.kind === 'texts')).toBe(true)
-      expect(JSON.stringify(api.calls.slice(before).map(call => call.requestBody))).not.toContain('SUBTITLE_SENTINEL')
+      await expect.poll(() => api.calls.slice(before).some((call) => call.kind === 'texts')).toBe(true)
+      expect(JSON.stringify(api.calls.slice(before).map((call) => call.requestBody))).not.toContain('SUBTITLE_SENTINEL')
       await expect(page.locator('.ytp-caption-segment')).toHaveText('SUBTITLE_SENTINEL')
       await inspectClosedShadowPage(page)
       await expect(page.locator('[data-wt-root] .bubble')).toHaveCount(0)
-    } finally { await closePersistentContext(context) }
+    } finally {
+      await closePersistentContext(context)
+    }
   })
 
   test('实时功能扩展链路：站点范围与撤权停止发送，标签页输入请求相互隔离', async () => {
@@ -5524,8 +6005,7 @@ window.addEventListener('pageshow',e=>window.fixturePersisted=e.persisted);</scr
       await expect
         .poll(() =>
           api.calls.some(
-            (call) =>
-              call.kind === 'texts' && (call.payload.texts as string[] | undefined)?.includes(heldBeforeRevoke),
+            (call) => call.kind === 'texts' && (call.payload.texts as string[] | undefined)?.includes(heldBeforeRevoke),
           ),
         )
         .toBe(true)
@@ -5596,7 +6076,9 @@ window.addEventListener('pageshow',e=>window.fixturePersisted=e.persisted);</scr
         await enableSelection(options)
         await options.evaluate(async () => {
           const { chrome } = globalThis as unknown as { chrome: FixtureChrome }
-          const current = await chrome.runtime.sendMessage({ type: 'wt:get-config' }) as { config: Record<string, unknown> }
+          const current = (await chrome.runtime.sendMessage({ type: 'wt:get-config' })) as {
+            config: Record<string, unknown>
+          }
           await chrome.storage.local.set({
             translationConfig: {
               ...current.config,
@@ -5650,7 +6132,8 @@ window.addEventListener('pageshow',e=>window.fixturePersisted=e.persisted);</scr
         await expect(page.locator('#inline-line')).toHaveText('Open Settings to continue.')
         expect(
           await page.evaluate(
-            () => (window as unknown as { __lnkRef?: Element | null }).__lnkRef === document.querySelector('#inline-link'),
+            () =>
+              (window as unknown as { __lnkRef?: Element | null }).__lnkRef === document.querySelector('#inline-link'),
           ),
         ).toBe(true)
 
@@ -5703,14 +6186,18 @@ window.addEventListener('pageshow',e=>window.fixturePersisted=e.persisted);</scr
           await dragText(page, '#sens-select')
           expect(await page.evaluate(() => getSelection()?.toString())).toBe(selected)
           await page.locator('#sens-select').click({ button: 'right', position: { x: 12, y: 8 } })
-          await expect(async () => { await invokeOwnedContextMenu(page, '翻译选中文字') }).toPass({ timeout: 10_000 })
+          await expect(async () => {
+            await invokeOwnedContextMenu(page, '翻译选中文字')
+          }).toPass({ timeout: 10_000 })
           await inspectClosedShadowPage(page)
           await expect(page.locator('.panel-target')).toHaveText('中文译文')
-          const manual = api.calls.slice(callsBeforeSensitive).map(call => call.payload)
-          expect(manual.map(payload => payload.texts)).toEqual([[selected]])
+          const manual = api.calls.slice(callsBeforeSensitive).map((call) => call.payload)
+          expect(manual.map((payload) => payload.texts)).toEqual([[selected]])
           expect(manual[0]!.currentPage).toEqual({ title: '', heading: '', site: '' })
           expect(manual[0]!.recentPages).toEqual([])
-          expect(JSON.stringify(manual)).not.toMatch(/PRIVATE_TITLE_MARKER|PRIVATE_HEADING_MARKER|PRIVATE_AUTO_SECRET_SENTENCE/)
+          expect(JSON.stringify(manual)).not.toMatch(
+            /PRIVATE_TITLE_MARKER|PRIVATE_HEADING_MARKER|PRIVATE_AUTO_SECRET_SENTENCE/,
+          )
         }
       } finally {
         await closePersistentContext(context)
@@ -5726,23 +6213,32 @@ window.addEventListener('pageshow',e=>window.fixturePersisted=e.persisted);</scr
         const parent = `${readingUrl()}/fragment-parent`
         const frame = `${readingUrl()}/fragment-child`
         const sensitive = 'https://app.devin.ai/#/settings/tokens:~:text=ManualSelectionProof'
-        await context.route(parent, (route) => route.fulfill({ contentType: 'text/html', body:
-          `<title>Fragment Selection Fixture</title><p><span id="main">TopSelectionProof</span></p><iframe id="child" src="${frame}#:~:text=FrameSelectionProof"></iframe>`,
-        }))
-        await context.route(frame, (route) => route.fulfill({ contentType: 'text/html', body:
-          '<p><span id="in-frame">FrameSelectionProof</span></p>',
-        }))
-        await context.route('https://app.devin.ai/**', (route) => route.fulfill({ contentType: 'text/html', body:
-          '<title>PRIVATE_TITLE_MARKER</title><h1>PRIVATE_HEADING_MARKER</h1><p>PRIVATE_BODY_MARKER</p><span id="safe">ManualSelectionProof</span>',
-        }))
+        await context.route(parent, (route) =>
+          route.fulfill({
+            contentType: 'text/html',
+            body: `<title>Fragment Selection Fixture</title><p><span id="main">TopSelectionProof</span></p><iframe id="child" src="${frame}#:~:text=FrameSelectionProof"></iframe>`,
+          }),
+        )
+        await context.route(frame, (route) =>
+          route.fulfill({ contentType: 'text/html', body: '<p><span id="in-frame">FrameSelectionProof</span></p>' }),
+        )
+        await context.route('https://app.devin.ai/**', (route) =>
+          route.fulfill({
+            contentType: 'text/html',
+            body: '<title>PRIVATE_TITLE_MARKER</title><h1>PRIVATE_HEADING_MARKER</h1><p>PRIVATE_BODY_MARKER</p><span id="safe">ManualSelectionProof</span>',
+          }),
+        )
         await waitForSiteScriptRegistration(options, { url: parent, selectionToolbarEnabled: true })
         const worker = context.serviceWorkers()[0]!
         await worker.evaluate(() => {
           const g = globalThis as unknown as { chrome: FixtureChrome; fragmentCommands: string[] }
           g.fragmentCommands = []
-          g.chrome.commands.onCommand.addListener((command) => { g.fragmentCommands.push(command) })
+          g.chrome.commands.onCommand.addListener((command) => {
+            g.fragmentCommands.push(command)
+          })
         })
-        const commands = () => worker.evaluate(() => (globalThis as unknown as { fragmentCommands: string[] }).fragmentCommands)
+        const commands = () =>
+          worker.evaluate(() => (globalThis as unknown as { fragmentCommands: string[] }).fragmentCommands)
         const page = await context.newPage()
         await page.goto(`${parent}#:~:text=TopSelectionProof`)
         await waitForSiteContentReady(options, page, { supported: true })
@@ -5755,8 +6251,10 @@ window.addEventListener('pageshow',e=>window.fixturePersisted=e.persisted);</scr
         const pressSelection = async () => {
           const previous = (await commands()).length
           const key = await sendOwnedBrowserAltShortcut(page, 'S', async () => (await commands()).length > previous)
-          test.skip(!key.sent && key.reason?.includes('FOREGROUND_MISMATCH') === true && (await commands()).length === previous,
-            'Windows 前台不属于测试窗口，未发送原生 Alt+S')
+          test.skip(
+            !key.sent && key.reason?.includes('FOREGROUND_MISMATCH') === true && (await commands()).length === previous,
+            'Windows 前台不属于测试窗口，未发送原生 Alt+S',
+          )
           expect(key.sent, key.reason).toBe(true)
           expect((await commands()).slice(previous)).toEqual(['translate-selection'])
         }
@@ -5798,13 +6296,17 @@ window.addEventListener('pageshow',e=>window.fixturePersisted=e.persisted);</scr
         await enableToolbarMode(options)
         await options.evaluate(async () => {
           const { chrome } = globalThis as unknown as { chrome: FixtureChrome }
-          const current = await chrome.runtime.sendMessage({ type: 'wt:get-config' }) as { config: Record<string, unknown> }
+          const current = (await chrome.runtime.sendMessage({ type: 'wt:get-config' })) as {
+            config: Record<string, unknown>
+          }
           await chrome.storage.local.set({
             translationConfig: { ...current.config, pageCharLimit: 20_000 },
           })
         })
         const chunkParagraphs = Array.from({ length: 22 }, (_, idx) => {
-          const body = `Paragraph ${idx} synthetic English prose segment for character cap verification. `.repeat(13).trim()
+          const body = `Paragraph ${idx} synthetic English prose segment for character cap verification. `
+            .repeat(13)
+            .trim()
           return `<p id="cap-${idx}">${body}</p>`
         }).join('\n')
         const capBase = `${readingUrl()}/${zeroTranslations ? 'cap-article-zero' : 'cap-article'}`
@@ -5814,11 +6316,13 @@ window.addEventListener('pageshow',e=>window.fixturePersisted=e.persisted);</scr
         const content = zeroTranslations
           ? `<button id="cap-0" style="width:230px;max-width:230px;overflow:hidden;white-space:nowrap">${shortLabel}</button><p>${longParagraph}</p>`
           : `<a id="jump-sec" href="#sec2">Jump</a><main>${chunkParagraphs}</main><section id="sec2"></section>`
-        await context.route(`${capBase}*`, (route) => route.fulfill({
-          status: 200,
-          contentType: 'text/html; charset=utf-8',
-          body: `<!doctype html><html><head><title>Cap Article Fixture</title></head><body>${content}</body></html>`,
-        }))
+        await context.route(`${capBase}*`, (route) =>
+          route.fulfill({
+            status: 200,
+            contentType: 'text/html; charset=utf-8',
+            body: `<!doctype html><html><head><title>Cap Article Fixture</title></head><body>${content}</body></html>`,
+          }),
+        )
         await waitForSiteScriptRegistration(options, { url: capBase })
 
         const page = await context.newPage()
@@ -5844,32 +6348,48 @@ window.addEventListener('pageshow',e=>window.fixturePersisted=e.persisted);</scr
             { id: tabId!, url: capUrl },
           ),
         ).toEqual({ ok: true })
-        const readStatus = () => options.evaluate(async (id) => {
-          const { chrome } = globalThis as unknown as { chrome: FixtureChrome }
-          const r = await chrome.tabs.sendMessage(id, { type: 'wt:status' }) as {
-            status: { fixed: boolean; paused: boolean; restored?: boolean; auto: boolean; capped: boolean; budgetCapped?: boolean;
-              progress: { budget: number; spent: number; translated: number; layoutSkipped?: number } }
-          }
-          return r.status
-        }, tabId!)
+        const readStatus = () =>
+          options.evaluate(async (id) => {
+            const { chrome } = globalThis as unknown as { chrome: FixtureChrome }
+            const r = (await chrome.tabs.sendMessage(id, { type: 'wt:status' })) as {
+              status: {
+                fixed: boolean
+                paused: boolean
+                restored?: boolean
+                auto: boolean
+                capped: boolean
+                budgetCapped?: boolean
+                progress: { budget: number; spent: number; translated: number; layoutSkipped?: number }
+              }
+            }
+            return r.status
+          }, tabId!)
         await expect.poll(readStatus, { timeout: 25_000 }).toMatchObject({
-          auto: false, paused: false, capped: true, budgetCapped: true, progress: { budget: 20_000 },
+          auto: false,
+          paused: false,
+          capped: true,
+          budgetCapped: true,
+          progress: { budget: 20_000 },
         })
         const atCap = await readStatus()
         expect(atCap.fixed).toBe(false)
         if (!zeroTranslations) {
           // 触顶时跳转同页锚点，页面额度和已经消耗的字符必须保留。
-          await page.evaluate(() => { location.hash = 'cap-anchor' })
+          await page.evaluate(() => {
+            location.hash = 'cap-anchor'
+          })
           await expect(page).toHaveURL(/#cap-anchor$/)
           await expect.poll(readStatus).toMatchObject({
-            capped: true, budgetCapped: true,
+            capped: true,
+            budgetCapped: true,
             progress: { budget: atCap.progress.budget, spent: atCap.progress.spent },
           })
         }
         if (zeroTranslations) {
           // mock 返回的长译文触发布局保护。虽然没有写入译文，已完成的请求仍计入字符额度。
           expect(atCap).toMatchObject({
-            fixed: false, progress: { spent: shortLabel.length, translated: 0, layoutSkipped: 1 },
+            fixed: false,
+            progress: { spent: shortLabel.length, translated: 0, layoutSkipped: 1 },
           })
           expect(api.calls.slice(callsBeforeStart).map((call) => call.payload.texts)).toEqual([[shortLabel]])
           await expect(page.locator('#cap-0')).toHaveText(shortLabel)
@@ -5908,12 +6428,17 @@ window.addEventListener('pageshow',e=>window.fixturePersisted=e.persisted);</scr
           await worker.evaluate(() => {
             const g = globalThis as unknown as { chrome: FixtureChrome; capCommands: string[] }
             g.capCommands = []
-            g.chrome.commands.onCommand.addListener((command) => { g.capCommands.push(command) })
+            g.chrome.commands.onCommand.addListener((command) => {
+              g.capCommands.push(command)
+            })
           })
-          const getCommands = () => worker.evaluate(() => (globalThis as unknown as { capCommands: string[] }).capCommands)
+          const getCommands = () =>
+            worker.evaluate(() => (globalThis as unknown as { capCommands: string[] }).capCommands)
           const key = await sendOwnedBrowserAltShortcut(page, 'T', async () => (await getCommands()).length > 0)
-          test.skip(!key.sent && key.reason?.includes('FOREGROUND_MISMATCH') === true && (await getCommands()).length === 0,
-            'Windows 前台不属于测试窗口，未发送原生 Alt+T')
+          test.skip(
+            !key.sent && key.reason?.includes('FOREGROUND_MISMATCH') === true && (await getCommands()).length === 0,
+            'Windows 前台不属于测试窗口，未发送原生 Alt+T',
+          )
           expect(key.sent, key.reason).toBe(true)
           expect(await getCommands()).toEqual(['toggle-page-translation'])
         }
@@ -5939,18 +6464,22 @@ window.addEventListener('pageshow',e=>window.fixturePersisted=e.persisted);</scr
           { id: tabId!, url: page.url() },
         )
         await expect(page.locator('#cap-0')).toHaveText('中文译文')
-        await expect.poll(async () => {
-          const r = await options.evaluate(async (id) => {
-            const { chrome } = globalThis as unknown as { chrome: FixtureChrome }
-            return chrome.tabs.sendMessage(id, { type: 'wt:status' }) as Promise<{
-              status?: { progress?: { queued: number; spent: number } }
-            }>
-          }, tabId!)
-          return r.status?.progress?.queued === 0 && (r.status?.progress?.spent ?? 0) > 0
-        }).toBe(true)
+        await expect
+          .poll(async () => {
+            const r = await options.evaluate(async (id) => {
+              const { chrome } = globalThis as unknown as { chrome: FixtureChrome }
+              return chrome.tabs.sendMessage(id, { type: 'wt:status' }) as Promise<{
+                status?: { progress?: { queued: number; spent: number } }
+              }>
+            }, tabId!)
+            return r.status?.progress?.queued === 0 && (r.status?.progress?.spent ?? 0) > 0
+          })
+          .toBe(true)
         const spentBeforeAnchor = await options.evaluate(async (id) => {
           const { chrome } = globalThis as unknown as { chrome: FixtureChrome }
-          const r = await chrome.tabs.sendMessage(id, { type: 'wt:status' }) as { status?: { progress?: { spent: number } } }
+          const r = (await chrome.tabs.sendMessage(id, { type: 'wt:status' })) as {
+            status?: { progress?: { spent: number } }
+          }
           return r.status?.progress?.spent ?? 0
         }, tabId!)
         expect(spentBeforeAnchor).toBeGreaterThan(0)
@@ -5959,7 +6488,9 @@ window.addEventListener('pageshow',e=>window.fixturePersisted=e.persisted);</scr
         await expect(page).toHaveURL(/#sec2$/)
         const spentAfterAnchor = await options.evaluate(async (id) => {
           const { chrome } = globalThis as unknown as { chrome: FixtureChrome }
-          const r = await chrome.tabs.sendMessage(id, { type: 'wt:status' }) as { status?: { progress?: { spent: number } } }
+          const r = (await chrome.tabs.sendMessage(id, { type: 'wt:status' })) as {
+            status?: { progress?: { spent: number } }
+          }
           return r.status?.progress?.spent ?? 0
         }, tabId!)
         expect(spentAfterAnchor).toBe(spentBeforeAnchor)
@@ -5969,16 +6500,18 @@ window.addEventListener('pageshow',e=>window.fixturePersisted=e.persisted);</scr
           history.pushState(null, '', '/next-spa-route')
           document.body.innerHTML = '<p id="fresh-p">Fresh route paragraph after capped page.</p>'
         })
-        await expect.poll(async () => {
-          const st = await options.evaluate(async (id) => {
-            const { chrome } = globalThis as unknown as { chrome: FixtureChrome }
-            const r = await chrome.tabs.sendMessage(id, { type: 'wt:status' }) as {
-              status?: { capped?: boolean; paused?: boolean; progress?: { spent: number } }
-            }
-            return r?.status
-          }, tabId!)
-          return { capped: st?.capped, paused: st?.paused, spent: st?.progress?.spent ?? 0 }
-        }).toEqual({ capped: false, paused: false, spent: 0 })
+        await expect
+          .poll(async () => {
+            const st = await options.evaluate(async (id) => {
+              const { chrome } = globalThis as unknown as { chrome: FixtureChrome }
+              const r = (await chrome.tabs.sendMessage(id, { type: 'wt:status' })) as {
+                status?: { capped?: boolean; paused?: boolean; progress?: { spent: number } }
+              }
+              return r?.status
+            }, tabId!)
+            return { capped: st?.capped, paused: st?.paused, spent: st?.progress?.spent ?? 0 }
+          })
+          .toEqual({ capped: false, paused: false, spent: 0 })
       } finally {
         if (attachBefore === undefined) delete process.env.PW_CHROMIUM_ATTACH_TO_OTHER
         else process.env.PW_CHROMIUM_ATTACH_TO_OTHER = attachBefore
@@ -6007,7 +6540,9 @@ window.addEventListener('pageshow',e=>window.fixturePersisted=e.persisted);</scr
         await enableSelection(options)
         await options.evaluate(async () => {
           const { chrome } = globalThis as unknown as { chrome: FixtureChrome }
-          const current = await chrome.runtime.sendMessage({ type: 'wt:get-config' }) as { config: Record<string, unknown> }
+          const current = (await chrome.runtime.sendMessage({ type: 'wt:get-config' })) as {
+            config: Record<string, unknown>
+          }
           await chrome.storage.local.set({
             translationConfig: { ...current.config, autoOrigins: ['https://aistudio.google.com'] },
           })
@@ -6034,9 +6569,10 @@ window.addEventListener('pageshow',e=>window.fixturePersisted=e.persisted);</scr
         await waitForSiteContentReady(options, edgePage, { supported: true, refresh: true })
         await inspectClosedShadowPage(edgePage)
 
-        const selectionCall = (text: string) => api.calls.find(({ payload }) =>
-          payload.text === text || (Array.isArray(payload.texts) && payload.texts.includes(text)),
-        )
+        const selectionCall = (text: string) =>
+          api.calls.find(
+            ({ payload }) => payload.text === text || (Array.isArray(payload.texts) && payload.texts.includes(text)),
+          )
         api.hold(edgeTextA)
         await dragText(edgePage, '#sel-a')
         await expect.poll(() => selectionCall(edgeTextA)).toBeDefined()
@@ -6062,7 +6598,11 @@ window.addEventListener('pageshow',e=>window.fixturePersisted=e.persisted);</scr
         await edgePage.keyboard.press('Escape')
         await expect(edgePage.locator('.panel')).toBeHidden()
         expect(await edgePage.evaluate(() => document.activeElement?.id)).toBe('editor')
-        try { api.release(escapeText) } catch { /* 已随 Escape 取消断开 */ }
+        try {
+          api.release(escapeText)
+        } catch {
+          /* 已随 Escape 取消断开 */
+        }
         await edgePage.waitForTimeout(200)
         await expect(edgePage.locator('.panel')).toBeHidden()
         expect(await edgePage.evaluate(() => document.activeElement?.id)).toBe('editor')
@@ -6103,7 +6643,8 @@ window.addEventListener('pageshow',e=>window.fixturePersisted=e.persisted);</scr
 
         const itemsHtml = Array.from(
           { length: 20 },
-          (_, i) => `<p class="dyn-item" style="margin:2px 0;font:13px/1.2 sans-serif">Dynamic dashboard item number ${i} ready.</p>`,
+          (_, i) =>
+            `<p class="dyn-item" style="margin:2px 0;font:13px/1.2 sans-serif">Dynamic dashboard item number ${i} ready.</p>`,
         ).join('')
         await context.route('https://aistudio.google.com/perf', (route) =>
           route.fulfill({
@@ -6148,7 +6689,18 @@ window.addEventListener('pageshow',e=>window.fixturePersisted=e.persisted);</scr
                 }
                 const positiveControlReads = reads
                 reads = 0
-                for (const label of ['Close', 'Settings', 'Search', 'Filter', 'Refresh', 'Save', 'Cancel', 'Edit', 'Share', 'Close']) {
+                for (const label of [
+                  'Close',
+                  'Settings',
+                  'Search',
+                  'Filter',
+                  'Refresh',
+                  'Save',
+                  'Cancel',
+                  'Edit',
+                  'Share',
+                  'Close',
+                ]) {
                   nav.setAttribute('aria-label', label)
                   await new Promise((resolve) => setTimeout(resolve, 25))
                 }
@@ -6160,7 +6712,8 @@ window.addEventListener('pageshow',e=>window.fixturePersisted=e.persisted);</scr
           })
           return injection?.result
         }, perfPage.url())
-        if (measurement === undefined || measurement === null) throw new Error('Isolated-world read probe returned no result')
+        if (measurement === undefined || measurement === null)
+          throw new Error('Isolated-world read probe returned no result')
         const { attrLeafReads, positiveControlReads } = measurement
         expect(positiveControlReads).toBeGreaterThan(0)
         await expect(perfPage.locator('#perf-nav')).toHaveAttribute('aria-label', '关闭')
@@ -6171,32 +6724,45 @@ window.addEventListener('pageshow',e=>window.fixturePersisted=e.persisted);</scr
           const nav = document.querySelector('#perf-nav')!
           nav.innerHTML = Array.from(
             { length: 20 },
-            (_, i) => `<p class="dyn-item" style="margin:2px 0;font:13px/1.2 sans-serif">Dynamic dashboard item number ${i} ready.</p>`,
+            (_, i) =>
+              `<p class="dyn-item" style="margin:2px 0;font:13px/1.2 sans-serif">Dynamic dashboard item number ${i} ready.</p>`,
           ).join('')
         })
         await expect(perfPage.locator('.dyn-item').last()).toHaveText('中文译文')
         const extraCallsOnRedraw = api.calls.filter((c) => c.kind === 'texts').length - modelCallsStart - initialBatches
 
         // SPA pushState 2 次路由切换并触发批次，记录 executeScript 次数
-        const execBeforeSpa = await worker.evaluate(() => (globalThis as unknown as { __execCount?: number }).__execCount ?? 0)
+        const execBeforeSpa = await worker.evaluate(
+          () => (globalThis as unknown as { __execCount?: number }).__execCount ?? 0,
+        )
         await perfPage.evaluate(() => {
           history.pushState(null, '', '/perf-route-1')
-          document.querySelector('#perf-nav')!.insertAdjacentHTML('beforeend', '<p id="spa-1">First SPA route fresh text.</p>')
+          document
+            .querySelector('#perf-nav')!
+            .insertAdjacentHTML('beforeend', '<p id="spa-1">First SPA route fresh text.</p>')
         })
         await expect(perfPage.locator('#spa-1')).toHaveText('中文译文')
         await perfPage.evaluate(() => {
           history.pushState(null, '', '/perf-route-2')
-          document.querySelector('#perf-nav')!.insertAdjacentHTML('beforeend', '<p id="spa-2">Second SPA route fresh text.</p>')
+          document
+            .querySelector('#perf-nav')!
+            .insertAdjacentHTML('beforeend', '<p id="spa-2">Second SPA route fresh text.</p>')
         })
         await expect(perfPage.locator('#spa-2')).toHaveText('中文译文')
-        const spaExecCalls = (await worker.evaluate(() => (globalThis as unknown as { __execCount?: number }).__execCount ?? 0)) - execBeforeSpa
+        const spaExecCalls =
+          (await worker.evaluate(() => (globalThis as unknown as { __execCount?: number }).__execCount ?? 0)) -
+          execBeforeSpa
 
         expect(attrLeafReads).toBe(0)
         expect(callsAfterAttr).toBe(0)
         expect(extraCallsOnRedraw).toBe(0)
         await writeFile(
           test.info().outputPath('engine-and-spa-metrics.json'),
-          JSON.stringify({ initialBatches, positiveControlReads, attrLeafReads, callsAfterAttr, extraCallsOnRedraw, spaExecCalls }, null, 2),
+          JSON.stringify(
+            { initialBatches, positiveControlReads, attrLeafReads, callsAfterAttr, extraCallsOnRedraw, spaExecCalls },
+            null,
+            2,
+          ),
         )
       } finally {
         await closePersistentContext(context)
@@ -6225,8 +6791,8 @@ async function mountPanelFixture(page: Page): Promise<void> {
       ' window.__wtPanel.setOnClose(() => { window.__wtClosed += 1 });' +
       ' document.getElementById("native-close").onclick = () => document.getElementById("native-dialog").close();',
   })
-  await page.waitForFunction(() =>
-    typeof (window as unknown as Partial<WtPanelWindow>).__wtPanel?.showPauseStatus === 'function',
+  await page.waitForFunction(
+    () => typeof (window as unknown as Partial<WtPanelWindow>).__wtPanel?.showPauseStatus === 'function',
   )
   await page.evaluate((urls) => {
     for (const url of Object.values(urls)) URL.revokeObjectURL(url)
@@ -6273,10 +6839,14 @@ nativeTest.describe('暂停条原生dialog', () => {
     await expect(page.locator('.pause-status')).toBeVisible()
     const stripBox = await page.locator('.pause-status').boundingBox()
     const viewport = page.viewportSize()
-    expect(stripBox !== null && viewport !== null &&
-      stripBox!.x >= 0 && stripBox!.y >= 0 &&
-      stripBox!.x + stripBox!.width <= viewport!.width + 1 &&
-      stripBox!.y + stripBox!.height <= viewport!.height + 1).toBe(true)
+    expect(
+      stripBox !== null &&
+        viewport !== null &&
+        stripBox!.x >= 0 &&
+        stripBox!.y >= 0 &&
+        stripBox!.x + stripBox!.width <= viewport!.width + 1 &&
+        stripBox!.y + stripBox!.height <= viewport!.height + 1,
+    ).toBe(true)
 
     await page.evaluate(() =>
       (window as unknown as WtPanelWindow).__wtPanel.showSelectionResult('Physics term', ['物理术语']),
@@ -6301,9 +6871,7 @@ nativeTest.describe('暂停条原生dialog', () => {
     expect(await page.evaluate(() => (window as unknown as WtPanelWindow).__wtResumed)).toBe(1)
     await expect(page.locator('.pause-status')).toBeVisible()
     await page.locator('.pause-resume').click()
-    await expect.poll(() =>
-      page.evaluate(() => (window as unknown as WtPanelWindow).__wtResumed),
-    ).toBe(2)
+    await expect.poll(() => page.evaluate(() => (window as unknown as WtPanelWindow).__wtResumed)).toBe(2)
     await page.locator('#native-close').click()
     await expect.poll(() => hostParentIsRoot(page)).toBe(true)
     await expect(page.locator('.pause-status')).toBeVisible()
@@ -6314,10 +6882,7 @@ nativeTest.describe('暂停条原生dialog', () => {
       }),
     )
     await page.locator('.pause-resume').click()
-    await expect.poll(() =>
-      page.evaluate(() => (window as unknown as WtPanelWindow).__wtResumed),
-    ).toBe(3)
+    await expect.poll(() => page.evaluate(() => (window as unknown as WtPanelWindow).__wtResumed)).toBe(3)
     await expect(page.locator('[data-wt-root]')).toBeHidden()
   })
-
 })

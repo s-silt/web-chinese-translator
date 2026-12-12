@@ -3,15 +3,30 @@ import { joinCjk, spaceDigits, translateTime } from '../helpers'
 const COUNT = '(\\d[\\d,]*)'
 /** 部署横幅与侧栏中的框架名：Deploy your <框架> to GitHub Pages */
 const FRAMEWORKS: Readonly<Record<string, string>> = {
-  'Vite app': 'Vite 应用', 'Astro app': 'Astro 应用', 'Next.js app': 'Next.js 应用', 'Gatsby site': 'Gatsby 站点', 'Nuxt.js app': 'Nuxt.js 应用', 'Eleventy site': 'Eleventy 站点', project: '项目', site: '站点',
+  'Vite app': 'Vite 应用',
+  'Astro app': 'Astro 应用',
+  'Next.js app': 'Next.js 应用',
+  'Gatsby site': 'Gatsby 站点',
+  'Nuxt.js app': 'Nuxt.js 应用',
+  'Eleventy site': 'Eleventy 站点',
+  project: '项目',
+  site: '站点',
 }
 /** 交互限制剩余时间的单位 */
 const LIMIT_UNITS: Readonly<Record<string, string>> = {
-  minute: '分钟', hour: '小时', day: '天', week: '周', month: '个月', year: '年',
+  minute: '分钟',
+  hour: '小时',
+  day: '天',
+  week: '周',
+  month: '个月',
+  year: '年',
 }
 /** 交互限制剩余时间的修饰词 */
 const LIMIT_QUALIFIERS: Readonly<Record<string, string>> = {
-  about: '约', almost: '将近', over: '超过', 'less than': '不到',
+  about: '约',
+  almost: '将近',
+  over: '超过',
+  'less than': '不到',
 }
 /** 同步复刻后的提示：Successfully <操作> upstream <base>（原文无逗号，译文不加） */
 const SYNC_RESULTS: Readonly<Record<string, (base: string) => string>> = {

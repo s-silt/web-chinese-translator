@@ -48,12 +48,15 @@ test.describe('界面风格', () => {
   }
 })
 
-
 test.describe('划词卡片风格', () => {
   let api: Awaited<ReturnType<typeof startMock>>
   const readingUrl = (): string => api.url.replace('127.0.0.1', 'reader.fixture.test')
-  test.beforeEach(async () => { api = await startMock() })
-  test.afterEach(async () => { await api.close() })
+  test.beforeEach(async () => {
+    api = await startMock()
+  })
+  test.afterEach(async () => {
+    await api.close()
+  })
 
   async function launch(): Promise<{ context: BrowserContext; extensionId: string }> {
     const context = await chromium.launchPersistentContext('', {
@@ -71,7 +74,7 @@ test.describe('划词卡片风格', () => {
       ],
     })
     await installClosedShadowInspection(context)
-    const worker = context.serviceWorkers()[0] ?? await context.waitForEvent('serviceworker')
+    const worker = context.serviceWorkers()[0] ?? (await context.waitForEvent('serviceworker'))
     const extensionId = new URL(worker.url()).host
     return { context, extensionId }
   }
@@ -109,7 +112,9 @@ test.describe('划词卡片风格', () => {
       if (selected === expected) return
     }
     const actual = await page.evaluate(() => getSelection()?.toString() ?? '')
-    throw new Error(`selection mismatch for ${selector}: expected ${JSON.stringify(expected)}, got ${JSON.stringify(actual)}`)
+    throw new Error(
+      `selection mismatch for ${selector}: expected ${JSON.stringify(expected)}, got ${JSON.stringify(actual)}`,
+    )
   }
 
   for (const style of STYLES) {
@@ -118,17 +123,29 @@ test.describe('划词卡片风格', () => {
       try {
         const options = await context.newPage()
         await options.goto(`chrome-extension://${extensionId}/options.html`)
-        await options.evaluate(async ({ url, style }: { url: string; style: string }) => {
-          const { chrome } = globalThis as unknown as {
-            chrome: {
-              storage: { local: { set(items: Record<string, unknown>): Promise<void> }; sync: { set(items: Record<string, unknown>): Promise<void> } }
+        await options.evaluate(
+          async ({ url, style }: { url: string; style: string }) => {
+            const { chrome } = globalThis as unknown as {
+              chrome: {
+                storage: {
+                  local: { set(items: Record<string, unknown>): Promise<void> }
+                  sync: { set(items: Record<string, unknown>): Promise<void> }
+                }
+              }
             }
-          }
-          await chrome.storage.local.set({
-            translationConfig: { enabled: true, selectionPopupEnabled: true, baseUrl: url, model: 'm', targetLanguage: 'zh-CN' },
-          })
-          await chrome.storage.sync.set({ settings: { uiStyle: style } })
-        }, { url: api.url, style })
+            await chrome.storage.local.set({
+              translationConfig: {
+                enabled: true,
+                selectionPopupEnabled: true,
+                baseUrl: url,
+                model: 'm',
+                targetLanguage: 'zh-CN',
+              },
+            })
+            await chrome.storage.sync.set({ settings: { uiStyle: style } })
+          },
+          { url: api.url, style },
+        )
         // reader 主机权限：先发起 request（挂起等弹窗），原生辅助功能确认允许
         const permissionRequest = options.evaluate(() => {
           const { chrome } = globalThis as unknown as {
@@ -136,9 +153,7 @@ test.describe('划词卡片风格', () => {
           }
           return chrome.permissions.request({ origins: ['http://*/*', 'https://*/*'] })
         })
-        void permissionRequest.catch((error: unknown) =>
-          console.error('Fixture permission request failed:', error),
-        )
+        void permissionRequest.catch((error: unknown) => console.error('Fixture permission request failed:', error))
         await acceptOwnedPermission(options, ['http://*/*', 'https://*/*'])
         expect(await permissionRequest).toBe(true)
         const targetUrl = `${readingUrl()}/page`
@@ -156,13 +171,17 @@ test.describe('划词卡片风格', () => {
         await expect(panel).toBeVisible()
         expect(await panel.getAttribute('data-style')).toBe(style === 'classic' ? null : style)
         await expect(panel.locator('.panel-target')).toHaveText('量子退相干')
-        expect(await panel.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true)
+        expect(await panel.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true)
         for (const token of ['--wt-ink', '--wt-surface']) {
-          expect(await panel.evaluate((el, name) => getComputedStyle(el).getPropertyValue(name).trim(), token)).not.toBe('')
+          expect(
+            await panel.evaluate((el, name) => getComputedStyle(el).getPropertyValue(name).trim(), token),
+          ).not.toBe('')
         }
         // HUD 角标用 background-image 绘制，不得在 overflow:auto 面板上撑出滚动条
         if (style === 'cyber') {
-          const scrollbarFree = await panel.evaluate((el) => el.scrollWidth <= el.clientWidth && el.scrollHeight <= el.clientHeight)
+          const scrollbarFree = await panel.evaluate(
+            (el) => el.scrollWidth <= el.clientWidth && el.scrollHeight <= el.clientHeight,
+          )
           expect(scrollbarFree).toBe(true)
         }
         await page.screenshot({ path: join(SHOTS, `${style}-card.png`) })

@@ -153,7 +153,9 @@ export function parseHotkey(value: unknown): ParsedHotkey | undefined {
   const trimmed = value.trim()
   if (trimmed === '') return undefined
   // 末段为「+」本身（如 Ctrl++）时按 Plus 解析
-  const tokens = (trimmed.endsWith('++') ? `${trimmed.slice(0, -1)}Plus` : trimmed === '+' ? 'Plus' : trimmed).split('+')
+  const tokens = (trimmed.endsWith('++') ? `${trimmed.slice(0, -1)}Plus` : trimmed === '+' ? 'Plus' : trimmed).split(
+    '+',
+  )
   if (tokens.some((token) => token.trim() === '')) return undefined
   let ctrl = false
   let alt = false
@@ -170,7 +172,14 @@ export function parseHotkey(value: unknown): ParsedHotkey | undefined {
     } else if (mod === 'shift' || mod === '⇧') {
       if (shift) return undefined
       shift = true
-    } else if (mod === 'meta' || mod === 'cmd' || mod === 'command' || mod === 'win' || mod === 'super' || mod === '⌘') {
+    } else if (
+      mod === 'meta' ||
+      mod === 'cmd' ||
+      mod === 'command' ||
+      mod === 'win' ||
+      mod === 'super' ||
+      mod === '⌘'
+    ) {
       if (meta) return undefined
       meta = true
     } else {
@@ -234,8 +243,16 @@ export function matchesHotkey(
   const eventKey = canonicalKeyName(event.key)
   if (eventKey === parsed.key) return true
   // macOS Option 可把字母变成 Ω 等符号。普通字母仍按布局匹配，不拿物理位置覆盖。
-  if (!parsed.alt || parsed.ctrl || parsed.meta || !/^[A-Z]$/.test(parsed.key) ||
-    event.key.length !== 1 || event.key.charCodeAt(0) < 128 || !/^Mac/.test(globalThis.navigator?.platform ?? '')) return false
+  if (
+    !parsed.alt ||
+    parsed.ctrl ||
+    parsed.meta ||
+    !/^[A-Z]$/.test(parsed.key) ||
+    event.key.length !== 1 ||
+    event.key.charCodeAt(0) < 128 ||
+    !/^Mac/.test(globalThis.navigator?.platform ?? '')
+  )
+    return false
   const layoutCode = event.keyCode ?? 0
   if (layoutCode >= 65 && layoutCode <= 90) return String.fromCharCode(layoutCode) === parsed.key
   return event.code === `Key${parsed.key}`

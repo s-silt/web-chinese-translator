@@ -35,7 +35,14 @@ function defaultTransport(message: { type: string; texts?: string[] }): Promise<
   if (message.type === 'wt:page-modes') {
     return Promise.resolve({
       ok: true,
-      modes: { enabled: true, fixed: !smartMode.enabled, auto: !smartMode.enabled, selection: true, smart: smartMode.enabled, ...(smartMode.enabled ? {} : { fixedEntries: DEVIN_ENTRIES }) },
+      modes: {
+        enabled: true,
+        fixed: !smartMode.enabled,
+        auto: !smartMode.enabled,
+        selection: true,
+        smart: smartMode.enabled,
+        ...(smartMode.enabled ? {} : { fixedEntries: DEVIN_ENTRIES }),
+      },
     })
   }
   if (message.type === 'wt:translate') {
@@ -44,7 +51,9 @@ function defaultTransport(message: { type: string; texts?: string[] }): Promise<
   return Promise.resolve({ ok: true })
 }
 
-vi.mock('../../../src/translation/config', async (importOriginal) => ({ ...(await importOriginal<typeof import('../../../src/translation/config')>()) }))
+vi.mock('../../../src/translation/config', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../../src/translation/config')>()),
+}))
 vi.mock('../../../src/translation/clipboard', async (importOriginal) => {
   const actual = await importOriginal<typeof import('../../../src/translation/clipboard')>()
   return {
@@ -127,7 +136,8 @@ async function settle(ms = 600): Promise<void> {
 it('重复配置回执不重扫同一文档，导航取消后仍翻译新页', async () => {
   document.body.innerHTML = '<p>Read the first page.</p>'
   const walker = vi.spyOn(document, 'createTreeWalker')
-  const bodyScans = () => walker.mock.calls.filter(([root, show]) => root === document.body && show === NodeFilter.SHOW_ALL).length
+  const bodyScans = () =>
+    walker.mock.calls.filter(([root, show]) => root === document.body && show === NodeFilter.SHOW_ALL).length
   await startPageTranslation()
   await settle(1500)
   const initial = bodyScans()
@@ -149,7 +159,8 @@ describe('双语对照外观', () => {
     const config = { ...CONFIG, displayMode: 'bilingual' as const, bilingualStyle: 'highlight' as const }
     await translationConfigItem.setValue(config)
     const { sendTranslationMessage } = await import('../../../src/translation/client')
-    document.body.innerHTML = '<p id="plain">Plain sentence.</p><div id="host"></div><i data-wt-bilingual="1">网站元素</i>'
+    document.body.innerHTML =
+      '<p id="plain">Plain sentence.</p><div id="host"></div><i data-wt-bilingual="1">网站元素</i>'
     const outer = document.querySelector('#host')!.attachShadow({ mode: 'open' })
     const inner = outer.appendChild(document.createElement('div')).attachShadow({ mode: 'open' })
     inner.innerHTML = '<p>Read <a href="#guide">the guide</a>.</p>'
@@ -157,23 +168,28 @@ describe('双语对照外观', () => {
     vi.mocked(sendTranslationMessage).mockImplementation(async (message) => {
       if (message.type === 'wt:translate') {
         batches.push(message.texts)
-        return { ok: true, texts: message.texts.map(text => text.includes('<1>') ? '阅读<1>指南</1>。' : '普通译文。') }
+        return {
+          ok: true,
+          texts: message.texts.map((text) => (text.includes('<1>') ? '阅读<1>指南</1>。' : '普通译文。')),
+        }
       }
-      return await defaultTransport(message) as never
+      return (await defaultTransport(message)) as never
     })
     await startPageTranslation()
     await settle(1200)
     const attribute = 'data-wt-bilingual-variant'
     const lines = [document.querySelector('#plain [data-wt-bilingual]')!, inner.querySelector('p [data-wt-bilingual]')!]
-    expect(lines.map(line => line.getAttribute(attribute))).toEqual(['highlight', 'highlight'])
-    expect(lines.map(line => line.textContent)).toEqual(['普通译文。', '阅读指南。'])
+    expect(lines.map((line) => line.getAttribute(attribute))).toEqual(['highlight', 'highlight'])
+    expect(lines.map((line) => line.textContent)).toEqual(['普通译文。', '阅读指南。'])
     const sent = batches.length
     const before = await triggerMessage({ type: 'wt:status' })
     expect(before).toMatchObject({ status: { progress: { spent: expect.any(Number) } } })
     for (const style of ['underline', 'subtle'] as const) {
       await translationConfigItem.setValue({ ...config, bilingualStyle: style })
       await settle(500)
-      expect(lines.every(line => line.isConnected && line.getAttribute(attribute) === (style === 'subtle' ? null : style))).toBe(true)
+      expect(
+        lines.every((line) => line.isConnected && line.getAttribute(attribute) === (style === 'subtle' ? null : style)),
+      ).toBe(true)
       expect(document.querySelector('i')!.hasAttribute(attribute)).toBe(false)
       expect(batches).toHaveLength(sent)
       expect(await triggerMessage({ type: 'wt:status' })).toEqual(before)
@@ -182,14 +198,23 @@ describe('双语对照外观', () => {
   })
 
   it('纯外观修改保留已显示和在途的悬停翻译，禁用时仍取消并丢弃迟到响应', async () => {
-    const config = { ...CONFIG, displayMode: 'bilingual' as const, bilingualStyle: 'highlight' as const, hoverTranslateEnabled: true }
+    const config = {
+      ...CONFIG,
+      displayMode: 'bilingual' as const,
+      bilingualStyle: 'highlight' as const,
+      hoverTranslateEnabled: true,
+    }
     await translationConfigItem.setValue(config)
     document.body.innerHTML = '<p>First paragraph.</p><p>Second paragraph.</p><p>Third paragraph.</p>'
     const { sendTranslationMessage } = await import('../../../src/translation/client')
     const pending: ((reply: { ok: true; texts: string[] }) => void)[] = []
-    vi.mocked(sendTranslationMessage).mockImplementation(async message => {
-      if (message.type === 'wt:page-modes') return { ok: true, modes: { enabled: true, auto: false, fixed: false, selection: false, smart: false, hover: true } }
-      if (message.type === 'wt:translate') return new Promise(resolve => pending.push(resolve))
+    vi.mocked(sendTranslationMessage).mockImplementation(async (message) => {
+      if (message.type === 'wt:page-modes')
+        return {
+          ok: true,
+          modes: { enabled: true, auto: false, fixed: false, selection: false, smart: false, hover: true },
+        }
+      if (message.type === 'wt:translate') return new Promise((resolve) => pending.push(resolve))
       return { ok: true }
     })
     await startPageTranslation()
@@ -211,7 +236,9 @@ describe('双语对照外观', () => {
     expect(first.getAttribute('data-wt-bilingual-variant')).toBe('underline')
     pending[1]!({ ok: true, texts: ['第二段'] })
     await settle()
-    expect(paragraphs[1]!.querySelector('[data-wt-bilingual]')?.getAttribute('data-wt-bilingual-variant')).toBe('underline')
+    expect(paragraphs[1]!.querySelector('[data-wt-bilingual]')?.getAttribute('data-wt-bilingual-variant')).toBe(
+      'underline',
+    )
     expect(vi.mocked(sendTranslationMessage).mock.calls.some(([m]) => m.type === 'wt:cancel-assist')).toBe(false)
     await hover(paragraphs[2]!)
     await translationConfigItem.setValue({ ...config, bilingualStyle: 'subtle', hoverTranslateEnabled: false })
@@ -227,7 +254,12 @@ describe('双语对照外观', () => {
 describe('自动弹窗开关', () => {
   it('关闭自动划词和阅读监听，手动消息仍带票据显示结果', async () => {
     smartMode.enabled = true
-    await translationConfigItem.setValue({ ...CONFIG, selectionPopupEnabled: true, proactiveAssistEnabled: true, autoInteractionEnabled: false })
+    await translationConfigItem.setValue({
+      ...CONFIG,
+      selectionPopupEnabled: true,
+      proactiveAssistEnabled: true,
+      autoInteractionEnabled: false,
+    })
     document.body.innerHTML = '<p>English selection candidate.</p>'
     const listeners = vi.spyOn(document, 'addEventListener')
     const { sendTranslationMessage } = await import('../../../src/translation/client')
@@ -235,11 +267,19 @@ describe('自动弹窗开关', () => {
     await settle(100)
     expect(listeners.mock.calls.some(([type]) => type === 'selectionchange')).toBe(false)
     expect(vi.mocked(sendTranslationMessage).mock.calls.some(([message]) => message.type === 'wt:assist')).toBe(false)
-    await triggerMessage({ type: 'wt:show-selection', text: 'Manual English selection.', manualSelectionId: 'synthetic-manual-ticket' })
+    await triggerMessage({
+      type: 'wt:show-selection',
+      text: 'Manual English selection.',
+      manualSelectionId: 'synthetic-manual-ticket',
+    })
     await settle(30)
-    expect(vi.mocked(sendTranslationMessage).mock.calls.map(([message]) => message)).toContainEqual(expect.objectContaining({
-      type: 'wt:translate', texts: ['Manual English selection.'], manualSelectionId: 'synthetic-manual-ticket',
-    }))
+    expect(vi.mocked(sendTranslationMessage).mock.calls.map(([message]) => message)).toContainEqual(
+      expect.objectContaining({
+        type: 'wt:translate',
+        texts: ['Manual English selection.'],
+        manualSelectionId: 'synthetic-manual-ticket',
+      }),
+    )
     expect(requireRootShadow().querySelector('.panel-target')?.textContent).toBe('译文')
   })
 
@@ -259,7 +299,17 @@ describe('页面额度上限', () => {
     const { sendTranslationMessage } = await import('../../../src/translation/client')
     vi.mocked(sendTranslationMessage).mockImplementation(async (message) => {
       if (message.type === 'wt:page-modes') {
-        return { ok: true, modes: { enabled: true, fixed: true, auto: false, selection: false, smart: false, fixedEntries: DEVIN_ENTRIES } }
+        return {
+          ok: true,
+          modes: {
+            enabled: true,
+            fixed: true,
+            auto: false,
+            selection: false,
+            smart: false,
+            fixedEntries: DEVIN_ENTRIES,
+          },
+        }
       }
       return { ok: true }
     })
@@ -379,7 +429,11 @@ describe('页面额度上限', () => {
     window.dispatchEvent(new Event('popstate'))
     await settle(200)
     expect(await pageStatus()).toMatchObject({
-      fixed: false, auto: false, paused: false, capped: false, budgetCapped: false,
+      fixed: false,
+      auto: false,
+      paused: false,
+      capped: false,
+      budgetCapped: false,
       progress: { spent: 0, translated: 0 },
     })
     expect(await translateCalls()).toBe(PARAGRAPHS - 1)
@@ -467,7 +521,11 @@ describe('controller 生命周期', () => {
   it('取消尚未完成的批次不能耗尽页面额度', async () => {
     const { sendTranslationMessage } = await import('../../../src/translation/client')
     const pending = new Map<string, (reply: unknown) => void>()
-    vi.mocked(sendTranslationMessage).mockImplementation(((message: { type: string; requestId?: string; texts?: string[] }) => {
+    vi.mocked(sendTranslationMessage).mockImplementation(((message: {
+      type: string
+      requestId?: string
+      texts?: string[]
+    }) => {
       if (message.type === 'wt:translate') {
         return new Promise((resolve) => {
           pending.set(message.requestId!, resolve)
@@ -486,7 +544,9 @@ describe('controller 生命周期', () => {
     document.body.append(paragraph)
     await startPageTranslation()
     await settle(1000)
-    const calls = () => vi.mocked(sendTranslationMessage).mock.calls.filter(([m]) => (m as { type: string }).type === 'wt:translate').length
+    const calls = () =>
+      vi.mocked(sendTranslationMessage).mock.calls.filter(([m]) => (m as { type: string }).type === 'wt:translate')
+        .length
     expect(calls()).toBe(1)
     try {
       for (let index = 0; index < 22; index += 1) {
@@ -495,7 +555,10 @@ describe('controller 生命周期', () => {
         await triggerMessage({ type: 'wt:page-action', action: 'resume' })
         await settle(1000)
         const status = await triggerMessage({ type: 'wt:status' })
-        expect(status, `restore/resume ${index + 1}, requests=${calls()}`).toMatchObject({ ok: true, status: { capped: false } })
+        expect(status, `restore/resume ${index + 1}, requests=${calls()}`).toMatchObject({
+          ok: true,
+          status: { capped: false },
+        })
         expect(calls()).toBe(index + 2)
       }
     } finally {
@@ -514,12 +577,17 @@ describe('controller 生命周期', () => {
     await startPageTranslation()
     await settle(100)
     const { sendTranslationMessage } = await import('../../../src/translation/client')
-    const assistCalls = (): number => vi.mocked(sendTranslationMessage).mock.calls.filter(([m]) => m.type === 'wt:assist').length
+    const assistCalls = (): number =>
+      vi.mocked(sendTranslationMessage).mock.calls.filter(([m]) => m.type === 'wt:assist').length
     const initialCalls = assistCalls()
     const p = document.querySelector('p')!
     const pointer = (type: string): void => {
       const event = new Event(type)
-      Object.defineProperties(event, { isTrusted: { value: true }, target: { value: p }, relatedTarget: { value: null } })
+      Object.defineProperties(event, {
+        isTrusted: { value: true },
+        target: { value: p },
+        relatedTarget: { value: null },
+      })
       document.dispatchEvent(event)
     }
     pointer('pointerover')
@@ -574,7 +642,17 @@ describe('controller 生命周期', () => {
     const navigation = new EventTarget()
     const previous = Object.getOwnPropertyDescriptor(window, 'navigation')
     Object.defineProperty(window, 'navigation', { configurable: true, value: navigation })
-    const modesReply = { ok: true, modes: { enabled: true, fixed: true, auto: false, selection: false, smart: false, fixedEntries: { Settings: '设置' } } }
+    const modesReply = {
+      ok: true,
+      modes: {
+        enabled: true,
+        fixed: true,
+        auto: false,
+        selection: false,
+        smart: false,
+        fixedEntries: { Settings: '设置' },
+      },
+    }
     let holdNextModes = false
     let releaseNavigation: ((value: unknown) => void) | undefined
     try {
@@ -583,7 +661,9 @@ describe('controller 生命周期', () => {
         if (message.type !== 'wt:page-modes') return defaultTransport(message)
         if (holdNextModes) {
           holdNextModes = false
-          return new Promise((resolve) => { releaseNavigation = resolve })
+          return new Promise((resolve) => {
+            releaseNavigation = resolve
+          })
         }
         return Promise.resolve(modesReply)
       }) as never)
@@ -605,7 +685,9 @@ describe('controller 生命周期', () => {
       expect(await triggerMessage({ type: 'wt:status' })).toMatchObject({ ok: true, status: { fixed: true } })
       expect(document.querySelector('#latest')?.textContent).toBe('设置')
       expect(document.querySelector('pre')?.textContent).toBe('Settings')
-      expect(vi.mocked(sendTranslationMessage).mock.calls.filter(([message]) => message.type === 'wt:translate')).toHaveLength(0)
+      expect(
+        vi.mocked(sendTranslationMessage).mock.calls.filter(([message]) => message.type === 'wt:translate'),
+      ).toHaveLength(0)
     } finally {
       releaseNavigation?.(modesReply)
       if (previous === undefined) Reflect.deleteProperty(window, 'navigation')
@@ -741,15 +823,26 @@ describe('controller 生命周期', () => {
     // 尚未收到后台 wt:page-modes 回复前，已立即同步还原 DOM 并阻断扫描
     expect(document.querySelector('#shared-btn')?.textContent).toBe('Settings')
     await settle(300)
-    expect(vi.mocked(sendTranslationMessage).mock.calls.filter(([m]) => m.type === 'wt:translate')).toHaveLength(callsBefore)
+    expect(vi.mocked(sendTranslationMessage).mock.calls.filter(([m]) => m.type === 'wt:translate')).toHaveLength(
+      callsBefore,
+    )
 
     releaseSensitiveModes?.({
       ok: true,
-      modes: { enabled: true, fixed: true, auto: false, selection: false, smart: false, fixedEntries: { Settings: '设置' } },
+      modes: {
+        enabled: true,
+        fixed: true,
+        auto: false,
+        selection: false,
+        smart: false,
+        fixedEntries: { Settings: '设置' },
+      },
     })
     await settle(800)
     expect(document.querySelector('#secret-token')?.textContent).toBe('Personal access token secret value.')
-    expect(vi.mocked(sendTranslationMessage).mock.calls.filter(([m]) => m.type === 'wt:translate')).toHaveLength(callsBefore)
+    expect(vi.mocked(sendTranslationMessage).mock.calls.filter(([m]) => m.type === 'wt:translate')).toHaveLength(
+      callsBefore,
+    )
   })
 
   it('wt:status 在 ready 后返回 modes', async () => {
@@ -772,7 +865,9 @@ describe('controller 生命周期', () => {
 })
 
 describe('controller 自动翻译失败处理', () => {
-  async function runWith(replies: unknown[]): Promise<{ translates(): number; status(): Promise<{ paused: boolean; error: string }> }> {
+  async function runWith(
+    replies: unknown[],
+  ): Promise<{ translates(): number; status(): Promise<{ paused: boolean; error: string }> }> {
     document.body.innerHTML = '<p>English text here.</p>'
     const { sendTranslationMessage } = await import('../../../src/translation/client')
     vi.mocked(sendTranslationMessage).mockImplementation((async (message: { type: string; texts?: string[] }) => {
@@ -784,7 +879,8 @@ describe('controller 自动翻译失败处理', () => {
     await startPageTranslation()
     return {
       translates: () => vi.mocked(sendTranslationMessage).mock.calls.filter(([m]) => m.type === 'wt:translate').length,
-      status: async () => ((await triggerMessage({ type: 'wt:status' })) as { status: { paused: boolean; error: string } }).status,
+      status: async () =>
+        ((await triggerMessage({ type: 'wt:status' })) as { status: { paused: boolean; error: string } }).status,
     }
   }
 
@@ -798,7 +894,9 @@ describe('controller 自动翻译失败处理', () => {
   })
 
   it('429 按 Retry-After 等待后自动继续，不暂停页面', async () => {
-    const page = await runWith([{ ok: false, error: '请求过于频繁，请稍后重试', code: 'rate_limited', retryAfterMs: 30_000 }])
+    const page = await runWith([
+      { ok: false, error: '请求过于频繁，请稍后重试', code: 'rate_limited', retryAfterMs: 30_000 },
+    ])
     await settle(1000)
     expect(page.translates()).toBe(1)
     expect(await page.status()).toMatchObject({ paused: false, error: '' })
@@ -868,7 +966,11 @@ describe('controller 自动翻译失败处理', () => {
     vi.mocked(sendTranslationMessage).mockImplementation((async (message: { type: string; texts?: string[] }) => {
       if (message.type !== 'wt:translate') return await defaultTransport(message)
       const texts = message.texts ?? []
-      return { ok: true, texts: texts.map(() => '译文'), cachedChars: texts.reduce((sum, text) => sum + text.length, 0) }
+      return {
+        ok: true,
+        texts: texts.map(() => '译文'),
+        cachedChars: texts.reduce((sum, text) => sum + text.length, 0),
+      }
     }) as never)
     document.body.innerHTML = Array.from({ length: 3 }, () => paragraphs).join('')
     await startPageTranslation()
@@ -1083,7 +1185,12 @@ describe('失败段数量与全部重试', () => {
     expect(document.querySelector('#long')?.textContent).toMatch(/^(译文)+$/)
     expect(await status()).toMatchObject({ failed: 0, auto: true })
     expect(chip().style.display).toBe('none')
-    expect(sent.slice(before).flat().every((text) => LONG.includes(text))).toBe(true)
+    expect(
+      sent
+        .slice(before)
+        .flat()
+        .every((text) => LONG.includes(text)),
+    ).toBe(true)
     expect(sent.slice(before).flat()).not.toContain('Short tail paragraph.')
   })
 
@@ -1102,7 +1209,10 @@ describe('失败段数量与全部重试', () => {
     expect(await status()).toMatchObject({ failed: 0 })
     expect(chip().style.display).toBe('none')
     expect(document.querySelector('#short')?.textContent).toBe('Short tail paragraph.')
-    expect(await triggerMessage({ type: 'wt:page-action', action: 'retry-failed' })).toEqual({ ok: false, error: zhCN.wtAutoPaused })
+    expect(await triggerMessage({ type: 'wt:page-action', action: 'retry-failed' })).toEqual({
+      ok: false,
+      error: zhCN.wtAutoPaused,
+    })
   })
 
   it('导航清除失败记录和状态条', async () => {
@@ -1158,7 +1268,9 @@ describe('controller 后台重启', () => {
     await triggerMessage({ type: 'wt:refresh' })
     expect(document.querySelector('#first')?.textContent).toBe('译文')
     await settle(1500)
-    expect(vi.mocked(sendTranslationMessage).mock.calls.filter(([m]) => m.type === 'wt:page-modes').length).toBe(before + 2)
+    expect(vi.mocked(sendTranslationMessage).mock.calls.filter(([m]) => m.type === 'wt:page-modes').length).toBe(
+      before + 2,
+    )
     expect(document.querySelector('#first')?.textContent).toBe('译文')
     document.body.insertAdjacentHTML('beforeend', '<p id="later">Fresh english paragraph.</p>')
     await settle(1200)
@@ -1170,7 +1282,8 @@ describe('controller 后台重启', () => {
     await startPageTranslation()
     await settle(1200)
     const { sendTranslationMessage } = await import('../../../src/translation/client')
-    const calls = (): number => vi.mocked(sendTranslationMessage).mock.calls.filter(([m]) => m.type === 'wt:page-modes').length
+    const calls = (): number =>
+      vi.mocked(sendTranslationMessage).mock.calls.filter(([m]) => m.type === 'wt:page-modes').length
     vi.mocked(sendTranslationMessage).mockImplementation((async () => LOST) as never)
     const before = calls()
     await triggerMessage({ type: 'wt:refresh' })
@@ -1217,7 +1330,10 @@ describe('controller 幂等刷新', () => {
     })
     vi.mocked(sendTranslationMessage).mockImplementation((async (message: { type: string; texts?: string[] }) => {
       if (message.type === 'wt:page-modes') {
-        return { ok: true, modes: { enabled: true, fixed: true, auto: true, selection: true, smart: false, fixedEntries: DEVIN_ENTRIES } }
+        return {
+          ok: true,
+          modes: { enabled: true, fixed: true, auto: true, selection: true, smart: false, fixedEntries: DEVIN_ENTRIES },
+        }
       }
       if (message.type === 'wt:translate') return await gate
       return { ok: true }
@@ -1237,7 +1353,8 @@ describe('controller 幂等刷新', () => {
     await startPageTranslation()
     await settle(1200)
     const { sendTranslationMessage } = await import('../../../src/translation/client')
-    const modesCalls = (): number => vi.mocked(sendTranslationMessage).mock.calls.filter(([m]) => m.type === 'wt:page-modes').length
+    const modesCalls = (): number =>
+      vi.mocked(sendTranslationMessage).mock.calls.filter(([m]) => m.type === 'wt:page-modes').length
     const before = modesCalls()
     vi.stubGlobal('location', new URL('https://app.devin.ai/work/a#section'))
     window.dispatchEvent(new Event('hashchange'))
@@ -1347,13 +1464,13 @@ describe('辅助候选与自动翻译分流', () => {
   it('英文 auto 选区仍辅助，显式日语同源选区可辅助，自动翻译仍跳过同源', async () => {
     const { sendTranslationMessage } = await import('../../../src/translation/client')
     const assistTexts = (): string[] =>
-      vi.mocked(sendTranslationMessage).mock.calls.flatMap(([message]) =>
-        message.type === 'wt:assist' ? [message.input.text] : [],
-      )
+      vi
+        .mocked(sendTranslationMessage)
+        .mock.calls.flatMap(([message]) => (message.type === 'wt:assist' ? [message.input.text] : []))
     const translatedSources = (): string[] =>
-      vi.mocked(sendTranslationMessage).mock.calls.flatMap(([message]) =>
-        message.type === 'wt:translate' ? [...message.texts] : [],
-      )
+      vi
+        .mocked(sendTranslationMessage)
+        .mock.calls.flatMap(([message]) => (message.type === 'wt:translate' ? [...message.texts] : []))
     const selectParagraph = (selector: string): void => {
       const paragraph = document.querySelector(selector)
       const node = paragraph?.firstChild
@@ -1467,7 +1584,9 @@ describe('选择工具栏', () => {
     selectText('设置页面')
     await settle(400)
     expect(toolbar().style.display).not.toBe('none')
-    expect(vi.mocked(sendTranslationMessage).mock.calls.filter(([message]) => message.type === 'wt:assist')).toHaveLength(0)
+    expect(
+      vi.mocked(sendTranslationMessage).mock.calls.filter(([message]) => message.type === 'wt:assist'),
+    ).toHaveLength(0)
     const define = toolbar().querySelector('[data-action="define"]') as HTMLButtonElement
     define.dispatchEvent(Object.assign(new MouseEvent('click', { bubbles: true }), { isTrusted: true }))
     await settle(20)
@@ -1491,12 +1610,22 @@ describe('选择工具栏', () => {
     }) as never)
   }
 
-  async function messages(): Promise<{ translate: { type: string; mode?: string; texts?: string[] }[]; assist: { type: string; input?: { text?: string; requestedIntent?: string } }[] }> {
+  async function messages(): Promise<{
+    translate: { type: string; mode?: string; texts?: string[] }[]
+    assist: { type: string; input?: { text?: string; requestedIntent?: string } }[]
+  }> {
     const { sendTranslationMessage } = await import('../../../src/translation/client')
     const calls = vi.mocked(sendTranslationMessage).mock.calls
     return {
-      translate: calls.filter(([message]) => message.type === 'wt:translate').map(([message]) => message) as { type: string; mode?: string; texts?: string[] }[],
-      assist: calls.filter(([message]) => message.type === 'wt:assist').map(([message]) => message) as { type: string; input?: { text?: string; requestedIntent?: string } }[],
+      translate: calls.filter(([message]) => message.type === 'wt:translate').map(([message]) => message) as {
+        type: string
+        mode?: string
+        texts?: string[]
+      }[],
+      assist: calls.filter(([message]) => message.type === 'wt:assist').map(([message]) => message) as {
+        type: string
+        input?: { text?: string; requestedIntent?: string }
+      }[],
     }
   }
 
@@ -1554,9 +1683,12 @@ describe('选择工具栏', () => {
   it('选区隐藏后迟到的复制成功不显示已复制', async () => {
     await openToolbar()
     let resolveCopy: () => void = () => undefined
-    const writeText = vi.fn(() => new Promise<void>((resolve) => {
-      resolveCopy = resolve
-    }))
+    const writeText = vi.fn(
+      () =>
+        new Promise<void>((resolve) => {
+          resolveCopy = resolve
+        }),
+    )
     vi.stubGlobal('navigator', { clipboard: { writeText } })
     clickAction('copy')
     expect(writeText).toHaveBeenCalledTimes(1)
@@ -1576,7 +1708,9 @@ describe('选择工具栏', () => {
     expect((toolbar().querySelector('[data-action="define"]') as HTMLButtonElement).disabled).toBe(true)
     expect((toolbar().querySelector('[data-action="explain"]') as HTMLButtonElement).disabled).toBe(true)
     expect((toolbar().querySelector('[data-action="copy"]') as HTMLButtonElement).disabled).toBe(false)
-    expect((toolbar().querySelector('[data-action="translate"]') as HTMLButtonElement).title).toBe(zhCN.wtToolbarConfigureHint)
+    expect((toolbar().querySelector('[data-action="translate"]') as HTMLButtonElement).title).toBe(
+      zhCN.wtToolbarConfigureHint,
+    )
     const writeText = vi.fn(async () => undefined)
     vi.stubGlobal('navigator', { clipboard: { writeText } })
     clickAction('copy')
@@ -1596,20 +1730,25 @@ describe('页面动作 url', () => {
     await settle(1200)
     expect(document.querySelector('p')?.textContent).toBe('译文')
     const { sendTranslationMessage } = await import('../../../src/translation/client')
-    const calls = (): number => vi.mocked(sendTranslationMessage).mock.calls.filter(([message]) => message.type === 'wt:translate').length
+    const calls = (): number =>
+      vi.mocked(sendTranslationMessage).mock.calls.filter(([message]) => message.type === 'wt:translate').length
     const before = calls()
-    expect(await triggerMessage({
-      type: 'wt:page-action',
-      action: 'restore',
-      url: 'https://app.devin.ai/work/old',
-    })).toEqual({ ok: false, error: '页面已变化' })
+    expect(
+      await triggerMessage({
+        type: 'wt:page-action',
+        action: 'restore',
+        url: 'https://app.devin.ai/work/old',
+      }),
+    ).toEqual({ ok: false, error: '页面已变化' })
     expect(document.querySelector('p')?.textContent).toBe('译文')
     expect(calls()).toBe(before)
-    expect(await triggerMessage({
-      type: 'wt:page-action',
-      action: 'restore',
-      url: 'https://app.devin.ai/work/a#anchor',
-    })).toEqual({ ok: true })
+    expect(
+      await triggerMessage({
+        type: 'wt:page-action',
+        action: 'restore',
+        url: 'https://app.devin.ai/work/a#anchor',
+      }),
+    ).toEqual({ ok: true })
     expect(document.querySelector('p')?.textContent).toBe('English text here.')
     expect(calls()).toBe(before)
     expect(await triggerMessage({ type: 'wt:page-action', action: 'resume' })).toEqual({ ok: true })
@@ -1641,7 +1780,9 @@ describe('悬浮入口接线', () => {
     element.dispatchEvent(Object.assign(new MouseEvent('click', { bubbles: true }), { isTrusted: true }))
   }
 
-  async function sender(): Promise<ReturnType<typeof vi.mocked<(typeof import('../../../src/translation/client'))['sendTranslationMessage']>>> {
+  async function sender(): Promise<
+    ReturnType<typeof vi.mocked<(typeof import('../../../src/translation/client'))['sendTranslationMessage']>>
+  > {
     const { sendTranslationMessage } = await import('../../../src/translation/client')
     return vi.mocked(sendTranslationMessage)
   }
@@ -1697,10 +1838,12 @@ describe('悬浮入口接线', () => {
     trustedClick(entry()!)
     await settle(50)
     const send = await sender()
-    expect(send.mock.calls.filter(([message]) => message.type === 'wt:current-page-controls').map(([message]) => message)).toEqual([
-      { type: 'wt:current-page-controls', action: 'status' },
-    ])
-    expect(send.mock.calls.filter(([message]) => message.type === 'wt:translate' || message.type === 'wt:assist')).toHaveLength(0)
+    expect(
+      send.mock.calls.filter(([message]) => message.type === 'wt:current-page-controls').map(([message]) => message),
+    ).toEqual([{ type: 'wt:current-page-controls', action: 'status' }])
+    expect(
+      send.mock.calls.filter(([message]) => message.type === 'wt:translate' || message.type === 'wt:assist'),
+    ).toHaveLength(0)
   })
 
   it('菜单恢复原文不在本地再执行引擎', async () => {
@@ -1720,7 +1863,9 @@ describe('悬浮入口接线', () => {
     await settle(100)
     expect(document.querySelector('#b')?.textContent).toBe('设置')
     const send = await sender()
-    expect(send.mock.calls.filter(([message]) => message.type === 'wt:current-page-controls').map(([message]) => message)).toEqual([
+    expect(
+      send.mock.calls.filter(([message]) => message.type === 'wt:current-page-controls').map(([message]) => message),
+    ).toEqual([
       { type: 'wt:current-page-controls', action: 'status' },
       { type: 'wt:current-page-controls', action: 'restore' },
     ])
@@ -1731,9 +1876,10 @@ describe('悬浮入口接线', () => {
     let release: (value: unknown) => void = () => undefined
     await install((message) => {
       if (message.type === 'wt:page-modes') return { ok: true, modes: { ...FLOATING_MODES, fixed: false } }
-      if (message.type === 'wt:current-page-controls') return new Promise((resolve) => {
-        release = resolve
-      })
+      if (message.type === 'wt:current-page-controls')
+        return new Promise((resolve) => {
+          release = resolve
+        })
       return { ok: true }
     })
     await boot({}, 'https://github.com/vuejs/core')
@@ -1820,7 +1966,12 @@ describe('悬浮入口接线', () => {
     await boot()
     const send = await sender()
     const modelCalls = (): number =>
-      send.mock.calls.filter(([message]) => message.type === 'wt:translate' || message.type === 'wt:assist' || message.type === 'wt:current-page-controls').length
+      send.mock.calls.filter(
+        ([message]) =>
+          message.type === 'wt:translate' ||
+          message.type === 'wt:assist' ||
+          message.type === 'wt:current-page-controls',
+      ).length
     const before = modelCalls()
     await settingsItem.setValue({ ...DEFAULT_SETTINGS, uiLanguage: 'en' })
     await settle(200)
@@ -1865,7 +2016,14 @@ describe('悬浮入口接线', () => {
     await settle(80)
     const calls = send.mock.calls.map(([message]) => message)
     expect(calls.filter((message) => message.type === 'wt:open-text-window')).toEqual([{ type: 'wt:open-text-window' }])
-    expect(calls.some((message) => message.type === 'wt:translate' || message.type === 'wt:translate-text' || message.type === 'wt:translate-page')).toBe(false)
+    expect(
+      calls.some(
+        (message) =>
+          message.type === 'wt:translate' ||
+          message.type === 'wt:translate-text' ||
+          message.type === 'wt:translate-page',
+      ),
+    ).toBe(false)
   })
 
   it('文本窗口打开被拒绝时经既有失败路径显示错误', async () => {
@@ -1937,9 +2095,10 @@ describe('结果卡片复制', () => {
     const { copySelectionText } = await import('../../../src/translation/clipboard')
     let resolveCopy!: (copied: boolean) => void
     vi.mocked(copySelectionText).mockImplementationOnce(
-      () => new Promise<boolean>((resolve) => {
-        resolveCopy = resolve
-      }),
+      () =>
+        new Promise<boolean>((resolve) => {
+          resolveCopy = resolve
+        }),
     )
     await startPageTranslation()
     await settle(100)
@@ -2038,7 +2197,11 @@ describe('快捷键选区读取与空选区提示', () => {
     const { sendTranslationMessage } = await import('../../../src/translation/client')
     let capturedRequestId: string | undefined
     let resolveTranslate!: (value: unknown) => void
-    vi.mocked(sendTranslationMessage).mockImplementation(((message: { type: string; requestId?: string; texts?: string[] }) => {
+    vi.mocked(sendTranslationMessage).mockImplementation(((message: {
+      type: string
+      requestId?: string
+      texts?: string[]
+    }) => {
       if (message.type === 'wt:translate') {
         capturedRequestId = message.requestId
         return new Promise((resolve) => {
@@ -2139,68 +2302,69 @@ describe('快捷键选区读取与空选区提示', () => {
     ['reply-first', TRANSLATION_CONFIG_CHANGED_ERROR, en.wtTranslationConfigChanged],
     ['reload-first', TRANSLATION_CONFIG_CHANGED_ERROR, en.wtTranslationConfigChanged],
     ['reply-first', TRANSLATION_PERMISSION_REMOVED_ERROR, en.wtTranslationPermissionRemoved],
-  ] as const)(
-    '在途手动选区翻译遇到设置变化（%s, %s）保留通知且不显示重试',
-    async (order, error, expectedText) => {
-      await settingsItem.setValue({ ...DEFAULT_SETTINGS, uiLanguage: 'en' })
-      const { sendTranslationMessage } = await import('../../../src/translation/client')
-      let resolveTranslate!: (value: unknown) => void
-      vi.mocked(sendTranslationMessage).mockImplementation(((
-        message: { type: string; manualSelectionId?: string; texts?: string[] },
-      ) => {
-        if (message.type === 'wt:translate' && message.manualSelectionId === 'ticket-config') {
-          return new Promise((resolve) => {
-            resolveTranslate = resolve
-          })
-        }
-        return defaultTransport(message)
-      }) as never)
-      await startPageTranslation()
-      await settle(100)
-
-      expect(
-        await triggerMessage({
-          type: 'wt:show-selection',
-          text: 'Pending manual text',
-          manualSelectionId: 'ticket-config',
-        }),
-      ).toEqual({ ok: true })
-      await settle(20)
-
-      if (order === 'reply-first') {
-        resolveTranslate({
-          ok: false,
-          code: 'cancelled',
-          error,
+  ] as const)('在途手动选区翻译遇到设置变化（%s, %s）保留通知且不显示重试', async (order, error, expectedText) => {
+    await settingsItem.setValue({ ...DEFAULT_SETTINGS, uiLanguage: 'en' })
+    const { sendTranslationMessage } = await import('../../../src/translation/client')
+    let resolveTranslate!: (value: unknown) => void
+    vi.mocked(sendTranslationMessage).mockImplementation(((message: {
+      type: string
+      manualSelectionId?: string
+      texts?: string[]
+    }) => {
+      if (message.type === 'wt:translate' && message.manualSelectionId === 'ticket-config') {
+        return new Promise((resolve) => {
+          resolveTranslate = resolve
         })
-        await settle(20)
-        await translationConfigItem.setValue({ ...CONFIG, targetLanguage: 'ja' })
-        await settle(200)
-      } else {
-        await translationConfigItem.setValue({ ...CONFIG, targetLanguage: 'ja' })
-        await settle(200)
-        resolveTranslate({
-          ok: false,
-          code: 'cancelled',
-          error,
-        })
-        await settle(20)
       }
+      return defaultTransport(message)
+    }) as never)
+    await startPageTranslation()
+    await settle(100)
 
-      const root = requireRootShadow()
-      expect((root.querySelector('.panel') as HTMLElement).style.display).not.toBe('none')
-      expect(root.querySelector('.panel-status')?.textContent).toBe(expectedText)
-      expect(root.querySelector('.panel-target')).toBeNull()
-      expect(root.querySelector('.panel-actions button')).toBeNull()
-    },
-  )
+    expect(
+      await triggerMessage({
+        type: 'wt:show-selection',
+        text: 'Pending manual text',
+        manualSelectionId: 'ticket-config',
+      }),
+    ).toEqual({ ok: true })
+    await settle(20)
+
+    if (order === 'reply-first') {
+      resolveTranslate({
+        ok: false,
+        code: 'cancelled',
+        error,
+      })
+      await settle(20)
+      await translationConfigItem.setValue({ ...CONFIG, targetLanguage: 'ja' })
+      await settle(200)
+    } else {
+      await translationConfigItem.setValue({ ...CONFIG, targetLanguage: 'ja' })
+      await settle(200)
+      resolveTranslate({
+        ok: false,
+        code: 'cancelled',
+        error,
+      })
+      await settle(20)
+    }
+
+    const root = requireRootShadow()
+    expect((root.querySelector('.panel') as HTMLElement).style.display).not.toBe('none')
+    expect(root.querySelector('.panel-status')?.textContent).toBe(expectedText)
+    expect(root.querySelector('.panel-target')).toBeNull()
+    expect(root.querySelector('.panel-actions button')).toBeNull()
+  })
 
   it('在途手动选区先关闭面板再重装保持关闭；无票据在途选区遇设置变化直接关闭', async () => {
     await settingsItem.setValue({ ...DEFAULT_SETTINGS, uiLanguage: 'en' })
     const { sendTranslationMessage } = await import('../../../src/translation/client')
-    vi.mocked(sendTranslationMessage).mockImplementation(((
-      message: { type: string; mode?: string; texts?: string[] },
-    ) => {
+    vi.mocked(sendTranslationMessage).mockImplementation(((message: {
+      type: string
+      mode?: string
+      texts?: string[]
+    }) => {
       if (message.type === 'wt:translate' && message.mode === 'selection') {
         return new Promise(() => undefined)
       }
@@ -2243,55 +2407,56 @@ describe('快捷键选区读取与空选区提示', () => {
   it.each([
     ['temperature', { temperature: 0.4 }],
     ['customHeadersRevision', { customHeadersRevision: '11111111-1111-4111-8111-111111111111' }],
-  ] as const)(
-    '在途手动选区翻译期间修改 %s 同样保留设置变化通知且重译自动段落',
-    async (_field, change) => {
-      await settingsItem.setValue({ ...DEFAULT_SETTINGS, uiLanguage: 'en' })
-      const { sendTranslationMessage } = await import('../../../src/translation/client')
-      let resolveManual!: (value: unknown) => void
-      vi.mocked(sendTranslationMessage).mockImplementation(((
-        message: { type: string; manualSelectionId?: string; texts?: string[] },
-      ) => {
-        if (message.type === 'wt:translate' && message.manualSelectionId === 'ticket-adv') {
-          return new Promise((resolve) => {
-            resolveManual = resolve
-          })
-        }
-        return defaultTransport(message)
-      }) as never)
-      document.body.innerHTML = '<p>English text here.</p>'
-      await startPageTranslation()
-      await settle(1200)
-      expect(document.querySelector('p')?.textContent).toBe('译文')
+  ] as const)('在途手动选区翻译期间修改 %s 同样保留设置变化通知且重译自动段落', async (_field, change) => {
+    await settingsItem.setValue({ ...DEFAULT_SETTINGS, uiLanguage: 'en' })
+    const { sendTranslationMessage } = await import('../../../src/translation/client')
+    let resolveManual!: (value: unknown) => void
+    vi.mocked(sendTranslationMessage).mockImplementation(((message: {
+      type: string
+      manualSelectionId?: string
+      texts?: string[]
+    }) => {
+      if (message.type === 'wt:translate' && message.manualSelectionId === 'ticket-adv') {
+        return new Promise((resolve) => {
+          resolveManual = resolve
+        })
+      }
+      return defaultTransport(message)
+    }) as never)
+    document.body.innerHTML = '<p>English text here.</p>'
+    await startPageTranslation()
+    await settle(1200)
+    expect(document.querySelector('p')?.textContent).toBe('译文')
 
-      expect(
-        await triggerMessage({
-          type: 'wt:show-selection',
-          text: 'Pending manual text',
-          manualSelectionId: 'ticket-adv',
-        }),
-      ).toEqual({ ok: true })
-      await settle(20)
+    expect(
+      await triggerMessage({
+        type: 'wt:show-selection',
+        text: 'Pending manual text',
+        manualSelectionId: 'ticket-adv',
+      }),
+    ).toEqual({ ok: true })
+    await settle(20)
 
-      await translationConfigItem.setValue({ ...CONFIG, ...change })
-      await settle(200)
-      resolveManual({
-        ok: false,
-        code: 'cancelled',
-        error: TRANSLATION_CONFIG_CHANGED_ERROR,
-      })
-      await settle(600)
+    await translationConfigItem.setValue({ ...CONFIG, ...change })
+    await settle(200)
+    resolveManual({
+      ok: false,
+      code: 'cancelled',
+      error: TRANSLATION_CONFIG_CHANGED_ERROR,
+    })
+    await settle(600)
 
-      const root = requireRootShadow()
-      expect((root.querySelector('.panel') as HTMLElement).style.display).not.toBe('none')
-      expect(root.querySelector('.panel-status')?.textContent).toBe(en.wtTranslationConfigChanged)
-      expect(document.querySelector('p')?.textContent).toBe('译文')
-    },
-  )
+    const root = requireRootShadow()
+    expect((root.querySelector('.panel') as HTMLElement).style.display).not.toBe('none')
+    expect(root.querySelector('.panel-status')?.textContent).toBe(en.wtTranslationConfigChanged)
+    expect(document.querySelector('p')?.textContent).toBe('译文')
+  })
 })
 
 describe('输入翻译生命周期联动', () => {
-  beforeEach(() => { vi.spyOn(document, 'hasFocus').mockReturnValue(true) })
+  beforeEach(() => {
+    vi.spyOn(document, 'hasFocus').mockReturnValue(true)
+  })
   it('根据 modes.input 安装并在恢复原文、继续与设置变更时联动', async () => {
     const { sendTranslationMessage } = await import('../../../src/translation/client')
     let inputAllowed = true
@@ -2373,9 +2538,7 @@ describe('输入翻译生命周期联动', () => {
     input.value = '关闭后输入'
     input.dispatchEvent(Object.assign(new InputEvent('input', { bubbles: true }), { isTrusted: true }))
     await settle(1100)
-    expect(
-      vi.mocked(sendTranslationMessage).mock.calls.some(([m]) => m.type === 'wt:translate'),
-    ).toBe(false)
+    expect(vi.mocked(sendTranslationMessage).mock.calls.some(([m]) => m.type === 'wt:translate')).toBe(false)
   })
 
   it('带 tab 的伪造发送方不能触发输入翻译', async () => {
@@ -2451,18 +2614,14 @@ describe('输入翻译生命周期联动', () => {
     await settle(50)
     for (const type of ['wt:stop-input-frame', 'wt:refresh-input-frame'] as const) {
       let replied = false
-      const handled = await fakeBrowser.runtime.onMessage.trigger(
-        { type },
-        { id: fakeBrowser.runtime.id },
-        () => {
-          replied = true
-        },
-      )
+      const handled = await fakeBrowser.runtime.onMessage.trigger({ type }, { id: fakeBrowser.runtime.id }, () => {
+        replied = true
+      })
       expect(handled.every((result) => result === undefined)).toBe(true)
       await settle(20)
       expect(replied).toBe(false)
     }
-    ;((globalThis as Record<symbol, { dispose(): void } | undefined>)[SINGLETON_KEY])?.dispose()
+    ;(globalThis as Record<symbol, { dispose(): void } | undefined>)[SINGLETON_KEY]?.dispose()
 
     // 模拟同源 YouTube live_chat 子框架
     const topDescriptor = Object.getOwnPropertyDescriptor(window, 'top')
@@ -2471,7 +2630,8 @@ describe('输入翻译生命周期联动', () => {
         configurable: true,
         value: { location: { href: 'https://www.youtube.com/watch?v=fixture' } },
       })
-      document.body.innerHTML = '<nav><button id="btn">Settings</button></nav><p id="p">English sentence.</p><textarea id="chat"></textarea>'
+      document.body.innerHTML =
+        '<nav><button id="btn">Settings</button></nav><p id="p">English sentence.</p><textarea id="chat"></textarea>'
       await startInputFrameTranslation()
       await settle(200)
 
@@ -2498,7 +2658,11 @@ describe('输入翻译生命周期联动', () => {
         { type: 'wt:page-action', action: 'restore' },
         { type: 'wt:read-selection' },
       ] as const) {
-        const handled = await fakeBrowser.runtime.onMessage.trigger(msg, { id: fakeBrowser.runtime.id }, () => undefined)
+        const handled = await fakeBrowser.runtime.onMessage.trigger(
+          msg,
+          { id: fakeBrowser.runtime.id },
+          () => undefined,
+        )
         expect(handled.every((result) => result === undefined)).toBe(true)
       }
 
@@ -2599,9 +2763,7 @@ describe('输入翻译生命周期联动', () => {
       input.dispatchEvent(Object.assign(new InputEvent('input', { bubbles: true }), { isTrusted: true }))
       await settle(1100)
 
-      expect(
-        vi.mocked(sendTranslationMessage).mock.calls.some(([m]) => m.type === 'wt:translate'),
-      ).toBe(false)
+      expect(vi.mocked(sendTranslationMessage).mock.calls.some(([m]) => m.type === 'wt:translate')).toBe(false)
     })
 
     it('输入翻译返回 disconnected 且 runtime.id 为 undefined 时不显示 BACKGROUND_LOST_ERROR 并立即 dispose', async () => {
@@ -2645,9 +2807,7 @@ describe('输入翻译生命周期联动', () => {
       input.value = '继续输入中文'
       input.dispatchEvent(Object.assign(new InputEvent('input', { bubbles: true }), { isTrusted: true }))
       await settle(1100)
-      expect(
-        vi.mocked(sendTranslationMessage).mock.calls.some(([m]) => m.type === 'wt:translate'),
-      ).toBe(false)
+      expect(vi.mocked(sendTranslationMessage).mock.calls.some(([m]) => m.type === 'wt:translate')).toBe(false)
     })
 
     it('输入翻译返回 disconnected 但 runtime.id 仍正常时保留实例并显示原错误文案', async () => {
@@ -2808,9 +2968,9 @@ describe('自动文档编辑器翻译接线', () => {
     const { editable } = mountCmEditor()
     editable.dispatchEvent(Object.assign(new InputEvent('input', { bubbles: true }), { isTrusted: true }))
     await settle(1100)
-    const calls = vi.mocked(sendTranslationMessage).mock.calls.map(
-      ([m]) => m as { type: string; mode?: string; manualInput?: boolean; action?: string },
-    )
+    const calls = vi
+      .mocked(sendTranslationMessage)
+      .mock.calls.map(([m]) => m as { type: string; mode?: string; manualInput?: boolean; action?: string })
     expect(calls.some((m) => m.type === 'wt:document-input' && m.action === 'read')).toBe(true)
     expect(calls.some((m) => m.type === 'wt:translate' && m.mode === 'input' && m.manualInput !== true)).toBe(true)
   })
@@ -2836,16 +2996,22 @@ describe('自动文档编辑器翻译接线', () => {
     editable.dispatchEvent(Object.assign(new InputEvent('input', { bubbles: true }), { isTrusted: true }))
     await settle(1100)
     const calls = vi.mocked(sendTranslationMessage).mock.calls.map(([message]) => message)
-    expect(calls.some(m => m.type === 'wt:document-input')).toBe(true)
-    expect(calls.some(m => m.type === 'wt:translate')).toBe(false)
+    expect(calls.some((m) => m.type === 'wt:document-input')).toBe(true)
+    expect(calls.some((m) => m.type === 'wt:translate')).toBe(false)
   })
 })
 
 describe('站点阅读语言与难词微注预算回归', () => {
   it('仅切换或清除本站阅读语言时（不改全局 config），还原整页旧译文并作废点播字幕重新翻译', async () => {
     const { sendTranslationMessage } = await import('../../../src/translation/client')
-    const { forgetSite, getLanguagePreferences, languagePreferencesItem, DEFAULT_LANGUAGE_PREFERENCES, recordLanguageUse, resolveReadingLanguage } =
-      await import('../../../src/translation/language-preferences')
+    const {
+      forgetSite,
+      getLanguagePreferences,
+      languagePreferencesItem,
+      DEFAULT_LANGUAGE_PREFERENCES,
+      recordLanguageUse,
+      resolveReadingLanguage,
+    } = await import('../../../src/translation/language-preferences')
     await languagePreferencesItem.setValue(DEFAULT_LANGUAGE_PREFERENCES)
     const pageUrl = 'https://example.org/watch'
     ;(window as unknown as { happyDOM?: { setURL(url: string): void } }).happyDOM?.setURL(pageUrl)
@@ -2877,14 +3043,26 @@ describe('站点阅读语言与难词微注预算回归', () => {
       playbackRate: { get: () => 1 },
       textTracks: { get: () => mockTrackList },
       addTextTrack: {
-        value: () => ({ kind: 'subtitles', mode: 'disabled', cues: [], addCue() {}, removeCue() {}, addEventListener() {}, removeEventListener() {} }),
+        value: () => ({
+          kind: 'subtitles',
+          mode: 'disabled',
+          cues: [],
+          addCue() {},
+          removeCue() {},
+          addEventListener() {},
+          removeEventListener() {},
+        }),
       },
     })
     vi.spyOn(video, 'getBoundingClientRect').mockReturnValue(new DOMRect(5, 5, 320, 180))
     document.body.append(video)
 
     const videoLanguages: string[] = []
-    vi.mocked(sendTranslationMessage).mockImplementation((async (message: { type: string; captions?: boolean; texts?: string[] }) => {
+    vi.mocked(sendTranslationMessage).mockImplementation((async (message: {
+      type: string
+      captions?: boolean
+      texts?: string[]
+    }) => {
       const prefs = await getLanguagePreferences()
       const readingLanguage = resolveReadingLanguage('zh-CN', prefs, 'example.org')
       if (message.type === 'wt:page-modes') {
@@ -2902,7 +3080,9 @@ describe('站点阅读语言与难词微注预算回归', () => {
 
     await startPageTranslation()
     await settle(1200)
-    expect(await triggerMessage({ type: 'wt:media-view', url: pageUrl, action: 'toggle', enabled: true })).toMatchObject({ ok: true })
+    expect(
+      await triggerMessage({ type: 'wt:media-view', url: pageUrl, action: 'toggle', enabled: true }),
+    ).toMatchObject({ ok: true })
     await settle(800)
 
     expect(document.querySelector('#article-line')!.textContent).toBe('[zh-CN]:Read the full article carefully.')
@@ -2921,23 +3101,38 @@ describe('站点阅读语言与难词微注预算回归', () => {
   })
 
   it('关闭视频字幕（videoSubtitleEnabled: false）时，难词微注仍通过自动翻译预算正常发起请求', async () => {
-    const { learningSettingsItem, DEFAULT_LEARNING_SETTINGS } = await import('../../../src/translation/learning-settings')
+    const { learningSettingsItem, DEFAULT_LEARNING_SETTINGS } =
+      await import('../../../src/translation/learning-settings')
     class MockHighlight {
       readonly ranges: unknown[]
-      constructor(...ranges: unknown[]) { this.ranges = ranges }
+      constructor(...ranges: unknown[]) {
+        this.ranges = ranges
+      }
     }
     vi.stubGlobal('Highlight', MockHighlight)
-    vi.stubGlobal('StaticRange', class {
-      constructor(init: object) { Object.assign(this, init) }
-    })
+    vi.stubGlobal(
+      'StaticRange',
+      class {
+        constructor(init: object) {
+          Object.assign(this, init)
+        }
+      },
+    )
     vi.stubGlobal('CSS', { highlights: new Map() })
-    vi.stubGlobal('IntersectionObserver', class {
-      private readonly cb: (entries: Array<{ isIntersecting: boolean; target: Element }>) => void
-      constructor(cb: (entries: Array<{ isIntersecting: boolean; target: Element }>) => void) { this.cb = cb }
-      observe(el: Element) { this.cb([{ isIntersecting: true, target: el }]) }
-      unobserve() {}
-      disconnect() {}
-    })
+    vi.stubGlobal(
+      'IntersectionObserver',
+      class {
+        private readonly cb: (entries: Array<{ isIntersecting: boolean; target: Element }>) => void
+        constructor(cb: (entries: Array<{ isIntersecting: boolean; target: Element }>) => void) {
+          this.cb = cb
+        }
+        observe(el: Element) {
+          this.cb([{ isIntersecting: true, target: el }])
+        }
+        unobserve() {}
+        disconnect() {}
+      },
+    )
 
     const glossRequests: unknown[] = []
     fakeBrowser.runtime.onMessage.addListener((raw, _sender, sendResponse) => {

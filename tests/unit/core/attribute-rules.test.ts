@@ -64,7 +64,12 @@ describe('value 规则', () => {
 
 const linkSelector = '[role="toolbar"] > a[data-path="issue list"]'
 const labelSelector = 'span[class*="prc-Token-IssueLabel-"]'
-const ruleFor = (selector: string, label: string): AttributeRule => [selector, 'aria-label', /^View (.+)$/, label + ' $1']
+const ruleFor = (selector: string, label: string): AttributeRule => [
+  selector,
+  'aria-label',
+  /^View (.+)$/,
+  label + ' $1',
+]
 
 // 编译时先在同一探针验证 CSS；运行时按原始词典顺序匹配，不使用任何标签提示。
 function nativeResult(rules: readonly AttributeRule[], subject: Element, source: string): string | undefined {
@@ -90,8 +95,16 @@ describe('属性规则的目标标签', () => {
     expect(selectors.requiredSelectorTag('  [role="toolbar"] A[data-path="issue, > list"]  ')).toBe('a')
     expect(selectors.requiredSelectorTag('div:has(a, span) > SPAN.label')).toBe('span')
     for (const css of [
-      'a, button', 'a,', '*|span', '|span', 'svg|a', 'a\\:link', 'a/* note */', ':is(a, button)',
-      'a.label:future(x)', 'a [role]',
+      'a, button',
+      'a,',
+      '*|span',
+      '|span',
+      'svg|a',
+      'a\\:link',
+      'a/* note */',
+      ':is(a, button)',
+      'a.label:future(x)',
+      'a [role]',
     ]) {
       expect(selectors.requiredSelectorTag(css)).toBeUndefined()
     }
@@ -107,7 +120,10 @@ describe('属性规则的目标标签', () => {
       expect(applyAttributeRules(set, span, 'aria-label', 'View issue')).toBeUndefined()
       span.className = 'prc-Token-IssueLabel-one'
       expect(applyAttributeRules(set, span, 'aria-label', 'View issue')).toBe('标签 issue')
-      expect(spy.mock.calls).toEqual([[span, labelSelector], [span, labelSelector]])
+      expect(spy.mock.calls).toEqual([
+        [span, labelSelector],
+        [span, labelSelector],
+      ])
     } finally {
       spy.mockRestore()
     }
@@ -145,8 +161,9 @@ describe('属性规则的目标标签', () => {
       Object.defineProperty(foreign, 'localName', { configurable: true, value: 'button' })
       const xml = new DOMParser().parseFromString('<root/>', 'application/xml')
       const subjects = [foreign, ...['Entry', 'entry', 'p:Entry'].map((tag) => xml.createElementNS('urn:sample', tag))]
-      expect(applyAttributeRules(compileAttributeRules([ruleFor('A', '链接')], probe), foreign, 'aria-label', 'View X'))
-        .toBe('链接 X')
+      expect(
+        applyAttributeRules(compileAttributeRules([ruleFor('A', '链接')], probe), foreign, 'aria-label', 'View X'),
+      ).toBe('链接 X')
       for (const css of ['a', 'ENTRY', 'Entry', 'entry', '*|Entry', '|entry', 'p|Entry', 'a, entry']) {
         const rules = [ruleFor(css, css)]
         const set = compileAttributeRules(rules, probe)
@@ -160,10 +177,13 @@ describe('属性规则的目标标签', () => {
   })
 
   it('目标标签吻合也不能放宽原生输入字段的属性限制', () => {
-    const set = compileAttributeRules([
-      ['input.field', 'data-confirm', /^Submit$/, '提交'],
-      ['input.field', 'placeholder', /^Submit$/, '提交'],
-    ], probe)
+    const set = compileAttributeRules(
+      [
+        ['input.field', 'data-confirm', /^Submit$/, '提交'],
+        ['input.field', 'placeholder', /^Submit$/, '提交'],
+      ],
+      probe,
+    )
     const input = element('<input class="field"/>')
     expect(applyAttributeRules(set, input, 'data-confirm', 'Submit')).toBeUndefined()
     expect(applyAttributeRules(set, input, 'placeholder', 'Submit')).toBe('提交')

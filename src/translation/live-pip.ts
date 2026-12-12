@@ -9,11 +9,16 @@ interface DocumentPip {
 
 function copySheet(sheet: CSSStyleSheet, win: PipWindow, baseURL: string) {
   const copy = new win.CSSStyleSheet({ baseURL, media: sheet.media.mediaText, disabled: sheet.disabled })
-  copy.replaceSync(Array.from(sheet.cssRules, rule => rule.cssText).join('\n'))
+  copy.replaceSync(Array.from(sheet.cssRules, (rule) => rule.cssText).join('\n'))
   return copy
 }
 
-export function createMediaPip(host: HTMLElement, root: ShadowRoot, home: () => Element, moved: (opened: boolean) => void) {
+export function createMediaPip(
+  host: HTMLElement,
+  root: ShadowRoot,
+  home: () => Element,
+  moved: (opened: boolean) => void,
+) {
   const source = host.ownerDocument
   const opener = source.defaultView
   const api = (opener as (Window & { documentPictureInPicture?: DocumentPip }) | null)?.documentPictureInPicture
@@ -30,10 +35,13 @@ export function createMediaPip(host: HTMLElement, root: ShadowRoot, home: () => 
     const doc = win.document
     const html = doc.documentElement
     const pageSheet = new win.CSSStyleSheet()
-    pageSheet.replaceSync(tokens + `
+    pageSheet.replaceSync(
+      tokens +
+        `
       html, body { unicode-bidi: plaintext; }
       body { margin: 0; color: var(--gcn-fg); background: var(--gcn-page-bg); font-family: var(--gcn-font); }
-    `)
+    `,
+    )
     doc.adoptedStyleSheets = [...doc.adoptedStyleSheets, pageSheet]
     function syncTheme() {
       for (const name of ['data-style', 'data-theme']) {
@@ -49,7 +57,7 @@ export function createMediaPip(host: HTMLElement, root: ShadowRoot, home: () => 
 
     // Adoption can clear the root's sheet list. Retain the objects themselves for the trip home.
     const original = [...root.adoptedStyleSheets]
-    const copies = original.map(sheet => copySheet(sheet, win, source.baseURI))
+    const copies = original.map((sheet) => copySheet(sheet, win, source.baseURI))
     const theme = new MutationObserver(syncTheme)
     const unbindMask = bindMaskWindow(win)
     let announced = false
@@ -71,7 +79,7 @@ export function createMediaPip(host: HTMLElement, root: ShadowRoot, home: () => 
       if (host.ownerDocument === source) root.adoptedStyleSheets = original
       if (announced) {
         moved(false)
-        opener?.setTimeout(()=>source.dispatchEvent(new Event('wt:media-visibility')),0)
+        opener?.setTimeout(() => source.dispatchEvent(new Event('wt:media-visibility')), 0)
       }
     }
 
@@ -92,7 +100,13 @@ export function createMediaPip(host: HTMLElement, root: ShadowRoot, home: () => 
       // requestWindow consumes transient activation. It must precede the first asynchronous hop.
       win = await controller.requestWindow({ width: 480, height: 240 })
     } catch (error) {
-      if (!disposed && typeof error === 'object' && error !== null && 'name' in error && error.name === 'NotAllowedError') {
+      if (
+        !disposed &&
+        typeof error === 'object' &&
+        error !== null &&
+        'name' in error &&
+        error.name === 'NotAllowedError'
+      ) {
         return { ok: true, gestureRequired: true }
       }
       return { ok: false }

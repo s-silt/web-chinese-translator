@@ -111,29 +111,64 @@ const regexp: readonly RegExpRule[] = [
 export default {
   static: {
     // 默认类别说明
-    'Updates from maintainers': '来自维护者的更新', 'Chat about anything and everything here': '在这里畅聊任何话题', 'Share ideas for new features': '分享新功能的想法', 'Take a vote from the community': '向社区发起投票',
-    'Ask the community for help': '向社区求助', "Show off something you've made": '展示你的作品', 'Show off something you’ve made': '展示你的作品',
+    'Updates from maintainers': '来自维护者的更新',
+    'Chat about anything and everything here': '在这里畅聊任何话题',
+    'Share ideas for new features': '分享新功能的想法',
+    'Take a vote from the community': '向社区发起投票',
+    'Ask the community for help': '向社区求助',
+    "Show off something you've made": '展示你的作品',
+    'Show off something you’ve made': '展示你的作品',
     // 类别管理页
-    'Manage discussion categories': '管理讨论类别', 'Sections are a dropdown of categories. Categories have types of discussions, and discussions within them.': '分组以下拉列表的形式收纳类别。每个类别有各自的讨论格式，并包含相应的讨论。',
-    'Categories without section': '未分组的类别', 'Answers enabled': '已启用答案', 'New category': '新建类别', 'New section': '新建分组', 'Edit category': '编辑类别', 'Delete category': '删除类别', 'Edit section': '编辑分组', 'Delete section': '删除分组',
-    'If this category has discussions associated, where would you like to reassign them?': '如果此类别中有讨论，要将它们重新分配到哪里？', 'Delete and move': '删除并移动', 'Delete & Move': '删除并移动', 'Delete & move': '删除并移动',
-    'Are you sure you want to delete this section? All categories in this section will no longer belong to a section.': '确定要删除此分组吗？此分组中的所有类别将不再属于任何分组。',
+    'Manage discussion categories': '管理讨论类别',
+    'Sections are a dropdown of categories. Categories have types of discussions, and discussions within them.':
+      '分组以下拉列表的形式收纳类别。每个类别有各自的讨论格式，并包含相应的讨论。',
+    'Categories without section': '未分组的类别',
+    'Answers enabled': '已启用答案',
+    'New category': '新建类别',
+    'New section': '新建分组',
+    'Edit category': '编辑类别',
+    'Delete category': '删除类别',
+    'Edit section': '编辑分组',
+    'Delete section': '删除分组',
+    'If this category has discussions associated, where would you like to reassign them?':
+      '如果此类别中有讨论，要将它们重新分配到哪里？',
+    'Delete and move': '删除并移动',
+    'Delete & Move': '删除并移动',
+    'Delete & move': '删除并移动',
+    'Are you sure you want to delete this section? All categories in this section will no longer belong to a section.':
+      '确定要删除此分组吗？此分组中的所有类别将不再属于任何分组。',
     // 新建与编辑类别
-    'Create category': '创建类别', 'Category name': '类别名称', 'Discussion Format': '讨论格式', 'Discussion format': '讨论格式', 'Open-ended discussion': '开放式讨论',
-    "Enable your community to have conversations that don't require a definitive answer to a question. Great for sharing tips and tricks or just chatting.": '让社区进行无需明确答案的对话。适合分享技巧或闲聊。',
-    'Enable your community to have conversations that don’t require a definitive answer to a question. Great for sharing tips and tricks or just chatting.': '让社区进行无需明确答案的对话。适合分享技巧或闲聊。', 'Question / Answer': '问题/回答',
-    'Enable your community to ask questions, suggest answers, and vote on the best suggested answer.': '让社区提出问题、建议答案，并投票选出最佳答案。',
-    'Share updates and news with your community. Only maintainers and admins can post new discussions in these categories, but anyone can comment and reply.': '向社区分享动态和新闻。只有维护者和管理员可以在这些类别中发起新讨论，但任何人都可以评论和回复。',
-    'Gauge interest, vote, and interact with other community members using polls.': '通过投票了解社区意向、参与表决，并与其他社区成员互动。', 'Cannot be changed to polls. Please create a new category for polls.': '无法更改为投票格式。请为投票新建类别。',
-    'Add this category to a section (optional)': '将此类别添加到分组（可选）', 'No section': '无分组',
+    'Create category': '创建类别',
+    'Category name': '类别名称',
+    'Discussion Format': '讨论格式',
+    'Discussion format': '讨论格式',
+    'Open-ended discussion': '开放式讨论',
+    "Enable your community to have conversations that don't require a definitive answer to a question. Great for sharing tips and tricks or just chatting.":
+      '让社区进行无需明确答案的对话。适合分享技巧或闲聊。',
+    'Enable your community to have conversations that don’t require a definitive answer to a question. Great for sharing tips and tricks or just chatting.':
+      '让社区进行无需明确答案的对话。适合分享技巧或闲聊。',
+    'Question / Answer': '问题/回答',
+    'Enable your community to ask questions, suggest answers, and vote on the best suggested answer.':
+      '让社区提出问题、建议答案，并投票选出最佳答案。',
+    'Share updates and news with your community. Only maintainers and admins can post new discussions in these categories, but anyone can comment and reply.':
+      '向社区分享动态和新闻。只有维护者和管理员可以在这些类别中发起新讨论，但任何人都可以评论和回复。',
+    'Gauge interest, vote, and interact with other community members using polls.':
+      '通过投票了解社区意向、参与表决，并与其他社区成员互动。',
+    'Cannot be changed to polls. Please create a new category for polls.': '无法更改为投票格式。请为投票新建类别。',
+    'Add this category to a section (optional)': '将此类别添加到分组（可选）',
+    'No section': '无分组',
     // 新建与编辑分组
-    'Create section': '创建分组', 'Section name': '分组名称', 'Add categories to this section': '向此分组添加类别', 'A category can only belong to one section at a time.': '一个类别同时只能属于一个分组。',
+    'Create section': '创建分组',
+    'Section name': '分组名称',
+    'Add categories to this section': '向此分组添加类别',
+    'A category can only belong to one section at a time.': '一个类别同时只能属于一个分组。',
   },
   scoped: {
     // 默认类别名（Help 与 common-ui 全局同译，为与繁体同键而收录）
     ...Object.fromEntries(DEFAULT_CATEGORIES),
     // 讨论格式
-    Poll: '投票', 'Add a description (optional)': '添加描述（可选）',
+    Poll: '投票',
+    'Add a description (optional)': '添加描述（可选）',
   },
   regexp,
   ignore: CUSTOM_CATEGORY_IGNORE,

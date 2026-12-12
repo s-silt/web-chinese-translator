@@ -40,11 +40,7 @@
       </div>
     </div>
     <p v-if="showSeparateReason" :id="reasonId" class="ui-hint">{{ disabledReason }}</p>
-    <p
-      v-if="recoveryKey !== ''"
-      :id="reasonDuplicatesBadge ? reasonId : undefined"
-      class="ui-hint"
-    >
+    <p v-if="recoveryKey !== ''" :id="reasonDuplicatesBadge ? reasonId : undefined" class="ui-hint">
       {{ t(recoveryKey) }}
     </p>
   </div>
@@ -82,7 +78,9 @@ const emit = defineEmits<{
 const { t } = useI18n()
 const reasonId = useId()
 
-const showReason = computed(() => props.disabled === true && props.disabledReason !== undefined && props.disabledReason !== '')
+const showReason = computed(
+  () => props.disabled === true && props.disabledReason !== undefined && props.disabledReason !== '',
+)
 const reasonDuplicatesBadge = computed(
   () => showReason.value && recoveryKey.value !== '' && props.disabledReason === label.value,
 )

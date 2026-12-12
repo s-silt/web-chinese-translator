@@ -6,7 +6,9 @@ const signal = () => new AbortController().signal
 
 function deferred<T>() {
   let resolve!: (value: T) => void
-  const promise = new Promise<T>(done => { resolve = done })
+  const promise = new Promise<T>((done) => {
+    resolve = done
+  })
   return { promise, resolve }
 }
 
@@ -55,7 +57,12 @@ describe('native draft translation', () => {
     expect(await draft.translate('Hello', 'en', 'fr', signal())).toBeUndefined()
     const { api } = mockTranslator()
     const detector = mockDetector()
-    for (const [source, target] of [['yue', 'en'], ['en', 'zh-HK'], ['en', 'en'], ['auto', 'auto']] as const) {
+    for (const [source, target] of [
+      ['yue', 'en'],
+      ['en', 'zh-HK'],
+      ['en', 'en'],
+      ['auto', 'auto'],
+    ] as const) {
       expect(await draft.translate('Hello', source, target, signal())).toBeUndefined()
     }
     expect(await draft.translate('Hello', 'auto', 'fr', AbortSignal.abort())).toBeUndefined()
@@ -64,7 +71,7 @@ describe('native draft translation', () => {
     expect(detector.api.availability).not.toHaveBeenCalled()
   })
 
-  it.each(['downloadable', 'downloading', 'unavailable'])('never creates a %s model', async status => {
+  it.each(['downloadable', 'downloading', 'unavailable'])('never creates a %s model', async (status) => {
     const translator = mockTranslator()
     const detector = mockDetector()
     const draft = createNativeDraftTranslator()
@@ -100,8 +107,12 @@ describe('native draft translation', () => {
       [{ sourceLanguage: 'en', targetLanguage: 'zh-Hant' }],
       [{ sourceLanguage: 'zh-Hant', targetLanguage: 'en' }],
     ])
-    expect(api.create.mock.calls.map(([{ sourceLanguage, targetLanguage }]) => [sourceLanguage, targetLanguage]))
-      .toEqual([['en', 'zh-Hant'], ['zh-Hant', 'en']])
+    expect(
+      api.create.mock.calls.map(([{ sourceLanguage, targetLanguage }]) => [sourceLanguage, targetLanguage]),
+    ).toEqual([
+      ['en', 'zh-Hant'],
+      ['zh-Hant', 'en'],
+    ])
     expect(session.destroy).toHaveBeenCalledTimes(1)
     draft.dispose()
     draft.dispose()
@@ -118,7 +129,8 @@ describe('native draft translation', () => {
     expect(api.availability).toHaveBeenCalledWith({ sourceLanguage: 'fr', targetLanguage: 'en' })
     expect(await draft.translate('Merci', 'auto', 'fr', signal())).toBeUndefined()
     detector.session.detect.mockResolvedValueOnce([
-      { detectedLanguage: 'yue', confidence: 0.94 }, { detectedLanguage: 'zh', confidence: 0.05 },
+      { detectedLanguage: 'yue', confidence: 0.94 },
+      { detectedLanguage: 'zh', confidence: 0.05 },
     ])
     expect(await draft.translate('唔該', 'auto', 'en', signal())).toBeUndefined()
     expect(api.create).toHaveBeenCalledTimes(1)

@@ -30,7 +30,11 @@ interface Seeds {
   readonly sites: Readonly<Record<string, string>>
 }
 interface Harvest {
-  readonly pages: ReadonlyArray<{ readonly site: string; readonly error?: string; readonly strings?: ReadonlyArray<{ text: string; count: number }> }>
+  readonly pages: ReadonlyArray<{
+    readonly site: string
+    readonly error?: string
+    readonly strings?: ReadonlyArray<{ text: string; count: number }>
+  }>
 }
 export interface PacketItem {
   readonly key: string
@@ -39,7 +43,9 @@ export interface PacketItem {
 }
 export interface Packet {
   readonly langs: readonly string[]
-  readonly sites: Readonly<Record<string, { readonly label: string; readonly domain: string; readonly category: string }>>
+  readonly sites: Readonly<
+    Record<string, { readonly label: string; readonly domain: string; readonly category: string }>
+  >
   readonly items: Readonly<Record<string, readonly PacketItem[]>>
   readonly known: Readonly<Record<string, Readonly<Record<string, Table>>>>
   readonly zhTW: {
@@ -59,13 +65,19 @@ const HARVEST_TEXT = /^[A-Z][A-Za-z' &.,?!()+:-]*[A-Za-z?!)]$/
 const MAX_HARVEST_WORDS = 4
 
 const [outPath, ...harvestPaths] = process.argv.slice(2)
-if (outPath === undefined || harvestPaths.length === 0) throw new Error('usage: prepare.ts <packet.json> <harvest.json...>')
+if (outPath === undefined || harvestPaths.length === 0)
+  throw new Error('usage: prepare.ts <packet.json> <harvest.json...>')
 
 const readJson = <T>(path: string): T => JSON.parse(readFileSync(path, 'utf8')) as T
 const registry = readJson<Registry>('scripts/dict-pro/sites.json')
 const seeds = readJson<Seeds>('scripts/dict-pro/seeds.json')
 const splitSeed = (value: string | undefined): string[] =>
-  value === undefined ? [] : value.split('|').map((part) => part.trim()).filter((part) => part !== '')
+  value === undefined
+    ? []
+    : value
+        .split('|')
+        .map((part) => part.trim())
+        .filter((part) => part !== '')
 
 const metaById = new Map(BUILTIN_DICTIONARY_META.map((meta) => [meta.id, meta]))
 for (const site of registry.added) {
@@ -102,7 +114,11 @@ const harvestFor = (id: string, skip: ReadonlySet<string>, limit: number): Packe
     .map(([key]) => ({ key, harvested: true }))
 
 const sites: Record<string, { label: string; domain: string; category: string }> = {
-  common: { label: 'any website', domain: 'generic web application interface shared by many sites', category: 'generic' },
+  common: {
+    label: 'any website',
+    domain: 'generic web application interface shared by many sites',
+    category: 'generic',
+  },
 }
 const items: Record<string, PacketItem[]> = { common: Object.keys(common).map((key) => ({ key })) }
 
@@ -111,11 +127,9 @@ for (const meta of BUILTIN_DICTIONARY_META) {
   const domain = added?.domain ?? registry.existing[meta.id]?.domain ?? meta.label
   sites[meta.id] = { label: meta.label, domain, category: meta.category }
   const existingKeys = Object.keys(tableOf('zh-CN', meta.id))
-  const seedKeys = added === undefined
-    ? []
-    : [...splitSeed(seeds.sites[meta.id]), ...splitSeed(seeds.categories[meta.category])]
-  const own = [...new Set([...existingKeys, ...seedKeys])]
-    .filter((key) => !UNSAFE_KEYS.has(key) && key.length <= 200)
+  const seedKeys =
+    added === undefined ? [] : [...splitSeed(seeds.sites[meta.id]), ...splitSeed(seeds.categories[meta.category])]
+  const own = [...new Set([...existingKeys, ...seedKeys])].filter((key) => !UNSAFE_KEYS.has(key) && key.length <= 200)
   // 新站的通用词若已在 common 中，交给 common（多义词仍按站点语境另译）；现有站点的词条原样保留
   const base = added === undefined ? own : own.filter((key) => POLYSEMOUS.has(key) || !Object.hasOwn(common, key))
   const seen = new Set(base)
@@ -156,5 +170,9 @@ for (const lang of DICTIONARY_LANGUAGES) {
     todo += list.filter((item) => !Object.hasOwn(have, item.key)).length
   }
 }
-const harvestedCount = Object.values(items).flat().filter((item) => item.harvested === true).length
-process.stdout.write(`sites ${Object.keys(items).length} keys ${Object.values(items).flat().length} harvested ${harvestedCount} todo ${todo}\n`)
+const harvestedCount = Object.values(items)
+  .flat()
+  .filter((item) => item.harvested === true).length
+process.stdout.write(
+  `sites ${Object.keys(items).length} keys ${Object.values(items).flat().length} harvested ${harvestedCount} todo ${todo}\n`,
+)

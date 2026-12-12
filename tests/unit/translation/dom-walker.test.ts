@@ -20,12 +20,16 @@ afterEach(() => {
 describe('dom-walker 扫描器', () => {
   it('rechecks the cursor ancestry between slices and prunes newly protected descendants', async () => {
     vi.useFakeTimers()
-    document.body.innerHTML = '<main><section><span>first</span><span>draft</span></section><button>outside</button></main>'
+    document.body.innerHTML =
+      '<main><section><span>first</span><span>draft</span></section><button>outside</button></main>'
     const section = document.querySelector('section')!
     const result: string[] = []
     const scanner = createDomScanner({
       writesPerTask: 1,
-      visitText(text) { result.push(text.data); return 1 },
+      visitText(text) {
+        result.push(text.data)
+        return 1
+      },
     })
     scanner.queue(document.querySelector('main')!)
     await vi.runOnlyPendingTimersAsync()
@@ -45,13 +49,20 @@ describe('dom-walker 扫描器', () => {
     const idle: string[][] = []
     const events: string[] = []
     const scanner = createDomScanner({
-      visitText(node) { events.push(`visit:${node.data}`); pending.push(node.data); return 1 },
+      visitText(node) {
+        events.push(`visit:${node.data}`)
+        pending.push(node.data)
+        return 1
+      },
       writesPerTask: 1,
       flushWrites() {
         if (pending.length > 0) events.push(`flush:${pending.join(',')}`)
         applied.push(...pending.splice(0))
       },
-      onIdle() { events.push('idle'); idle.push([...applied]) },
+      onIdle() {
+        events.push('idle')
+        idle.push([...applied])
+      },
     })
     scanner.queue(document.body)
     await vi.advanceTimersByTimeAsync(100)

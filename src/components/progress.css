@@ -16,8 +16,12 @@
 }
 
 @keyframes wt-progress-sweep {
-  from { transform: translateX(-100%); }
-  to { transform: translateX(312.5%); }
+  from {
+    transform: translateX(-100%);
+  }
+  to {
+    transform: translateX(312.5%);
+  }
 }
 
 @media (prefers-reduced-motion: no-preference) {

@@ -60,7 +60,7 @@ import {
 } from './manual-page'
 import { documentFormOfBrowserUrl, matchesBrowserUrl } from './page-lifecycle'
 import { languageEnvironment } from '../shared/language-env'
-import { resolveUiLanguage, type UiLanguage } from '../shared/locale'
+import { isPageLocale, resolveUiLanguage, type UiLanguage } from '../shared/locale'
 import { parseGitHubUrl } from '../shared/github'
 import { isGitHubPageReply } from '../shared/messages'
 import { getSettings, watchSettings } from '../shared/settings'
@@ -134,7 +134,11 @@ import {
   writeStoredCustomHeaders,
   type BoundCustomHeaders,
 } from './secrets'
-import { clearPersistentTranslations, clearPersistentTranslationsForHost, getPersistentCacheStats } from './persistent-cache'
+import {
+  clearPersistentTranslations,
+  clearPersistentTranslationsForHost,
+  getPersistentCacheStats,
+} from './persistent-cache'
 import { getUsageStats, recordUsageDelta, resetUsageStats } from './usage-stats'
 import { clearTranslationCache, clearTranslationCacheForHost, requestTranslation } from './queue'
 import {
@@ -157,7 +161,15 @@ import {
 import { inputFrameUrl } from './input-frame'
 import { documentEditorInMainWorld, isDocumentEditorResult } from './document-editor'
 import { openTextTranslationWindow } from './text-window'
-import { EXCLUDED_LIMIT_ERROR, isExcludedSite, isSensitivePage, MAX_EXCLUDED_HOSTS, normalizeExcludedHost, pageModelPolicy, sanitizeExcludedHosts } from './page-policy'
+import {
+  EXCLUDED_LIMIT_ERROR,
+  isExcludedSite,
+  isSensitivePage,
+  MAX_EXCLUDED_HOSTS,
+  normalizeExcludedHost,
+  pageModelPolicy,
+  sanitizeExcludedHosts,
+} from './page-policy'
 import { isSupportedChatUrl, replaceChatDraftInMainWorld } from './chat-input'
 import { isDiscordChatUrl, replaceDiscordDraftInMainWorld, type DiscordReplacementStatus } from './discord-input'
 import {
@@ -168,15 +180,9 @@ import {
   SITE_SCOPE_LIMIT_ERROR,
 } from './site-scope'
 import { dictionariesForHostname, BUILTIN_DICTIONARY_META } from './dictionaries/index'
-import { mergeFixedEntries } from './dictionaries/entries'
+import { hasBundledDictionary, mergeFixedEntries } from './dictionaries/entries'
 import { getCustomDictionaries } from './custom-dictionaries'
-import {
-  translationOutputChanged,
-  readingPolicyChanged,
-  requestAffected,
-  sameList,
-} from './config-impact'
-
+import { translationOutputChanged, readingPolicyChanged, requestAffected, sameList } from './config-impact'
 
 const MENU_ID = 'wt-selection'
 const PAGE_MENU_ID = 'wt-page'
@@ -221,8 +227,14 @@ async function readTopDocumentState(tabId: number): Promise<TopDocumentState> {
       func: readDocumentHref,
     })
     const item = results.find((entry) => entry.frameId === 0)
-    if (item === undefined || typeof item.documentId !== 'string' || item.documentId === '' ||
-      typeof item.result !== 'string' || item.result.length > 8192 || normalizeOrigin(item.result) === '') {
+    if (
+      item === undefined ||
+      typeof item.documentId !== 'string' ||
+      item.documentId === '' ||
+      typeof item.result !== 'string' ||
+      item.result.length > 8192 ||
+      normalizeOrigin(item.result) === ''
+    ) {
       return { status: 'unavailable' }
     }
     return { status: 'ok', doc: { frameId: 0, documentId: item.documentId, url: item.result } }
@@ -269,13 +281,21 @@ async function pageGrantCurrent(
   const topState = await readTopDocumentState(grant.tabId)
   if (topState.status === 'ok') {
     const { doc } = topState
-    if (doc.documentId !== grant.documentId || !sameManualPage(doc.url, targetUrl) ||
-      pageModelPolicy(doc.url) === 'selection-only') return false
+    if (
+      doc.documentId !== grant.documentId ||
+      !sameManualPage(doc.url, targetUrl) ||
+      pageModelPolicy(doc.url) === 'selection-only'
+    )
+      return false
     return (await getManualPageGrant(grant.tabId, grant.documentId, doc.url))?.id === grant.id
   }
   if (topState.status === 'no-permission' && options?.allowBfcacheFallback === true) {
-    if (isSensitivePage(targetUrl) || pageModelPolicy(targetUrl) === 'selection-only' ||
-      !sameManualPage(targetUrl, grant.url)) return false
+    if (
+      isSensitivePage(targetUrl) ||
+      pageModelPolicy(targetUrl) === 'selection-only' ||
+      !sameManualPage(targetUrl, grant.url)
+    )
+      return false
     if (typeof options.senderTabUrl === 'string' && !matchesBrowserUrl(targetUrl, options.senderTabUrl)) return false
     return (await getManualPageGrant(grant.tabId, grant.documentId, targetUrl))?.id === grant.id
   }
@@ -301,9 +321,8 @@ async function manualPageAllowed(
   const origin = normalizeOrigin(sender.url)
   if (origin === '') return false
   const sameDocSession = await hasActiveManualDocumentSession(tabId, sender.documentId, sender.url)
-  const crossDocSession = !sameDocSession &&
-    (await hasActiveManualOriginSession(tabId, sender.url)) &&
-    (await originAllowed(origin))
+  const crossDocSession =
+    !sameDocSession && (await hasActiveManualOriginSession(tabId, sender.url)) && (await originAllowed(origin))
   if (!sameDocSession && !crossDocSession) return false
   const top = await readTopDocument(tabId)
   if (
@@ -319,49 +338,73 @@ async function manualPageAllowed(
 }
 
 function videoPageAllowed(config: TranslationConfig, url: string): boolean {
-  return config.videoSubtitleEnabled && config.baseUrl !== '' && config.model !== '' &&
-    normalizeOrigin(url) !== '' && !isSensitivePage(url) &&
-    isSiteScopeAllowed(url, config) && !isExcludedSite(url, config.excludedHosts)
+  return (
+    config.videoSubtitleEnabled &&
+    config.baseUrl !== '' &&
+    config.model !== '' &&
+    normalizeOrigin(url) !== '' &&
+    !isSensitivePage(url) &&
+    isSiteScopeAllowed(url, config) &&
+    !isExcludedSite(url, config.excludedHosts)
+  )
 }
 
 async function captionSourceAllowed(config: TranslationConfig, sender: MessageSender): Promise<boolean> {
   if (!fromOurContent(sender) || sender.tab?.incognito || !videoPageAllowed(config, sender.url!)) return false
-  return (await getSettings()).enabled && await endpointAllowed(config.baseUrl) &&
-    (await originAllowed(normalizeOrigin(sender.url!)) || await manualPageAllowed(sender))
+  return (
+    (await getSettings()).enabled &&
+    (await endpointAllowed(config.baseUrl)) &&
+    ((await originAllowed(normalizeOrigin(sender.url!))) || (await manualPageAllowed(sender)))
+  )
 }
 
 const videoBackground = /* @__PURE__ */ createVideoBackground({
   readTopDocument,
   async allowMedia(url) {
     const [settings, config] = await Promise.all([getSettings(), getTranslationConfig()])
-    return settings.enabled && videoPageAllowed(config, url) && await originAllowed(normalizeOrigin(url))
+    return settings.enabled && videoPageAllowed(config, url) && (await originAllowed(normalizeOrigin(url)))
   },
-  getConfig: (url) => readConsistentModelState(async (config) => {
-    if (!videoPageAllowed(config, url) || !(await getSettings()).enabled) return undefined
-    const endpoint = transcriptionUrl(config.asrBaseUrl || config.baseUrl)
-    if (!endpoint || !await originAllowed(normalizeOrigin(url)) ||
-      !await endpointAllowed(config.baseUrl) || !await originAllowed(new URL(endpoint).origin)) return undefined
-    // Captions use the main model. Fail closed if its bound key or headers cannot be read.
-    const [primary, separate] = await Promise.all([
-      readApiKey(config.baseUrl), readAsrApiKey(endpoint),
-      config.customHeadersRevision ? readCustomHeaders(config.baseUrl, config.customHeadersRevision) : undefined,
-    ])
-    const apiKey = separate || (credentialOrigin(endpoint) === credentialOrigin(config.baseUrl) ? primary : '')
-    return { endpoint, model: config.asrModel || 'whisper-1', ...(apiKey ? { apiKey } : {}) }
-  }).catch(() => undefined),
+  getConfig: (url) =>
+    readConsistentModelState(async (config) => {
+      if (!videoPageAllowed(config, url) || !(await getSettings()).enabled) return undefined
+      const endpoint = transcriptionUrl(config.asrBaseUrl || config.baseUrl)
+      if (
+        !endpoint ||
+        !(await originAllowed(normalizeOrigin(url))) ||
+        !(await endpointAllowed(config.baseUrl)) ||
+        !(await originAllowed(new URL(endpoint).origin))
+      )
+        return undefined
+      // Captions use the main model. Fail closed if its bound key or headers cannot be read.
+      const [primary, separate] = await Promise.all([
+        readApiKey(config.baseUrl),
+        readAsrApiKey(endpoint),
+        config.customHeadersRevision ? readCustomHeaders(config.baseUrl, config.customHeadersRevision) : undefined,
+      ])
+      const apiKey = separate || (credentialOrigin(endpoint) === credentialOrigin(config.baseUrl) ? primary : '')
+      return { endpoint, model: config.asrModel || 'whisper-1', ...(apiKey ? { apiKey } : {}) }
+    }).catch(() => undefined),
 })
 
 const captionRequests = new WeakSet<TrackedRequest>()
 
-async function assertCaptionDispatch(snapshot: ModelSnapshot, signal: AbortSignal, sender: MessageSender): Promise<void> {
+async function assertCaptionDispatch(
+  snapshot: ModelSnapshot,
+  signal: AbortSignal,
+  sender: MessageSender,
+): Promise<void> {
   checkCurrent(snapshot, signal)
   if (!fromOurContent(sender) || !sender.documentId) throw new TranslationError('无权访问')
   const [current, top] = await Promise.all([modelSnapshot(), readTopDocument(sender.tab!.id!)])
   if (top?.documentId !== sender.documentId || top.url !== sender.url) throw new CompletionCancelledError()
-  if (current.apiKey !== snapshot.apiKey || current.config.baseUrl !== snapshot.config.baseUrl ||
+  if (
+    current.apiKey !== snapshot.apiKey ||
+    current.config.baseUrl !== snapshot.config.baseUrl ||
     current.config.model !== snapshot.config.model ||
     JSON.stringify(current.customHeaders) !== JSON.stringify(snapshot.customHeaders) ||
-    !await captionSourceAllowed(current.config, sender)) throw new TranslationError('当前页面未授权视频字幕')
+    !(await captionSourceAllowed(current.config, sender))
+  )
+    throw new TranslationError('当前页面未授权视频字幕')
   checkCurrent(snapshot, signal)
 }
 
@@ -405,7 +448,10 @@ async function startPageTranslation(tab: PageTarget): Promise<TranslationReply<'
   try {
     const top = await readTopDocument(tabId)
     if (top === undefined) throw new TranslationError('当前页面不支持翻译，或浏览器未授予访问权限')
-    if (!sameManualPage(top.url, requestedDocUrl) || (tab.documentId !== undefined && tab.documentId !== top.documentId)) {
+    if (
+      !sameManualPage(top.url, requestedDocUrl) ||
+      (tab.documentId !== undefined && tab.documentId !== top.documentId)
+    ) {
       throw new TranslationError(PAGE_CHANGED_ERROR)
     }
     const url = top.url
@@ -481,8 +527,8 @@ async function assertDispatchAllowed(
   checkCurrent(snapshot, signal)
   if (!settings.enabled) throw new TranslationError('总开关已关闭')
   const { config } = snapshot
-  const manualPage = policy.auto === true && policy.pageSender !== undefined &&
-    await manualPageAllowed(policy.pageSender)
+  const manualPage =
+    policy.auto === true && policy.pageSender !== undefined && (await manualPageAllowed(policy.pageSender))
   checkCurrent(snapshot, signal)
   if (config.baseUrl === '' || config.model === '') throw new TranslationError('请先配置接口地址与模型')
   if (policy.hover && !config.hoverTranslateEnabled) throw new TranslationError('未开启悬停翻译')
@@ -511,7 +557,11 @@ async function assertDispatchAllowed(
       throw new TranslationError('请使用输入翻译快捷键')
     }
   }
-  if (policy.auto === true && !manualPage && (policy.origin === undefined || !config.autoOrigins.includes(policy.origin))) {
+  if (
+    policy.auto === true &&
+    !manualPage &&
+    (policy.origin === undefined || !config.autoOrigins.includes(policy.origin))
+  ) {
     throw new TranslationError('该站点未开启自动翻译')
   }
   if (policy.origin !== undefined && isExcludedSite(policy.origin, config.excludedHosts)) {
@@ -543,11 +593,14 @@ async function assertDispatchAllowed(
   ) {
     throw new TranslationError('该页面仅支持通过右键菜单主动翻译所选文字')
   }
-  if (policy.assist !== undefined && (
-    !config.selectionPopupEnabled ||
-    (policy.assist.trigger === 'revisit' && (!config.proactiveAssistEnabled || config.selectionToolbarEnabled)) ||
-    (policy.assist.trigger === 'selection' && config.selectionToolbarEnabled && policy.assist.requestedIntent === undefined)
-  )) {
+  if (
+    policy.assist !== undefined &&
+    (!config.selectionPopupEnabled ||
+      (policy.assist.trigger === 'revisit' && (!config.proactiveAssistEnabled || config.selectionToolbarEnabled)) ||
+      (policy.assist.trigger === 'selection' &&
+        config.selectionToolbarEnabled &&
+        policy.assist.requestedIntent === undefined))
+  ) {
     throw new TranslationError('未开启相应阅读辅助')
   }
   if (
@@ -607,9 +660,11 @@ async function translationContext(
           // 译文写回页面 DOM 时只带同站线索，避免别站标题随模型输出落进本页被脚本读回。
           if (sameSiteRecentOnly && entry.site !== host) return false
           const siteUrl = `https://${entry.site}/`
-          return !isExcludedSite(siteUrl, scope.excludedHosts) &&
+          return (
+            !isExcludedSite(siteUrl, scope.excludedHosts) &&
             isSiteScopeAllowed(siteUrl, scope) &&
             !isSensitivePage(siteUrl)
+          )
         })
       : []
   return { currentPage, recentPages }
@@ -624,12 +679,19 @@ let invalidatedFor: string | undefined
  * 提示词与目标语言是代码常量，不在配置中，无需比较。被中止的自动请求收到 cancelled，由页面静默重发。
  */
 function invalidateForConfig(previous: TranslationConfig, next: TranslationConfig): void {
-  if (previous.videoSubtitleEnabled !== next.videoSubtitleEnabled ||
-    previous.asrBaseUrl !== next.asrBaseUrl || previous.asrModel !== next.asrModel ||
-    previous.baseUrl !== next.baseUrl || previous.model !== next.model || previous.apiType !== next.apiType ||
+  if (
+    previous.videoSubtitleEnabled !== next.videoSubtitleEnabled ||
+    previous.asrBaseUrl !== next.asrBaseUrl ||
+    previous.asrModel !== next.asrModel ||
+    previous.baseUrl !== next.baseUrl ||
+    previous.model !== next.model ||
+    previous.apiType !== next.apiType ||
     previous.customHeadersRevision !== next.customHeadersRevision ||
-    previous.siteScopeMode !== next.siteScopeMode || !sameList(previous.siteScopeHosts, next.siteScopeHosts) ||
-    !sameList(previous.excludedHosts, next.excludedHosts)) videoBackground.invalidate()
+    previous.siteScopeMode !== next.siteScopeMode ||
+    !sameList(previous.siteScopeHosts, next.siteScopeHosts) ||
+    !sameList(previous.excludedHosts, next.excludedHosts)
+  )
+    videoBackground.invalidate()
   if (translationOutputChanged(previous, next)) {
     invalidateModelState(invalidateModelWork)
     return
@@ -669,9 +731,7 @@ type ConfigMutationMessage = Extract<
   { type: 'wt:save-config' | 'wt:set-site-excluded' | 'wt:set-site-scope-host' }
 >
 
-async function saveConfig(
-  message: ConfigMutationMessage,
-): Promise<TranslationReply<ConfigMutationMessage['type']>> {
+async function saveConfig(message: ConfigMutationMessage): Promise<TranslationReply<ConfigMutationMessage['type']>> {
   const patch: TranslationConfigPatch = message.type === 'wt:save-config' ? message.patch : {}
   const apiKey = message.type === 'wt:save-config' ? message.apiKey : undefined
   const asrApiKey = message.type === 'wt:save-config' ? message.asrApiKey : undefined
@@ -703,9 +763,14 @@ async function saveConfig(
   let reply: TranslationReply<ConfigMutationMessage['type']> = { ok: false, error: '保存失败' }
   await serializeMutation(async () => {
     const previous = await getTranslationConfig()
-    if (expectedGlossary && (previous.promptGlossary.length !== expectedGlossary.length ||
-      expectedGlossary.some(({ source, target }, i) =>
-        source !== previous.promptGlossary[i]?.source || target !== previous.promptGlossary[i]?.target))) {
+    if (
+      expectedGlossary &&
+      (previous.promptGlossary.length !== expectedGlossary.length ||
+        expectedGlossary.some(
+          ({ source, target }, i) =>
+            source !== previous.promptGlossary[i]?.source || target !== previous.promptGlossary[i]?.target,
+        ))
+    ) {
       reply = { ok: false, code: 'glossary-conflict', error: '术语表已在其他窗口更改，请确认最新内容后重试' }
       return
     }
@@ -713,8 +778,7 @@ async function saveConfig(
       expected !== undefined &&
       (expected.baseUrl !== previous.baseUrl ||
         expected.model !== previous.model ||
-        (expected.requestOptionsKey !== undefined &&
-          expected.requestOptionsKey !== requestOptionsKey(previous)))
+        (expected.requestOptionsKey !== undefined && expected.requestOptionsKey !== requestOptionsKey(previous)))
     ) {
       reply = { ok: false, error: '接口配置已在其他窗口更改，请重新加载' }
       return
@@ -722,7 +786,8 @@ async function saveConfig(
     const next: TranslationConfig = { ...previous }
     const trimmedBase = typeof patch.baseUrl === 'string' ? patch.baseUrl.trim() : undefined
     const trimmedModel = typeof patch.model === 'string' ? patch.model.trim() : undefined
-    const nextBase = trimmedBase === undefined ? previous.baseUrl : trimmedBase === '' ? '' : normalizeBaseUrl(trimmedBase)
+    const nextBase =
+      trimmedBase === undefined ? previous.baseUrl : trimmedBase === '' ? '' : normalizeBaseUrl(trimmedBase)
     const nextModel = trimmedModel ?? previous.model
     const asrBaseUrl = patch.asrBaseUrl === undefined ? previous.asrBaseUrl : normalizeBaseUrl(patch.asrBaseUrl)
     const asrBase = asrBaseUrl || nextBase
@@ -731,8 +796,7 @@ async function saveConfig(
       return
     }
     const settingAsrEndpoint = asrBaseUrl !== '' && asrBaseUrl !== previous.asrBaseUrl
-    if ((settingAsrEndpoint || asrApiKey) &&
-      (!transcriptionUrl(asrBase) || !await endpointAllowed(asrBase))) {
+    if ((settingAsrEndpoint || asrApiKey) && (!transcriptionUrl(asrBase) || !(await endpointAllowed(asrBase)))) {
       reply = { ok: false, error: '未授权访问语音识别接口地址' }
       return
     }
@@ -744,7 +808,8 @@ async function saveConfig(
         return
       }
     }
-    const changingAsrOrigin = patch.asrBaseUrl !== undefined &&
+    const changingAsrOrigin =
+      patch.asrBaseUrl !== undefined &&
       credentialOrigin(asrBase) !== credentialOrigin(previous.asrBaseUrl || previous.baseUrl)
     const storedAsrKey = asrApiKey !== undefined || changingAsrOrigin ? await readStoredAsrApiKey() : undefined
     if (asrApiKey === undefined && storedAsrKey && storedAsrKey.origin !== credentialOrigin(asrBase)) {
@@ -759,10 +824,7 @@ async function saveConfig(
       normalizedRequestParams !== undefined ||
       suppliedHeaders !== undefined
     const connectionPatch =
-      trimmedBase !== undefined ||
-      trimmedModel !== undefined ||
-      suppliedKey !== undefined ||
-      advancedPatch
+      trimmedBase !== undefined || trimmedModel !== undefined || suppliedKey !== undefined || advancedPatch
     const wantsEndpoint =
       suppliedKey !== undefined ||
       hasNonEmptySuppliedHeaders ||
@@ -874,7 +936,9 @@ async function saveConfig(
         return
       }
       nextExcluded = message.excluded
-        ? previous.excludedHosts.includes(host) ? previous.excludedHosts : [...previous.excludedHosts, host]
+        ? previous.excludedHosts.includes(host)
+          ? previous.excludedHosts
+          : [...previous.excludedHosts, host]
         : previous.excludedHosts.filter((item) => item !== host)
       if (nextExcluded.length > MAX_EXCLUDED_HOSTS) {
         reply = { ok: false, error: EXCLUDED_LIMIT_ERROR }
@@ -904,7 +968,9 @@ async function saveConfig(
         return
       }
       nextScopeHosts = message.listed
-        ? previous.siteScopeHosts.includes(host) ? previous.siteScopeHosts : [...previous.siteScopeHosts, host]
+        ? previous.siteScopeHosts.includes(host)
+          ? previous.siteScopeHosts
+          : [...previous.siteScopeHosts, host]
         : previous.siteScopeHosts.filter((item) => item !== host)
       if (nextScopeHosts.length > MAX_SITE_SCOPE_HOSTS) {
         reply = { ok: false, error: SITE_SCOPE_LIMIT_ERROR }
@@ -912,32 +978,46 @@ async function saveConfig(
       }
     }
     const nextMode = patch.siteScopeMode ?? previous.siteScopeMode
-    const profiles = patch.modelProfiles === undefined ? previous.modelProfiles
-      : sanitizeTranslationConfig({ ...previous, modelProfiles: patch.modelProfiles }).modelProfiles
+    const profiles =
+      patch.modelProfiles === undefined
+        ? previous.modelProfiles
+        : sanitizeTranslationConfig({ ...previous, modelProfiles: patch.modelProfiles }).modelProfiles
     if (patch.modelProfiles && profiles.length !== patch.modelProfiles.length) {
       reply = { ok: false, error: '模型档案包含无效地址、模型名称或重复标识' }
       return
     }
-    const currentProfile = profiles.find(profile => profile.id === previous.activeProfileId)
-    const matchesCurrent = currentProfile?.baseUrl === nextBase && currentProfile.model === nextModel &&
+    const currentProfile = profiles.find((profile) => profile.id === previous.activeProfileId)
+    const matchesCurrent =
+      currentProfile?.baseUrl === nextBase &&
+      currentProfile.model === nextModel &&
       currentProfile.apiType === (patch.apiType ?? previous.apiType) &&
       currentProfile.temperature === (patch.temperature !== undefined ? patch.temperature : previous.temperature)
     const activeProfileId = patch.activeProfileId ?? (matchesCurrent ? previous.activeProfileId : '')
     const selectionProfileId = patch.selectionProfileId ?? previous.selectionProfileId
-    if ([activeProfileId, selectionProfileId].some(id => id !== '' && !profiles.some(profile => profile.id === id))) {
+    if (
+      [activeProfileId, selectionProfileId].some((id) => id !== '' && !profiles.some((profile) => profile.id === id))
+    ) {
       reply = { ok: false, error: '所选模型档案不存在，请刷新后重试' }
       return
     }
-    const selectionProfile = profiles.find(profile => profile.id === selectionProfileId)
+    const selectionProfile = profiles.find((profile) => profile.id === selectionProfileId)
     const previousSelection = sceneProfile(previous, 'selection')
     const expectedInputProfile = message.type === 'wt:save-config' ? message.expectedInputProfile : undefined
-    if (expectedInputProfile && (selectionProfile?.id !== expectedInputProfile.id || selectionProfile.baseUrl !== expectedInputProfile.baseUrl)) {
+    if (
+      expectedInputProfile &&
+      (selectionProfile?.id !== expectedInputProfile.id || selectionProfile.baseUrl !== expectedInputProfile.baseUrl)
+    ) {
       reply = { ok: false, error: '模型档案已更改，请刷新后重试' }
       return
     }
-    const sameInputProfile = selectionProfile !== undefined && selectionProfile.id === previousSelection?.id &&
+    const sameInputProfile =
+      selectionProfile !== undefined &&
+      selectionProfile.id === previousSelection?.id &&
       selectionProfile.baseUrl === previousSelection.baseUrl
-    if (patch.inputUsesSelectionProfile === true && (!selectionProfile || !(await endpointAllowed(selectionProfile.baseUrl)))) {
+    if (
+      patch.inputUsesSelectionProfile === true &&
+      (!selectionProfile || !(await endpointAllowed(selectionProfile.baseUrl)))
+    ) {
       reply = { ok: false, error: '未授权访问该接口地址' }
       return
     }
@@ -961,7 +1041,8 @@ async function saveConfig(
       modelProfiles: profiles,
       activeProfileId,
       selectionProfileId,
-      inputUsesSelectionProfile: patch.inputUsesSelectionProfile ?? (sameInputProfile && previous.inputUsesSelectionProfile),
+      inputUsesSelectionProfile:
+        patch.inputUsesSelectionProfile ?? (sameInputProfile && previous.inputUsesSelectionProfile),
       hoverTranslateEnabled: patch.hoverTranslateEnabled ?? previous.hoverTranslateEnabled,
       selectionPopupEnabled: selectionOn,
       selectionToolbarEnabled: toolbarOn,
@@ -1041,7 +1122,8 @@ async function saveConfig(
       next.apiType !== previous.apiType ||
       next.customHeadersRevision !== previous.customHeadersRevision ||
       suppliedKey !== undefined
-    ) clearAutomaticPause()
+    )
+      clearAutomaticPause()
     let warning: string | undefined
     const excludedChanged = !sameList(nextExcluded, previous.excludedHosts)
     const scopeChanged = nextMode !== previous.siteScopeMode || !sameList(nextScopeHosts, previous.siteScopeHosts)
@@ -1211,10 +1293,12 @@ async function handleTextTranslation(
           targetLanguage: message.targetLanguage,
         }
         const result = stream
-          ? [await streamTranslatedText(model, message.text, snapshot.apiKey, signal, (text) => {
-              checkCurrent(snapshot, signal)
-              stream.onText(text)
-            })]
+          ? [
+              await streamTranslatedText(model, message.text, snapshot.apiKey, signal, (text) => {
+                checkCurrent(snapshot, signal)
+                stream.onText(text)
+              }),
+            ]
           : await translateTexts(model, [message.text], snapshot.apiKey, fetch, signal)
         checkCurrent(snapshot, signal)
         await assertDispatchAllowed(snapshot, signal)
@@ -1296,9 +1380,7 @@ async function handleTranslate(
       sender = verified
       controller.url = sender.url ?? ''
     }
-    const sourceUrl = fromOurInputFrame(sender)
-      ? (inputFrameUrl(tabDocUrl, sender.url!) ?? '')
-      : (sender.url ?? '')
+    const sourceUrl = fromOurInputFrame(sender) ? (inputFrameUrl(tabDocUrl, sender.url!) ?? '') : (sender.url ?? '')
     await restoreAutomaticPause()
     const settings = await getSettings()
     if (!settings.enabled) return { ok: false, error: '总开关已关闭' }
@@ -1325,16 +1407,17 @@ async function handleTranslate(
     }
     try {
       if (captions) await assertCaptionDispatch(snapshot, controller.signal, sender)
-      else await assertDispatchAllowed(snapshot, controller.signal, {
-        origin,
-        pageSender: sender,
-        hover: isHover,
-        auto: message.mode === 'auto',
-        feature,
-        manualInput,
-        sensitive: isSensitivePage(sourceUrl),
-        manualGrant: grant,
-      })
+      else
+        await assertDispatchAllowed(snapshot, controller.signal, {
+          origin,
+          pageSender: sender,
+          hover: isHover,
+          auto: message.mode === 'auto',
+          feature,
+          manualInput,
+          sensitive: isSensitivePage(sourceUrl),
+          manualGrant: grant,
+        })
     } catch (error) {
       return failed(error)
     }
@@ -1350,7 +1433,8 @@ async function handleTranslate(
             if (!(await verifiedRouteSender(sender, sourceUrl))) throw new CompletionCancelledError()
           } else if (isHover) {
             const active = await browser.tabs.get(tabId)
-            if (typeof active.url !== 'string' || !matchesBrowserUrl(sourceUrl, active.url)) throw new CompletionCancelledError()
+            if (typeof active.url !== 'string' || !matchesBrowserUrl(sourceUrl, active.url))
+              throw new CompletionCancelledError()
           } else if (tabNavigatedAway(tabId, sourceUrl, sender.tab?.url)) {
             throw new CompletionCancelledError()
           }
@@ -1404,9 +1488,14 @@ async function handleTranslate(
       throw new CompletionCancelledError()
     }
     controller.recentSites = context === undefined ? [] : context.recentPages.map((entry) => entry.site)
-    const resolvedReading = feature === undefined && origin !== ''
-      ? resolveReadingLanguage(snapshot.config.targetLanguage, await getLanguagePreferences(), new URL(origin).hostname)
-      : undefined
+    const resolvedReading =
+      feature === undefined && origin !== ''
+        ? resolveReadingLanguage(
+            snapshot.config.targetLanguage,
+            await getLanguagePreferences(),
+            new URL(origin).hostname,
+          )
+        : undefined
     const requestSnapshot: ModelSnapshot =
       feature === undefined
         ? resolvedReading === undefined || resolvedReading === snapshot.config.targetLanguage
@@ -1474,7 +1563,6 @@ async function handleTranslate(
     }
   }
 }
-
 
 async function handleAssist(
   message: Extract<TranslationMessage, { type: 'wt:assist' }>,
@@ -1590,18 +1678,26 @@ async function handleListModels(
     if (!(await endpointAllowed(baseUrl))) return { ok: false, error: '未授权访问该接口地址' }
     const state = await readConsistentModelState(async (config, revision) => ({
       revision,
-      apiKey: message.apiKey === undefined
-        ? await readApiKey(baseUrl)
-        : message.apiKey === '' ? '' : validateApiKey(message.apiKey),
-      customHeaders: message.customHeaders === undefined
-        ? await readCustomHeaders(baseUrl, config.customHeadersRevision)
-        : normalizeCustomHeaders(message.customHeaders),
+      apiKey:
+        message.apiKey === undefined
+          ? await readApiKey(baseUrl)
+          : message.apiKey === ''
+            ? ''
+            : validateApiKey(message.apiKey),
+      customHeaders:
+        message.customHeaders === undefined
+          ? await readCustomHeaders(baseUrl, config.customHeadersRevision)
+          : normalizeCustomHeaders(message.customHeaders),
     }))
     const check = (): void => {
       if (controller.signal.aborted || state.revision !== currentRevision()) throw new CompletionCancelledError()
     }
     check()
-    const models = await requestModelList({ baseUrl, customHeaders: state.customHeaders }, state.apiKey, controller.signal)
+    const models = await requestModelList(
+      { baseUrl, customHeaders: state.customHeaders },
+      state.apiKey,
+      controller.signal,
+    )
     check()
     return { ok: true, models }
   } catch (error) {
@@ -1613,7 +1709,10 @@ async function handleListModels(
       '自定义请求头与当前接口不匹配，请重新填写或清空',
       'API Key 须为 1–512 个可打印英文字符，不能包含空格',
     ]
-    return { ok: false, error: error instanceof Error && known.includes(error.message) ? error.message : SNAPSHOT_ERROR }
+    return {
+      ok: false,
+      error: error instanceof Error && known.includes(error.message) ? error.message : SNAPSHOT_ERROR,
+    }
   } finally {
     if (requests.get(key) === controller) requests.delete(key)
   }
@@ -1693,11 +1792,7 @@ async function dispatchTabPageAction(
     return { ok: true }
   }
   try {
-    const github = await sendToTabMessage(
-      tabId,
-      { type: 'gcn:page-translation', action, url: docUrl },
-      documentId,
-    )
+    const github = await sendToTabMessage(tabId, { type: 'gcn:page-translation', action, url: docUrl }, documentId)
     if ((github === undefined && genericHandled) || isGitHubPageReply(github)) {
       await syncManualSessionAfterAction(tabId, action, documentId, docUrl)
       return { ok: true }
@@ -1807,7 +1902,11 @@ async function handleCurrentPageControls(
   if (message.action === 'status') {
     if (parseGitHubUrl(url) === undefined) return { ok: true, legacy: { active: false, paused: false } }
     try {
-      const reply = await sendToTabMessage(tabId, { type: 'gcn:page-translation', action: message.action, url }, documentId)
+      const reply = await sendToTabMessage(
+        tabId,
+        { type: 'gcn:page-translation', action: message.action, url },
+        documentId,
+      )
       if (!isGitHubPageReply(reply)) return unsupported
       return { ok: true, legacy: { active: reply.active, paused: reply.paused } }
     } catch {
@@ -1864,7 +1963,8 @@ async function handleRichInputReplacement(
     if (tabNavigatedAway(tabId, pageUrl, sender.tab?.url)) {
       return { ok: false, error: PAGE_CHANGED_ERROR }
     }
-    const func = message.type === 'wt:replace-discord-input' ? replaceDiscordDraftInMainWorld : replaceChatDraftInMainWorld
+    const func =
+      message.type === 'wt:replace-discord-input' ? replaceDiscordDraftInMainWorld : replaceChatDraftInMainWorld
     const results = await browser.scripting.executeScript({
       target: { tabId, documentIds: [documentId] },
       world: 'MAIN',
@@ -1972,10 +2072,7 @@ async function inputModelAllowed(config: TranslationConfig): Promise<boolean> {
   return model.baseUrl !== '' && model.model !== '' && endpointAllowed(model.baseUrl)
 }
 
-function verifiedRouteSender(
-  sender: MessageSender,
-  tabUrl: string,
-): Promise<MessageSender | undefined> | undefined {
+function verifiedRouteSender(sender: MessageSender, tabUrl: string): Promise<MessageSender | undefined> | undefined {
   const documentId = sender.documentId
   const tabDocUrl = documentFormOfBrowserUrl(tabUrl)
   if (!documentId || normalizeOrigin(tabDocUrl) !== normalizeOrigin(sender.url!)) return undefined
@@ -2006,15 +2103,19 @@ async function readVideoTrack(sender: MessageSender): Promise<TranslationReply<'
     : /^(?:www\.|m\.)?bilibili\.com$/.test(page.hostname) && /^\/(?:video\/|bangumi\/play\/)/.test(page.pathname)
   if (!supported || page.protocol !== 'https:' || page.port || isSensitivePage(href)) return { ok: true, track: null }
   const allowed = () => readConsistentModelState((config) => captionSourceAllowed(config, sender))
-  if (!await allowed()) return { ok: true, track: null }
+  if (!(await allowed())) return { ok: true, track: null }
   try {
     const [entry] = await browser.scripting.executeScript({
-      target: { tabId, documentIds: [documentId] }, world: 'MAIN',
-      func: readPlayerTrackFromPage, args: [href],
+      target: { tabId, documentIds: [documentId] },
+      world: 'MAIN',
+      func: readPlayerTrackFromPage,
+      args: [href],
     })
-    const track = entry?.documentId === documentId && typeof entry.result === 'string' && entry.result.length <= 8192
-      ? entry.result : null
-    return { ok: true, track: track !== null && await allowed() ? track : null }
+    const track =
+      entry?.documentId === documentId && typeof entry.result === 'string' && entry.result.length <= 8192
+        ? entry.result
+        : null
+    return { ok: true, track: track !== null && (await allowed()) ? track : null }
   } catch {
     return { ok: true, track: null }
   }
@@ -2026,8 +2127,12 @@ async function dispatch(message: TranslationMessage, sender: MessageSender): Pro
   // 只为仍在当前顶层文档的发送者采用实时核验过的 top.url，子框架保持自己的地址。
   const tabUrl = sender.tab?.url
   let routeCheck: Promise<MessageSender | undefined> | undefined
-  if (message.type !== 'wt:cancel-assist' && fromOurContent(sender) &&
-    typeof tabUrl === 'string' && tabUrl !== sender.url) {
+  if (
+    message.type !== 'wt:cancel-assist' &&
+    fromOurContent(sender) &&
+    typeof tabUrl === 'string' &&
+    tabUrl !== sender.url
+  ) {
     routeCheck = verifiedRouteSender(sender, tabUrl)
     if (routeCheck === undefined) return { ok: false, error: PAGE_CHANGED_ERROR }
     // 可取消的请求先登记 requestId，再等待核验，确保取消和后一次点击能及时中止它。
@@ -2090,7 +2195,7 @@ async function dispatch(message: TranslationMessage, sender: MessageSender): Pro
             selection: false,
             smart: false,
             floating: false,
-            input: allowed && await inputModelAllowed(config),
+            input: allowed && (await inputModelAllowed(config)),
           },
         } satisfies TranslationReply<'wt:page-modes'>
       }
@@ -2098,32 +2203,49 @@ async function dispatch(message: TranslationMessage, sender: MessageSender): Pro
       if (typeof sender.tab?.id === 'number' && typeof sender.documentId === 'string') {
         rememberLiveManualDoc(sender.tab.id, sender.documentId)
       }
-      const [settings, config, prefs] = await Promise.all([getSettings(), getTranslationConfig(), getLanguagePreferences()])
+      const [settings, config, prefs] = await Promise.all([
+        getSettings(),
+        getTranslationConfig(),
+        getLanguagePreferences(),
+      ])
       const origin = normalizeOrigin(sender.url ?? '')
       if (origin === '') return { ok: false, error: '站点地址无效' }
       const scopeAllowed = isSiteScopeAllowed(sender.url ?? '', config)
       const manualPage = await manualPageAllowed(sender, { allowBfcacheFallback: true })
-      const siteAuthorized = settings.enabled && scopeAllowed && await originAllowed(origin)
+      const siteAuthorized = settings.enabled && scopeAllowed && (await originAllowed(origin))
       const allowed = settings.enabled && (siteAuthorized || manualPage) && scopeAllowed
       const hostname = new URL(origin).hostname
       const readingLanguage = resolveReadingLanguage(config.targetLanguage, prefs, hostname)
       const disabled = new Set(config.disabledDictionaries)
-      const custom = allowed ? await getCustomDictionaries().catch(() => []) : []
-      const matchedBuiltin = allowed
-        ? dictionariesForHostname(BUILTIN_DICTIONARY_META, hostname).filter((d) => !disabled.has(d.id))
-        : []
-      const matchedCustom = dictionariesForHostname(custom.filter((d) => d.enabled), hostname)
+      // Imported tables have no language metadata and apply only to Chinese page locales.
+      const custom = allowed && isPageLocale(readingLanguage) ? await getCustomDictionaries().catch(() => []) : []
+      const matchedBuiltin =
+        allowed && hasBundledDictionary(readingLanguage)
+          ? dictionariesForHostname(BUILTIN_DICTIONARY_META, hostname).filter((d) => !disabled.has(d.id))
+          : []
+      const matchedCustom = dictionariesForHostname(
+        custom.filter((d) => d.enabled),
+        hostname,
+      )
       const hasDictionary = matchedBuiltin.length > 0 || matchedCustom.length > 0
       // 未授权/未启用或无任何词典命中时不加载（不再 await merge）：本地替换只在需要时进行。
-      const merged = allowed && hasDictionary
-        ? await mergeFixedEntries(matchedBuiltin.map((d) => d.id), matchedCustom, readingLanguage, undefined, new URL(sender.url!))
-        : {}
+      const merged =
+        allowed && hasDictionary
+          ? await mergeFixedEntries(
+              matchedBuiltin.map((d) => d.id),
+              matchedCustom,
+              readingLanguage,
+              undefined,
+              new URL(sender.url!),
+            )
+          : {}
       const fixed = allowed && hasDictionary && Object.keys(merged).length > 0
       const pageAllowed = allowed && !isExcludedSite(sender.url ?? '', config.excludedHosts)
       const interactiveAllowed = pageAllowed && !isSensitivePage(sender.url ?? '')
       const modelReady = config.baseUrl !== '' && config.model !== ''
       const modelAllowed = interactiveAllowed && modelReady
-      const auto = modelReady && ((interactiveAllowed && config.autoOrigins.includes(origin)) || (pageAllowed && manualPage))
+      const auto =
+        modelReady && ((interactiveAllowed && config.autoOrigins.includes(origin)) || (pageAllowed && manualPage))
       const selection =
         interactiveAllowed && config.selectionPopupEnabled && (modelAllowed || config.selectionToolbarEnabled)
       return {
@@ -2132,12 +2254,14 @@ async function dispatch(message: TranslationMessage, sender: MessageSender): Pro
           enabled: settings.enabled && scopeAllowed,
           fixed,
           auto,
-          ...(modelAllowed && config.videoSubtitleEnabled && await endpointAllowed(config.baseUrl) ? { video: true } : {}),
+          ...(modelAllowed && config.videoSubtitleEnabled && (await endpointAllowed(config.baseUrl))
+            ? { video: true }
+            : {}),
           selection,
           smart: selection && !config.selectionToolbarEnabled && config.proactiveAssistEnabled,
           floating: interactiveAllowed && config.floatingButtonEnabled,
           ...(modelAllowed && config.hoverTranslateEnabled ? { hover: true } : {}),
-          input: interactiveAllowed && siteAuthorized && await inputModelAllowed(config),
+          input: interactiveAllowed && siteAuthorized && (await inputModelAllowed(config)),
           ...(readingLanguage !== config.targetLanguage ? { readingLanguage } : {}),
           ...(fixed ? { fixedEntries: merged } : {}),
         },
@@ -2145,23 +2269,29 @@ async function dispatch(message: TranslationMessage, sender: MessageSender): Pro
     }
     case 'wt:translate-page': {
       if (fromOurContent(sender)) {
-        if ((message.tabId !== undefined && message.tabId !== sender.tab!.id) ||
-          (message.url !== undefined && message.url !== sender.url)) return { ok: false, error: '无权访问' }
+        if (
+          (message.tabId !== undefined && message.tabId !== sender.tab!.id) ||
+          (message.url !== undefined && message.url !== sender.url)
+        )
+          return { ok: false, error: '无权访问' }
         if (typeof sender.documentId !== 'string') return { ok: false, error: PAGE_CHANGED_ERROR }
         return startPageTranslation({
-          id: sender.tab!.id, url: sender.url, incognito: sender.tab?.incognito, documentId: sender.documentId,
+          id: sender.tab!.id,
+          url: sender.url,
+          incognito: sender.tab?.incognito,
+          documentId: sender.documentId,
         })
       }
       if (!fromExtensionPage(sender)) return { ok: false, error: '无权访问' }
       try {
-        const tab = message.tabId === undefined
-          ? (await browser.tabs.query({ active: true, currentWindow: true }))[0]
-          : await browser.tabs.get(message.tabId)
+        const tab =
+          message.tabId === undefined
+            ? (await browser.tabs.query({ active: true, currentWindow: true }))[0]
+            : await browser.tabs.get(message.tabId)
         if (tab === undefined) return { ok: false, error: '当前页面不支持' }
         if (
           message.url !== undefined &&
-          (typeof tab.url !== 'string' ||
-            documentFormOfBrowserUrl(message.url) !== documentFormOfBrowserUrl(tab.url))
+          (typeof tab.url !== 'string' || documentFormOfBrowserUrl(message.url) !== documentFormOfBrowserUrl(tab.url))
         ) {
           return { ok: false, error: PAGE_CHANGED_ERROR }
         }
@@ -2216,9 +2346,9 @@ async function dispatch(message: TranslationMessage, sender: MessageSender): Pro
         cleared = true
         await syncSiteTabs(current, current).catch(() => undefined)
       }, invalidateModelWork)
-      return (cleared
-        ? { ok: true, hasKey: false, keyState: 'none' }
-        : { ok: false, error: '删除失败' }) satisfies TranslationReply<'wt:clear-key'>
+      return (
+        cleared ? { ok: true, hasKey: false, keyState: 'none' } : { ok: false, error: '删除失败' }
+      ) satisfies TranslationReply<'wt:clear-key'>
     }
     case 'wt:clear-cache': {
       if (!fromExtensionPage(sender)) return { ok: false, error: '无权访问' }
@@ -2242,7 +2372,9 @@ async function dispatch(message: TranslationMessage, sender: MessageSender): Pro
         clearTranslationCacheForHost(host)
         removed = await clearPersistentTranslationsForHost(host)
       })
-      return (removed === undefined ? { ok: false, error: '清除失败' } : { ok: true }) satisfies TranslationReply<'wt:clear-site-cache'>
+      return (
+        removed === undefined ? { ok: false, error: '清除失败' } : { ok: true }
+      ) satisfies TranslationReply<'wt:clear-site-cache'>
     }
     case 'wt:get-cache-stats': {
       if (!fromExtensionPage(sender)) return { ok: false, error: '无权访问' }
@@ -2447,10 +2579,7 @@ async function grantAndShowSelection(
   )
 }
 
-async function sourceFrameFailure(
-  top: SelectionDocument,
-  source: SelectionDocument,
-): Promise<string | undefined> {
+async function sourceFrameFailure(top: SelectionDocument, source: SelectionDocument): Promise<string | undefined> {
   const topOrigin = normalizeOrigin(top.url)
   const sourceOrigin = normalizeOrigin(source.url)
   if (topOrigin === '' || sourceOrigin === '') return '暂不支持在嵌入框架中划词'
@@ -2496,12 +2625,13 @@ async function shortcutBlocked(url: string, tabId?: number): Promise<boolean> {
   return false
 }
 
-async function pageMenuAction(
-  tab: PageTarget,
-  top: SelectionDocument,
-): Promise<TranslationReply<'wt:translate-page'>> {
+async function pageMenuAction(tab: PageTarget, top: SelectionDocument): Promise<TranslationReply<'wt:translate-page'>> {
   if (tab.incognito) return { ok: false, error: '无痕窗口不启用模型功能' }
-  if (typeof tab.id !== 'number' || typeof tab.url !== 'string' || !sameManualPage(top.url, documentFormOfBrowserUrl(tab.url))) {
+  if (
+    typeof tab.id !== 'number' ||
+    typeof tab.url !== 'string' ||
+    !sameManualPage(top.url, documentFormOfBrowserUrl(tab.url))
+  ) {
     return { ok: false, error: PAGE_CHANGED_ERROR }
   }
   const tabId = tab.id
@@ -2514,8 +2644,11 @@ async function pageMenuAction(
     if (isExcludedSite(url, config.excludedHosts)) return '该站点已排除模型处理'
     if (policy === 'selection-only') return '该页面仅支持通过右键菜单主动翻译所选文字'
     const current = await readTopDocument(tabId)
-    return current?.documentId === top.documentId && sameManualPage(current.url, url) &&
-      pageModelPolicy(current.url) !== 'selection-only' ? undefined : PAGE_CHANGED_ERROR
+    return current?.documentId === top.documentId &&
+      sameManualPage(current.url, url) &&
+      pageModelPolicy(current.url) !== 'selection-only'
+      ? undefined
+      : PAGE_CHANGED_ERROR
   }
   const initialFailure = await recheck()
   if (initialFailure !== undefined) return { ok: false, error: initialFailure }
@@ -2523,16 +2656,18 @@ async function pageMenuAction(
   const emptyLegacy = { active: false, paused: false }
   const statusMessage: ContentTranslationMessage = { type: 'wt:status' }
   const [status, legacy] = await Promise.all([
-    sendToTabMessage(tabId, statusMessage, top.documentId).then((reply) => {
-      if (reply === undefined) return emptyStatus
-      if (!isContentTranslationReply(reply, statusMessage) || !reply.ok || reply.status === undefined) {
-        throw new TranslationError(PAGE_START_ERROR)
-      }
-      return reply.status
-    }).catch((error: unknown) => {
-      if (isNoReceiverError(error)) return emptyStatus
-      throw error
-    }),
+    sendToTabMessage(tabId, statusMessage, top.documentId)
+      .then((reply) => {
+        if (reply === undefined) return emptyStatus
+        if (!isContentTranslationReply(reply, statusMessage) || !reply.ok || reply.status === undefined) {
+          throw new TranslationError(PAGE_START_ERROR)
+        }
+        return reply.status
+      })
+      .catch((error: unknown) => {
+        if (isNoReceiverError(error)) return emptyStatus
+        throw error
+      }),
     parseGitHubUrl(url) === undefined
       ? Promise.resolve(emptyLegacy)
       : sendToTabMessage(tabId, { type: 'gcn:page-translation', action: 'status', url }, top.documentId)
@@ -2540,7 +2675,8 @@ async function pageMenuAction(
             if (reply === undefined) return emptyLegacy
             if (!isGitHubPageReply(reply)) throw new TranslationError(PAGE_START_ERROR)
             return { active: reply.active, paused: reply.paused }
-          }).catch((error: unknown) => {
+          })
+          .catch((error: unknown) => {
             if (isNoReceiverError(error)) return emptyLegacy
             throw error
           }),
@@ -2548,12 +2684,13 @@ async function pageMenuAction(
   const currentFailure = await recheck()
   if (currentFailure !== undefined) return { ok: false, error: currentFailure }
   const config = await getTranslationConfig()
-  const modelAvailable = config.model !== '' && await endpointAllowed(config.baseUrl)
+  const modelAvailable = config.model !== '' && (await endpointAllowed(config.baseUrl))
   // 词库只覆盖部分文本；模型可用时第一次点菜单要翻译其余内容。
   const dictionaryOnly = !modelAvailable && policy === 'normal'
   // 字数用完会停止调度。即使尚未产出译文，右键也不能自行追加额度。
   const modelPage = hasPageModelTranslation(status)
-  const translated = (modelPage && !status.paused) ||
+  const translated =
+    (modelPage && !status.paused) ||
     (dictionaryOnly && ((status.fixed && !status.paused) || (legacy.active && !legacy.paused)))
   const action = translated ? 'restore' : status.paused || legacy.paused ? 'resume' : undefined
   if (action === 'restore' || (action === 'resume' && policy === 'manual-settings')) {
@@ -2588,7 +2725,9 @@ async function pageMenuFeedback(tab: PageTarget, top: SelectionDocument | undefi
   if (current?.documentId !== top.documentId || current.url !== top.url) return
   try {
     await browser.scripting.executeScript({
-      target: { tabId, documentIds: [top.documentId] }, files: SITE_SCRIPT_FILES, injectImmediately: true,
+      target: { tabId, documentIds: [top.documentId] },
+      files: SITE_SCRIPT_FILES,
+      injectImmediately: true,
     })
     const again = await readTopDocument(tabId)
     if (again?.documentId !== top.documentId || again.url !== top.url) return
@@ -2603,10 +2742,7 @@ async function pageMenuFeedback(tab: PageTarget, top: SelectionDocument | undefi
 
 const pageMenuQueues = new Map<number, Promise<void>>()
 
-function enqueuePageMenu(
-  tab: PageTarget & { readonly id: number },
-  info: MenuClickInfo,
-): Promise<void> {
+function enqueuePageMenu(tab: PageTarget & { readonly id: number }, info: MenuClickInfo): Promise<void> {
   const topPromise = readTopDocument(tab.id)
   const work = (pageMenuQueues.get(tab.id) ?? Promise.resolve()).catch(reportError).then(async () => {
     const top = await topPromise
@@ -2625,9 +2761,11 @@ function enqueuePageMenu(
     }
   })
   pageMenuQueues.set(tab.id, work)
-  void work.finally(() => {
-    if (pageMenuQueues.get(tab.id) === work) pageMenuQueues.delete(tab.id)
-  }).catch(reportError)
+  void work
+    .finally(() => {
+      if (pageMenuQueues.get(tab.id) === work) pageMenuQueues.delete(tab.id)
+    })
+    .catch(reportError)
   return work
 }
 
@@ -2681,11 +2819,7 @@ function installMenuClickListener(): void {
                 typeof info.frameUrl === 'string' && normalizeOrigin(documentFormOfBrowserUrl(info.frameUrl)) === ''
                   ? '暂不支持在嵌入框架中划词'
                   : '未授权访问该站点'
-              await showSelectionInTab(
-                tabId,
-                { type: 'wt:show-selection', text: '', error },
-                topFallback.documentId,
-              )
+              await showSelectionInTab(tabId, { type: 'wt:show-selection', text: '', error }, topFallback.documentId)
             }
             return
           }
@@ -2704,11 +2838,7 @@ function installMenuClickListener(): void {
                 typeof info.frameUrl === 'string' && normalizeOrigin(documentFormOfBrowserUrl(info.frameUrl)) === ''
                   ? '暂不支持在嵌入框架中划词'
                   : '未授权访问该站点'
-              await showSelectionInTab(
-                tabId,
-                { type: 'wt:show-selection', text: '', error },
-                top.documentId,
-              )
+              await showSelectionInTab(tabId, { type: 'wt:show-selection', text: '', error }, top.documentId)
             }
             return
           }
@@ -2717,7 +2847,11 @@ function installMenuClickListener(): void {
             documentId: sourceEntry.documentId,
             url: sourceEntry.snapshot.url,
           }
-          if (typeof info.frameUrl === 'string' && info.frameUrl !== '' && !matchesBrowserUrl(source.url, info.frameUrl)) {
+          if (
+            typeof info.frameUrl === 'string' &&
+            info.frameUrl !== '' &&
+            !matchesBrowserUrl(source.url, info.frameUrl)
+          ) {
             return
           }
           if (typeof info.pageUrl === 'string' && info.pageUrl !== '' && !matchesBrowserUrl(top.url, info.pageUrl)) {
@@ -2726,21 +2860,25 @@ function installMenuClickListener(): void {
           if (sourceFrameId !== 0) {
             const failure = await sourceFrameFailure(top, source)
             if (failure !== undefined) {
-              await showSelectionInTab(
-                tabId,
-                { type: 'wt:show-selection', text: '', error: failure },
-                top.documentId,
-              )
+              await showSelectionInTab(tabId, { type: 'wt:show-selection', text: '', error: failure }, top.documentId)
               return
             }
           }
           const selectedText = sourceEntry.snapshot.text
           if (selectedText.length > 6000) {
-            await showSelectionInTab(tabId, { type: 'wt:show-selection', text: '', error: '选中文字过长（最多 6000 字）' }, top.documentId)
+            await showSelectionInTab(
+              tabId,
+              { type: 'wt:show-selection', text: '', error: '选中文字过长（最多 6000 字）' },
+              top.documentId,
+            )
             return
           }
           if (selectedText === '' || selectedText.trim().replace(/\s+/gu, ' ') !== raw.replace(/\s+/gu, ' ')) {
-            await showSelectionInTab(tabId, { type: 'wt:show-selection', text: '', error: NO_SELECTION_ERROR }, top.documentId)
+            await showSelectionInTab(
+              tabId,
+              { type: 'wt:show-selection', text: '', error: NO_SELECTION_ERROR },
+              top.documentId,
+            )
             return
           }
           await grantAndShowSelection(tabId, top, source, selectedText)
@@ -2801,8 +2939,7 @@ function installCommandListener(): void {
             ])
             if (!genericOk && !githubOk) return
             const translatedNow =
-              ((status.fixed || hasPageModelTranslation(status)) && !status.paused) ||
-              (legacy.active && !legacy.paused)
+              ((status.fixed || hasPageModelTranslation(status)) && !status.paused) || (legacy.active && !legacy.paused)
             const action = translatedNow ? 'restore' : status.paused || legacy.paused ? 'resume' : undefined
             if (action === undefined) {
               // 文案是「翻译本页 / 恢复原文」：没有可切换的翻译时要告诉用户，而不是静默
@@ -2839,9 +2976,7 @@ function installCommandListener(): void {
           if (!matchesBrowserUrl(top.url, url) || (await shortcutBlocked(top.url, tabId))) return
           const focusedEntry = snapshots.find((item) => item.snapshot.focused && !item.snapshot.frameFocused)
           if (focusedEntry === undefined) {
-            const error = snapshots.some((item) => item.snapshot.frameFocused)
-              ? '未授权访问该站点'
-              : NO_SELECTION_ERROR
+            const error = snapshots.some((item) => item.snapshot.frameFocused) ? '未授权访问该站点' : NO_SELECTION_ERROR
             await showSelectionInTab(tabId, { type: 'wt:show-selection', text: '', error }, top.documentId)
             return
           }
@@ -2889,39 +3024,49 @@ function installCommandListener(): void {
  * 语言学习的一次模型调用：沿用页面翻译（scene='page'，须本站已开启自动翻译或手动翻译过）
  * 或输入翻译（scene='input'）的全部放行检查，再以给定提示词请求一次补全。
  */
-export const learningCompletion = /* @__PURE__ */ Object.assign(async function learningCompletion(
-  sender: MessageSender,
-  scene: 'page' | 'input',
-  system: string,
-  user: string,
-  requestId?: string,
-): Promise<string> {
-  if (sender.tab?.incognito === true || sender.tab?.id === undefined) throw new TranslationError('无权访问')
-  const verifiedSender = await resolveContentSender(sender)
-  if (verifiedSender === undefined) throw new TranslationError(PAGE_CHANGED_ERROR)
-  sender = verifiedSender
-  const url = sender.url ?? ''
-  const key = `${assistScope(sender)}:${requestId ?? crypto.randomUUID()}`
-  if (requests.has(key)) throw new TranslationError('请求 ID 重复')
-  const controller = new TrackedRequest(scene === 'input' ? 'input' : 'auto', url)
-  requests.set(key, controller)
-  try {
-    const snapshot = await modelSnapshot(scene)
-    const origin = normalizeOrigin(url)
-    const policy: DispatchPolicy = scene === 'input'
-      ? { origin, pageSender: sender, feature: 'input', manualInput: true, sensitive: isSensitivePage(url) }
-      : { origin, pageSender: sender, auto: true, sensitive: isSensitivePage(url) }
-    await assertDispatchAllowed(snapshot, controller.signal, policy)
-    return await scheduleModelTask('automatic', async (signal) => {
-      await assertDispatchAllowed(snapshot, signal, policy)
-      return requestCompletion(modelRequestConfig(snapshot), system, user, snapshot.apiKey, signal)
-    }, controller.signal)
-  } finally {
-    if (requests.get(key) === controller) requests.delete(key)
-  }
-}, { resolveSender: resolveContentSender })
+export const learningCompletion = /* @__PURE__ */ Object.assign(
+  async function learningCompletion(
+    sender: MessageSender,
+    scene: 'page' | 'input',
+    system: string,
+    user: string,
+    requestId?: string,
+  ): Promise<string> {
+    if (sender.tab?.incognito === true || sender.tab?.id === undefined) throw new TranslationError('无权访问')
+    const verifiedSender = await resolveContentSender(sender)
+    if (verifiedSender === undefined) throw new TranslationError(PAGE_CHANGED_ERROR)
+    sender = verifiedSender
+    const url = sender.url ?? ''
+    const key = `${assistScope(sender)}:${requestId ?? crypto.randomUUID()}`
+    if (requests.has(key)) throw new TranslationError('请求 ID 重复')
+    const controller = new TrackedRequest(scene === 'input' ? 'input' : 'auto', url)
+    requests.set(key, controller)
+    try {
+      const snapshot = await modelSnapshot(scene)
+      const origin = normalizeOrigin(url)
+      const policy: DispatchPolicy =
+        scene === 'input'
+          ? { origin, pageSender: sender, feature: 'input', manualInput: true, sensitive: isSensitivePage(url) }
+          : { origin, pageSender: sender, auto: true, sensitive: isSensitivePage(url) }
+      await assertDispatchAllowed(snapshot, controller.signal, policy)
+      return await scheduleModelTask(
+        'automatic',
+        async (signal) => {
+          await assertDispatchAllowed(snapshot, signal, policy)
+          return requestCompletion(modelRequestConfig(snapshot), system, user, snapshot.apiKey, signal)
+        },
+        controller.signal,
+      )
+    } finally {
+      if (requests.get(key) === controller) requests.delete(key)
+    }
+  },
+  { resolveSender: resolveContentSender },
+)
 
-export function saveInitialLanguageDefaults(patch: Pick<TranslationConfig, 'targetLanguage' | 'inputTargetLanguage'>): Promise<void> {
+export function saveInitialLanguageDefaults(
+  patch: Pick<TranslationConfig, 'targetLanguage' | 'inputTargetLanguage'>,
+): Promise<void> {
   return serializeMutation(async () => {
     if ((await browser.storage.local.get('translationConfig')).translationConfig !== undefined) return
     await updateTranslationConfig(patch)
@@ -2930,58 +3075,63 @@ export function saveInitialLanguageDefaults(patch: Pick<TranslationConfig, 'targ
 
 function continueManualSessionInTab(tabId: number, candidateUrl: string): Promise<void> {
   const prev = manualContinuationQueues.get(tabId) ?? Promise.resolve()
-  const work = prev.catch(() => undefined).then(async () => {
-    if (!canContinueManualRoute(candidateUrl) || !(await hasActiveManualOriginSession(tabId, candidateUrl))) return
-    const [settings, config] = await Promise.all([getSettings(), getTranslationConfig()])
-    if (
-      !settings.enabled ||
-      config.baseUrl === '' ||
-      config.model === '' ||
-      !isSiteScopeAllowed(candidateUrl, config) ||
-      isExcludedSite(candidateUrl, config.excludedHosts)
-    ) {
-      return
-    }
-    const origin = normalizeOrigin(candidateUrl)
-    if (origin === '' || !(await originAllowed(origin)) || !(await endpointAllowed(config.baseUrl))) return
-    const top = await readTopDocument(tabId)
-    if (
-      top === undefined ||
-      normalizeOrigin(top.url) !== origin ||
-      !canContinueManualRoute(top.url) ||
-      !isSiteScopeAllowed(top.url, config) ||
-      isExcludedSite(top.url, config.excludedHosts)
-    ) {
-      return
-    }
-    if (hasLiveManualDoc(tabId, top.documentId) && (await getManualPageGrant(tabId, top.documentId, top.url)) !== undefined) {
-      return
-    }
-    const grant = await extendManualOriginGrant(tabId, top.documentId, top.url)
-    if (grant === undefined) return
-    const refresh: ContentTranslationMessage = { type: 'wt:refresh' }
-    try {
-      const reply = await sendToTabMessage(tabId, refresh, top.documentId)
-      if (isContentTranslationReply(reply, refresh) && reply.ok) {
-        rememberLiveManualDoc(tabId, top.documentId)
+  const work = prev
+    .catch(() => undefined)
+    .then(async () => {
+      if (!canContinueManualRoute(candidateUrl) || !(await hasActiveManualOriginSession(tabId, candidateUrl))) return
+      const [settings, config] = await Promise.all([getSettings(), getTranslationConfig()])
+      if (
+        !settings.enabled ||
+        config.baseUrl === '' ||
+        config.model === '' ||
+        !isSiteScopeAllowed(candidateUrl, config) ||
+        isExcludedSite(candidateUrl, config.excludedHosts)
+      ) {
+        return
       }
-      return
-    } catch (error) {
-      if (!isNoReceiverError(error)) return
-    }
-    if (typeof browser.scripting?.executeScript !== 'function') return
-    try {
-      await browser.scripting.executeScript({
-        target: { tabId, documentIds: [top.documentId] },
-        files: SITE_SCRIPT_FILES,
-        injectImmediately: true,
-      })
-      rememberLiveManualDoc(tabId, top.documentId)
-      await sendToTabMessage(tabId, refresh, top.documentId).catch(() => undefined)
-    } catch {
-      void 0
-    }
-  })
+      const origin = normalizeOrigin(candidateUrl)
+      if (origin === '' || !(await originAllowed(origin)) || !(await endpointAllowed(config.baseUrl))) return
+      const top = await readTopDocument(tabId)
+      if (
+        top === undefined ||
+        normalizeOrigin(top.url) !== origin ||
+        !canContinueManualRoute(top.url) ||
+        !isSiteScopeAllowed(top.url, config) ||
+        isExcludedSite(top.url, config.excludedHosts)
+      ) {
+        return
+      }
+      if (
+        hasLiveManualDoc(tabId, top.documentId) &&
+        (await getManualPageGrant(tabId, top.documentId, top.url)) !== undefined
+      ) {
+        return
+      }
+      const grant = await extendManualOriginGrant(tabId, top.documentId, top.url)
+      if (grant === undefined) return
+      const refresh: ContentTranslationMessage = { type: 'wt:refresh' }
+      try {
+        const reply = await sendToTabMessage(tabId, refresh, top.documentId)
+        if (isContentTranslationReply(reply, refresh) && reply.ok) {
+          rememberLiveManualDoc(tabId, top.documentId)
+        }
+        return
+      } catch (error) {
+        if (!isNoReceiverError(error)) return
+      }
+      if (typeof browser.scripting?.executeScript !== 'function') return
+      try {
+        await browser.scripting.executeScript({
+          target: { tabId, documentIds: [top.documentId] },
+          files: SITE_SCRIPT_FILES,
+          injectImmediately: true,
+        })
+        rememberLiveManualDoc(tabId, top.documentId)
+        await sendToTabMessage(tabId, refresh, top.documentId).catch(() => undefined)
+      } catch {
+        void 0
+      }
+    })
   manualContinuationQueues.set(tabId, work)
   void work.finally(() => {
     if (manualContinuationQueues.get(tabId) === work) manualContinuationQueues.delete(tabId)
@@ -2996,7 +3146,11 @@ export function installTranslationBackground(): void {
   videoBackground.install()
   browser.runtime.onMessage.addListener((message: unknown, sender: MessageSender, sendResponse) => {
     if (!isTranslationMessage(message)) {
-      if (typeof message === 'object' && message !== null && (message as { type?: unknown }).type === 'wt:save-config') {
+      if (
+        typeof message === 'object' &&
+        message !== null &&
+        (message as { type?: unknown }).type === 'wt:save-config'
+      ) {
         if (sender.tab?.incognito === true) {
           sendResponse({ ok: false, error: '无痕窗口不启用模型功能' } satisfies TranslationReply)
           return true

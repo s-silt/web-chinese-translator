@@ -44,7 +44,14 @@ import {
 } from '../src/core/inline-key'
 import { hasTopLevelAlternative } from '../src/core/regexp-index'
 import { traceDictionarySources } from '../src/locales/shared/dictionary-source'
-import { decodeOverrideTranslations, definitionRelation, isPreservedSource, regexEndsInPunctuation, sourceTable, type TableField } from './locale-source-check'
+import {
+  decodeOverrideTranslations,
+  definitionRelation,
+  isPreservedSource,
+  regexEndsInPunctuation,
+  sourceTable,
+  type TableField,
+} from './locale-source-check'
 import type { LocaleBundle, PageDictionary, PageKey, RegExpRule } from '../src/core/types'
 import {
   classifyModule,
@@ -257,7 +264,13 @@ function errorMessage(error: unknown): string {
   return error instanceof Error ? error.message : String(error)
 }
 
-function checkEntries(label: string, entries: unknown, report: Report, source: PageDictionary, fallback: ReadonlyMap<string, string>): void {
+function checkEntries(
+  label: string,
+  entries: unknown,
+  report: Report,
+  source: PageDictionary,
+  fallback: ReadonlyMap<string, string>,
+): void {
   if (entries === undefined) return
   if (typeof entries !== 'object' || entries === null || Array.isArray(entries)) {
     report.errors.push(`${label} 必须是对象`)
@@ -304,9 +317,13 @@ function isErrorMessage(node: ts.Node): boolean {
 /** 繁体覆写把英文键与译文放在同一字面量。逐项核对来源后，仅对译文检查字型。 */
 function scanOverrides(source: ts.SourceFile, bundle: LocaleBundle, report: Report): Set<ts.Node> {
   const checked = new Set<ts.Node>()
-  const declaration = source.statements.flatMap(stmt => ts.isVariableStatement(stmt) &&
-    stmt.modifiers?.some(mod => mod.kind === ts.SyntaxKind.ExportKeyword) ? [...stmt.declarationList.declarations] : [])
-    .find(decl => ts.isIdentifier(decl.name) && decl.name.text === 'OVERRIDES')
+  const declaration = source.statements
+    .flatMap((stmt) =>
+      ts.isVariableStatement(stmt) && stmt.modifiers?.some((mod) => mod.kind === ts.SyntaxKind.ExportKeyword)
+        ? [...stmt.declarationList.declarations]
+        : [],
+    )
+    .find((decl) => ts.isIdentifier(decl.name) && decl.name.text === 'OVERRIDES')
   const slots = declaration?.initializer
   if (!slots || !ts.isArrayLiteralExpression(slots) || slots.elements.length !== bundle.length) {
     report.errors.push('OVERRIDES 必须逐项对应原词典槽位')
@@ -319,8 +336,11 @@ function scanOverrides(source: ts.SourceFile, bundle: LocaleBundle, report: Repo
     }
     const fields = new Set<string>()
     for (const prop of slot.properties) {
-      if (!ts.isPropertyAssignment(prop) || !(ts.isIdentifier(prop.name) || ts.isStringLiteral(prop.name)) ||
-        !ts.isStringLiteralLike(prop.initializer)) {
+      if (
+        !ts.isPropertyAssignment(prop) ||
+        !(ts.isIdentifier(prop.name) || ts.isStringLiteral(prop.name)) ||
+        !ts.isStringLiteralLike(prop.initializer)
+      ) {
         report.errors.push(`OVERRIDES[${index}] 的字段必须是字符串字面量`)
         continue
       }
@@ -350,7 +370,10 @@ function scanLiterals(file: string, report: Report, sourceBundle?: LocaleBundle)
     return
   }
   const source = ts.createSourceFile(file, text, ts.ScriptTarget.Latest, true, ts.ScriptKind.TS)
-  const packed = sourceBundle && file === resolve(ROOT, 'overrides.ts') ? scanOverrides(source, sourceBundle, report) : new Set<ts.Node>()
+  const packed =
+    sourceBundle && file === resolve(ROOT, 'overrides.ts')
+      ? scanOverrides(source, sourceBundle, report)
+      : new Set<ts.Node>()
   const visit = (node: ts.Node): void => {
     if (isErrorMessage(node) || packed.has(node)) return
     if (
@@ -535,7 +558,13 @@ function checkShape(dict: unknown, report: Report): dict is PageDictionary {
 
 const TABLE_LABELS = ['static', 'scoped', 'labels', 'labelDescriptions', 'listNames'] as const
 
-function checkDictionary(value: PageDictionary, report: Report, redos: RedosTask[], source: PageDictionary, fallback: ReadonlyMap<string, string>): void {
+function checkDictionary(
+  value: PageDictionary,
+  report: Report,
+  redos: RedosTask[],
+  source: PageDictionary,
+  fallback: ReadonlyMap<string, string>,
+): void {
   for (const label of TABLE_LABELS) checkEntries(label, value[label], report, source, fallback)
   const checkArr = (
     name: 'regexp' | 'labelRegexp' | 'ignore' | 'attributeRules' | 'inline' | 'mergeText',
@@ -806,7 +835,14 @@ interface Owner {
 }
 
 /** 同一原文在 owners 中已有记录时：译文相同记警告，不同记错误 */
-function claim(owners: Map<string, Owner>, label: string, key: string, unit: Unit, value: string, field: TableField): void {
+function claim(
+  owners: Map<string, Owner>,
+  label: string,
+  key: string,
+  unit: Unit,
+  value: string,
+  field: TableField,
+): void {
   const previous = owners.get(key)
   const source = sourceTable(unit.source, field, key, trace)
   if (!previous) {
@@ -977,8 +1013,10 @@ async function main(): Promise<void> {
   const whole = COMMAND.files.length === 0
   const overrides = resolve(ROOT, 'overrides.ts')
   const compiledTW = TRADITIONAL && existsSync(overrides) && existsSync(resolve(ROOT, 'replacers.ts'))
-  const originals: LocaleBundle | undefined = compiledTW && (whole || COMMAND.files.includes(overrides))
-    ? (await import(pathToFileURL(resolve('src/locales/zh-CN/index.ts')).href)).zhCN : undefined
+  const originals: LocaleBundle | undefined =
+    compiledTW && (whole || COMMAND.files.includes(overrides))
+      ? (await import(pathToFileURL(resolve('src/locales/zh-CN/index.ts')).href)).zhCN
+      : undefined
   const redos: RedosTask[] = []
   let units: Unit[] = []
 
@@ -1028,8 +1066,8 @@ async function main(): Promise<void> {
     }
   }
 
-  const needsBundle = whole || units.some(({ dict }) => dict?.scoped &&
-    (trace.preserved.has(dict.scoped) || trace.merges.has(dict)))
+  const needsBundle =
+    whole || units.some(({ dict }) => dict?.scoped && (trace.preserved.has(dict.scoped) || trace.merges.has(dict)))
   const { bundle, error } = needsBundle ? await loadBundle() : {}
   const fallback = bundle ? effectiveStatic(bundle) : new Map<string, string>()
   if (!whole) {

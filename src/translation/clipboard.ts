@@ -4,7 +4,9 @@ export async function copySelectionText(text: string): Promise<boolean> {
       await navigator.clipboard.writeText(text)
       return true
     }
-  } catch { /* HTTP 或站点策略下使用同步复制事件。 */ }
+  } catch {
+    /* HTTP 或站点策略下使用同步复制事件。 */
+  }
   let copied = false
   const write = (event: ClipboardEvent): void => {
     if (event.clipboardData === null) return
@@ -16,6 +18,9 @@ export async function copySelectionText(text: string): Promise<boolean> {
   document.addEventListener('copy', write, true)
   try {
     return typeof document.execCommand === 'function' && document.execCommand('copy') && copied
-  } catch { return false }
-  finally { document.removeEventListener('copy', write, true) }
+  } catch {
+    return false
+  } finally {
+    document.removeEventListener('copy', write, true)
+  }
 }

@@ -28,28 +28,51 @@ function translatePeriod(name: string): string {
 export default {
   static: {
     // 侧栏
-    Contributors: '贡献者', 'Code frequency': '代码频率',
+    Contributors: '贡献者',
+    'Code frequency': '代码频率',
     // 贡献者
-    Period: '周期', 'Contributions:': '贡献：', "'s Commits": '的提交', "'s Additions": '的新增', "'s Deletions": '的删除',
+    Period: '周期',
+    'Contributions:': '贡献：',
+    "'s Commits": '的提交',
+    "'s Additions": '的新增',
+    "'s Deletions": '的删除',
     // 原文无标点（撇号不算），译文不加逗号
-    "We don't have enough data to generate this graph": '数据不足以生成此图表', 'We don’t have enough data to generate this graph': '数据不足以生成此图表',
-    'We need at least one non-empty commit with an email to generate this graph': '至少需要一个带电子邮件的非空提交才能生成此图表', 'There was an error generating this graph': '生成此图表时出错', 'Graph could not be rendered': '无法渲染图表',
-    'Crunching the latest data, just for you. Hang tight…': '正在计算最新数据，请稍候…', 'Loading contributions…': '正在加载贡献…', 'Loading contributions...': '正在加载贡献...', 'Filter contributions': '筛选贡献',
+    "We don't have enough data to generate this graph": '数据不足以生成此图表',
+    'We don’t have enough data to generate this graph': '数据不足以生成此图表',
+    'We need at least one non-empty commit with an email to generate this graph':
+      '至少需要一个带电子邮件的非空提交才能生成此图表',
+    'There was an error generating this graph': '生成此图表时出错',
+    'Graph could not be rendered': '无法渲染图表',
+    'Crunching the latest data, just for you. Hang tight…': '正在计算最新数据，请稍候…',
+    'Loading contributions…': '正在加载贡献…',
+    'Loading contributions...': '正在加载贡献...',
+    'Filter contributions': '筛选贡献',
     'Crunching the latest data, just for you. Hang tight...': '正在计算最新数据，请稍候...',
     // 提交活动
     // Commits over the last year of <strong>owner/repo</strong>
-    'Commits over the last year of': '以下存储库过去一年的提交', 'Number of commits per week': '每周提交数', 'Sorry, No Data Found': '未找到数据', 'This repository has no recorded commit activity.': '此存储库没有提交活动记录。',
+    'Commits over the last year of': '以下存储库过去一年的提交',
+    'Number of commits per week': '每周提交数',
+    'Sorry, No Data Found': '未找到数据',
+    'This repository has no recorded commit activity.': '此存储库没有提交活动记录。',
     'Graph data path is not available': '图表数据路径不可用',
     // 代码频率
     // Code frequency over the history of <strong>owner/repo</strong>
-    'Code frequency over the history of': '以下存储库全部历史记录的代码频率', 'Additions and deletions per week': '每周新增与删除', 'There are too many commits to generate this graph.': '提交过多而无法生成此图表。',
+    'Code frequency over the history of': '以下存储库全部历史记录的代码频率',
+    'Additions and deletions per week': '每周新增与删除',
+    'There are too many commits to generate this graph.': '提交过多而无法生成此图表。',
     // More information about this data can be found in the <activity documentation>.
-    'More information about this data can be found in the': '有关此数据的更多信息请参阅', 'activity documentation': '活动文档',
+    'More information about this data can be found in the': '有关此数据的更多信息请参阅',
+    'activity documentation': '活动文档',
   },
   scoped: {
-    'Last month': '最近 1 个月', 'Custom range': '自定义范围', Additions: '新增', Deletions: '删除',
+    'Last month': '最近 1 个月',
+    'Custom range': '自定义范围',
+    Additions: '新增',
+    Deletions: '删除',
     // 拼接失败时的单节点兜底：Contributions per week to <main>, excluding merge commits
-    'Contributions per week to': '每周贡献到', ', excluding merge commits': '，不含合并提交', 'over time': '趋势',
+    'Contributions per week to': '每周贡献到',
+    ', excluding merge commits': '，不含合并提交',
+    'over time': '趋势',
   },
   regexp: [
     // 无障碍标题与页面标题

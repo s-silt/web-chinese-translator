@@ -2,8 +2,21 @@ import type { PageDictionary, RegExpRule } from '../../../core/types'
 import { joinCjk } from '../helpers'
 /** 检查汇总中的状态词（与拉取请求合并框同一套译法） */
 const CHECK_STATE: Readonly<Record<string, string>> = {
-  failing: '失败', failed: '失败', errored: '出错', neutral: '中性', 'timed out': '已超时', cancelled: '已取消', stale: '已过时', pending: '挂起', 'in progress': '正在进行', requested: '已请求', queued: '已排队', skipped: '已跳过', expected: '等待报告',
-  successful: '成功', 'action required': '需要操作',
+  failing: '失败',
+  failed: '失败',
+  errored: '出错',
+  neutral: '中性',
+  'timed out': '已超时',
+  cancelled: '已取消',
+  stale: '已过时',
+  pending: '挂起',
+  'in progress': '正在进行',
+  requested: '已请求',
+  queued: '已排队',
+  skipped: '已跳过',
+  expected: '等待报告',
+  successful: '成功',
+  'action required': '需要操作',
 }
 const CHECK_STATE_SOURCE = Object.keys(CHECK_STATE).join('|')
 const CHECK_PART_SOURCE = `\\d+ (?:${CHECK_STATE_SOURCE})`
@@ -26,7 +39,16 @@ function duration(text: string): string {
 }
 /** 检查结论（Failing after 30s 中的状态词） */
 const CHECK_CONCLUSION: Readonly<Record<string, string>> = {
-  Failing: '失败', Failed: '失败', Cancelled: '取消', Canceled: '取消', Errored: '出错', 'Timed out': '超时', 'Startup failure': '启动失败', Skipped: '跳过', Stale: '过时', 'Action required': '需要操作',
+  Failing: '失败',
+  Failed: '失败',
+  Cancelled: '取消',
+  Canceled: '取消',
+  Errored: '出错',
+  'Timed out': '超时',
+  'Startup failure': '启动失败',
+  Skipped: '跳过',
+  Stale: '过时',
+  'Action required': '需要操作',
 }
 const CHECK_CONCLUSION_SOURCE = Object.keys(CHECK_CONCLUSION).join('|')
 const regexp: readonly RegExpRule[] = [

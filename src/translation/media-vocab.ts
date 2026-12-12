@@ -11,9 +11,40 @@ export interface CaptionVocabItem {
 const EDGE_PUNCT = /^[^\p{L}\p{N}]+|[^\p{L}\p{N}]+$/gu
 const WORD_TOKEN = /\p{L}[\p{L}\p{M}'’-]{1,62}/gu
 const STOPWORDS = new Set([
-  'the', 'and', 'that', 'with', 'from', 'this', 'have', 'will', 'your', 'what', 'when', 'where',
-  'which', 'their', 'there', 'about', 'after', 'before', 'would', 'could', 'should', 'into', 'over',
-  'under', 'between', 'through', 'because', 'while', 'during', 'these', 'those', 'they', 'them', 'been',
+  'the',
+  'and',
+  'that',
+  'with',
+  'from',
+  'this',
+  'have',
+  'will',
+  'your',
+  'what',
+  'when',
+  'where',
+  'which',
+  'their',
+  'there',
+  'about',
+  'after',
+  'before',
+  'would',
+  'could',
+  'should',
+  'into',
+  'over',
+  'under',
+  'between',
+  'through',
+  'because',
+  'while',
+  'during',
+  'these',
+  'those',
+  'they',
+  'them',
+  'been',
 ])
 
 function cleanPhrase(raw: string): string {
@@ -24,7 +55,11 @@ function validTerm(candidate: string): boolean {
   return candidate.length > 0 && candidate.length <= 64 && candidate.split(' ').length <= 6 && /\p{L}/u.test(candidate)
 }
 
-export function extractCaptionVocab(selection: string, source: string, translation: string): CaptionVocabItem | undefined {
+export function extractCaptionVocab(
+  selection: string,
+  source: string,
+  translation: string,
+): CaptionVocabItem | undefined {
   const context = source.replace(/\s+/g, ' ').trim().slice(0, 400)
   const gloss = translation.replace(/\s+/g, ' ').trim().slice(0, 200)
   const picked = cleanPhrase(selection)

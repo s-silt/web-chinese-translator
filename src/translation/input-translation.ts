@@ -6,11 +6,7 @@ import {
   type ChatReplacementStatus,
 } from './chat-input'
 import { copySelectionText } from './clipboard'
-import {
-  INPUT_AUTO_REPLACE_DELAY_DEFAULT,
-  isInputAutoReplaceDelay,
-  type InputReplaceMode,
-} from './input-replace-mode'
+import { INPUT_AUTO_REPLACE_DELAY_DEFAULT, isInputAutoReplaceDelay, type InputReplaceMode } from './input-replace-mode'
 import {
   isDiscordPlainEditor,
   readDiscordDraft,
@@ -91,22 +87,32 @@ const CAMEL_SENSITIVE_PATTERN =
 const parentElGetter =
   typeof Node !== 'undefined' ? Object.getOwnPropertyDescriptor(Node.prototype, 'parentElement')?.get : undefined
 const formElementsGetter =
-  typeof HTMLFormElement !== 'undefined' ? Object.getOwnPropertyDescriptor(HTMLFormElement.prototype, 'elements')?.get : undefined
+  typeof HTMLFormElement !== 'undefined'
+    ? Object.getOwnPropertyDescriptor(HTMLFormElement.prototype, 'elements')?.get
+    : undefined
 const nativeGetAttr = typeof Element !== 'undefined' ? Element.prototype.getAttribute : undefined
 const nativeHasAttr = typeof Element !== 'undefined' ? Element.prototype.hasAttribute : undefined
 const nativeMatches = typeof Element !== 'undefined' ? Element.prototype.matches : undefined
 const nativeQuerySelector = typeof Element !== 'undefined' ? Element.prototype.querySelector : undefined
 const getParentEl = (node: Node): Element | null =>
-  parentElGetter ? parentElGetter.call(node) : (node.parentNode instanceof Element ? node.parentNode : null)
+  parentElGetter ? parentElGetter.call(node) : node.parentNode instanceof Element ? node.parentNode : null
 const elAttr = (el: Element, name: string): string | null =>
   nativeGetAttr ? nativeGetAttr.call(el, name) : el.getAttribute(name)
 const elHasAttr = (el: Element, name: string): boolean =>
   nativeHasAttr ? nativeHasAttr.call(el, name) : el.hasAttribute(name)
 const elMatches = (el: Element, sel: string): boolean => {
-  try { return nativeMatches ? nativeMatches.call(el, sel) : el.matches(sel) } catch { return false }
+  try {
+    return nativeMatches ? nativeMatches.call(el, sel) : el.matches(sel)
+  } catch {
+    return false
+  }
 }
 const elQuery = (el: Element, sel: string): Element | null => {
-  try { return nativeQuerySelector ? nativeQuerySelector.call(el, sel) : el.querySelector(sel) } catch { return null }
+  try {
+    return nativeQuerySelector ? nativeQuerySelector.call(el, sel) : el.querySelector(sel)
+  } catch {
+    return null
+  }
 }
 const assignedSlotGetter =
   typeof Element !== 'undefined' ? Object.getOwnPropertyDescriptor(Element.prototype, 'assignedSlot')?.get : undefined
@@ -191,8 +197,7 @@ function collectLabelsText(element: HTMLElement): string {
   const labelledBy = elAttr(element, 'aria-labelledby')
   if (labelledBy !== null && labelledBy.trim() !== '') {
     const root = element.getRootNode()
-    const scope: Document | ShadowRoot | null =
-      root instanceof Document || root instanceof ShadowRoot ? root : null
+    const scope: Document | ShadowRoot | null = root instanceof Document || root instanceof ShadowRoot ? root : null
     for (const id of labelledBy.trim().split(/\s+/)) {
       const labelEl = scope?.getElementById(id) ?? element.ownerDocument.getElementById(id)
       push(labelEl?.textContent)
@@ -231,9 +236,15 @@ export function isSensitiveField(element: HTMLElement): boolean {
   try {
     const cs = elWin?.getComputedStyle?.(element) as (CSSStyleDeclaration & { webkitTextSecurity?: string }) | undefined
     sec = (cs?.webkitTextSecurity || cs?.getPropertyValue('-webkit-text-security') || '').trim().toLowerCase()
-  } catch { /* ignore */ }
+  } catch {
+    /* ignore */
+  }
   if (!sec) {
-    sec = (elAttr(element, 'style')?.match(/-webkit-text-security\s*:\s*([a-z-]+)(?![\s\S]*-webkit-text-security\s*:)/i)?.[1] ?? '').toLowerCase()
+    sec = (
+      elAttr(element, 'style')?.match(
+        /-webkit-text-security\s*:\s*([a-z-]+)(?![\s\S]*-webkit-text-security\s*:)/i,
+      )?.[1] ?? ''
+    ).toLowerCase()
   }
   if (sec === 'disc' || sec === 'circle' || sec === 'square') return true
   const autoComplete = (elAttr(element, 'autocomplete') ?? '').trim().toLowerCase()
@@ -282,7 +293,10 @@ function isHiddenByStyle(el: Element, self = true): boolean {
 
 export function isHiddenOrDisabled(element: HTMLElement): boolean {
   if (!element.isConnected) return true
-  if (closestComposed(element, '[hidden],[inert],[aria-hidden="true"],[aria-disabled="true"],[aria-readonly="true"]') !== null) {
+  if (
+    closestComposed(element, '[hidden],[inert],[aria-hidden="true"],[aria-disabled="true"],[aria-readonly="true"]') !==
+    null
+  ) {
     return true
   }
   if (element instanceof HTMLInputElement || element instanceof HTMLTextAreaElement) {
@@ -374,7 +388,8 @@ function elementIsHiddenShallow(el: HTMLElement): boolean {
 function readPlainEditableWithHidden(element: HTMLElement): { text: string; skippedHidden: boolean } {
   let result = ''
   let skippedHidden = false
-  type Frame = { readonly kind: 'visit'; readonly node: Node } | { readonly kind: 'block-end'; readonly node: HTMLElement }
+  type Frame =
+    { readonly kind: 'visit'; readonly node: Node } | { readonly kind: 'block-end'; readonly node: HTMLElement }
   const stack: Frame[] = []
   for (let i = element.childNodes.length - 1; i >= 0; i--) stack.push({ kind: 'visit', node: element.childNodes[i]! })
   while (stack.length > 0) {
@@ -419,8 +434,7 @@ function readFieldValue(field: EditableElement): string {
 }
 
 function setNativeControlValue(control: HTMLInputElement | HTMLTextAreaElement, nextValue: string): void {
-  const proto =
-    control instanceof HTMLTextAreaElement ? HTMLTextAreaElement.prototype : HTMLInputElement.prototype
+  const proto = control instanceof HTMLTextAreaElement ? HTMLTextAreaElement.prototype : HTMLInputElement.prototype
   const descriptor = Object.getOwnPropertyDescriptor(proto, 'value')
   if (descriptor?.set !== undefined) {
     descriptor.set.call(control, nextValue)
@@ -571,7 +585,8 @@ function applyFieldReplacement(
           if (!edit('insertLineBreak')) return failure()
         }
       }
-      if (canProceed?.() === false || !isCurrentEditable(field) || readFieldValue(field) !== normalizedNext) return failure()
+      if (canProceed?.() === false || !isCurrentEditable(field) || readFieldValue(field) !== normalizedNext)
+        return failure()
       return 'ok'
     } catch {
       return failure()
@@ -683,7 +698,12 @@ export function createInputTranslation(options: InputTranslationOptions): InputT
   let replacementBusy = false
   let previewVisible = false
   let pendingManagedToken:
-    | { field: HTMLElement; token: string; attribute: 'data-wt-discord-input' | 'data-wt-chat-input'; prior: string | null }
+    | {
+        field: HTMLElement
+        token: string
+        attribute: 'data-wt-discord-input' | 'data-wt-chat-input'
+        prior: string | null
+      }
     | undefined
 
   const { host, shadow, style } = createShadowHost(
@@ -699,8 +719,7 @@ export function createInputTranslation(options: InputTranslationOptions): InputT
   const header = document.createElement('div')
   header.className = 'header'
   const iconUrl = options.iconUrl
-  const logo =
-    iconUrl !== undefined && iconUrl !== '' ? document.createElement('img') : undefined
+  const logo = iconUrl !== undefined && iconUrl !== '' ? document.createElement('img') : undefined
   if (logo !== undefined && iconUrl !== undefined) {
     logo.className = 'input-logo'
     logo.alt = ''
@@ -755,7 +774,12 @@ export function createInputTranslation(options: InputTranslationOptions): InputT
     if (disposed || replacementBusy || !backupState || !activeField) return
     if (next === backupState.language || backupState.field !== activeField) return
     activeField.focus({ preventScroll: true })
-    if (focusedField() !== activeField || !isCurrentEditable(activeField) || readFieldValue(activeField) !== backupState.inserted) return
+    if (
+      focusedField() !== activeField ||
+      !isCurrentEditable(activeField) ||
+      readFieldValue(activeField) !== backupState.inserted
+    )
+      return
     if (next === options.sourceLanguage?.()) restoreOriginal()
     else startTranslationForField(activeField, true, next)
   }
@@ -764,7 +788,8 @@ export function createInputTranslation(options: InputTranslationOptions): InputT
     options.learning?.used(langSelect.value)
     switchLanguage(langSelect.value)
   })
-  const learningExtras = options.learning === undefined ? undefined : createInputLearningExtras(options.learning, options.t, switchLanguage)
+  const learningExtras =
+    options.learning === undefined ? undefined : createInputLearningExtras(options.learning, options.t, switchLanguage)
 
   const autoHintNode = document.createElement('span')
   autoHintNode.className = 'auto-hint'
@@ -795,7 +820,10 @@ export function createInputTranslation(options: InputTranslationOptions): InputT
 
   function syncLabels(): void {
     applySurfacePreferences(host, options.appearance?.() ?? DEFAULT_SURFACE_PREFERENCES)
-    title.textContent = inputTranslationTitle({ ...options, targetLanguage: () => backupState?.language ?? options.targetLanguage?.() ?? 'en' })
+    title.textContent = inputTranslationTitle({
+      ...options,
+      targetLanguage: () => backupState?.language ?? options.targetLanguage?.() ?? 'en',
+    })
     langSelect.setAttribute('aria-label', options.t('wtInputLocalTarget'))
     langSelect.title = options.t('wtInputLocalTarget')
     closeButton.setAttribute('aria-label', options.t('wtPanelClose'))
@@ -968,12 +996,14 @@ export function createInputTranslation(options: InputTranslationOptions): InputT
   }
 
   function managedBackupStillLive(): boolean {
-    return backupState !== undefined &&
+    return (
+      backupState !== undefined &&
       activeField !== undefined &&
       backupState.field === activeField &&
       isManagedCandidate(activeField) &&
       activeField.isConnected &&
       readFieldValue(activeField) === backupState.inserted
+    )
   }
 
   function leaveFieldForFocus(): void {
@@ -1018,7 +1048,13 @@ export function createInputTranslation(options: InputTranslationOptions): InputT
     if (learningExtras !== undefined && state !== undefined) {
       popover.append(learningExtras.element)
       learningExtras.render(
-        { field: state.field, original: state.original, inserted: state.inserted, language: state.language, uiLanguage: options.uiLanguage?.() ?? 'en' },
+        {
+          field: state.field,
+          original: state.original,
+          inserted: state.inserted,
+          language: state.language,
+          uiLanguage: options.uiLanguage?.() ?? 'en',
+        },
         () => backupState === state && host.isConnected,
       )
     }
@@ -1102,7 +1138,11 @@ export function createInputTranslation(options: InputTranslationOptions): InputT
       return
     }
     const liveValue = readFieldValue(field)
-    if (suppressedSnapshot !== undefined && suppressedSnapshot.field === field && suppressedSnapshot.value === liveValue) {
+    if (
+      suppressedSnapshot !== undefined &&
+      suppressedSnapshot.field === field &&
+      suppressedSnapshot.value === liveValue
+    ) {
       return
     }
     const existing = backupState?.field === field && liveValue === backupState.inserted ? backupState : undefined
@@ -1126,9 +1166,10 @@ export function createInputTranslation(options: InputTranslationOptions): InputT
     inFlightId = requestId
     renderLoading()
 
-    const request = language === undefined
-      ? options.translate([source], requestId, manualInput ? true : undefined)
-      : options.translate([source], requestId, true, language)
+    const request =
+      language === undefined
+        ? options.translate([source], requestId, manualInput ? true : undefined)
+        : options.translate([source], requestId, true, language)
     void request
       .then((reply) => {
         if (disposed || requestEpoch !== epoch || activeField !== field) {
@@ -1137,12 +1178,22 @@ export function createInputTranslation(options: InputTranslationOptions): InputT
         if (inFlightId === requestId) {
           inFlightId = undefined
         }
-        if (!isCurrentEditable(field) || focusedField() !== field || composingField === field || readFieldValue(field) !== snapshotText) {
+        if (
+          !isCurrentEditable(field) ||
+          focusedField() !== field ||
+          composingField === field ||
+          readFieldValue(field) !== snapshotText
+        ) {
           if (directReplaceRequestId === requestId) directReplaceRequestId = undefined
           hidePopover(true)
           return
         }
-        if (reply.ok && Array.isArray(reply.texts) && typeof reply.texts[0] === 'string' && reply.texts[0].trim() !== '') {
+        if (
+          reply.ok &&
+          Array.isArray(reply.texts) &&
+          typeof reply.texts[0] === 'string' &&
+          reply.texts[0].trim() !== ''
+        ) {
           const shouldReplace = directReplaceRequestId === requestId
           directReplaceRequestId = undefined
           if (shouldReplace) {
@@ -1289,7 +1340,12 @@ export function createInputTranslation(options: InputTranslationOptions): InputT
       }, 0)
       return
     }
-    if (field !== undefined && suppressedSnapshot?.field === field && suppressedSnapshot.value !== readFieldValue(field)) suppressedSnapshot = undefined
+    if (
+      field !== undefined &&
+      suppressedSnapshot?.field === field &&
+      suppressedSnapshot.value !== readFieldValue(field)
+    )
+      suppressedSnapshot = undefined
     if (field === undefined || !isManagedPlainEditor(field)) return
     clearBeforeInput()
     releasePendingManagedToken()
@@ -1361,9 +1417,16 @@ export function createInputTranslation(options: InputTranslationOptions): InputT
     if (event.key === 'Process' || event.keyCode === 229) return
     if (isEventInsidePopover(event)) return
     const field = focusedField()
-    if (field && field === resolveEditableField(eventTarget(event)) && composingField === undefined &&
-      backupState?.field === field && !replacementBusy && isCurrentEditable(field) &&
-      matchesHotkey(event, 'Alt+Z') && readFieldValue(field) === backupState.inserted) {
+    if (
+      field &&
+      field === resolveEditableField(eventTarget(event)) &&
+      composingField === undefined &&
+      backupState?.field === field &&
+      !replacementBusy &&
+      isCurrentEditable(field) &&
+      matchesHotkey(event, 'Alt+Z') &&
+      readFieldValue(field) === backupState.inserted
+    ) {
       event.preventDefault()
       event.stopPropagation()
       restoreOriginal()
@@ -1372,7 +1435,10 @@ export function createInputTranslation(options: InputTranslationOptions): InputT
     if (
       (options.triggerMode?.() ?? 'auto') === 'manual' &&
       matchesHotkey(event, options.triggerHotkey?.() ?? DEFAULT_INPUT_TRIGGER_HOTKEY) &&
-      !event.defaultPrevented && field && field === resolveEditableField(eventTarget(event)) && translateAndReplace()
+      !event.defaultPrevented &&
+      field &&
+      field === resolveEditableField(eventTarget(event)) &&
+      translateAndReplace()
     ) {
       event.preventDefault()
       event.stopPropagation()
@@ -1445,7 +1511,8 @@ export function createInputTranslation(options: InputTranslationOptions): InputT
     const target = eventTarget(event)
     if (!(target instanceof Node) || activeField === undefined) return
     if (target === activeField || activeField.contains(target)) {
-      if ((host.style.display === 'none' || popoverExit.isClosing()) && managedBackupStillLive()) renderReplaced(backupState?.inserted ?? '')
+      if ((host.style.display === 'none' || popoverExit.isClosing()) && managedBackupStillLive())
+        renderReplaced(backupState?.inserted ?? '')
       return
     }
     leaveFieldForFocus()
@@ -1461,7 +1528,12 @@ export function createInputTranslation(options: InputTranslationOptions): InputT
     queueMicrotask(() => {
       if (disposed || activeField === undefined || pointerInsidePopover) return
       const docActive = deepActiveElement()
-      if (docActive === host || shadow.activeElement !== null || docActive === activeField || (docActive instanceof Node && activeField.contains(docActive))) {
+      if (
+        docActive === host ||
+        shadow.activeElement !== null ||
+        docActive === activeField ||
+        (docActive instanceof Node && activeField.contains(docActive))
+      ) {
         return
       }
       clearAutoReplace()
@@ -1520,7 +1592,8 @@ export function createInputTranslation(options: InputTranslationOptions): InputT
 
   async function waitForManagedDom(field: HTMLElement, target: string): Promise<boolean> {
     const normalized = target.replace(/\r\n?/g, '\n')
-    const matches = (): boolean => field.isConnected && isManagedPlainEditor(field) && readFieldValue(field) === normalized
+    const matches = (): boolean =>
+      field.isConnected && isManagedPlainEditor(field) && readFieldValue(field) === normalized
     if (matches()) return true
     await Promise.resolve()
     if (matches()) return true
@@ -1534,7 +1607,11 @@ export function createInputTranslation(options: InputTranslationOptions): InputT
     return matches()
   }
 
-  async function performReplacement(field: HTMLElement, expectedText: string, text: string): Promise<DiscordReplacementStatus> {
+  async function performReplacement(
+    field: HTMLElement,
+    expectedText: string,
+    text: string,
+  ): Promise<DiscordReplacementStatus> {
     const discord = isDiscordPlainEditor(field)
     const replace = discord ? options.replaceDiscordInput : options.replaceChatInput
     const attribute = discord ? 'data-wt-discord-input' : 'data-wt-chat-input'
@@ -1554,10 +1631,7 @@ export function createInputTranslation(options: InputTranslationOptions): InputT
       }, MANAGED_BRIDGE_MS)
     })
     try {
-      const status = await Promise.race([
-        replace({ elementId: token, expectedText, text }),
-        timeout,
-      ])
+      const status = await Promise.race([replace({ elementId: token, expectedText, text }), timeout])
       return timedOut ? 'failed' : status
     } catch {
       return 'failed'
@@ -1582,7 +1656,13 @@ export function createInputTranslation(options: InputTranslationOptions): InputT
     replacementBusy = true
     try {
       const status = await performReplacement(field, expected, next)
-      if (disposed || requestEpoch !== epoch || activeField !== field || composingField === field || !isCurrentEditable(field)) {
+      if (
+        disposed ||
+        requestEpoch !== epoch ||
+        activeField !== field ||
+        composingField === field ||
+        !isCurrentEditable(field)
+      ) {
         return
       }
       if (status === 'changed') {
@@ -1595,7 +1675,10 @@ export function createInputTranslation(options: InputTranslationOptions): InputT
         backupState !== undefined &&
         backupState.field === field &&
         backupState.inserted === normalizedExpected
-      const originalText = (mode === 'replace' ? (reuseBackup ? backupState!.original : expected) : next).replace(/\r\n?/g, '\n')
+      const originalText = (mode === 'replace' ? (reuseBackup ? backupState!.original : expected) : next).replace(
+        /\r\n?/g,
+        '\n',
+      )
       const failWith = (key: 'wtInputEditorUnsupported' | 'wtInputReplaceFailed'): void => {
         // 桥可能已写入一部分再报错；草稿不再等于写入前的内容时，给出复制原文。
         if (readFieldValue(field) !== expected.replace(/\r\n?/g, '\n')) {
@@ -1614,7 +1697,13 @@ export function createInputTranslation(options: InputTranslationOptions): InputT
         return
       }
       const settled = await waitForManagedDom(field, next)
-      if (disposed || requestEpoch !== epoch || activeField !== field || composingField === field || !isCurrentEditable(field)) {
+      if (
+        disposed ||
+        requestEpoch !== epoch ||
+        activeField !== field ||
+        composingField === field ||
+        !isCurrentEditable(field)
+      ) {
         return
       }
       if (!settled) {
@@ -1634,7 +1723,12 @@ export function createInputTranslation(options: InputTranslationOptions): InputT
       }
       recoveryOriginalText = undefined
       if (mode === 'replace') {
-        backupState = { field, original: originalText, inserted: normalizedNext, language: language ?? options.targetLanguage?.() ?? 'en' }
+        backupState = {
+          field,
+          original: originalText,
+          inserted: normalizedNext,
+          language: language ?? options.targetLanguage?.() ?? 'en',
+        }
         snapshotText = normalizedNext
         renderReplaced(normalizedNext)
         return
@@ -1795,8 +1889,12 @@ export function createInputTranslation(options: InputTranslationOptions): InputT
     void copySelectionText(textToCopy).then((copied) => {
       if (disposed || copyEpoch !== epoch || host.style.display === 'none') return
       copyFeedback.flash(
-        () => { copyButton.textContent = options.t(copied ? 'wtToolbarCopied' : 'wtToolbarCopyFailed') },
-        () => { copyButton.textContent = options.t('wtToolbarCopy') },
+        () => {
+          copyButton.textContent = options.t(copied ? 'wtToolbarCopied' : 'wtToolbarCopyFailed')
+        },
+        () => {
+          copyButton.textContent = options.t('wtToolbarCopy')
+        },
       )
     })
   })
@@ -1808,8 +1906,12 @@ export function createInputTranslation(options: InputTranslationOptions): InputT
     void copySelectionText(textToCopy).then((copied) => {
       if (disposed || copyEpoch !== epoch || host.style.display === 'none') return
       copyOriginalFeedback.flash(
-        () => { copyOriginalButton.textContent = options.t(copied ? 'wtToolbarCopied' : 'wtToolbarCopyFailed') },
-        () => { copyOriginalButton.textContent = options.t('wtInputCopyOriginal') },
+        () => {
+          copyOriginalButton.textContent = options.t(copied ? 'wtToolbarCopied' : 'wtToolbarCopyFailed')
+        },
+        () => {
+          copyOriginalButton.textContent = options.t('wtInputCopyOriginal')
+        },
       )
     })
   })

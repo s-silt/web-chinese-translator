@@ -24,7 +24,8 @@
           class="ui-select-label ui-select-sizer"
           :lang="o.lang"
           aria-hidden="true"
-        >{{ o.label }}</span>
+          >{{ o.label }}</span
+        >
         <span class="ui-select-label" :lang="options[selectedIndex]?.lang">{{ options[selectedIndex]?.label }}</span>
       </span>
       <svg class="ui-select-icon" viewBox="0 0 16 16" width="16" height="16" aria-hidden="true">
@@ -76,23 +77,13 @@ const props = defineProps<{ modelValue?: string; options: readonly UiSelectOptio
 const emit = defineEmits<{ 'update:modelValue': [value: string] }>()
 const raw = useAttrs()
 const sa = () => splitAttrs(raw)
-const [oid, lid] = [useId(), useId()]
+const oid = useId()
+// Vue 异步子树也会生成 v-2-0 等数字路径。选项索引不能直接接在原始 useId() 后。
+const lid = `select-list-${useId()}`
 const tid = () => (typeof raw.id === 'string' ? raw.id : oid)
 const root = ref<HTMLElement>()
 const trig = ref<HTMLButtonElement>()
 const list = ref<HTMLElement>()
-const {
-  open,
-  active,
-  keyboard,
-  selectedIndex,
-  above,
-  alignEnd,
-  maxHeight,
-  show,
-  hide,
-  choose,
-  activate,
-  onKeydown,
-} = useSelectCombobox({ root, trigger: trig, list, props, onSelect: (v) => emit('update:modelValue', v) })
+const { open, active, keyboard, selectedIndex, above, alignEnd, maxHeight, show, hide, choose, activate, onKeydown } =
+  useSelectCombobox({ root, trigger: trig, list, props, onSelect: (v) => emit('update:modelValue', v) })
 </script>

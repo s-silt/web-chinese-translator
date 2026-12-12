@@ -3,7 +3,12 @@ import { createTranslator } from '../../../src/core/translator'
 import { textOwnership } from '../../../src/shared/text-ownership'
 import { editorMarkers, exposeTextSlot } from '../shared/editor-markers'
 import { testMatcher } from '../core/helpers'
-import { createDomEngine, type AutoBatchApply, type AutoBatchOutcome, type DomEngine } from '../../../src/translation/dom'
+import {
+  createDomEngine,
+  type AutoBatchApply,
+  type AutoBatchOutcome,
+  type DomEngine,
+} from '../../../src/translation/dom'
 import type { FailureInfo } from '../../../src/translation/failure'
 import { splitLongText } from '../../../src/translation/sites'
 import { fixedTranslationWith } from '../../../src/translation/dictionaries/index'
@@ -61,7 +66,14 @@ function stubGeometry(): void {
   )
 }
 
-function makeEngine(options: { fixed?: boolean; auto?: boolean; debounceMs?: number; recordBudget?: number; autoBudget?: number; displayMode?: 'bilingual' | 'replace' }): DomEngine {
+function makeEngine(options: {
+  fixed?: boolean
+  auto?: boolean
+  debounceMs?: number
+  recordBudget?: number
+  autoBudget?: number
+  displayMode?: 'bilingual' | 'replace'
+}): DomEngine {
   return createDomEngine({
     targetLanguage: () => 'zh-CN',
     fixedEnabled: () => options.fixed === true,
@@ -101,7 +113,7 @@ afterEach(() => {
 it('独立段落共同验证几何，只有超出布局的段落回滚，已接纳的原文可以恢复', async () => {
   const sources = ['Introduce the first speaker.', 'Read the narrow heading.', 'Close the meeting.']
   const translations = ['介绍发言人。', '无法容纳的标题。', '结束会议。']
-  const paragraphs = sources.map(text => {
+  const paragraphs = sources.map((text) => {
     const paragraph = document.body.appendChild(document.createElement('p'))
     paragraph.textContent = text
     return paragraph
@@ -120,11 +132,11 @@ it('独立段落共同验证几何，只有超出布局的段落回滚，已接�
   batches[0]!.apply(translations)
   await settle()
   expect(layouts[0]).toBe(3)
-  expect(paragraphs.map(p => p.textContent)).toEqual([translations[0], sources[1], translations[2]])
+  expect(paragraphs.map((p) => p.textContent)).toEqual([translations[0], sources[1], translations[2]])
   expect(engine.progress()).toMatchObject({ translated: 2, layoutSkipped: 1 })
   expect(engine.failedCount()).toBe(0)
   engine.restore()
-  expect(paragraphs.map(p => p.textContent)).toEqual(sources)
+  expect(paragraphs.map((p) => p.textContent)).toEqual(sources)
 })
 
 it('译文在最终书写方向下才溢出时，也回滚文字与宿主原有样式', async () => {
@@ -133,7 +145,9 @@ it('译文在最终书写方向下才溢出时，也回滚文字与宿主原有�
   paragraph.dir = 'rtl'
   paragraph.style.unicodeBidi = 'isolate'
   vi.spyOn(HTMLElement.prototype, 'scrollWidth', 'get').mockImplementation(function (this: HTMLElement) {
-    return this === document.documentElement && paragraph.textContent === '阅读标题。' && paragraph.dir === 'auto' ? 999 : 10
+    return this === document.documentElement && paragraph.textContent === '阅读标题。' && paragraph.dir === 'auto'
+      ? 999
+      : 10
   })
   engine = makeEngine({ auto: true })
   engine.start()
@@ -161,14 +175,21 @@ it('LTR 至 LTR 页面翻译不向宿主块元素写入 dir 或内联 style', as
 
 describe('固定词库翻译', () => {
   it('Colab 工具栏中的 Text 使用当前词库的单元格译名，控件复用后还原', async () => {
-    vi.spyOn(document, 'location', 'get').mockReturnValue(new URL('https://colab.research.google.com/notebooks/test') as unknown as Location)
-    document.body.innerHTML = '<colab-notebook-toolbar><colab-toolbar-button id="toolbar-add-text" command="add-text"> Text </colab-toolbar-button>' +
+    vi.spyOn(document, 'location', 'get').mockReturnValue(
+      new URL('https://colab.research.google.com/notebooks/test') as unknown as Location,
+    )
+    document.body.innerHTML =
+      '<colab-notebook-toolbar><colab-toolbar-button id="toolbar-add-text" command="add-text"> Text </colab-toolbar-button>' +
       '<button>Text</button></colab-notebook-toolbar><pre>Text</pre>'
     const host = document.querySelector('colab-toolbar-button')!
     const original = host.firstChild!
     engine = createDomEngine({
-      fixedEnabled: () => true, autoEnabled: () => false, targetLanguage: () => 'zh-CN',
-      translateFixed: (value) => fixedTranslationWith(colabTable, value), onAutoBatch() {}, debounceMs: 10,
+      fixedEnabled: () => true,
+      autoEnabled: () => false,
+      targetLanguage: () => 'zh-CN',
+      translateFixed: (value) => fixedTranslationWith(colabTable, value),
+      onAutoBatch() {},
+      debounceMs: 10,
     })
     engine.start()
     await settle()
@@ -185,8 +206,11 @@ describe('固定词库翻译', () => {
     expect(original.nodeValue).toBe(' Text ')
   })
   it('Colab 日志大量改写和增删时只处理同批界面，移入输出区的旧译文释放额度', async () => {
-    vi.spyOn(document, 'location', 'get').mockReturnValue(new URL('https://colab.research.google.com/notebooks/test') as unknown as Location)
-    document.body.innerHTML = '<nav><button id="moved" title="Settings">Settings</button><button id="stale">Settings</button></nav>' +
+    vi.spyOn(document, 'location', 'get').mockReturnValue(
+      new URL('https://colab.research.google.com/notebooks/test') as unknown as Location,
+    )
+    document.body.innerHTML =
+      '<nav><button id="moved" title="Settings">Settings</button><button id="stale">Settings</button></nav>' +
       '<colab-static-output-renderer><span id="progress">initial</span></colab-static-output-renderer>' +
       '<div class="notebook-cell"><div class="editor"><button id="code">Settings</button></div></div>'
     engine = makeEngine({ fixed: true, recordBudget: 4 })
@@ -222,7 +246,7 @@ describe('固定词库翻译', () => {
     expect(document.querySelector('#fresh')!.textContent).toBe('保存')
     nav.insertAdjacentHTML('beforeend', '<button class="extra">Settings</button>'.repeat(3))
     await settle(125)
-    expect([...nav.querySelectorAll('.extra')].map(el => el.textContent)).toEqual(['设置', '设置', '设置'])
+    expect([...nav.querySelectorAll('.extra')].map((el) => el.textContent)).toEqual(['设置', '设置', '设置'])
     engine.dispose()
     const walked = spy.mock.calls.length
     nav.insertAdjacentHTML('beforeend', '<button>Settings</button>')
@@ -234,7 +258,8 @@ describe('固定词库翻译', () => {
     expect(document.querySelector('#fresh')!.textContent).toBe('Save')
   })
   it('连接中的属性被删除或外部改写后释放额度，恢复不覆盖页面的新值', async () => {
-    document.body.innerHTML = '<nav><button id="a" title="Settings"></button><button id="b" aria-label="Settings"></button></nav>'
+    document.body.innerHTML =
+      '<nav><button id="a" title="Settings"></button><button id="b" aria-label="Settings"></button></nav>'
     engine = makeEngine({ fixed: true, recordBudget: 2 })
     engine.start()
     await settle(100)
@@ -274,12 +299,16 @@ describe('固定词库翻译', () => {
     expect(document.querySelector('#new')!.textContent).toBe('设置')
     engine.restore()
     expect([...document.querySelectorAll('button')].map((button) => button.textContent)).toEqual([
-      'Settings', 'Settings', 'Settings', 'Settings',
+      'Settings',
+      'Settings',
+      'Settings',
+      'Settings',
     ])
   })
 
   it('透明文本及透明祖先的内容不进入自动翻译批次', async () => {
-    document.body.innerHTML = '<p>Visible English paragraph.</p><p style="opacity:0">Invisible private paragraph.</p><div style="opacity:0"><p>Private text in an invisible ancestor.</p></div>'
+    document.body.innerHTML =
+      '<p>Visible English paragraph.</p><p style="opacity:0">Invisible private paragraph.</p><div style="opacity:0"><p>Private text in an invisible ancestor.</p></div>'
     engine = makeEngine({ auto: true })
     engine.start()
     await settle(150)
@@ -306,6 +335,34 @@ describe('固定词库翻译', () => {
     await settle()
     expect(button.textContent).toBe('保存')
     expect(button.getAttribute('title')).toBe('设置')
+  })
+
+  it('宿主反写同一固定属性时限制写入次数，独立属性、新文案和下一窗口仍可翻译', async () => {
+    document.body.innerHTML = '<button title="Save"></button>'
+    const button = document.querySelector('button')!
+    engine = makeEngine({ fixed: true })
+    engine.start()
+    await settle()
+    for (let i = 0; i < 8; i++) {
+      expect(button.title).toBe('保存')
+      button.title = 'Save'
+      await settle(10)
+    }
+    expect(button.title).toBe('Save')
+    button.setAttribute('aria-label', 'Save')
+    await settle(10)
+    expect(button.getAttribute('aria-label')).toBe('保存')
+    expect(button.title).toBe('Save')
+    await settle(1000)
+    engine.start()
+    await settle()
+    expect(button.title).toBe('保存')
+    button.title = 'Settings'
+    await settle()
+    expect(button.title).toBe('设置')
+    engine.restore()
+    expect(button.title).toBe('Settings')
+    expect(button.getAttribute('aria-label')).toBe('Save')
   })
 
   it('React 改写回英文会重新翻译一次，自己写中文不循环', async () => {
@@ -354,7 +411,8 @@ describe('固定词库翻译', () => {
   })
 
   it('批量布局失败仅回退不安全项，并释放其预占容量给后续词条', async () => {
-    document.body.innerHTML = '<nav><button id="bad">Settings</button><button id="good">Settings</button><button id="tail">Settings</button></nav>'
+    document.body.innerHTML =
+      '<nav><button id="bad">Settings</button><button id="good">Settings</button><button id="tail">Settings</button></nav>'
     vi.spyOn(HTMLElement.prototype, 'scrollWidth', 'get').mockImplementation(function (this: HTMLElement) {
       return this.id === 'bad' && this.textContent === '设置' ? 1000 : 0
     })
@@ -366,15 +424,21 @@ describe('固定词库翻译', () => {
     expect(document.querySelector('#tail')!.textContent).toBe('设置')
     expect(engine.isCapped()).toBe(false)
     engine.restore()
-    expect([...document.querySelectorAll('button')].map((button) => button.textContent)).toEqual(['Settings', 'Settings', 'Settings'])
+    expect([...document.querySelectorAll('button')].map((button) => button.textContent)).toEqual([
+      'Settings',
+      'Settings',
+      'Settings',
+    ])
   })
 
   it.each(['source', 'parent'] as const)('提交前页面改变 %s 时丢弃暂存词条，恢复不覆盖页面内容', async (change) => {
-    document.body.innerHTML = '<nav><button id="first">Settings</button><button>Cancel</button></nav><pre id="excluded"></pre>'
+    document.body.innerHTML =
+      '<nav><button id="first">Settings</button><button>Cancel</button></nav><pre id="excluded"></pre>'
     const text = document.querySelector('#first')!.firstChild! as Text
     engine = createDomEngine({
       targetLanguage: () => 'zh-CN',
-      fixedEnabled: () => true, autoEnabled: () => false,
+      fixedEnabled: () => true,
+      autoEnabled: () => false,
       translateFixed(value) {
         if (value === 'Cancel') {
           if (change === 'source') text.data = 'Page-owned label'
@@ -382,7 +446,9 @@ describe('固定词库翻译', () => {
         }
         return fixedTranslationWith(DEVIN_ENTRIES, value)
       },
-      onAutoBatch(texts, apply) { batches.push({ texts: [...texts], apply }) },
+      onAutoBatch(texts, apply) {
+        batches.push({ texts: [...texts], apply })
+      },
     })
     engine.start()
     await settle(200)
@@ -393,7 +459,8 @@ describe('固定词库翻译', () => {
   })
 
   it('逐项回退仍检查已接受词条，后续写入不能挤坏前项', async () => {
-    document.body.innerHTML = '<nav style="display:flex"><button id="first">Settings</button><button id="second">Edit</button></nav>'
+    document.body.innerHTML =
+      '<nav style="display:flex"><button id="first">Settings</button><button id="second">Edit</button></nav>'
     const first = document.querySelector('#first')!
     const second = document.querySelector('#second')!
     vi.spyOn(HTMLElement.prototype, 'scrollWidth', 'get').mockImplementation(function (this: HTMLElement) {
@@ -420,8 +487,10 @@ describe('固定词库翻译', () => {
     'https://example.org/docs/agent/overview',
   ])('共享嵌套界面标签跨词典站点生效：%s', async (url) => {
     vi.stubGlobal('location', new URL(url))
-    const label = (id: string) => `<a href=/docs/rules><div><span id=${id} class=_check-item-width>Settings</span></div></a>`
-    document.body.innerHTML = label('nav') +
+    const label = (id: string) =>
+      `<a href=/docs/rules><div><span id=${id} class=_check-item-width>Settings</span></div></a>`
+    document.body.innerHTML =
+      label('nav') +
       '<a href=/docs/rules><div><span id=unmarked>Settings</span></div></a>' +
       '<p id=body>Settings</p>' +
       `<pre>${label('code')}</pre>` +
@@ -432,14 +501,16 @@ describe('固定词库翻译', () => {
     engine.start()
     await settle(200)
     for (const id of ['nav', 'unmarked']) expect(document.getElementById(id)?.textContent).toBe('设置')
-    for (const id of ['body', 'code', 'article', 'message', 'editor']) expect(document.getElementById(id)?.textContent).toBe('Settings')
+    for (const id of ['body', 'code', 'article', 'message', 'editor'])
+      expect(document.getElementById(id)?.textContent).toBe('Settings')
     expect(batches).toHaveLength(0)
     engine.restore()
     for (const id of ['nav', 'unmarked']) expect(document.getElementById(id)?.textContent).toBe('Settings')
   })
 
   it('多层布局里的按钮、导航和标签页保留结构并支持动态插入与恢复', async () => {
-    document.body.innerHTML = '<button id="nested"><svg aria-hidden="true"></svg><div><span id="button-label">Settings</span></div></button>' +
+    document.body.innerHTML =
+      '<button id="nested"><svg aria-hidden="true"></svg><div><span id="button-label">Settings</span></div></button>' +
       '<nav><div><div><span id="nav-label">Settings</span></div></div></nav>' +
       '<div role="tab"><div><span id="tab-label">Settings</span></div></div>' +
       '<aside><div><span id="aside-label">Settings</span></div></aside>' +
@@ -450,7 +521,8 @@ describe('固定词库翻译', () => {
     engine = makeEngine({ fixed: true })
     engine.start()
     await settle(200)
-    for (const id of ['button-label', 'nav-label', 'tab-label', 'aside-label']) expect(document.getElementById(id)?.textContent).toBe('设置')
+    for (const id of ['button-label', 'nav-label', 'tab-label', 'aside-label'])
+      expect(document.getElementById(id)?.textContent).toBe('设置')
     for (const id of ['article-label', 'body-label']) expect(document.getElementById(id)?.textContent).toBe('Settings')
     expect(document.querySelector('#nested > svg')).not.toBeNull()
     expect(document.querySelector('input')?.value).toBe('Settings')
@@ -803,7 +875,9 @@ describe('自动翻译候选', () => {
 
   describe('同页重绘回放', () => {
     const source = 'English text here'
-    async function translated(options: { auto?: () => boolean; target?: () => 'zh-CN' | 'ja' } = {}): Promise<HTMLParagraphElement> {
+    async function translated(
+      options: { auto?: () => boolean; target?: () => 'zh-CN' | 'ja' } = {},
+    ): Promise<HTMLParagraphElement> {
       document.body.innerHTML = `<p>${source}</p><p>Another sentence.</p>`
       engine = createDomEngine({
         targetLanguage: options.target ?? (() => 'zh-CN'),
@@ -1118,6 +1192,106 @@ describe('自动翻译候选', () => {
 })
 
 describe('已译文字被追加', () => {
+  it.each(['immediate', 'route', 'hidden', 'replaced'] as const)(
+    '固定词典追加后还原保留宿主文字 (%s)',
+    async (mode) => {
+      document.body.innerHTML = '<button>Save</button>'
+      engine = makeEngine({ fixed: true })
+      engine.start()
+      await settle()
+      const node = document.querySelector('button')!.firstChild as Text
+      expect(node.data).toBe('保存')
+      node.appendData(' now')
+      if (mode !== 'immediate') await settle()
+      const url = location.href
+      try {
+        if (mode === 'route') {
+          history.replaceState(null, '', '?next=1')
+          engine.syncPageIdentity()
+        }
+        if (mode === 'hidden') {
+          engine.setDocumentHidden(true)
+          node.parentElement!.remove()
+          engine.setDocumentHidden(false)
+          await settle()
+          expect(node.data).toBe('Save now')
+        }
+        if (mode === 'replaced') node.data = 'A new value'
+        engine.restore()
+        expect(node.data).toBe(mode === 'replaced' ? 'A new value' : 'Save now')
+      } finally {
+        if (mode === 'route') history.replaceState(null, '', url)
+      }
+    },
+  )
+
+  it('固定前缀占用一个记录位，离树后还原并释放供下一个按钮使用', async () => {
+    document.body.innerHTML = '<button>Save</button>'
+    engine = makeEngine({ fixed: true, recordBudget: 1 })
+    engine.start()
+    await settle()
+    const old = document.querySelector('button')!
+    ;(old.firstChild as Text).appendData(' now')
+    await settle()
+    const next = document.body.appendChild(document.createElement('button'))
+    next.textContent = 'Settings'
+    await settle()
+    expect(next.textContent).toBe('Settings')
+    expect(engine.isCapped()).toBe(true)
+    old.remove()
+    await settle()
+    expect(old.textContent).toBe('Save now')
+    expect(next.textContent).toBe('设置')
+    expect(engine.isCapped()).toBe(false)
+  })
+
+  it('同一流式节点的后缀在单记录预算内续译，回滚时保留全部后缀', async () => {
+    document.body.innerHTML = '<p>The moon rises</p>'
+    engine = makeEngine({ auto: true, recordBudget: 1 })
+    engine.start()
+    await settle()
+    batches[0]!.apply(['月亮升起'])
+    await settle()
+    const node = document.querySelector('p')!.firstChild as Text
+    node.appendData(' over the sea')
+    await settle()
+    expect(batches[1]?.texts).toEqual(['over the sea'])
+    batches[1]!.apply(['在海面上'])
+    await settle()
+    expect(node.data).toBe('月亮升起在海面上')
+    node.appendData(' tonight')
+    engine.restore()
+    expect(node.data).toBe('The moon rises over the sea tonight')
+  })
+
+  it('单记录预算下后缀失败仍可单独重试，不重复计入已译前缀', async () => {
+    document.body.innerHTML = '<p>The moon rises</p>'
+    engine = makeEngine({ auto: true, recordBudget: 1 })
+    engine.start()
+    await settle()
+    batches[0]!.apply(['月亮升起'])
+    await settle()
+    const node = document.querySelector('p')!.firstChild as Text
+    node.appendData(' over the sea')
+    await settle()
+    const reject = ({ apply }: Batch) => apply(undefined, { code: 'bad_output' })
+    expect(reject(batches[1]!)).toBe('retrying')
+    await settle()
+    expect(reject(batches[2]!)).toBe('skipped')
+    await settle()
+    expect(engine.failedCount()).toBe(1)
+    expect(engine.isCapped()).toBe(false)
+    expect(engine.retryFailed()).toBe(true)
+    await settle()
+    expect(batches[3]?.texts).toEqual(['over the sea'])
+    batches[3]!.apply(['在海面上'])
+    await settle()
+    expect(engine.failedCount()).toBe(0)
+    expect(node.data).toBe('月亮升起在海面上')
+    engine.restore()
+    expect(node.data).toBe('The moon rises over the sea')
+  })
+
   function poemEngine(): DomEngine {
     return createDomEngine({
       targetLanguage: () => 'zh-CN',
@@ -1141,7 +1315,10 @@ describe('已译文字被追加', () => {
     const node = document.getElementById('p')!.firstChild as Text
     node.appendData(' and the stars shine')
     await settle(200)
-    expect(batches.map((batch) => batch.texts)).toEqual([['The moon rises over the quiet sea'], ['and the stars shine']])
+    expect(batches.map((batch) => batch.texts)).toEqual([
+      ['The moon rises over the quiet sea'],
+      ['and the stars shine'],
+    ])
     batches[1]!.apply(['星光闪烁'])
     await settle()
     expect(node.data).toBe('月亮升起在宁静的海面上星光闪烁')
@@ -1279,19 +1456,19 @@ describe('自动翻译失败重试', () => {
     '%s 先退避重试，耗尽三次尝试后才暂停',
     async (code) => {
       await firstBatch(() => 0.5)
-      expect(failBatch(0,{ code })).toBe('retrying')
+      expect(failBatch(0, { code })).toBe('retrying')
       expect(engine!.isAutoPaused()).toBe(false)
       await settle(499)
       expect(batches).toHaveLength(1)
       await settle(1)
       expect(batches).toHaveLength(2)
       expect(batches[1]!.texts).toEqual(['English text here.'])
-      expect(failBatch(1,{ code })).toBe('retrying')
+      expect(failBatch(1, { code })).toBe('retrying')
       await settle(999)
       expect(batches).toHaveLength(2)
       await settle(1)
       expect(batches).toHaveLength(3)
-      expect(failBatch(2,{ code })).toBe('paused')
+      expect(failBatch(2, { code })).toBe('paused')
       expect(engine!.isAutoPaused()).toBe(true)
       await settle(60_000)
       expect(batches).toHaveLength(3)
@@ -1300,7 +1477,7 @@ describe('自动翻译失败重试', () => {
 
   it.each(['auth', 'not_found', 'unknown'] as const)('%s 不重试，立即暂停', async (code) => {
     await firstBatch()
-    expect(failBatch(0,{ code })).toBe('paused')
+    expect(failBatch(0, { code })).toBe('paused')
     expect(engine!.isAutoPaused()).toBe(true)
     await settle(60_000)
     expect(batches).toHaveLength(1)
@@ -1308,7 +1485,7 @@ describe('自动翻译失败重试', () => {
 
   it('Retry-After 优先于退避，等待期间新内容也不发送', async () => {
     await firstBatch(() => 0)
-    failBatch(0,{ code: 'rate_limited', retryAfterMs: 10_000 })
+    failBatch(0, { code: 'rate_limited', retryAfterMs: 10_000 })
     document.body.insertAdjacentHTML('beforeend', '<p>Newly added paragraph.</p>')
     await settle(9_990)
     expect(batches).toHaveLength(1)
@@ -1323,31 +1500,34 @@ describe('自动翻译失败重试', () => {
 
   it('成功后清零失败计数，再次失败重新计算尝试次数', async () => {
     await firstBatch(() => 0)
-    failBatch(0,{ code: 'server' })
+    failBatch(0, { code: 'server' })
     await settle()
-    failBatch(1,{ code: 'server' })
+    failBatch(1, { code: 'server' })
     await settle()
     batches[2]!.apply(['译文'])
     document.body.insertAdjacentHTML('beforeend', '<p>Another paragraph here.</p>')
     await settle()
-    expect(failBatch(3,{ code: 'server' })).toBe('retrying')
+    expect(failBatch(3, { code: 'server' })).toBe('retrying')
     expect(engine!.isAutoPaused()).toBe(false)
   })
 
-  it.each(['queue_full', 'queue_timeout'] as const)('%s 没有 Retry-After 时也至少等待 1 秒并按次数退避', async (code) => {
-    await firstBatch(() => 0.999)
-    failBatch(0, { code })
-    await settle(990)
-    expect(batches).toHaveLength(1)
-    await settle(20)
-    expect(batches).toHaveLength(2)
-    failBatch(1, { code })
-    await settle(1990)
-    expect(batches).toHaveLength(2)
-    await settle(20)
-    expect(batches).toHaveLength(3)
-    expect(engine!.isAutoPaused()).toBe(false)
-  })
+  it.each(['queue_full', 'queue_timeout'] as const)(
+    '%s 没有 Retry-After 时也至少等待 1 秒并按次数退避',
+    async (code) => {
+      await firstBatch(() => 0.999)
+      failBatch(0, { code })
+      await settle(990)
+      expect(batches).toHaveLength(1)
+      await settle(20)
+      expect(batches).toHaveLength(2)
+      failBatch(1, { code })
+      await settle(1990)
+      expect(batches).toHaveLength(2)
+      await settle(20)
+      expect(batches).toHaveLength(3)
+      expect(engine!.isAutoPaused()).toBe(false)
+    },
+  )
 
   it('随机值为 0 时 queue_full 也不会立刻重发', async () => {
     await firstBatch(() => 0)
@@ -1356,25 +1536,28 @@ describe('自动翻译失败重试', () => {
     expect(batches).toHaveLength(1)
   })
 
-  it.each(['queue_paused', 'queue_full', 'queue_timeout'] as const)('%s 是背压：不计入尝试次数也不暂停', async (code) => {
-    await firstBatch(() => 0)
-    for (let index = 0; index < 8; index += 1) {
-      expect(failBatch(index,{ code, retryAfterMs: 1000 })).toBe('retrying')
-      await settle(1000)
-      expect(batches).toHaveLength(index + 2)
-    }
-    expect(engine!.isAutoPaused()).toBe(false)
-  })
+  it.each(['queue_paused', 'queue_full', 'queue_timeout'] as const)(
+    '%s 是背压：不计入尝试次数也不暂停',
+    async (code) => {
+      await firstBatch(() => 0)
+      for (let index = 0; index < 8; index += 1) {
+        expect(failBatch(index, { code, retryAfterMs: 1000 })).toBe('retrying')
+        await settle(1000)
+        expect(batches).toHaveLength(index + 2)
+      }
+      expect(engine!.isAutoPaused()).toBe(false)
+    },
+  )
 
   it('内部取消静默重排：不暂停、不计次，也不影响其后的真实失败计数', async () => {
     await firstBatch(() => 0)
     for (let index = 0; index < 6; index += 1) {
-      expect(failBatch(index,{ code: 'cancelled' })).toBe('dropped')
+      expect(failBatch(index, { code: 'cancelled' })).toBe('dropped')
       expect(engine!.isAutoPaused()).toBe(false)
       await settle(1000)
       expect(batches).toHaveLength(index + 2)
     }
-    expect(failBatch(6,{ code: 'server' })).toBe('retrying')
+    expect(failBatch(6, { code: 'server' })).toBe('retrying')
     expect(engine!.isAutoPaused()).toBe(false)
   })
 
@@ -1383,7 +1566,7 @@ describe('自动翻译失败重试', () => {
     vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(
       () => ({ x: 0, y: 2000, width: 10, height: 10, top: 2000, left: 0, right: 10, bottom: 2010 }) as DOMRect,
     )
-    failBatch(0,{ code: 'cancelled' })
+    failBatch(0, { code: 'cancelled' })
     await settle(2000)
     expect(batches).toHaveLength(1)
     expect(engine!.isAutoPaused()).toBe(false)
@@ -1392,13 +1575,13 @@ describe('自动翻译失败重试', () => {
   it('失效批次的失败回调被忽略', async () => {
     await firstBatch()
     engine!.invalidate()
-    expect(failBatch(0,{ code: 'auth' })).toBe('stale')
+    expect(failBatch(0, { code: 'auth' })).toBe('stale')
     expect(engine!.isAutoPaused()).toBe(false)
   })
 
   it('重试前节点被站点改写则不再发送旧文本', async () => {
     await firstBatch(() => 0)
-    failBatch(0,{ code: 'server' })
+    failBatch(0, { code: 'server' })
     document.querySelector('p')!.textContent = 'Site rewrote this paragraph.'
     await settle(100)
     expect(batches.flatMap((batch) => batch.texts).filter((text) => text === 'English text here.')).toHaveLength(1)
@@ -1408,13 +1591,13 @@ describe('自动翻译失败重试', () => {
   it('失败批次退还字符额度，重试不会把页面耗到上限', async () => {
     const text = 'English text here.'
     await firstBatch(() => 0, text.length)
-    failBatch(0,{ code: 'server' })
+    failBatch(0, { code: 'server' })
     await settle()
     expect(engine!.isCapped()).toBe(false)
     expect(batches).toHaveLength(2)
-    failBatch(1,{ code: 'server' })
+    failBatch(1, { code: 'server' })
     await settle()
-    failBatch(2,{ code: 'auth' })
+    failBatch(2, { code: 'auth' })
     expect(engine!.isAutoPaused()).toBe(true)
     engine!.resumeAuto()
     await settle()
@@ -1424,7 +1607,7 @@ describe('自动翻译失败重试', () => {
 
   it('手动恢复清除退避并立即重发', async () => {
     await firstBatch(() => 0)
-    failBatch(0,{ code: 'auth' })
+    failBatch(0, { code: 'auth' })
     engine!.resumeAuto()
     await settle()
     expect(batches).toHaveLength(2)
@@ -1434,7 +1617,7 @@ describe('自动翻译失败重试', () => {
   it('导航清除退避与失败计数', async () => {
     vi.stubGlobal('location', new URL('https://app.devin.ai/work'))
     await firstBatch(() => 0.999)
-    failBatch(0,{ code: 'rate_limited', retryAfterMs: 60_000 })
+    failBatch(0, { code: 'rate_limited', retryAfterMs: 60_000 })
     vi.stubGlobal('location', new URL('https://app.devin.ai/other'))
     engine!.start()
     await settle()
@@ -1785,10 +1968,16 @@ describe('批次拆分与逐条回退', () => {
   it('拆分出队时再次检查共享字符额度，退款后接续剩余子批次', async () => {
     const texts = ['Sentence number 0.', 'Sentence number 1.']
     const chars = texts.join('').length
-    document.body.innerHTML = texts.map(text => `<p>${text}</p>`).join('')
+    document.body.innerHTML = texts.map((text) => `<p>${text}</p>`).join('')
     engine = createDomEngine({
-      targetLanguage: () => 'zh-CN', fixedEnabled: () => false, autoEnabled: () => true,
-      debounceMs: 10, autoBudget: chars, onAutoBatch(texts, apply) { batches.push({ texts: [...texts], apply }) },
+      targetLanguage: () => 'zh-CN',
+      fixedEnabled: () => false,
+      autoEnabled: () => true,
+      debounceMs: 10,
+      autoBudget: chars,
+      onAutoBatch(texts, apply) {
+        batches.push({ texts: [...texts], apply })
+      },
     })
     engine.start()
     await settle()
@@ -1914,7 +2103,8 @@ describe('自动翻译阶段B', () => {
   })
 
   it('记录数上限后暂停，释放槽位可继续', async () => {
-    document.body.innerHTML = '<p id="a">Alpha sentence here.</p><p id="b">Bravo sentence here.</p><p id="c">Charlie sentence here.</p>'
+    document.body.innerHTML =
+      '<p id="a">Alpha sentence here.</p><p id="b">Bravo sentence here.</p><p id="c">Charlie sentence here.</p>'
     let notified = 0
     engine = createDomEngine({
       targetLanguage: () => 'zh-CN',
@@ -1970,7 +2160,12 @@ describe('自动翻译阶段B', () => {
 })
 
 describe('上限语义', () => {
-  function cappedEngine(options: { recordBudget?: number; autoBudget?: number; fixed?: boolean; notify: () => void }): DomEngine {
+  function cappedEngine(options: {
+    recordBudget?: number
+    autoBudget?: number
+    fixed?: boolean
+    notify: () => void
+  }): DomEngine {
     return createDomEngine({
       targetLanguage: () => 'zh-CN',
       fixedEnabled: () => options.fixed === true,
@@ -1989,7 +2184,12 @@ describe('上限语义', () => {
   it('显式恢复释放记录数上限，字符上限不释放', async () => {
     document.body.innerHTML = '<p id="a">Alpha sentence here.</p><p id="b">Bravo sentence here.</p>'
     let notified = 0
-    engine = cappedEngine({ recordBudget: 1, notify: () => { notified += 1 } })
+    engine = cappedEngine({
+      recordBudget: 1,
+      notify: () => {
+        notified += 1
+      },
+    })
     engine.start()
     await settle(500)
     for (const batch of batches) batch.apply(batch.texts.map(() => '译'))
@@ -2004,7 +2204,12 @@ describe('上限语义', () => {
   it('字符预算上限在恢复后仍然成立', async () => {
     document.body.innerHTML = '<p>Alpha sentence here.</p><p>Bravo sentence here.</p>'
     let notified = 0
-    engine = cappedEngine({ autoBudget: 25, notify: () => { notified += 1 } })
+    engine = cappedEngine({
+      autoBudget: 25,
+      notify: () => {
+        notified += 1
+      },
+    })
     engine.start()
     await settle(500)
     for (const batch of batches) batch.apply(batch.texts.map(() => '译'))
@@ -2023,7 +2228,12 @@ describe('上限语义', () => {
     const text = 'Alpha sentence here.'
     document.body.innerHTML = `<p>${text}</p>`
     let notified = 0
-    engine = cappedEngine({ autoBudget: text.length, notify: () => { notified += 1 } })
+    engine = cappedEngine({
+      autoBudget: text.length,
+      notify: () => {
+        notified += 1
+      },
+    })
     engine.start()
     await settle(500)
     expect(batches).toHaveLength(1)
@@ -2053,7 +2263,9 @@ describe('上限语义', () => {
       autoEnabled: () => true,
       debounceMs: 10,
       autoBudget: 25,
-      onCapped: () => { notified += 1 },
+      onCapped: () => {
+        notified += 1
+      },
       onCapReleased: released,
       onAutoBatch(texts, apply) {
         batches.push({ texts: [...texts], apply })
@@ -2094,9 +2306,15 @@ describe('上限语义', () => {
   it('只开启字幕时使用页面额度，整页扫描保持停用', () => {
     let allowed = true
     engine = createDomEngine({
-      targetLanguage: () => 'zh-CN', fixedEnabled: () => false, autoEnabled: () => false,
-      captionsEnabled: () => allowed, autoBudget: 40, translateFixed: () => undefined,
-      onAutoBatch: () => { throw Error('unexpected page translation') },
+      targetLanguage: () => 'zh-CN',
+      fixedEnabled: () => false,
+      autoEnabled: () => false,
+      captionsEnabled: () => allowed,
+      autoBudget: 40,
+      translateFixed: () => undefined,
+      onAutoBatch: () => {
+        throw Error('unexpected page translation')
+      },
     })
     const settle = engine.reserveCaptionCharacters(15)
     expect(settle).toBeTypeOf('function')
@@ -2130,7 +2348,12 @@ describe('上限语义', () => {
     const text = 'Alpha sentence here.'
     document.body.innerHTML = `<p id="a">${text}</p>`
     let notified = 0
-    engine = cappedEngine({ autoBudget: text.length, notify: () => { notified += 1 } })
+    engine = cappedEngine({
+      autoBudget: text.length,
+      notify: () => {
+        notified += 1
+      },
+    })
     engine.start()
     await settle(500)
     batches[0]!.apply(['译'])
@@ -2163,7 +2386,13 @@ describe('上限语义', () => {
   it('无可译属性的控件不触发记录上限', async () => {
     document.body.innerHTML = '<p>Alpha sentence here.</p>'
     let notified = 0
-    engine = cappedEngine({ recordBudget: 1, fixed: true, notify: () => { notified += 1 } })
+    engine = cappedEngine({
+      recordBudget: 1,
+      fixed: true,
+      notify: () => {
+        notified += 1
+      },
+    })
     engine.start()
     await settle(500)
     for (const batch of batches) batch.apply(batch.texts.map(() => '译'))
@@ -2178,7 +2407,14 @@ describe('上限语义', () => {
   it('记录数拒绝不能替换或释放字符上限', async () => {
     document.body.innerHTML = '<p id="a">Alpha text.</p>'
     let notified = 0
-    engine = cappedEngine({ recordBudget: 2, autoBudget: 11, fixed: true, notify: () => { notified += 1 } })
+    engine = cappedEngine({
+      recordBudget: 2,
+      autoBudget: 11,
+      fixed: true,
+      notify: () => {
+        notified += 1
+      },
+    })
     engine.start()
     await settle(500)
     batches[0]!.apply(['译'])
@@ -2187,7 +2423,10 @@ describe('上限语义', () => {
     await settle(400)
     expect(engine.isBudgetCapped()).toBe(true)
     expect(notified).toBe(1)
-    document.body.insertAdjacentHTML('beforeend', '<nav><button id="fx" title="Settings"></button><button id="fy" title="Settings"></button></nav>')
+    document.body.insertAdjacentHTML(
+      'beforeend',
+      '<nav><button id="fx" title="Settings"></button><button id="fy" title="Settings"></button></nav>',
+    )
     await settle(400)
     expect(document.querySelector('#fx')?.getAttribute('title')).toBe('设置')
     expect(document.querySelector('#fy')?.getAttribute('title')).toBe('Settings')
@@ -2233,7 +2472,8 @@ describe('上限语义', () => {
   })
 
   it('属性归属释放后补齐被据写的第二个控件', async () => {
-    document.body.innerHTML = '<nav><button id="a" title="Settings"></button><button id="b" title="Settings"></button></nav>'
+    document.body.innerHTML =
+      '<nav><button id="a" title="Settings"></button><button id="b" title="Settings"></button></nav>'
     let notified = 0
     engine = createDomEngine({
       targetLanguage: () => 'zh-CN',
@@ -2294,9 +2534,12 @@ describe('上限语义', () => {
   })
 
   it('词典预占被布局拒绝后不清空在途长段落', async () => {
-    const source = Array.from({ length: 90 }, (_, index) =>
-      `Long paragraph sentence ${index} has enough English words for chunking. `,
-    ).join('').trim()
+    const source = Array.from(
+      { length: 90 },
+      (_, index) => `Long paragraph sentence ${index} has enough English words for chunking. `,
+    )
+      .join('')
+      .trim()
     document.body.innerHTML = `<p id="long">${source}</p>`
     let notices = 0
     vi.spyOn(HTMLElement.prototype, 'scrollWidth', 'get').mockImplementation(function (this: HTMLElement) {
@@ -2310,15 +2553,20 @@ describe('上限语义', () => {
       recordBudget: 2,
       autoBudget: 30000,
       debounceMs: 10,
-      onCapped() { notices += 1 },
-      onAutoBatch(texts, apply) { batches.push({ texts: [...texts], apply }) },
+      onCapped() {
+        notices += 1
+      },
+      onAutoBatch(texts, apply) {
+        batches.push({ texts: [...texts], apply })
+      },
     })
     engine.start()
     await settle(300)
     expect(batches).toHaveLength(1)
     const firstChunk = batches[0]!.texts[0]!
     expect(firstChunk.length).toBeGreaterThan(1000)
-    document.body.insertAdjacentHTML('beforeend',
+    document.body.insertAdjacentHTML(
+      'beforeend',
       '<nav><button id="bad1">Settings</button><button id="bad2">Settings</button></nav><p id="other">Another English paragraph waiting for translation.</p>',
     )
     await settle(200)
@@ -2330,8 +2578,9 @@ describe('上限语义', () => {
     }
     expect(document.querySelector('#long')!.textContent).not.toBe(source)
     expect(batches.flatMap((batch) => batch.texts)).toContain('Another English paragraph waiting for translation.')
-    const firstChunkRequests = batches.reduce((count, batch) =>
-      count + batch.texts.filter((text) => text === firstChunk).length, 0,
+    const firstChunkRequests = batches.reduce(
+      (count, batch) => count + batch.texts.filter((text) => text === firstChunk).length,
+      0,
     )
     expect({ notices, firstChunkRequests }).toEqual({ notices: 0, firstChunkRequests: 1 })
   })
@@ -2346,7 +2595,8 @@ describe('上限语义', () => {
     await settle(300)
     expect(engine.isBudgetCapped()).toBe(true)
     expect(batches).toHaveLength(0)
-    document.body.insertAdjacentHTML('beforeend',
+    document.body.insertAdjacentHTML(
+      'beforeend',
       '<nav><button id="bad">Settings</button><button id="good">Settings</button></nav>',
     )
     await settle(400)
@@ -2387,7 +2637,10 @@ describe('长文本分段与失败段统计', () => {
     await settle()
   }
 
-  it.each([[-1, true], [0, false]] as const)('分段取消只退还未完成预扣，额度偏移 %s', async (offset, capped) => {
+  it.each([
+    [-1, true],
+    [0, false],
+  ] as const)('分段取消只退还未完成预扣，额度偏移 %s', async (offset, capped) => {
     await startPage(`<p>${LONG}</p>`, { autoBudget: LONG.length + CHUNKS[0]!.length + offset })
     batches[0]!.apply(translate(batches[0]!.texts))
     await settle()
@@ -2735,116 +2988,128 @@ it('review5 失败记录和已译记录共享上限，移除节点释放容量',
 })
 
 describe('行内单元翻译', () => {
-  it.each(['render-root', 'portal'] as const)('keeps bilingual %s children, links and live framework writes intact', async (place) => {
-    const source = '<p data-wt-caption-style="page">Read <a href="/guide">the guide</a> today.</p>'
-    const root = '<react-app class="loaded"><div data-target="react-app.reactRoot">'
-    document.body.innerHTML = place === 'render-root'
-      ? root + source + '</div></react-app>'
-      : root + '</div></react-app><aside>' + source + '</aside>'
-    const paragraph = document.querySelector('p')!
-    const link = paragraph.querySelector('a')!
-    const children = [...paragraph.childNodes]
-    const label = link.firstChild as Text
-    const clicked = vi.fn((event: Event) => event.preventDefault())
-    link.addEventListener('click', clicked)
-    const settings = { auto: true, displayMode: 'bilingual' as 'bilingual' | 'replace' }
-    engine = makeEngine(settings)
-    engine.start()
-    await settle()
-    expect(batches[0]?.texts).toEqual(['Read <1>the guide</1> today.'])
-    batches[0]!.apply(['阅读<1>指南</1>。'])
-    await settle()
-    expect([...paragraph.childNodes]).toEqual(children)
-    expect(link.firstChild).toBe(label)
-    expect(label.data).toContain('the guide')
-    expect(label.data).toContain('指南')
-    link.click()
-    expect(clicked).toHaveBeenCalledOnce()
-    settings.displayMode = 'replace'
-    engine.setDisplayMode(settings.displayMode)
-    expect(label.data).toBe('指南')
-    settings.displayMode = 'bilingual'
-    engine.setDisplayMode(settings.displayMode)
-    expect(label.data).toContain('the guide')
-    expect(batches).toHaveLength(1)
-    label.data = 'A new link from the framework'
-    engine.restore()
-    expect(label.data).toBe('A new link from the framework')
-    expect(paragraph.firstChild?.textContent).toBe('Read ')
-    expect(paragraph.lastChild?.textContent).toBe(' today.')
-    expect(paragraph.getAttribute('data-wt-caption-style')).toBe('page')
-    expect([...paragraph.childNodes]).toEqual(children)
-  })
+  it.each(['render-root', 'portal'] as const)(
+    'keeps bilingual %s children, links and live framework writes intact',
+    async (place) => {
+      const source = '<p data-wt-caption-style="page">Read <a href="/guide">the guide</a> today.</p>'
+      const root = '<react-app class="loaded"><div data-target="react-app.reactRoot">'
+      document.body.innerHTML =
+        place === 'render-root'
+          ? root + source + '</div></react-app>'
+          : root + '</div></react-app><aside>' + source + '</aside>'
+      const paragraph = document.querySelector('p')!
+      const link = paragraph.querySelector('a')!
+      const children = [...paragraph.childNodes]
+      const label = link.firstChild as Text
+      const clicked = vi.fn((event: Event) => event.preventDefault())
+      link.addEventListener('click', clicked)
+      const settings = { auto: true, displayMode: 'bilingual' as 'bilingual' | 'replace' }
+      engine = makeEngine(settings)
+      engine.start()
+      await settle()
+      expect(batches[0]?.texts).toEqual(['Read <1>the guide</1> today.'])
+      batches[0]!.apply(['阅读<1>指南</1>。'])
+      await settle()
+      expect([...paragraph.childNodes]).toEqual(children)
+      expect(link.firstChild).toBe(label)
+      expect(label.data).toContain('the guide')
+      expect(label.data).toContain('指南')
+      link.click()
+      expect(clicked).toHaveBeenCalledOnce()
+      settings.displayMode = 'replace'
+      engine.setDisplayMode(settings.displayMode)
+      expect(label.data).toBe('指南')
+      settings.displayMode = 'bilingual'
+      engine.setDisplayMode(settings.displayMode)
+      expect(label.data).toContain('the guide')
+      expect(batches).toHaveLength(1)
+      label.data = 'A new link from the framework'
+      engine.restore()
+      expect(label.data).toBe('A new link from the framework')
+      expect(paragraph.firstChild?.textContent).toBe('Read ')
+      expect(paragraph.lastChild?.textContent).toBe(' today.')
+      expect(paragraph.getAttribute('data-wt-caption-style')).toBe('page')
+      expect([...paragraph.childNodes]).toEqual(children)
+    },
+  )
 
   it.each([
     { html: '<a href="#">Read the guide today.</a>', input: 'Read the guide today.', output: '阅读指南。', members: 1 },
-    { html: '<p>Read <a href="#">the guide</a> today.</p>', input: 'Read <1>the guide</1> today.', output: '阅读<1>指南</1>。', members: 3 },
-  ])('双语切换为替换时若容器放不下译文，保留原文并跳过重发（$members 个节点）', async ({ html, input, output, members }) => {
-    document.body.innerHTML = html
-    const link = document.querySelector('a')!
-    const label = link.firstChild as Text
-    const originalLabel = label.data
-    const settings: { auto: boolean; displayMode: 'bilingual' | 'replace' } = { auto: true, displayMode: 'bilingual' }
-    engine = makeEngine(settings)
-    engine.start()
-    await settle()
-    expect(batches[0]?.texts).toEqual([input])
-    batches[0]!.apply([output])
-    await settle()
-    expect(document.querySelectorAll('[data-wt-bilingual]')).toHaveLength(1)
-    expect(engine.isModelTranslated(label)).toBe(true)
-    const used = engine.progress().spent
-    let tooNarrow = true
-    Object.defineProperty(link, 'clientWidth', { get: () => 10 })
-    Object.defineProperty(link, 'scrollWidth', { get: () => tooNarrow && label.data.includes('指南') ? 999 : 10 })
-    settings.displayMode = 'replace'
-    engine.setDisplayMode(settings.displayMode)
-    engine.start()
-    await settle(400)
-    expect(document.body.innerHTML).toBe(html)
-    expect(engine.isModelTranslated(label)).toBe(false)
-    expect(engine.progress()).toMatchObject({ translated: 0, layoutSkipped: members, spent: used })
-    link.className = 'site-rerender'
-    await settle(500)
-    expect(batches).toHaveLength(1)
-    for (let turn = 0; turn < 2; turn++) {
-      settings.displayMode = 'bilingual'
-      engine.setDisplayMode(settings.displayMode)
+    {
+      html: '<p>Read <a href="#">the guide</a> today.</p>',
+      input: 'Read <1>the guide</1> today.',
+      output: '阅读<1>指南</1>。',
+      members: 3,
+    },
+  ])(
+    '双语切换为替换时若容器放不下译文，保留原文并跳过重发（$members 个节点）',
+    async ({ html, input, output, members }) => {
+      document.body.innerHTML = html
+      const link = document.querySelector('a')!
+      const label = link.firstChild as Text
+      const originalLabel = label.data
+      const settings: { auto: boolean; displayMode: 'bilingual' | 'replace' } = { auto: true, displayMode: 'bilingual' }
+      engine = makeEngine(settings)
+      engine.start()
+      await settle()
+      expect(batches[0]?.texts).toEqual([input])
+      batches[0]!.apply([output])
       await settle()
       expect(document.querySelectorAll('[data-wt-bilingual]')).toHaveLength(1)
-      expect(document.querySelector('[data-wt-bilingual]')?.textContent).toBe('阅读指南。')
-      expect(engine.progress()).toMatchObject({ translated: members, spent: used })
+      expect(engine.isModelTranslated(label)).toBe(true)
+      const used = engine.progress().spent
+      let tooNarrow = true
+      Object.defineProperty(link, 'clientWidth', { get: () => 10 })
+      Object.defineProperty(link, 'scrollWidth', { get: () => (tooNarrow && label.data.includes('指南') ? 999 : 10) })
       settings.displayMode = 'replace'
       engine.setDisplayMode(settings.displayMode)
-      await settle()
-      expect(document.querySelector('[data-wt-bilingual]')).toBeNull()
+      engine.start()
+      await settle(400)
+      expect(document.body.innerHTML).toBe(html)
+      expect(engine.isModelTranslated(label)).toBe(false)
       expect(engine.progress()).toMatchObject({ translated: 0, layoutSkipped: members, spent: used })
+      link.className = 'site-rerender'
+      await settle(500)
       expect(batches).toHaveLength(1)
-    }
-    tooNarrow = false
-    link.style.display = 'none'
-    window.dispatchEvent(new Event('resize'))
-    await settle(650)
-    expect(label.data).toBe(originalLabel)
-    expect(document.querySelector('[data-wt-bilingual]')).toBeNull()
-    expect(engine.progress()).toMatchObject({ translated: 0, spent: used })
-    expect(batches).toHaveLength(1)
-    link.style.display = ''
-    await settle(650)
-    expect(label.data).toContain('指南')
-    expect(engine.progress()).toMatchObject({ translated: members, spent: used })
-    expect(batches).toHaveLength(1)
-    settings.displayMode = 'bilingual'
-    engine.setDisplayMode('bilingual')
-    tooNarrow = true
-    settings.displayMode = 'replace'
-    engine.setDisplayMode('replace')
-    expect(engine.progress().translated).toBe(0)
-    engine.restore()
-    engine.setDisplayMode('bilingual')
-    expect(document.querySelector('[data-wt-bilingual]')).toBeNull()
-    expect(engine.progress().translated).toBe(0)
-  })
+      for (let turn = 0; turn < 2; turn++) {
+        settings.displayMode = 'bilingual'
+        engine.setDisplayMode(settings.displayMode)
+        await settle()
+        expect(document.querySelectorAll('[data-wt-bilingual]')).toHaveLength(1)
+        expect(document.querySelector('[data-wt-bilingual]')?.textContent).toBe('阅读指南。')
+        expect(engine.progress()).toMatchObject({ translated: members, spent: used })
+        settings.displayMode = 'replace'
+        engine.setDisplayMode(settings.displayMode)
+        await settle()
+        expect(document.querySelector('[data-wt-bilingual]')).toBeNull()
+        expect(engine.progress()).toMatchObject({ translated: 0, layoutSkipped: members, spent: used })
+        expect(batches).toHaveLength(1)
+      }
+      tooNarrow = false
+      link.style.display = 'none'
+      window.dispatchEvent(new Event('resize'))
+      await settle(650)
+      expect(label.data).toBe(originalLabel)
+      expect(document.querySelector('[data-wt-bilingual]')).toBeNull()
+      expect(engine.progress()).toMatchObject({ translated: 0, spent: used })
+      expect(batches).toHaveLength(1)
+      link.style.display = ''
+      await settle(650)
+      expect(label.data).toContain('指南')
+      expect(engine.progress()).toMatchObject({ translated: members, spent: used })
+      expect(batches).toHaveLength(1)
+      settings.displayMode = 'bilingual'
+      engine.setDisplayMode('bilingual')
+      tooNarrow = true
+      settings.displayMode = 'replace'
+      engine.setDisplayMode('replace')
+      expect(engine.progress().translated).toBe(0)
+      engine.restore()
+      engine.setDisplayMode('bilingual')
+      expect(document.querySelector('[data-wt-bilingual]')).toBeNull()
+      expect(engine.progress().translated).toBe(0)
+    },
+  )
 
   it.each(['edit', 'move', 'route', 'recreate'] as const)('替换被布局拒绝后，%s 使旧双语译文失效', async (change) => {
     document.body.innerHTML = '<a href="#">Read the guide today.</a><aside></aside>'
@@ -2856,7 +3121,7 @@ describe('行内单元翻译', () => {
     await settle()
     batches[0]!.apply(['旧译文'])
     Object.defineProperty(link, 'clientWidth', { get: () => 10 })
-    Object.defineProperty(link, 'scrollWidth', { get: () => source.data === '旧译文' ? 999 : 10 })
+    Object.defineProperty(link, 'scrollWidth', { get: () => (source.data === '旧译文' ? 999 : 10) })
     settings.displayMode = 'replace'
     engine.setDisplayMode('replace')
     settings.auto = false
@@ -2901,43 +3166,40 @@ describe('行内单元翻译', () => {
     expect(paragraph.textContent).toBe('Read the manual today.')
   })
 
-  it.each(['changed-tag', 'layout'] as const)(
-    '整句回贴遇到 %s 时不留下半段译文',
-    async (reason) => {
-      const template = 'Click <a href="#">here</a> to <b>continue</b>.'
-      document.body.innerHTML = `<p>${template}</p>`
-      engine = makeEngine({ auto: true })
-      engine.start()
-      await settle()
-      const source = 'Click <1>here</1> to <2>continue</2>.'
-      expect(batches[0]?.texts).toEqual([source])
-      batches[0]!.apply(['点击<1>这里</1>以<2>继续</2>。'])
-      expect(document.querySelector('p')!.textContent).toBe('点击 这里 以 继续。')
-      if (reason === 'changed-tag') engine.pauseAuto()
-      const replacement = reason === 'changed-tag' ? template.replace('<b>continue</b>', '<em>continue</em>') : template
-      document.body.innerHTML = `<p>${replacement}</p>`
-      const link = document.querySelector('a')!
-      if (reason === 'layout') {
-        Object.defineProperty(link, 'scrollWidth', { get: () => (link.textContent === '这里' ? 9999 : 10) })
-        Object.defineProperty(link, 'clientWidth', { get: () => 10 })
-      }
-      await settle()
-      expect(document.querySelector('p')!.textContent).toBe('Click here to continue.')
-      expect(batches).toHaveLength(1)
-      expect(engine.failedCount()).toBe(0)
-      expect(engine.progress()).toMatchObject({ spent: source.length, queued: 0 })
-      expect(engine.progress().layoutSkipped).toBe(reason === 'layout' ? 5 : undefined)
-      if (reason === 'layout') {
-        const paragraph = link.parentElement!
-        paragraph.hidden = true
-        expect(engine.progress().layoutSkipped).toBeUndefined()
-        paragraph.hidden = false
-        expect(engine.progress().layoutSkipped).toBe(5)
-      }
-      engine.restore()
+  it.each(['changed-tag', 'layout'] as const)('整句回贴遇到 %s 时不留下半段译文', async (reason) => {
+    const template = 'Click <a href="#">here</a> to <b>continue</b>.'
+    document.body.innerHTML = `<p>${template}</p>`
+    engine = makeEngine({ auto: true })
+    engine.start()
+    await settle()
+    const source = 'Click <1>here</1> to <2>continue</2>.'
+    expect(batches[0]?.texts).toEqual([source])
+    batches[0]!.apply(['点击<1>这里</1>以<2>继续</2>。'])
+    expect(document.querySelector('p')!.textContent).toBe('点击 这里 以 继续。')
+    if (reason === 'changed-tag') engine.pauseAuto()
+    const replacement = reason === 'changed-tag' ? template.replace('<b>continue</b>', '<em>continue</em>') : template
+    document.body.innerHTML = `<p>${replacement}</p>`
+    const link = document.querySelector('a')!
+    if (reason === 'layout') {
+      Object.defineProperty(link, 'scrollWidth', { get: () => (link.textContent === '这里' ? 9999 : 10) })
+      Object.defineProperty(link, 'clientWidth', { get: () => 10 })
+    }
+    await settle()
+    expect(document.querySelector('p')!.textContent).toBe('Click here to continue.')
+    expect(batches).toHaveLength(1)
+    expect(engine.failedCount()).toBe(0)
+    expect(engine.progress()).toMatchObject({ spent: source.length, queued: 0 })
+    expect(engine.progress().layoutSkipped).toBe(reason === 'layout' ? 5 : undefined)
+    if (reason === 'layout') {
+      const paragraph = link.parentElement!
+      paragraph.hidden = true
       expect(engine.progress().layoutSkipped).toBeUndefined()
-    },
-  )
+      paragraph.hidden = false
+      expect(engine.progress().layoutSkipped).toBe(5)
+    }
+    engine.restore()
+    expect(engine.progress().layoutSkipped).toBeUndefined()
+  })
 
   it('带行内格式的段落合并为一个占位请求并回填各文本节点', async () => {
     document.body.innerHTML = '<p>Click <a href="#">here</a> to <b>continue</b>.</p>'
@@ -3140,7 +3402,10 @@ describe('行内单元快照失效矩阵', () => {
     expect(b.textContent).toBe('continue')
     if (mode !== 'reorder') {
       // display/translate 后 a 成员冻结/排除 → 后续请求不得包含 here 原文
-      const later = batches.slice(1).flatMap((b) => b.texts).join(' ')
+      const later = batches
+        .slice(1)
+        .flatMap((b) => b.texts)
+        .join(' ')
       expect(later).not.toContain('here')
     }
   })
@@ -3174,7 +3439,7 @@ describe('行内单元快照失效矩阵', () => {
     Object.defineProperty(first, 'clientWidth', { get: () => 10 })
     // 第一成员自身译文不溢出；写入第二成员后才挤坏第一成员。
     Object.defineProperty(first, 'scrollWidth', {
-      get: () => document.querySelector('#second')!.textContent === '第二' ? 9999 : 10,
+      get: () => (document.querySelector('#second')!.textContent === '第二' ? 9999 : 10),
     })
     engine = makeEngine({ auto: true })
     engine.start()
@@ -3218,65 +3483,70 @@ describe('Shadow 单元与排除', () => {
     expect(text.data).toBe('A new paragraph written by the page.')
   })
 
-  it.each(['title', 'data-component-state'])('宿主只改 %s 时发现新开放 ShadowRoot，持续观察嵌套根且不重扫旧内容', async (attribute) => {
-    const host = document.body.appendChild(document.createElement('section'))
-    host.setAttribute('role', 'navigation')
-    const excluded = document.body.appendChild(document.createElement('section'))
-    excluded.setAttribute('data-sensitive', '')
-    const owned = document.body.appendChild(document.createElement('section'))
-    owned.setAttribute('data-wt-root', '')
-    const closed = document.body.appendChild(document.createElement('section'))
-    const light = host.appendChild(document.createElement('p')).appendChild(document.createTextNode('Light DOM paragraph.'))
-    engine = makeEngine({ fixed: true, auto: true })
-    engine.start()
-    await settle(300)
-    expect(batches[0]?.texts).toEqual(['Light DOM paragraph.'])
-    batches[0]!.apply(['普通段落。'])
-    await settle()
-    const readLight = vi.spyOn(light, 'nodeValue', 'get')
-    expect(light.nodeValue).toBe('普通段落。')
-    expect(readLight).toHaveBeenCalledOnce()
-    readLight.mockClear()
+  it.each(['title', 'data-component-state'])(
+    '宿主只改 %s 时发现新开放 ShadowRoot，持续观察嵌套根且不重扫旧内容',
+    async (attribute) => {
+      const host = document.body.appendChild(document.createElement('section'))
+      host.setAttribute('role', 'navigation')
+      const excluded = document.body.appendChild(document.createElement('section'))
+      excluded.setAttribute('data-sensitive', '')
+      const owned = document.body.appendChild(document.createElement('section'))
+      owned.setAttribute('data-wt-root', '')
+      const closed = document.body.appendChild(document.createElement('section'))
+      const light = host
+        .appendChild(document.createElement('p'))
+        .appendChild(document.createTextNode('Light DOM paragraph.'))
+      engine = makeEngine({ fixed: true, auto: true })
+      engine.start()
+      await settle(300)
+      expect(batches[0]?.texts).toEqual(['Light DOM paragraph.'])
+      batches[0]!.apply(['普通段落。'])
+      await settle()
+      const readLight = vi.spyOn(light, 'nodeValue', 'get')
+      expect(light.nodeValue).toBe('普通段落。')
+      expect(readLight).toHaveBeenCalledOnce()
+      readLight.mockClear()
 
-    const shadow = host.attachShadow({ mode: 'open' })
-    const nested = shadow.appendChild(document.createElement('section'))
-    const paragraph = shadow.appendChild(document.createElement('p'))
-    paragraph.textContent = 'A newly mounted shadow paragraph.'
-    excluded.attachShadow({ mode: 'open' }).innerHTML = '<p>Excluded shadow paragraph.</p>'
-    owned.attachShadow({ mode: 'open' }).innerHTML = '<p>Extension-owned shadow paragraph.</p>'
-    closed.attachShadow({ mode: 'closed' }).innerHTML = '<p>Closed shadow paragraph.</p>'
-    for (const target of [excluded, owned, closed, host]) target.setAttribute(attribute, 'Settings')
-    await settle(300)
-    expect(batches[1]?.texts).toEqual(['A newly mounted shadow paragraph.'])
-    batches[1]!.apply(['新挂载的段落。'])
-    await settle()
-    expect(paragraph.textContent).toBe('新挂载的段落。')
-    expect(readLight).not.toHaveBeenCalled()
+      const shadow = host.attachShadow({ mode: 'open' })
+      const nested = shadow.appendChild(document.createElement('section'))
+      const paragraph = shadow.appendChild(document.createElement('p'))
+      paragraph.textContent = 'A newly mounted shadow paragraph.'
+      excluded.attachShadow({ mode: 'open' }).innerHTML = '<p>Excluded shadow paragraph.</p>'
+      owned.attachShadow({ mode: 'open' }).innerHTML = '<p>Extension-owned shadow paragraph.</p>'
+      closed.attachShadow({ mode: 'closed' }).innerHTML = '<p>Closed shadow paragraph.</p>'
+      for (const target of [excluded, owned, closed, host]) target.setAttribute(attribute, 'Settings')
+      await settle(300)
+      expect(batches[1]?.texts).toEqual(['A newly mounted shadow paragraph.'])
+      batches[1]!.apply(['新挂载的段落。'])
+      await settle()
+      expect(paragraph.textContent).toBe('新挂载的段落。')
+      expect(readLight).not.toHaveBeenCalled()
 
-    const readShadow = vi.spyOn(paragraph.firstChild!, 'nodeValue', 'get')
-    const inner = nested.attachShadow({ mode: 'open' })
-    const line = inner.appendChild(document.createElement('p'))
-    line.textContent = 'Inside the newly mounted nested root.'
-    // 同批次中间的词库属性与最后的新根都应处理；重复状态更新不应重扫旧内容。
-    for (let i = 0; i < 220; i++) {
-      host.setAttribute('data-redraw', String(i))
-      light.parentElement!.setAttribute('data-redraw', String(i))
-      if (i === 110) host.setAttribute('title', 'Close')
-    }
-    nested.setAttribute(attribute, 'Ready')
-    await settle(300)
-    expect(host.title).toBe('关闭')
-    expect(readShadow).not.toHaveBeenCalled()
-    expect(readLight).not.toHaveBeenCalled()
-    expect(batches[2]?.texts).toEqual(['Inside the newly mounted nested root.'])
-    batches[2]!.apply(['嵌套段落。'])
-    await settle()
-    expect(line.textContent).toBe('嵌套段落。')
-    line.firstChild!.nodeValue = 'Updated inside the nested shadow tree.'
-    await settle(300)
-    expect(batches[3]?.texts).toEqual(['Updated inside the nested shadow tree.'])
-    expect(batches).toHaveLength(4)
-  })
+      const readShadow = vi.spyOn(paragraph.firstChild!, 'nodeValue', 'get')
+      const inner = nested.attachShadow({ mode: 'open' })
+      const line = inner.appendChild(document.createElement('p'))
+      line.textContent = 'Inside the newly mounted nested root.'
+      // 同批次中间的词库属性与最后的新根都应处理；重复状态更新不应重扫旧内容。
+      for (let i = 0; i < 220; i++) {
+        host.setAttribute('data-redraw', String(i))
+        light.parentElement!.setAttribute('data-redraw', String(i))
+        if (i === 110) host.setAttribute('title', 'Close')
+      }
+      nested.setAttribute(attribute, 'Ready')
+      await settle(300)
+      expect(host.title).toBe('关闭')
+      expect(readShadow).not.toHaveBeenCalled()
+      expect(readLight).not.toHaveBeenCalled()
+      expect(batches[2]?.texts).toEqual(['Inside the newly mounted nested root.'])
+      batches[2]!.apply(['嵌套段落。'])
+      await settle()
+      expect(line.textContent).toBe('嵌套段落。')
+      line.firstChild!.nodeValue = 'Updated inside the nested shadow tree.'
+      await settle(300)
+      expect(batches[3]?.texts).toEqual(['Updated inside the nested shadow tree.'])
+      expect(batches).toHaveLength(4)
+    },
+  )
 
   function shadowPara(): { host: HTMLElement; getP: () => HTMLElement | null } {
     const host = document.createElement('div')
@@ -3311,28 +3581,31 @@ describe('Shadow 单元与排除', () => {
     expect(texts).toContain('Brand new shadow line.')
   })
 
-  it.each(['data-sensitive', 'aria-hidden'])('host 在途加 %s → 旧回包不写、新增也不发；移除后 start 重扫可发', async (attr) => {
-    const { host, getP } = shadowPara()
-    engine = makeEngine({ auto: true })
-    engine.start()
-    await settle()
-    expect(batches.length).toBe(1)
-    if (attr === 'data-sensitive') host.dataset.sensitive = ''
-    else host.setAttribute('aria-hidden', 'true')
-    batches[0]!.apply(['影子<1>粗体</1>文字。'])
-    await settle()
-    expect(getP()!.textContent).toBe('Shadow bold text here.')
-    const more = document.createElement('p')
-    more.textContent = 'Excluded host new line.'
-    host.shadowRoot!.appendChild(more)
-    await settle()
-    expect(batches.length).toBe(1)
-    host.removeAttribute('data-sensitive')
-    host.removeAttribute('aria-hidden')
-    engine.start()
-    await settle()
-    expect(batches.at(-1)!.texts.join(' ')).toContain('Excluded host new line.')
-  })
+  it.each(['data-sensitive', 'aria-hidden'])(
+    'host 在途加 %s → 旧回包不写、新增也不发；移除后 start 重扫可发',
+    async (attr) => {
+      const { host, getP } = shadowPara()
+      engine = makeEngine({ auto: true })
+      engine.start()
+      await settle()
+      expect(batches.length).toBe(1)
+      if (attr === 'data-sensitive') host.dataset.sensitive = ''
+      else host.setAttribute('aria-hidden', 'true')
+      batches[0]!.apply(['影子<1>粗体</1>文字。'])
+      await settle()
+      expect(getP()!.textContent).toBe('Shadow bold text here.')
+      const more = document.createElement('p')
+      more.textContent = 'Excluded host new line.'
+      host.shadowRoot!.appendChild(more)
+      await settle()
+      expect(batches.length).toBe(1)
+      host.removeAttribute('data-sensitive')
+      host.removeAttribute('aria-hidden')
+      engine.start()
+      await settle()
+      expect(batches.at(-1)!.texts.join(' ')).toContain('Excluded host new line.')
+    },
+  )
 })
 
 describe('行内单元收口', () => {
@@ -3377,12 +3650,14 @@ describe('行内单元收口', () => {
     extra.textContent = 'Please continue safely.'
     document.querySelector('p')!.append(extra)
     await settle(300)
-    const batch = batches.find((item) => item.texts.some((text) => text.includes('/>') && text.includes('Please continue safely.')))
+    const batch = batches.find((item) =>
+      item.texts.some((text) => text.includes('/>') && text.includes('Please continue safely.')),
+    )
     expect(batch).toBeDefined()
     const source = batch!.texts.find((text) => text.includes('Please continue safely.'))!
     expect(source).not.toContain('Bad')
     const translated = source.replace('Please continue safely.', '请安全继续阅读。')
-    batch!.apply(batch!.texts.map((text) => text === source ? translated : ''))
+    batch!.apply(batch!.texts.map((text) => (text === source ? translated : '')))
     expect(extra.textContent).toBe('请安全继续阅读。')
     expect(a.textContent).toBe('Bad')
   })
@@ -3413,36 +3688,69 @@ describe('行内单元收口', () => {
 })
 
 it('原GitHub词典已经处理的文本不应重复发送模型', async () => {
- document.body.innerHTML='<p id="legacy-label">Issues</p><p id="model-body">This explanation is only used in a controlled fixture.</p>'
- const legacy=createTranslator({matcher:testMatcher(),host:window})
- try {
-  legacy.start()
-  expect(document.querySelector('#legacy-label')?.textContent).toBe('议题')
-  engine=createDomEngine({targetLanguage:()=> 'ja',fixedEnabled:()=>false,autoEnabled:()=>true,translateFixed:()=>undefined,debounceMs:10,onAutoBatch(texts,apply){batches.push({texts:[...texts],apply})}})
-  engine.start();await settle(160)
-  const sent=batches.flatMap(batch=>batch.texts)
-  expect(sent).toContain('This explanation is only used in a controlled fixture.')
-  expect(sent).not.toContain('议题')
- } finally {engine?.dispose();engine=undefined;legacy.stop()}
+  document.body.innerHTML =
+    '<p id="legacy-label">Issues</p><p id="model-body">This explanation is only used in a controlled fixture.</p>'
+  const legacy = createTranslator({ matcher: testMatcher(), host: window })
+  try {
+    legacy.start()
+    expect(document.querySelector('#legacy-label')?.textContent).toBe('议题')
+    engine = createDomEngine({
+      targetLanguage: () => 'ja',
+      fixedEnabled: () => false,
+      autoEnabled: () => true,
+      translateFixed: () => undefined,
+      debounceMs: 10,
+      onAutoBatch(texts, apply) {
+        batches.push({ texts: [...texts], apply })
+      },
+    })
+    engine.start()
+    await settle(160)
+    const sent = batches.flatMap((batch) => batch.texts)
+    expect(sent).toContain('This explanation is only used in a controlled fixture.')
+    expect(sent).not.toContain('议题')
+  } finally {
+    engine?.dispose()
+    engine = undefined
+    legacy.stop()
+  }
 })
 
 it('两个引擎处理后恢复必须回到网站原文而不是词典中间译文', async () => {
- document.body.innerHTML='<p id="legacy-label">Issues</p><p id="model-body">This explanation is only used in a controlled fixture.</p>'
- const legacy=createTranslator({matcher:testMatcher(),host:window})
- try {
-  legacy.start()
-  expect(document.querySelector('#legacy-label')?.textContent).toBe('议题')
-  engine=createDomEngine({targetLanguage:()=> 'ja',fixedEnabled:()=>false,autoEnabled:()=>true,translateFixed:()=>undefined,debounceMs:10,onAutoBatch(texts,apply){batches.push({texts:[...texts],apply})}})
-  engine.start();await settle(160)
-  const first=batches[0]
-  expect(first).toBeDefined()
-  first!.apply(first!.texts.map(text=>text==='议题'?'チケット':'この説明はテスト専用です。'))
-  await settle(160)
-  expect(document.querySelector('#model-body')?.textContent).toBe('この説明はテスト専用です。')
-  engine.restore();legacy.stop()
-  expect(document.querySelector('#legacy-label')?.textContent).toBe('Issues')
-  expect(document.querySelector('#model-body')?.textContent).toBe('This explanation is only used in a controlled fixture.')
- } finally {engine?.dispose();engine=undefined;legacy.stop()}
+  document.body.innerHTML =
+    '<p id="legacy-label">Issues</p><p id="model-body">This explanation is only used in a controlled fixture.</p>'
+  const legacy = createTranslator({ matcher: testMatcher(), host: window })
+  try {
+    legacy.start()
+    expect(document.querySelector('#legacy-label')?.textContent).toBe('议题')
+    engine = createDomEngine({
+      targetLanguage: () => 'ja',
+      fixedEnabled: () => false,
+      autoEnabled: () => true,
+      translateFixed: () => undefined,
+      debounceMs: 10,
+      onAutoBatch(texts, apply) {
+        batches.push({ texts: [...texts], apply })
+      },
+    })
+    engine.start()
+    await settle(160)
+    const first = batches[0]
+    expect(first).toBeDefined()
+    first!.apply(first!.texts.map((text) => (text === '议题' ? 'チケット' : 'この説明はテスト専用です。')))
+    await settle(160)
+    expect(document.querySelector('#model-body')?.textContent).toBe('この説明はテスト専用です。')
+    engine.restore()
+    legacy.stop()
+    expect(document.querySelector('#legacy-label')?.textContent).toBe('Issues')
+    expect(document.querySelector('#model-body')?.textContent).toBe(
+      'This explanation is only used in a controlled fixture.',
+    )
+  } finally {
+    engine?.dispose()
+    engine = undefined
+    legacy.stop()
+  }
 })
 
 it('github 所有的节点既不进自动批次也不被固定词典改写，节点文字改变后重新进入批次', async () => {
@@ -3686,7 +3994,7 @@ describe('editor ownership in fixed and model page translation', () => {
     engine = makeEngine({ fixed: true })
     engine.start()
     await settle(300)
-    expect(regions.map(el => el.textContent)).toEqual(regions.map(() => '设置'))
+    expect(regions.map((el) => el.textContent)).toEqual(regions.map(() => '设置'))
     expect(text.data).toBe('设置')
     editorMarkers.forEach(([name, value], i) => regions[i]!.setAttribute(name, value))
     shadow.firstElementChild!.setAttribute('role', 'textbox')
@@ -3712,7 +4020,7 @@ describe('editor ownership in fixed and model page translation', () => {
     expect(text.data).toBe('常规')
     for (const el of regions) el.firstElementChild!.firstChild!.nodeValue = 'General'
     await settle(300)
-    expect(regions.map(el => el.textContent)).toEqual(regions.map(() => '常规'))
+    expect(regions.map((el) => el.textContent)).toEqual(regions.map(() => '常规'))
     engine.restore()
     engine.dispose()
     expect(text.data).toBe('General')
@@ -3729,7 +4037,7 @@ describe('editor ownership in fixed and model page translation', () => {
     engine = makeEngine({ auto: true })
     engine.start()
     await settle()
-    expect(batches.flatMap(batch => batch.texts)).toEqual([publicCopy])
+    expect(batches.flatMap((batch) => batch.texts)).toEqual([publicCopy])
     target.setAttribute('contenteditable', 'plaintext-only')
     batches[0]!.apply(['迟到的翻译'])
     await settle()
@@ -3739,11 +4047,11 @@ describe('editor ownership in fixed and model page translation', () => {
     const formerEditor = document.querySelector('[data-lexical-editor]')!
     formerEditor.removeAttribute('data-lexical-editor')
     await settle()
-    expect(batches.flatMap(batch => batch.texts)).toEqual([publicCopy])
+    expect(batches.flatMap((batch) => batch.texts)).toEqual([publicCopy])
     const newCopy = 'A new public paragraph was added after editing finished.'
     formerEditor.appendChild(document.createElement('p')).textContent = newCopy
     await settle()
-    expect(batches.flatMap(batch => batch.texts)).toEqual([publicCopy, newCopy])
+    expect(batches.flatMap((batch) => batch.texts)).toEqual([publicCopy, newCopy])
     expect(formerEditor.firstElementChild?.textContent).toBe(privateCopy)
   })
 })

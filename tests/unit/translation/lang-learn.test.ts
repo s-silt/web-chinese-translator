@@ -3,11 +3,35 @@ import fc from 'fast-check'
 import { readFileSync } from 'node:fs'
 import { describe, expect, it, vi } from 'vitest'
 import { attachBilingualBlock, removeBilingualNode } from '../../../src/translation/bilingual'
-import { LANGUAGE_CATALOG, LANGUAGE_CODES, searchLanguages, type LanguageCode } from '../../../src/translation/language-catalog'
+import {
+  LANGUAGE_CATALOG,
+  LANGUAGE_CODES,
+  searchLanguages,
+  type LanguageCode,
+} from '../../../src/translation/language-catalog'
 import { detectLanguage, isConfidentlyLanguage, KIN_MARGIN } from '../../../src/translation/language-detect'
 import { LANGUAGE_DETECT_MODEL } from '../../../src/translation/language-detect-model'
-import { chipLanguages, clearAllSites, complementaryInputLanguage, forgetSite, languagePreferencesItem, nativeLanguageOf, pushRecent, recordLanguageUse, resolveReadingLanguage, sanitizeLanguagePreferences } from '../../../src/translation/language-preferences'
-import { bindMaskWindow, MASK_CSS, MASK_HOST_ATTR, MASK_REVEAL_ATTR, MASK_TARGET_ATTR, setLearningMask, toggleMaskReveal } from '../../../src/translation/learning-mask'
+import {
+  chipLanguages,
+  clearAllSites,
+  complementaryInputLanguage,
+  forgetSite,
+  languagePreferencesItem,
+  nativeLanguageOf,
+  pushRecent,
+  recordLanguageUse,
+  resolveReadingLanguage,
+  sanitizeLanguagePreferences,
+} from '../../../src/translation/language-preferences'
+import {
+  bindMaskWindow,
+  MASK_CSS,
+  MASK_HOST_ATTR,
+  MASK_REVEAL_ATTR,
+  MASK_TARGET_ATTR,
+  setLearningMask,
+  toggleMaskReveal,
+} from '../../../src/translation/learning-mask'
 import { startMediaLoop } from '../../../src/translation/learning-media-loop'
 import { DEFAULT_LEARNING_SETTINGS, sanitizeLearningSettings } from '../../../src/translation/learning-settings'
 import { parseCoachTip, parseGlossResult } from '../../../src/translation/learning-prompts'
@@ -18,7 +42,17 @@ import { createLiveSurface } from '../../../src/translation/live-surface'
 import { extractCaptionVocab } from '../../../src/translation/media-vocab'
 import { createPlayerSurface } from '../../../src/translation/player-surface'
 import { isCandidateDraft, joinsWithoutSpaces, looksLikeTargetLanguage } from '../../../src/translation/target-language'
-import { exportAnkiTsv, exportMarkdown, listVocab, sanitizeVocabInput, saveVocab, tsvCell, VAULT_LIMIT, type VocabEntry, type VocabHint } from '../../../src/translation/vocab-vault'
+import {
+  exportAnkiTsv,
+  exportMarkdown,
+  listVocab,
+  sanitizeVocabInput,
+  saveVocab,
+  tsvCell,
+  VAULT_LIMIT,
+  type VocabEntry,
+  type VocabHint,
+} from '../../../src/translation/vocab-vault'
 import { gzipSync } from 'node:zlib'
 
 describe('30 语目录与检索', () => {
@@ -34,18 +68,31 @@ describe('30 语目录与检索', () => {
   })
 
   it.each([
-    ['ry', 'ja'], ['ri', 'ja'], ['ja', 'ja'], ['日', 'ja'], ['xby', 'es'], ['es', 'es'], ['spa', 'es'],
-    ['Español', 'es'], ['espanol', 'es'], ['ar', 'ar'], ['עברית', 'he'], ['fil', 'tl'], ['ftzw', 'zh-TW'],
+    ['ry', 'ja'],
+    ['ri', 'ja'],
+    ['ja', 'ja'],
+    ['日', 'ja'],
+    ['xby', 'es'],
+    ['es', 'es'],
+    ['spa', 'es'],
+    ['Español', 'es'],
+    ['espanol', 'es'],
+    ['ar', 'ar'],
+    ['עברית', 'he'],
+    ['fil', 'tl'],
+    ['ftzw', 'zh-TW'],
   ] as const)('%s 首位命中 %s', (query, code) => {
     expect(searchLanguages(query)[0]).toBe(code)
   })
 
   it('属性：每种语言都能用代码、自称、五种界面名称、英文名前缀检索到', () => {
-    fc.assert(fc.property(fc.constantFrom(...LANGUAGE_CODES), fc.integer({ min: 1, max: 4 }), (code, n) => {
-      const info = LANGUAGE_CATALOG[code]
-      const keys = [code, info.autonym, ...Object.values(info.names), info.names.en.slice(0, n + 1)]
-      for (const key of keys) expect(searchLanguages(key)).toContain(code)
-    }))
+    fc.assert(
+      fc.property(fc.constantFrom(...LANGUAGE_CODES), fc.integer({ min: 1, max: 4 }), (code, n) => {
+        const info = LANGUAGE_CATALOG[code]
+        const keys = [code, info.autonym, ...Object.values(info.names), info.names.en.slice(0, n + 1)]
+        for (const key of keys) expect(searchLanguages(key)).toContain(code)
+      }),
+    )
   })
 
   it('空检索返回全部，无匹配返回空', () => {
@@ -54,7 +101,9 @@ describe('30 语目录与检索', () => {
   })
 })
 
-interface Fixture { samples: Record<string, string[]> }
+interface Fixture {
+  samples: Record<string, string[]>
+}
 const fixture = JSON.parse(readFileSync('tests/fixtures/lang-learn/holdout-sample.json', 'utf8')) as Fixture
 
 describe('30 语短句判别器', () => {
@@ -141,15 +190,23 @@ describe('近亲竞争边际保护', () => {
 
 describe('RTL 与毛玻璃遮罩', () => {
   it('属性：任意译文行都带 dir="auto"，样式用 unicode-bidi: plaintext', () => {
-    fc.assert(fc.property(fc.string({ minLength: 1, maxLength: 40 }), fc.constantFrom('مرحبا بالعالم', 'שלום עולם', 'سلام دنیا', ''), (text, rtl) => {
-      const block = document.body.appendChild(document.createElement('p'))
-      block.textContent = 'Hello'
-      const line = attachBilingualBlock(block, `${rtl}${text}`)!
-      expect(line.dir).toBe('auto')
-      expect(document.head.querySelector('[data-wt-bilingual-style]')?.textContent).toContain('unicode-bidi: plaintext')
-      removeBilingualNode(line)
-      block.remove()
-    }))
+    fc.assert(
+      fc.property(
+        fc.string({ minLength: 1, maxLength: 40 }),
+        fc.constantFrom('مرحبا بالعالم', 'שלום עולם', 'سلام دنیا', ''),
+        (text, rtl) => {
+          const block = document.body.appendChild(document.createElement('p'))
+          block.textContent = 'Hello'
+          const line = attachBilingualBlock(block, `${rtl}${text}`)!
+          expect(line.dir).toBe('auto')
+          expect(document.head.querySelector('[data-wt-bilingual-style]')?.textContent).toContain(
+            'unicode-bidi: plaintext',
+          )
+          removeBilingualNode(line)
+          block.remove()
+        },
+      ),
+    )
   })
 
   it('开启后注入一张遮罩样式表，点击固定显影；关闭后移除', () => {
@@ -174,7 +231,9 @@ describe('RTL 与毛玻璃遮罩', () => {
 })
 
 class FakeHighlight extends Set<AbstractRange> {
-  constructor(...ranges: AbstractRange[]) { super(ranges) }
+  constructor(...ranges: AbstractRange[]) {
+    super(ranges)
+  }
 }
 class FakeStaticRange {
   readonly startContainer: Node
@@ -198,7 +257,8 @@ function installHighlightApi(): Map<string, FakeHighlight> {
   }
   // happy-dom 的 CSS 是每次读取都新建的 getter：换成固定对象
   const css = { highlights: registry, supports: () => true, escape: (v: string) => v }
-  for (const target of new Set<object>([globalThis, window])) Object.defineProperty(target, 'CSS', { configurable: true, value: css })
+  for (const target of new Set<object>([globalThis, window]))
+    Object.defineProperty(target, 'CSS', { configurable: true, value: css })
   return registry
 }
 
@@ -207,32 +267,51 @@ const hint = (term: string): VocabHint => ({ term, gloss: 'g', title: 't', seenA
 describe('CSS.highlights 生词偶遇', () => {
   it('属性：高亮不改动宿主 DOM（零节点、零属性、零文本变更）', () => {
     const registry = installHighlightApi()
-    fc.assert(fc.property(
-      fc.array(fc.constantFrom('ephemeral', 'serendipity', 'React', 'state', 'hook', 'render'), { minLength: 1, maxLength: 4 }),
-      fc.array(fc.constantFrom('<p>The ephemeral state</p>', '<div><b>React</b> hook <code>render</code></div>', '<ul><li>serendipity!</li></ul>', '<span>plain</span>'), { minLength: 1, maxLength: 5 }),
-      (terms, chunks) => {
-        document.body.innerHTML = chunks.join('')
-        const before = document.documentElement.outerHTML
-        const records: MutationRecord[] = []
-        const observer = new MutationObserver((list) => records.push(...list))
-        observer.observe(document.documentElement, { subtree: true, childList: true, attributes: true, characterData: true })
-        const highlighter = createVaultHighlighter(document)!
-        highlighter.update(terms.map(hint))
-        records.push(...observer.takeRecords())
-        observer.disconnect()
-        expect(records).toEqual([])
-        expect(document.documentElement.outerHTML).toBe(before)
-        expect(document.querySelector('mark')).toBeNull()
-        const ranges = [...(registry.get(HIGHLIGHT_NAME) ?? [])]
-        for (const range of ranges) {
-          const text = range.startContainer.nodeValue!.slice(range.startOffset, range.endOffset)
-          expect(terms.map((t) => t.toLowerCase())).toContain(text.toLowerCase())
-          expect(range.startContainer.parentElement?.closest('code')).toBeNull()
-        }
-        highlighter.dispose()
-        expect(registry.has(HIGHLIGHT_NAME)).toBe(false)
-      },
-    ), { numRuns: 60 })
+    fc.assert(
+      fc.property(
+        fc.array(fc.constantFrom('ephemeral', 'serendipity', 'React', 'state', 'hook', 'render'), {
+          minLength: 1,
+          maxLength: 4,
+        }),
+        fc.array(
+          fc.constantFrom(
+            '<p>The ephemeral state</p>',
+            '<div><b>React</b> hook <code>render</code></div>',
+            '<ul><li>serendipity!</li></ul>',
+            '<span>plain</span>',
+          ),
+          { minLength: 1, maxLength: 5 },
+        ),
+        (terms, chunks) => {
+          document.body.innerHTML = chunks.join('')
+          const before = document.documentElement.outerHTML
+          const records: MutationRecord[] = []
+          const observer = new MutationObserver((list) => records.push(...list))
+          observer.observe(document.documentElement, {
+            subtree: true,
+            childList: true,
+            attributes: true,
+            characterData: true,
+          })
+          const highlighter = createVaultHighlighter(document)!
+          highlighter.update(terms.map(hint))
+          records.push(...observer.takeRecords())
+          observer.disconnect()
+          expect(records).toEqual([])
+          expect(document.documentElement.outerHTML).toBe(before)
+          expect(document.querySelector('mark')).toBeNull()
+          const ranges = [...(registry.get(HIGHLIGHT_NAME) ?? [])]
+          for (const range of ranges) {
+            const text = range.startContainer.nodeValue!.slice(range.startOffset, range.endOffset)
+            expect(terms.map((t) => t.toLowerCase())).toContain(text.toLowerCase())
+            expect(range.startContainer.parentElement?.closest('code')).toBeNull()
+          }
+          highlighter.dispose()
+          expect(registry.has(HIGHLIGHT_NAME)).toBe(false)
+        },
+      ),
+      { numRuns: 60 },
+    )
   })
 
   it('按词边界匹配拉丁词，中日泰等无空格文字直接子串匹配，并跳过代码、可编辑区与隐藏节点', () => {
@@ -271,7 +350,10 @@ describe('CSS.highlights 生词偶遇', () => {
       },
     }
     try {
-      document.body.innerHTML = Array.from({ length: 320 }, (_, i) => `<p>${i === 310 ? 'ephemeral signal' : 'plain filler words'}</p>`).join('')
+      document.body.innerHTML = Array.from(
+        { length: 320 },
+        (_, i) => `<p>${i === 310 ? 'ephemeral signal' : 'plain filler words'}</p>`,
+      ).join('')
       const highlighter = createVaultHighlighter(document)!
       highlighter.update([hint('ephemeral')])
       // 隐藏状态下不派发后台扫描任务，也不提前写入高亮
@@ -299,7 +381,10 @@ describe('音视频同传联动外语学习与原生语言胶囊条', () => {
   function captureClosedShadows() {
     const roots = new Map<Element, ShadowRoot>()
     const orig = Element.prototype.attachShadow
-    const spy = vi.spyOn(Element.prototype, 'attachShadow').mockImplementation(function (this: Element, init: ShadowRootInit) {
+    const spy = vi.spyOn(Element.prototype, 'attachShadow').mockImplementation(function (
+      this: Element,
+      init: ShadowRootInit,
+    ) {
       const root = orig.call(this, init)
       roots.set(this, root)
       return root
@@ -317,10 +402,26 @@ describe('音视频同传联动外语学习与原生语言胶囊条', () => {
     const shadows = captureClosedShadows()
     const video = document.createElement('video')
     Object.defineProperty(video, 'getBoundingClientRect', {
-      value: () => ({ left: 0, top: 0, right: 640, bottom: 360, width: 640, height: 360, x: 0, y: 0, toJSON: () => ({}) }),
+      value: () => ({
+        left: 0,
+        top: 0,
+        right: 640,
+        bottom: 360,
+        width: 640,
+        height: 360,
+        x: 0,
+        y: 0,
+        toJSON: () => ({}),
+      }),
     })
     let mediaTime = 1
-    Object.defineProperty(video, 'currentTime', { configurable: true, get: () => mediaTime, set: (v: number) => { mediaTime = v } })
+    Object.defineProperty(video, 'currentTime', {
+      configurable: true,
+      get: () => mediaTime,
+      set: (v: number) => {
+        mediaTime = v
+      },
+    })
     video.play = vi.fn(async () => undefined)
     document.body.append(video)
 
@@ -330,7 +431,15 @@ describe('音视频同传联动外语学习与原生语言胶囊条', () => {
 
     const surface = createPlayerSurface(
       video,
-      { start: '开启字幕', stop: '关闭字幕', bilingual: '双语', translatedOnly: '仅译文', loop: '循环慢放', saveWord: '收藏生词', savedWord: '已收藏' },
+      {
+        start: '开启字幕',
+        stop: '关闭字幕',
+        bilingual: '双语',
+        translatedOnly: '仅译文',
+        loop: '循环慢放',
+        saveWord: '收藏生词',
+        savedWord: '已收藏',
+      },
       () => undefined,
       {
         targetLanguage: () => currentLang,
@@ -344,7 +453,9 @@ describe('音视频同传联动外语学习与原生语言胶囊条', () => {
           },
           subscribe: (fn) => {
             langListeners.add(fn)
-            return () => { langListeners.delete(fn) }
+            return () => {
+              langListeners.delete(fn)
+            }
           },
         },
         saveVocab: async (item) => {
@@ -422,7 +533,15 @@ describe('音视频同传联动外语学习与原生语言胶囊条', () => {
     const shadows = captureClosedShadows()
     const savedTerms: string[] = []
     const live = createLiveSurface(
-      { start: '开启', stop: '关闭', collapse: '收起', expand: '展开', bilingual: '双语', translatedOnly: '仅译文', minutes: '记录' },
+      {
+        start: '开启',
+        stop: '关闭',
+        collapse: '收起',
+        expand: '展开',
+        bilingual: '双语',
+        translatedOnly: '仅译文',
+        minutes: '记录',
+      },
       () => undefined,
       'bilingual',
       undefined,
@@ -437,7 +556,16 @@ describe('音视频同传联动外语学习与原生语言胶囊条', () => {
     )
     try {
       live.setEnabled(true)
-      live.render([{ id: 1, speaker: 'Host', text: 'serendipity happens', translation: '不期而遇的惊喜', committed: true, confirmed: true }])
+      live.render([
+        {
+          id: 1,
+          speaker: 'Host',
+          text: 'serendipity happens',
+          translation: '不期而遇的惊喜',
+          committed: true,
+          confirmed: true,
+        },
+      ])
       const host = [...shadows.roots.keys()].at(-1)!
       const root = shadows.roots.get(host)!
       setLearningMask(true)
@@ -451,7 +579,9 @@ describe('音视频同传联动外语学习与原生语言胶囊条', () => {
       const vocab = await live.action('vocab-save')
       expect(vocab.ok).toBe(true)
       expect(savedTerms).toEqual(['serendipity happens'])
-      expect(extractCaptionVocab('  tentative consensus! ', 'The tentative consensus', '初步共识')?.term).toBe('tentative consensus')
+      expect(extractCaptionVocab('  tentative consensus! ', 'The tentative consensus', '初步共识')?.term).toBe(
+        'tentative consensus',
+      )
     } finally {
       setLearningMask(false)
       live.dispose()
@@ -468,8 +598,22 @@ describe('难词微注不动宿主', () => {
     expect(paragraphText(p).text).toContain('`debounce`')
     const range = glossRange(p, 'debounce')!
     expect(range.startContainer.parentElement?.tagName).toBe('P')
-    const glosses = parseGlossResult([[{ term: 'ubiquitous', gloss: '无处不在' }, { term: 'debounce', gloss: 'x' }, { term: 'missing', gloss: 'y' }]], ['Call `debounce` to debounce the ubiquitous handler.'])
-    expect(glosses).toEqual([[{ term: 'ubiquitous', gloss: '无处不在' }, { term: 'debounce', gloss: 'x' }]])
+    const glosses = parseGlossResult(
+      [
+        [
+          { term: 'ubiquitous', gloss: '无处不在' },
+          { term: 'debounce', gloss: 'x' },
+          { term: 'missing', gloss: 'y' },
+        ],
+      ],
+      ['Call `debounce` to debounce the ubiquitous handler.'],
+    )
+    expect(glosses).toEqual([
+      [
+        { term: 'ubiquitous', gloss: '无处不在' },
+        { term: 'debounce', gloss: 'x' },
+      ],
+    ])
     expect(parseGlossResult([[{ term: 'debounce', gloss: 'x' }]], ['only `debounce` here'])).toEqual([[]])
   })
 
@@ -491,21 +635,23 @@ describe('难词微注不动宿主', () => {
       }
       observe(target: Element): void {
         observed.push(target)
-        this.cb([{ target, isIntersecting: true } as IntersectionObserverEntry], this as unknown as IntersectionObserver)
+        this.cb(
+          [{ target, isIntersecting: true } as IntersectionObserverEntry],
+          this as unknown as IntersectionObserver,
+        )
       }
       unobserve(): void {}
       disconnect(): void {}
     }
     g.IntersectionObserver = FakeIO
-    const runtimeSend = vi.spyOn(
-      (await import('wxt/browser')).browser.runtime,
-      'sendMessage',
-    ).mockImplementation((async (msg: { type?: string }) => {
-      if (msg?.type === 'wt:learn-gloss') {
-        return { ok: true, glosses: [[{ term: 'ubiquitous', gloss: '无处不在' }]] }
-      }
-      return { ok: false, error: 'unexpected' }
-    }) as never)
+    const runtimeSend = vi
+      .spyOn((await import('wxt/browser')).browser.runtime, 'sendMessage')
+      .mockImplementation((async (msg: { type?: string }) => {
+        if (msg?.type === 'wt:learn-gloss') {
+          return { ok: true, glosses: [[{ term: 'ubiquitous', gloss: '无处不在' }]] }
+        }
+        return { ok: false, error: 'unexpected' }
+      }) as never)
 
     document.body.innerHTML = '<main></main>'
     const runtime = createGlossRuntime(document)
@@ -569,35 +715,59 @@ describe('难词微注不动宿主', () => {
 })
 
 const entry = (term: string): Omit<VocabEntry, 'key'> & { key: string } => ({
-  key: term, term, gloss: 'g', context: 'c', title: 't', url: 'https://e.com/', createdAt: 0, seenAt: 0, encounters: 1, starred: false,
+  key: term,
+  term,
+  gloss: 'g',
+  context: 'c',
+  title: 't',
+  url: 'https://e.com/',
+  createdAt: 0,
+  seenAt: 0,
+  encounters: 1,
+  starred: false,
 })
 
 describe('生词库', () => {
   it('并发收藏同一词不丢计数', async () => {
-    await Promise.all(Array.from({ length: 20 }, () => saveVocab({ term: 'Concurrency', gloss: '并发', context: '', title: '', url: '' })))
+    await Promise.all(
+      Array.from({ length: 20 }, () =>
+        saveVocab({ term: 'Concurrency', gloss: '并发', context: '', title: '', url: '' }),
+      ),
+    )
     const saved = (await listVocab()).find((e) => e.key === 'concurrency')!
     expect(saved.encounters).toBe(20)
   })
 
   it('超出上限时淘汰最久未见的未钉选词条', async () => {
     const base = 10_000
-    for (let i = 0; i < VAULT_LIMIT + 3; i += 1) await saveVocab({ term: `w${i}`, gloss: '', context: '', title: '', url: '' }, base + i)
+    for (let i = 0; i < VAULT_LIMIT + 3; i += 1)
+      await saveVocab({ term: `w${i}`, gloss: '', context: '', title: '', url: '' }, base + i)
     const all = await listVocab()
     expect(all.length).toBeLessThanOrEqual(VAULT_LIMIT)
     expect(all.some((e) => e.key === `w${VAULT_LIMIT + 2}`)).toBe(true)
   }, 60_000)
 
   it('属性：Anki TSV 每行恰好 3 列，字段内无制表符与换行，公式前缀被中和', () => {
-    fc.assert(fc.property(fc.array(fc.record({ term: fc.string(), gloss: fc.string(), context: fc.string(), title: fc.string() }), { maxLength: 8 }), (rows) => {
-      const tsv = exportAnkiTsv(rows.map((r) => ({ ...entry(r.term), ...r })))
-      const lines = tsv.trimEnd().split('\n').filter((l) => !l.startsWith('#'))
-      expect(lines).toHaveLength(rows.length)
-      for (const line of lines) {
-        const cells = line.split('\t')
-        expect(cells).toHaveLength(3)
-        for (const cell of cells) expect(cell).not.toMatch(/^[=+\-@#]/)
-      }
-    }))
+    fc.assert(
+      fc.property(
+        fc.array(fc.record({ term: fc.string(), gloss: fc.string(), context: fc.string(), title: fc.string() }), {
+          maxLength: 8,
+        }),
+        (rows) => {
+          const tsv = exportAnkiTsv(rows.map((r) => ({ ...entry(r.term), ...r })))
+          const lines = tsv
+            .trimEnd()
+            .split('\n')
+            .filter((l) => !l.startsWith('#'))
+          expect(lines).toHaveLength(rows.length)
+          for (const line of lines) {
+            const cells = line.split('\t')
+            expect(cells).toHaveLength(3)
+            for (const cell of cells) expect(cell).not.toMatch(/^[=+\-@#]/)
+          }
+        },
+      ),
+    )
     expect(tsvCell('=HYPERLINK("x")')).toBe(`'=HYPERLINK("x")`)
     expect(exportMarkdown([entry('a*b')], '复习')).toContain('a\\*b')
   })
@@ -619,7 +789,13 @@ describe('语言偏好与智能默认', () => {
     expect(sanitizeLearningSettings({}).vaultHighlight).toBe(false)
     expect(sanitizeLearningSettings({ vaultHighlight: true }).vaultHighlight).toBe(true)
 
-    const prefs = pushRecent(pushRecent(sanitizeLanguagePreferences({ pinned: ['ko', 'xx'], recent: [], sites: { 'bad host': { reading: 'ja' } } }), 'fr'), 'de')
+    const prefs = pushRecent(
+      pushRecent(
+        sanitizeLanguagePreferences({ pinned: ['ko', 'xx'], recent: [], sites: { 'bad host': { reading: 'ja' } } }),
+        'fr',
+      ),
+      'de',
+    )
     expect(prefs.pinned).toEqual(['ko'])
     expect(prefs.sites).toEqual({})
     expect(chipLanguages(prefs, 'ko', ['en'])).toEqual(['ko', 'de', 'fr'])
@@ -637,7 +813,13 @@ describe('语言偏好与智能默认', () => {
   it('A-B 精听循环在用户拖离区间时自动退出，且不覆盖循环期间手动改过的倍速', () => {
     const audio = document.createElement('audio')
     let t = 0
-    Object.defineProperty(audio, 'currentTime', { configurable: true, get: () => t, set: (v: number) => { t = v } })
+    Object.defineProperty(audio, 'currentTime', {
+      configurable: true,
+      get: () => t,
+      set: (v: number) => {
+        t = v
+      },
+    })
     audio.play = vi.fn(async () => undefined)
     audio.playbackRate = 1.25
     const loop = startMediaLoop(audio, { startMs: 1000, endMs: 3000, rate: 0.8 })

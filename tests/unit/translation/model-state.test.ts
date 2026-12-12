@@ -10,9 +10,7 @@ import {
 import { translationConfigItem, DEFAULT_TRANSLATION_CONFIG } from '../../../src/translation/config'
 
 let apiKeyStore: { key: string; origin: string } | undefined
-let customHeadersStore:
-  | { headers: Readonly<Record<string, string>>; origin: string; revision: string }
-  | undefined
+let customHeadersStore: { headers: Readonly<Record<string, string>>; origin: string; revision: string } | undefined
 vi.mock('../../../src/translation/secrets', async (importOriginal) => {
   const actual = await importOriginal<typeof import('../../../src/translation/secrets')>()
   return {
@@ -56,10 +54,13 @@ describe('modelSnapshot 一致性', () => {
   it('旧快照在并发保存后 revision 过期', async () => {
     await translationConfigItem.setValue(CONFIG)
     const before = await modelSnapshot()
-    await serializeMutation(async () => {
-      await translationConfigItem.setValue({ ...CONFIG, model: 'm2' })
-      apiKeyStore = { key: 'sk-b', origin: 'https://api.example.com' }
-    }, () => undefined)
+    await serializeMutation(
+      async () => {
+        await translationConfigItem.setValue({ ...CONFIG, model: 'm2' })
+        apiKeyStore = { key: 'sk-b', origin: 'https://api.example.com' }
+      },
+      () => undefined,
+    )
     const after = await modelSnapshot()
     expect(before.revision).not.toBe(after.revision)
     expect(after.apiKey).toBe('sk-b')
@@ -68,10 +69,13 @@ describe('modelSnapshot 一致性', () => {
 
   it('串行变更期间启动的快照等到一致尾后返回', async () => {
     await translationConfigItem.setValue(CONFIG)
-    const slow = serializeMutation(async () => {
-      await new Promise((r) => setTimeout(r, 30))
-      apiKeyStore = { key: 'sk-c', origin: 'https://api.example.com' }
-    }, () => undefined)
+    const slow = serializeMutation(
+      async () => {
+        await new Promise((r) => setTimeout(r, 30))
+        apiKeyStore = { key: 'sk-c', origin: 'https://api.example.com' }
+      },
+      () => undefined,
+    )
     const snap = await modelSnapshot()
     await slow
     expect(snap.apiKey).toBe('sk-c')
@@ -80,10 +84,13 @@ describe('modelSnapshot 一致性', () => {
 
   it('afterModelMutations 等待全部变更完成', async () => {
     let done = false
-    const task = serializeMutation(async () => {
-      await new Promise((r) => setTimeout(r, 30))
-      done = true
-    }, () => undefined)
+    const task = serializeMutation(
+      async () => {
+        await new Promise((r) => setTimeout(r, 30))
+        done = true
+      },
+      () => undefined,
+    )
     await afterModelMutations()
     await task
     expect(done).toBe(true)
@@ -144,15 +151,18 @@ describe('modelSnapshot 一致性', () => {
       revision: rev1,
     }
     await translationConfigItem.setValue({ ...CONFIG, customHeadersRevision: rev1 })
-    const slow = serializeMutation(async () => {
-      customHeadersStore = {
-        headers: { 'x-token': 'two' },
-        origin: 'https://api.example.com',
-        revision: rev2,
-      }
-      await new Promise((r) => setTimeout(r, 30))
-      await translationConfigItem.setValue({ ...CONFIG, customHeadersRevision: rev2 })
-    }, () => undefined)
+    const slow = serializeMutation(
+      async () => {
+        customHeadersStore = {
+          headers: { 'x-token': 'two' },
+          origin: 'https://api.example.com',
+          revision: rev2,
+        }
+        await new Promise((r) => setTimeout(r, 30))
+        await translationConfigItem.setValue({ ...CONFIG, customHeadersRevision: rev2 })
+      },
+      () => undefined,
+    )
     const after = await modelSnapshot()
     await slow
     expect(after.config.customHeadersRevision).toBe(rev2)

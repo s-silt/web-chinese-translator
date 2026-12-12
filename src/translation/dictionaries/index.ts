@@ -2,9 +2,19 @@ import type { TargetLanguage } from '../target-language'
 import metaJson from './metadata.json' with { type: 'json' }
 
 export const DICTIONARY_CATEGORIES = [
-  'ai-code', 'ai-model', 'cloud', 'code', 'design', 'productivity', 'academic', 'finance', 'commerce', 'media', 'community',
+  'ai-code',
+  'ai-model',
+  'cloud',
+  'code',
+  'design',
+  'productivity',
+  'academic',
+  'finance',
+  'commerce',
+  'media',
+  'community',
 ] as const
-export type DictionaryCategory = typeof DICTIONARY_CATEGORIES[number]
+export type DictionaryCategory = (typeof DICTIONARY_CATEGORIES)[number]
 
 export interface BuiltinDictionaryMeta {
   readonly id: string
@@ -25,14 +35,26 @@ export interface FixedDictionary {
   readonly entries: Readonly<Record<string, string>>
 }
 
-export const BUILTIN_DICTIONARY_META: readonly BuiltinDictionaryMeta[] =
-  metaJson as readonly BuiltinDictionaryMeta[]
+export const BUILTIN_DICTIONARY_META: readonly BuiltinDictionaryMeta[] = metaJson as readonly BuiltinDictionaryMeta[]
 
 export const MAX_FIXED_ENTRIES = 5000
 
 /** 内置词典提供的语言，与 public/dictionaries/<语言>/ 目录一一对应；其他目标语言不加载内置词典 */
 export const DICTIONARY_LANGUAGES = [
-  'zh-CN', 'zh-TW', 'ja', 'ko', 'es', 'fr', 'de', 'pt', 'ru', 'it', 'ar', 'vi', 'th', 'id',
+  'zh-CN',
+  'zh-TW',
+  'ja',
+  'ko',
+  'es',
+  'fr',
+  'de',
+  'pt',
+  'ru',
+  'it',
+  'ar',
+  'vi',
+  'th',
+  'id',
 ] as const satisfies readonly TargetLanguage[]
 
 /**
@@ -40,14 +62,52 @@ export const DICTIONARY_LANGUAGES = [
  * 命中其中任一级后缀即返回空，即使将来某个词典（含自定义词典）的域名覆盖了它们。
  */
 const NEVER_MATCH_SUFFIXES: ReadonlySet<string> = new Set([
-  'netlify.app', 'onrender.com', 'railway.app', 'vercel.app', 'bolt.host', 'lovable.app', 'colab.googleusercontent.com',
-  'github.io', 'pages.dev', 'workers.dev', 'web.app', 'firebaseapp.com', 'herokuapp.com', 'fly.dev', 'replit.app',
-  'repl.co', 'glitch.me', 'hf.space', 'streamlit.app', 'gradio.live', 'framer.website', 'webflow.io', 'notion.site',
+  'netlify.app',
+  'onrender.com',
+  'railway.app',
+  'vercel.app',
+  'bolt.host',
+  'lovable.app',
+  'colab.googleusercontent.com',
+  'github.io',
+  'pages.dev',
+  'workers.dev',
+  'web.app',
+  'firebaseapp.com',
+  'herokuapp.com',
+  'fly.dev',
+  'replit.app',
+  'repl.co',
+  'glitch.me',
+  'hf.space',
+  'streamlit.app',
+  'gradio.live',
+  'framer.website',
+  'webflow.io',
+  'notion.site',
   'myshopify.com',
-  'mail.google.com', 'accounts.google.com', 'outlook.live.com', 'outlook.office.com', 'outlook.office365.com',
-  'mail.yahoo.com', 'login.yahoo.com', 'mail.proton.me', 'account.microsoft.com', 'login.microsoftonline.com',
-  'appleid.apple.com', 'icloud.com', 'paypal.com', 'alipay.com', 'bankofamerica.com', 'wellsfargo.com', 'chase.com',
-  'icbc.com.cn', 'cmbchina.com', 'ccb.com', 'abchina.com', 'boc.cn',
+  'mail.google.com',
+  'accounts.google.com',
+  'outlook.live.com',
+  'outlook.office.com',
+  'outlook.office365.com',
+  'mail.yahoo.com',
+  'login.yahoo.com',
+  'mail.proton.me',
+  'account.microsoft.com',
+  'login.microsoftonline.com',
+  'appleid.apple.com',
+  'icloud.com',
+  'paypal.com',
+  'alipay.com',
+  'bankofamerica.com',
+  'wellsfargo.com',
+  'chase.com',
+  'icbc.com.cn',
+  'cmbchina.com',
+  'ccb.com',
+  'abchina.com',
+  'boc.cn',
 ])
 const SENSITIVE_LABEL = /(?:^|[.-])(?:bank|banking|webmail|mail|payroll)(?:[.-]|$)/
 
@@ -90,7 +150,7 @@ export function dictionariesForHostname<T extends { readonly hosts: readonly str
   if (host === '' || SENSITIVE_LABEL.test(host)) return []
   const byHost = hostIndex(all)
   let positions: number[] | undefined
-  for (let suffix = host; ; ) {
+  for (let suffix = host; ;) {
     if (NEVER_MATCH_SUFFIXES.has(suffix)) return []
     const hit = byHost.get(suffix)
     if (hit !== undefined) (positions ??= []).push(...hit)
@@ -105,15 +165,14 @@ export function dictionariesForHostname<T extends { readonly hosts: readonly str
 
 /** 安装期 host_permissions：只含未标记 optionalHost 的原有站点。 */
 export function builtinHostPatterns(): string[] {
-  return [...new Set(
-    BUILTIN_DICTIONARY_META.filter((d) => d.optionalHost !== true).flatMap((d) => d.hosts.map(hostMatchPattern)),
-  )].sort()
+  return [
+    ...new Set(
+      BUILTIN_DICTIONARY_META.filter((d) => d.optionalHost !== true).flatMap((d) => d.hosts.map(hostMatchPattern)),
+    ),
+  ].sort()
 }
 
-export function fixedTranslationWith(
-  entries: Readonly<Record<string, string>>,
-  text: string,
-): string | undefined {
+export function fixedTranslationWith(entries: Readonly<Record<string, string>>, text: string): string | undefined {
   const key = text.trim()
   if (key === '') return undefined
   const translated = Object.hasOwn(entries, key) ? (entries as Record<string, string>)[key] : undefined

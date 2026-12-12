@@ -48,7 +48,8 @@
   /* 浮层（下拉列表） */
   --gcn-overlay-bg: light-dark(#ffffff, #151b23);
   --gcn-overlay-border: light-dark(#d1d9e0b3, #3d444d);
-  --gcn-shadow-overlay: 0 8px 24px -4px light-dark(#1f23281f, #01040980), 0 2px 6px -1px light-dark(#1f232812, #01040966);
+  --gcn-shadow-overlay:
+    0 8px 24px -4px light-dark(#1f23281f, #01040980), 0 2px 6px -1px light-dark(#1f232812, #01040966);
 
   /* 状态色 */
   --gcn-success-fg: light-dark(#1a7f37, #3fb950);

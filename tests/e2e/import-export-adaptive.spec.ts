@@ -58,10 +58,7 @@ test.describe('自适应格式容错、新手引导与导入/导出真机闭环'
 
     const importBtn = options.locator('[data-test="wt-dict-import"]')
     await importBtn.scrollIntoViewIfNeeded()
-    const [chooser] = await Promise.all([
-      options.waitForEvent('filechooser'),
-      importBtn.click(),
-    ])
+    const [chooser] = await Promise.all([options.waitForEvent('filechooser'), importBtn.click()])
     await chooser.setFiles({
       name: 'ai-studio-dict.json',
       mimeType: 'application/json',
@@ -114,10 +111,7 @@ test.describe('自适应格式容错、新手引导与导入/导出真机闭环'
     await expect(dictRow).toHaveCount(0)
     await expect(sitePage.locator('#btn-orderbook')).toHaveText('UniqueOrderBook')
 
-    const [reimportChooser] = await Promise.all([
-      options.waitForEvent('filechooser'),
-      importBtn.click(),
-    ])
+    const [reimportChooser] = await Promise.all([options.waitForEvent('filechooser'), importBtn.click()])
     await reimportChooser.setFiles({
       name: 'reimported-backup.json',
       mimeType: 'application/json',
@@ -133,17 +127,16 @@ test.describe('自适应格式容错、新手引导与导入/导出真机闭环'
     const readStoredDicts = (): Promise<StoredCustomDictionary[]> =>
       options.evaluate(async () => {
         const { chrome } = globalThis as unknown as {
-          chrome: { storage: { local: { get(key: string): Promise<{ customDictionaries?: StoredCustomDictionary[] }> } } }
+          chrome: {
+            storage: { local: { get(key: string): Promise<{ customDictionaries?: StoredCustomDictionary[] }> } }
+          }
         }
         return (await chrome.storage.local.get('customDictionaries')).customDictionaries ?? []
       })
     const beforeCorrupt = await readStoredDicts()
     expect(beforeCorrupt).toHaveLength(1)
 
-    const [corruptChooser] = await Promise.all([
-      options.waitForEvent('filechooser'),
-      importBtn.click(),
-    ])
+    const [corruptChooser] = await Promise.all([options.waitForEvent('filechooser'), importBtn.click()])
     await corruptChooser.setFiles({
       name: 'corrupted.json',
       mimeType: 'application/json',
@@ -265,13 +258,7 @@ test.describe('自适应格式容错、新手引导与导入/导出真机闭环'
     await options.locator('[data-test="wt-glossary-bulk-toggle"]').click()
     const bulkInput = options.locator('[data-test="wt-glossary-bulk-input"]')
     await bulkInput.fill(
-      [
-        '| Worktree | 工作树 |',
-        '| --- | --- |',
-        'Hydration=水合',
-        'Backpressure\t背压',
-        'Idempotent＝幂等',
-      ].join('\n'),
+      ['| Worktree | 工作树 |', '| --- | --- |', 'Hydration=水合', 'Backpressure\t背压', 'Idempotent＝幂等'].join('\n'),
     )
     await options.locator('[data-test="wt-glossary-bulk-import"]').click()
     await expect(bulkInput).toBeHidden()
@@ -320,10 +307,7 @@ test.describe('自适应格式容错、新手引导与导入/导出真机闭环'
     })
     expect(unoccluded).toBe(true)
 
-    const [chooser] = await Promise.all([
-      options.waitForEvent('filechooser'),
-      importBtn.click(),
-    ])
+    const [chooser] = await Promise.all([options.waitForEvent('filechooser'), importBtn.click()])
     await chooser.setFiles({
       name: 'github-custom-entries.json',
       mimeType: 'application/json',

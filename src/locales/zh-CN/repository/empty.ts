@@ -36,30 +36,59 @@ const regexp: readonly RegExpRule[] = [
 export default {
   static: {
     // 无写入访问权限的空存储库：要不要看看 <YouTube 上的 GitHub 频道> 打发等待时间？
-    'This repository is empty.': '此存储库为空。', 'You don’t have write access to this repository yet': '你还没有此存储库的写入访问权限', "You don't have write access to this repository yet": '你还没有此存储库的写入访问权限',
-    'Care to check out the': '要不要看看', 'GitHub Channel on YouTube': 'YouTube 上的 GitHub 频道', 'while you wait?': '打发等待时间？',
+    'This repository is empty.': '此存储库为空。',
+    'You don’t have write access to this repository yet': '你还没有此存储库的写入访问权限',
+    "You don't have write access to this repository yet": '你还没有此存储库的写入访问权限',
+    'Care to check out the': '要不要看看',
+    'GitHub Channel on YouTube': 'YouTube 上的 GitHub 频道',
+    'while you wait?': '打发等待时间？',
     // 创建中
-    'Forking your repository': '正在复刻存储库', 'Mirroring your repository': '正在镜像存储库', 'Generating your repository...': '正在生成存储库...', 'Generating your repository…': '正在生成存储库…',
-    'This may take anywhere from a few minutes to a few hours depending on the size of the repository being mirrored.': '视被镜像存储库的大小可能需要几分钟到几小时。',
+    'Forking your repository': '正在复刻存储库',
+    'Mirroring your repository': '正在镜像存储库',
+    'Generating your repository...': '正在生成存储库...',
+    'Generating your repository…': '正在生成存储库…',
+    'This may take anywhere from a few minutes to a few hours depending on the size of the repository being mirrored.':
+      '视被镜像存储库的大小可能需要几分钟到几小时。',
     // 快速设置
-    'Quick setup': '快速设置', '— if you’ve done this kind of thing before': '— 如果你以前做过类似操作', "— if you've done this kind of thing before": '— 如果你以前做过类似操作', 'Set up in GitHub Desktop': '在 GitHub 桌面版中设置',
-    'Set up in Desktop': '在桌面版中设置', 'Clone protocol': '克隆协议', 'Clone URL': '克隆 URL',
+    'Quick setup': '快速设置',
+    '— if you’ve done this kind of thing before': '— 如果你以前做过类似操作',
+    "— if you've done this kind of thing before": '— 如果你以前做过类似操作',
+    'Set up in GitHub Desktop': '在 GitHub 桌面版中设置',
+    'Set up in Desktop': '在桌面版中设置',
+    'Clone protocol': '克隆协议',
+    'Clone URL': '克隆 URL',
     // 首先 <创建新文件> 或 <上传现有文件>。建议每个存储库都包含 README、LICENSE，以及 .gitignore。
-    'Get started by': '首先', 'creating a new file': '创建新文件', 'uploading an existing file': '上传现有文件', '. We recommend every repository include a': '。建议每个存储库都包含',
-    '…or create a new repository on the command line': '…或在命令行中创建新存储库', '…or push an existing repository from the command line': '…或从命令行推送现有存储库', '…or import code from another repository': '…或从其他存储库导入代码',
-    'You can initialize this repository with code from a Subversion, Mercurial, or TFS project.': '你可以用 Subversion、Mercurial 或 TFS 项目的代码初始化此存储库。', 'Import code': '导入代码', 'Copy create commands to clipboard': '复制创建命令到剪贴板',
-    'Copy push commands to clipboard': '复制推送命令到剪贴板', 'Use the URL for this page when adding GitHub as a remote.': '添加 GitHub 远程存储库时使用此页面的 URL。',
+    'Get started by': '首先',
+    'creating a new file': '创建新文件',
+    'uploading an existing file': '上传现有文件',
+    '. We recommend every repository include a': '。建议每个存储库都包含',
+    '…or create a new repository on the command line': '…或在命令行中创建新存储库',
+    '…or push an existing repository from the command line': '…或从命令行推送现有存储库',
+    '…or import code from another repository': '…或从其他存储库导入代码',
+    'You can initialize this repository with code from a Subversion, Mercurial, or TFS project.':
+      '你可以用 Subversion、Mercurial 或 TFS 项目的代码初始化此存储库。',
+    'Import code': '导入代码',
+    'Copy create commands to clipboard': '复制创建命令到剪贴板',
+    'Copy push commands to clipboard': '复制推送命令到剪贴板',
+    'Use the URL for this page when adding GitHub as a remote.': '添加 GitHub 远程存储库时使用此页面的 URL。',
     // 引导卡片
     'Start coding with Codespaces': '使用代码空间开始编码',
     // 原文的逗号都在并列的形容词之间（译作顿号），译文不另加逗号
-    'Add a README file and start coding in a secure, configurable, and dedicated development environment.': '添加自述文件并在安全、可配置的专用开发环境中开始编码。', 'Set up GitHub Copilot': '设置 GitHub Copilot',
-    "Use GitHub's AI pair programmer to autocomplete suggestions as you code.": '编码时使用 GitHub 的 AI 结对程序员自动补全建议。',
-    'Use GitHub’s AI pair programmer to autocomplete suggestions as you code.': '编码时使用 GitHub 的 AI 结对程序员自动补全建议。', 'Get started with GitHub Copilot': '开始使用 GitHub Copilot',
-    'Add collaborators to this repository': '为此存储库添加协作者', 'Search for people using their GitHub username or email address.': '使用 GitHub 用户名或电子邮件地址搜索用户。',
+    'Add a README file and start coding in a secure, configurable, and dedicated development environment.':
+      '添加自述文件并在安全、可配置的专用开发环境中开始编码。',
+    'Set up GitHub Copilot': '设置 GitHub Copilot',
+    "Use GitHub's AI pair programmer to autocomplete suggestions as you code.":
+      '编码时使用 GitHub 的 AI 结对程序员自动补全建议。',
+    'Use GitHub’s AI pair programmer to autocomplete suggestions as you code.':
+      '编码时使用 GitHub 的 AI 结对程序员自动补全建议。',
+    'Get started with GitHub Copilot': '开始使用 GitHub Copilot',
+    'Add collaborators to this repository': '为此存储库添加协作者',
+    'Search for people using their GitHub username or email address.': '使用 GitHub 用户名或电子邮件地址搜索用户。',
   },
   scoped: {
     // 快速设置：README、LICENSE，以及 .gitignore（逗号无英文，不翻译）
-    ', and': '，以及', 'Invite collaborators': '邀请协作者',
+    ', and': '，以及',
+    'Invite collaborators': '邀请协作者',
   },
   regexp,
 } satisfies PageDictionary

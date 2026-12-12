@@ -40,7 +40,15 @@
       :style="{ maxHeight }"
       @mousedown.prevent
     >
-      <ul :id="listId" ref="listbox" class="model-list" :class="{ 'is-keyboard': keyboard }" role="listbox" :aria-label="chooseLabel" data-test="wt-model-options">
+      <ul
+        :id="listId"
+        ref="listbox"
+        class="model-list"
+        :class="{ 'is-keyboard': keyboard }"
+        role="listbox"
+        :aria-label="chooseLabel"
+        data-test="wt-model-options"
+      >
         <li
           v-for="(value, index) in shown"
           :id="`${listId}-${index}`"
@@ -49,9 +57,11 @@
           :class="{ 'is-active': active === index }"
           role="option"
           :aria-selected="value === modelValue"
-          @pointermove="active = index; keyboard = false"
+          @pointermove="highlightPointerOption(index)"
           @click.prevent="choose(index)"
-        >{{ value }}</li>
+        >
+          {{ value }}
+        </li>
       </ul>
       <p v-if="matches.length > shown.length" class="model-more" role="status">{{ moreLabel }}</p>
     </div>
@@ -78,7 +88,7 @@ const attrs = (): SplitAttrs => splitAttrs(rawAttrs)
 const root = ref<HTMLElement>()
 const field = ref<InstanceType<typeof UiInput>>()
 const listbox = ref<HTMLElement>()
-const listId = useId()
+const listId = `model-list-${useId()}`
 const open = ref(false)
 const keyboard = ref(false)
 const query = ref(props.modelValue)
@@ -142,6 +152,11 @@ function toggle(): void {
   open.value = true
   void nextTick(place)
 }
+function highlightPointerOption(index: number): void {
+  active.value = index
+  keyboard.value = false
+}
+
 function choose(index: number): void {
   const value = shown.value[index]
   if (props.disabled || value === undefined) return
@@ -152,13 +167,30 @@ function choose(index: number): void {
 function onKeydown(event: KeyboardEvent): void {
   if (props.disabled || event.isComposing || event.ctrlKey || event.metaKey) return
   if (event.altKey) {
-    if (event.key === 'ArrowDown') { event.preventDefault(); showFiltered() }
-    else if (event.key === 'ArrowUp' && visible.value) { event.preventDefault(); hide() }
+    if (event.key === 'ArrowDown') {
+      event.preventDefault()
+      showFiltered()
+    } else if (event.key === 'ArrowUp' && visible.value) {
+      event.preventDefault()
+      hide()
+    }
     return
   }
-  if (event.key === 'Tab') { hide(); return }
-  if (event.key === 'Escape' && visible.value) { event.preventDefault(); event.stopPropagation(); hide(); return }
-  if (event.key === 'Enter' && visible.value && active.value >= 0) { event.preventDefault(); choose(active.value); return }
+  if (event.key === 'Tab') {
+    hide()
+    return
+  }
+  if (event.key === 'Escape' && visible.value) {
+    event.preventDefault()
+    event.stopPropagation()
+    hide()
+    return
+  }
+  if (event.key === 'Enter' && visible.value && active.value >= 0) {
+    event.preventDefault()
+    choose(active.value)
+    return
+  }
   if (event.key !== 'ArrowDown' && event.key !== 'ArrowUp') return
   if (!visible.value) query.value = props.options.includes(props.modelValue) ? '' : props.modelValue
   if (shown.value.length === 0) return
@@ -169,7 +201,11 @@ function onKeydown(event: KeyboardEvent): void {
     0,
     Math.min(
       shown.value.length - 1,
-      active.value < 0 ? (event.key === 'ArrowDown' ? 0 : shown.value.length - 1) : active.value + (event.key === 'ArrowDown' ? 1 : -1),
+      active.value < 0
+        ? event.key === 'ArrowDown'
+          ? 0
+          : shown.value.length - 1
+        : active.value + (event.key === 'ArrowDown' ? 1 : -1),
     ),
   )
   void nextTick(() => {
@@ -177,24 +213,113 @@ function onKeydown(event: KeyboardEvent): void {
     reveal(active.value)
   })
 }
-watch(() => props.modelValue, (value) => { query.value = value })
-watch(shown, () => { active.value = -1; if (open.value) void nextTick(place) }, { flush: 'sync' })
-watch(() => props.options, (values) => { if (values.length === 0) hide() })
+watch(
+  () => props.modelValue,
+  (value) => {
+    query.value = value
+  },
+)
+watch(
+  shown,
+  () => {
+    active.value = -1
+    if (open.value) void nextTick(place)
+  },
+  { flush: 'sync' },
+)
+watch(
+  () => props.options,
+  (values) => {
+    if (values.length === 0) hide()
+  },
+)
 watch(visible, syncListeners)
 </script>
 
 <style scoped>
-.model-input { position: relative; display: block; width: 100%; min-width: 0; }
-.has-options :deep(input) { padding-right: 36px; }
-.model-toggle { position: absolute; top: 2px; right: 2px; bottom: 2px; display: grid; place-items: center; width: 30px; padding: 0; color: var(--gcn-fg-muted); background: transparent; border: 0; border-radius: var(--gcn-radius); cursor: pointer; }
-.model-toggle:enabled:hover { background: var(--gcn-invisible-hover-bg); }
-.model-toggle:disabled { cursor: default; }
-.model-popover { position: absolute; top: calc(100% + 4px); left: 0; z-index: 10; display: flex; flex-direction: column; width: 100%; min-width: 0; margin: 0; padding: 6px; overflow: hidden; background: var(--gcn-overlay-bg); border: 1px solid var(--gcn-overlay-border); border-radius: var(--gcn-radius-overlay); box-shadow: var(--gcn-shadow-overlay); }
-.model-popover.is-above { top: auto; bottom: calc(100% + 4px); }
-.model-list { min-height: 0; margin: 0; padding: 0; overflow-y: auto; overscroll-behavior: contain; list-style: none; }
-.model-option { min-height: var(--gcn-control-md); padding: 6px 8px; overflow-wrap: anywhere; line-height: 20px; border-radius: var(--gcn-radius); cursor: pointer; }
-.model-option.is-active { background: var(--gcn-invisible-hover-bg); }
-.is-keyboard > .model-option.is-active { outline: 2px solid var(--gcn-focus); outline-offset: -2px; }
-.model-option[aria-selected='true'] { font-weight: 600; }
-.model-more { flex: none; margin: 4px 0 0; padding: 6px 8px 0; color: var(--gcn-fg-muted); font-size: 12px; border-top: 1px solid var(--gcn-border); }
+.model-input {
+  position: relative;
+  display: block;
+  width: 100%;
+  min-width: 0;
+}
+.has-options :deep(input) {
+  padding-right: 36px;
+}
+.model-toggle {
+  position: absolute;
+  top: 2px;
+  right: 2px;
+  bottom: 2px;
+  display: grid;
+  place-items: center;
+  width: 30px;
+  padding: 0;
+  color: var(--gcn-fg-muted);
+  background: transparent;
+  border: 0;
+  border-radius: var(--gcn-radius);
+  cursor: pointer;
+}
+.model-toggle:enabled:hover {
+  background: var(--gcn-invisible-hover-bg);
+}
+.model-toggle:disabled {
+  cursor: default;
+}
+.model-popover {
+  position: absolute;
+  top: calc(100% + 4px);
+  left: 0;
+  z-index: 10;
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  min-width: 0;
+  margin: 0;
+  padding: 6px;
+  overflow: hidden;
+  background: var(--gcn-overlay-bg);
+  border: 1px solid var(--gcn-overlay-border);
+  border-radius: var(--gcn-radius-overlay);
+  box-shadow: var(--gcn-shadow-overlay);
+}
+.model-popover.is-above {
+  top: auto;
+  bottom: calc(100% + 4px);
+}
+.model-list {
+  min-height: 0;
+  margin: 0;
+  padding: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  list-style: none;
+}
+.model-option {
+  min-height: var(--gcn-control-md);
+  padding: 6px 8px;
+  overflow-wrap: anywhere;
+  line-height: 20px;
+  border-radius: var(--gcn-radius);
+  cursor: pointer;
+}
+.model-option.is-active {
+  background: var(--gcn-invisible-hover-bg);
+}
+.is-keyboard > .model-option.is-active {
+  outline: 2px solid var(--gcn-focus);
+  outline-offset: -2px;
+}
+.model-option[aria-selected='true'] {
+  font-weight: 600;
+}
+.model-more {
+  flex: none;
+  margin: 4px 0 0;
+  padding: 6px 8px 0;
+  color: var(--gcn-fg-muted);
+  font-size: 12px;
+  border-top: 1px solid var(--gcn-border);
+}
 </style>

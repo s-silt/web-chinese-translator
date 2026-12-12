@@ -5,7 +5,9 @@ const source = 'Add text cell'
 const translated = '添加文本单元格'
 
 function toolbarLabel(hostname: string, command = 'add-text', clipped = true, inToolbar = true) {
-  vi.spyOn(document, 'location', 'get').mockReturnValue(new URL(`https://${hostname}/notebooks/test`) as unknown as Location)
+  vi.spyOn(document, 'location', 'get').mockReturnValue(
+    new URL(`https://${hostname}/notebooks/test`) as unknown as Location,
+  )
   const toolbar = document.createElement(inToolbar ? 'colab-notebook-toolbar' : 'div')
   const host = document.createElement('colab-toolbar-button')
   host.id = 'toolbar-add-text'
@@ -20,7 +22,7 @@ function toolbarLabel(hostname: string, command = 'add-text', clipped = true, in
   const text = document.createTextNode(source)
   span.append(text)
   Object.defineProperty(span, 'clientWidth', { get: () => 1 })
-  Object.defineProperty(span, 'scrollWidth', { get: () => text.data === source ? 50 : 90 })
+  Object.defineProperty(span, 'scrollWidth', { get: () => (text.data === source ? 50 : 90) })
   return { text, host }
 }
 
@@ -35,7 +37,7 @@ it('keeps the clipped Colab accessibility label while preserving outer layout co
   text.data = source
   host.style.whiteSpace = 'nowrap'
   Object.defineProperty(host, 'clientWidth', { get: () => 60 })
-  Object.defineProperty(host, 'scrollWidth', { get: () => text.data === source ? 60 : 100 })
+  Object.defineProperty(host, 'scrollWidth', { get: () => (text.data === source ? 60 : 100) })
   expect(tryReplaceText(text, source, translated)).toBe(false)
   expect(text.data).toBe(source)
 })

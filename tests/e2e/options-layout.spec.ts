@@ -4,8 +4,19 @@ import { readFile } from 'node:fs/promises'
 test.use({ headless: false })
 
 test('跨来源档案在模型页打开独立草稿，放弃后保留原连接', async ({ page, extensionId, extension }) => {
-  const profile = { id: 'second', name: 'Second', baseUrl: 'https://second.example/v1', model: 'target-model', apiType: 'responses', temperature: 0.4 }
-  await extension.setTranslationConfig({ baseUrl: 'https://first.example/v1', model: 'original-model', modelProfiles: [profile] })
+  const profile = {
+    id: 'second',
+    name: 'Second',
+    baseUrl: 'https://second.example/v1',
+    model: 'target-model',
+    apiType: 'responses',
+    temperature: 0.4,
+  }
+  await extension.setTranslationConfig({
+    baseUrl: 'https://first.example/v1',
+    model: 'original-model',
+    modelProfiles: [profile],
+  })
   await page.goto(`chrome-extension://${extensionId}/options.html#wt-tools-title`)
   await page.locator('[data-test="wt-profile-apply-second"]').click()
   await expect(page).toHaveURL(/options\.html#wt-title$/)
@@ -43,7 +54,10 @@ test('翻译工具保存双语模式、风格与术语，并从实际导出的�
   const download = await downloadEvent
   const buffer = await readFile((await download.path())!)
   expect(JSON.parse(buffer.toString()).config).toMatchObject({
-    displayMode: 'bilingual', bilingualStyle: 'highlight', translationStyle: 'technical', promptGlossary: [{ source: 'window handle', target: '窗口句柄' }],
+    displayMode: 'bilingual',
+    bilingualStyle: 'highlight',
+    translationStyle: 'technical',
+    promptGlossary: [{ source: 'window handle', target: '窗口句柄' }],
   })
   await bilingualStyle.click()
   await page.getByRole('option', { name: 'Dashed underline' }).click()
@@ -52,7 +66,9 @@ test('翻译工具保存双语模式、风格与术语，并从实际导出的�
   await page.keyboard.press('Escape')
   await entries.getByRole('button').click()
   await expect(entries).toHaveCount(0)
-  await page.locator('[data-test="wt-backup-file"]').setInputFiles({ name: 'settings.json', mimeType: 'application/json', buffer })
+  await page
+    .locator('[data-test="wt-backup-file"]')
+    .setInputFiles({ name: 'settings.json', mimeType: 'application/json', buffer })
   await expect(entries).toHaveCount(0)
   await page.getByRole('button', { name: 'Restore backup', exact: true }).click()
   await expect(entries).toContainText('窗口句柄')
@@ -63,16 +79,19 @@ test('翻译工具保存双语模式、风格与术语，并从实际导出的�
   const backup = JSON.parse(buffer.toString())
   const endpoint = 'https://backup-model.fixture.test'
   Object.assign(backup.config, {
-    baseUrl: endpoint, model: 'backup-model', promptGlossary: [{ source: 'fixture', target: '夹具' }],
+    baseUrl: endpoint,
+    model: 'backup-model',
+    promptGlossary: [{ source: 'fixture', target: '夹具' }],
   })
   const file = { name: 'new-install.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(backup)) }
   const selectBackup = () => page.locator('[data-test="wt-backup-file"]').setInputFiles(file)
-  const storedModel = () => page.evaluate(async () => {
-    const { chrome } = globalThis as unknown as {
-      chrome: { storage: { local: { get(key: string): Promise<{ translationConfig: { model: string } }> } } }
-    }
-    return (await chrome.storage.local.get('translationConfig')).translationConfig.model
-  })
+  const storedModel = () =>
+    page.evaluate(async () => {
+      const { chrome } = globalThis as unknown as {
+        chrome: { storage: { local: { get(key: string): Promise<{ translationConfig: { model: string } }> } } }
+      }
+      return (await chrome.storage.local.get('translationConfig')).translationConfig.model
+    })
   await selectBackup()
   const preview = page.locator('[data-test="wt-backup-preview"]')
   await expect(preview).toContainText('backup-model.fixture.test')
@@ -91,11 +110,16 @@ test('翻译工具保存双语模式、风格与术语，并从实际导出的�
     await expect.poll(storedModel).toBe('backup-model')
     await expect(entries).toContainText('夹具')
   }
-  expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(1)
+  expect(
+    await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth),
+  ).toBeLessThanOrEqual(1)
 })
 
 test('术语表从设置页复制后可无损导回，混有无效行时保留草稿', async ({ page, extensionId, extension }) => {
-  const terms = [{ source: '#include', target: '包含' }, { source: 'a=b', target: 'A -> B' }]
+  const terms = [
+    { source: '#include', target: '包含' },
+    { source: 'a=b', target: 'A -> B' },
+  ]
   await extension.setSettings({ uiLanguage: 'en' })
   await extension.setTranslationConfig({ promptGlossary: terms })
   await page.goto(`chrome-extension://${extensionId}/options.html#wt-tools-title`)
@@ -106,7 +130,9 @@ test('术语表从设置页复制后可无损导回，混有无效行时保留�
   await targetInput.focus()
   await page.keyboard.insertText(longTerm)
   await page.locator('[data-test="wt-glossary-add"]').click()
-  await expect(page.getByText('The source and translation can each contain up to 120 characters.', { exact: true })).toBeVisible()
+  await expect(
+    page.getByText('The source and translation can each contain up to 120 characters.', { exact: true }),
+  ).toBeVisible()
   await expect(targetInput).toHaveValue(longTerm)
   await expect(sourceInput).toHaveValue('existing term')
   await expect(page.locator('[data-test="wt-glossary-list"] li')).toHaveCount(terms.length)
@@ -114,7 +140,12 @@ test('术语表从设置页复制后可无损导回，混有无效行时保留�
   await page.evaluate(() => {
     let value = ''
     Object.defineProperty(navigator, 'clipboard', {
-      value: { writeText: async (text: string) => { value = text }, readText: async () => value },
+      value: {
+        writeText: async (text: string) => {
+          value = text
+        },
+        readText: async () => value,
+      },
     })
   })
   await page.locator('[data-test="wt-glossary-copy"]').click()
@@ -148,7 +179,11 @@ test('术语表从设置页复制后可无损导回，混有无效行时保留�
 test('模型设置在各外观与宽窄视口下正常布局，保存按钮可滚动并点击', async ({ page, extensionId, extension }) => {
   test.setTimeout(180_000)
   const appearances = [
-    ['classic', 'light'], ['classic', 'dark'], ['cyber', 'dark'], ['glass', 'light'], ['glass', 'dark'],
+    ['classic', 'light'],
+    ['classic', 'dark'],
+    ['cyber', 'dark'],
+    ['glass', 'light'],
+    ['glass', 'dark'],
   ] as const
   for (const [uiStyle, theme] of appearances) {
     await extension.setSettings({ uiLanguage: 'zh-CN', uiStyle, theme })
@@ -157,7 +192,9 @@ test('模型设置在各外观与宽窄视口下正常布局，保存按钮可�
       await page.goto(`chrome-extension://${extensionId}/options.html#wt-title`)
       await expect(page.locator('[data-test="wt-model-view"]')).toBeVisible()
       await expect.poll(() => page.evaluate(() => getComputedStyle(document.documentElement).display)).toBe('block')
-      await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(1)
+      await expect
+        .poll(() => page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth))
+        .toBeLessThanOrEqual(1)
       if (width >= 900) {
         const side = await page.locator('.options-side').boundingBox()
         const main = await page.locator('.options-main').boundingBox()
@@ -178,7 +215,11 @@ test('模型设置在各外观与宽窄视口下正常布局，保存按钮可�
   }
 })
 
-test('英文长文案、200% 缩放与窄窗明暗主题下区分未填模型、接口未授权与保存失败草稿保留', async ({ page, extensionId, extension }) => {
+test('英文长文案、200% 缩放与窄窗明暗主题下区分未填模型、接口未授权与保存失败草稿保留', async ({
+  page,
+  extensionId,
+  extension,
+}) => {
   test.setTimeout(120_000)
   const secret = 'sk-never-expose-in-ui-or-toast-991122'
   await page.goto(`chrome-extension://${extensionId}/options.html#wt-title`)
@@ -195,7 +236,11 @@ test('英文长文案、200% 缩放与窄窗明暗主题下区分未填模型、
         translationConfig: { baseUrl: 'https://api.example.com/v1', model: '', targetLanguage: 'zh-CN' },
       })
     })
-    for (const [width, zoom] of [[360, '1'], [640, '1'], [1280, '2']] as const) {
+    for (const [width, zoom] of [
+      [360, '1'],
+      [640, '1'],
+      [1280, '2'],
+    ] as const) {
       await page.setViewportSize({ width, height: 800 })
       await page.reload()
       await expect(page.locator('[data-test="wt-model-view"]')).toBeVisible()
@@ -205,8 +250,12 @@ test('英文长文案、200% 缩放与窄窗明暗主题下区分未填模型、
         }, zoom)
       }
       await expect(page.locator('[data-test="wt-connection"]')).toHaveText('Model not set')
-      await expect(page.locator('.connection-status')).toContainText('Enter a model name or click Fetch models, then save.')
-      const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)
+      await expect(page.locator('.connection-status')).toContainText(
+        'Enter a model name or click Fetch models, then save.',
+      )
+      const overflow = await page.evaluate(
+        () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
+      )
       expect(overflow).toBeLessThanOrEqual(1)
     }
 
@@ -217,7 +266,11 @@ test('英文长文案、200% 缩放与窄窗明暗主题下区分未填模型、
         chrome: { storage: { local: { set(items: Record<string, unknown>): Promise<void> } } }
       }
       await chrome.storage.local.set({
-        translationConfig: { baseUrl: 'https://ungranted-api.fixture.test/v1', model: 'gpt-4o-mini', targetLanguage: 'zh-CN' },
+        translationConfig: {
+          baseUrl: 'https://ungranted-api.fixture.test/v1',
+          model: 'gpt-4o-mini',
+          targetLanguage: 'zh-CN',
+        },
       })
     })
     await page.setViewportSize({ width: 360, height: 800 })
@@ -233,7 +286,9 @@ test('英文长文案、200% 缩放与窄窗明暗主题下区分未填模型、
       return (style.outlineStyle !== 'none' && style.outlineWidth !== '0px') || style.boxShadow !== 'none'
     })
     expect(focusVisible).toBe(true)
-    expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(1)
+    expect(
+      await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth),
+    ).toBeLessThanOrEqual(1)
     await page.screenshot({ path: test.info().outputPath(`options-unauthorized-en-${theme}-360.png`) })
 
     // 3) 保存校验失败保留全部草稿，不以纯颜色报错，且不暴露 API Key
@@ -243,8 +298,15 @@ test('英文长文案、200% 缩放与窄窗明暗主题下区分未填模型、
     const save = page.locator('[data-test="wt-save"]')
     await save.scrollIntoViewIfNeeded()
     await save.click()
-    await expect(page.locator('[role="alert"], [role="status"]').filter({ hasText: /invalid|value|Enter/i }).first()).toBeVisible()
-    await expect(page.locator('input[aria-labelledby="wt-base-url-label"]')).toHaveValue('http://insecure-non-loopback.example/v1')
+    await expect(
+      page
+        .locator('[role="alert"], [role="status"]')
+        .filter({ hasText: /invalid|value|Enter/i })
+        .first(),
+    ).toBeVisible()
+    await expect(page.locator('input[aria-labelledby="wt-base-url-label"]')).toHaveValue(
+      'http://insecure-non-loopback.example/v1',
+    )
     await expect(page.locator('input[aria-labelledby="wt-api-key-label"]')).toHaveValue(secret)
     await expect(page.locator('[data-test="wt-model-input"]')).toHaveValue('draft-model-keep')
     expect(await page.locator('body').innerText()).not.toContain(secret)

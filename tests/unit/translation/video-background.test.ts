@@ -6,21 +6,27 @@ import { DEFAULT_TRANSLATION_CONFIG, translationConfigItem } from '../../../src/
 import { putManualPageGrant } from '../../../src/translation/manual-page'
 import { isTranslationMessage } from '../../../src/translation/messages'
 import { readApiKey, readAsrApiKey, writeApiKey, writeAsrApiKey } from '../../../src/translation/secrets'
-import { TabInvocationRequired, type AudioService, type createVideoAudioManager } from '../../../src/translation/video-audio-manager'
+import {
+  TabInvocationRequired,
+  type AudioService,
+  type createVideoAudioManager,
+} from '../../../src/translation/video-audio-manager'
 import { DEFAULT_SETTINGS, settingsItem } from '../../../src/shared/settings'
 import { fakeContentScripts } from '../shared/fake-scripting'
 
 type AudioOptions = Parameters<typeof createVideoAudioManager>[0]
 const capture = vi.hoisted(() => ({
   installs: 0,
-  install: vi.fn((): void => { capture.installs++ }),
+  install: vi.fn((): void => {
+    capture.installs++
+  }),
   start: vi.fn<(id: number, url: string) => Promise<void>>(),
   stop: vi.fn<(id?: number) => Promise<void>>(),
   status: vi.fn<(id: number) => boolean>(),
   options: undefined as AudioOptions | undefined,
 }))
 vi.mock('../../../src/translation/video-audio-manager', async (importOriginal) => ({
-  ...await importOriginal<typeof import('../../../src/translation/video-audio-manager')>(),
+  ...(await importOriginal<typeof import('../../../src/translation/video-audio-manager')>()),
   createVideoAudioManager: (options: AudioOptions) => {
     capture.options = options
     return capture
@@ -32,14 +38,22 @@ const tabId = 7
 const documentId = 'synthetic-player-document'
 const textBase = 'https://model.example/v1'
 const asrBase = 'https://speech.example/v1'
-const config = { ...DEFAULT_TRANSLATION_CONFIG, baseUrl: textBase, model: 'text-model', asrBaseUrl: asrBase, asrModel: 'speech-model' }
+const config = {
+  ...DEFAULT_TRANSLATION_CONFIG,
+  baseUrl: textBase,
+  model: 'text-model',
+  asrBaseUrl: asrBase,
+  asrModel: 'speech-model',
+}
 const removedListeners: Parameters<typeof fakeBrowser.permissions.onRemoved.addListener>[0][] = []
 const addedListeners: Parameters<typeof fakeBrowser.permissions.onAdded.addListener>[0][] = []
 const connectionListeners = new Set<Parameters<typeof fakeBrowser.runtime.onConnect.addListener>[0]>()
 
 function deferred<T>() {
   let resolve!: (value: T) => void
-  const promise = new Promise<T>(done => { resolve = done })
+  const promise = new Promise<T>((done) => {
+    resolve = done
+  })
   return { promise, resolve }
 }
 
@@ -47,62 +61,98 @@ function extension(page: string) {
   return { id: fakeBrowser.runtime.id, url: fakeBrowser.runtime.getURL(page as '/popup.html'), frameId: 0 }
 }
 function content() {
-  return { id: fakeBrowser.runtime.id, url, documentId, frameId: 0, tab: { id: tabId, url, windowId: 2, incognito: false } }
+  return {
+    id: fakeBrowser.runtime.id,
+    url,
+    documentId,
+    frameId: 0,
+    tab: { id: tabId, url, windowId: 2, incognito: false },
+  }
 }
 function trigger(message: unknown, sender: object): Promise<unknown> {
   expect(isTranslationMessage(message)).toBe(true)
-  return new Promise(resolve => { void fakeBrowser.runtime.onMessage.trigger(message, sender, resolve) })
+  return new Promise((resolve) => {
+    void fakeBrowser.runtime.onMessage.trigger(message, sender, resolve)
+  })
 }
-function audio(action: 'start' | 'stop' | 'status', sender: object = extension('/popup.html'), target = { tabId, url }) {
+function audio(
+  action: 'start' | 'stop' | 'status',
+  sender: object = extension('/popup.html'),
+  target = { tabId, url },
+) {
   return trigger({ type: 'wt:video-audio', action, ...target }, sender)
 }
 function captions(text: string, sender = content()) {
-  return trigger({ type: 'wt:translate', mode: 'auto', captions: true, pageId: 'video-page', requestId: 'cue-request', texts: [text] }, sender)
+  return trigger(
+    {
+      type: 'wt:translate',
+      mode: 'auto',
+      captions: true,
+      pageId: 'video-page',
+      requestId: 'cue-request',
+      texts: [text],
+    },
+    sender,
+  )
 }
 
 function fixture() {
   const player = { id: tabId, url, active: true, incognito: false, windowId: 2, lastAccessed: 100 }
   const tabs = [player]
   const state = { windowId: 2, documentId, documentUrl: url }
-  vi.spyOn(fakeBrowser.tabs, 'query').mockImplementation(async query =>
-    tabs.filter(item => (!query.currentWindow || item.windowId === state.windowId) &&
-      (query.windowId === undefined || item.windowId === query.windowId) &&
-      (query.active === undefined || item.active === query.active)) as never)
-  vi.spyOn(fakeBrowser.tabs, 'get').mockImplementation(async id => {
-    const tab = tabs.find(item => item.id === id)
+  vi.spyOn(fakeBrowser.tabs, 'query').mockImplementation(
+    async (query) =>
+      tabs.filter(
+        (item) =>
+          (!query.currentWindow || item.windowId === state.windowId) &&
+          (query.windowId === undefined || item.windowId === query.windowId) &&
+          (query.active === undefined || item.active === query.active),
+      ) as never,
+  )
+  vi.spyOn(fakeBrowser.tabs, 'get').mockImplementation(async (id) => {
+    const tab = tabs.find((item) => item.id === id)
     if (!tab) throw Error('Unknown synthetic tab')
     return tab as never
   })
   vi.spyOn(fakeBrowser.tabs, 'update').mockImplementation((async (id: number, update: { active?: boolean }) => {
-    const selected = tabs.find(tab => tab.id === id)
+    const selected = tabs.find((tab) => tab.id === id)
     if (!selected) throw Error('Unknown synthetic tab')
-    if (update.active) tabs.forEach(tab => { if (tab.windowId === selected.windowId) tab.active = tab.id === id })
+    if (update.active)
+      tabs.forEach((tab) => {
+        if (tab.windowId === selected.windowId) tab.active = tab.id === id
+      })
     return selected
   }) as never)
-  vi.spyOn(fakeBrowser.scripting, 'executeScript').mockImplementation(async args => {
+  vi.spyOn(fakeBrowser.scripting, 'executeScript').mockImplementation(async (args) => {
     if (args.files) return []
-    if (args.target.tabId !== player.id || (args.target.documentIds && !args.target.documentIds.includes(state.documentId))) return []
+    if (
+      args.target.tabId !== player.id ||
+      (args.target.documentIds && !args.target.documentIds.includes(state.documentId))
+    )
+      return []
     return [{ frameId: 0, documentId: state.documentId, result: state.documentUrl }] as never
   })
   const send = vi.spyOn(fakeBrowser.tabs, 'sendMessage').mockResolvedValue({ ok: true } as never)
   const origins = new Set(['https://www.youtube.com/*', 'https://model.example/*', 'https://speech.example/*'])
-  vi.spyOn(fakeBrowser.permissions, 'contains').mockImplementation(async query => (query.origins ?? []).every(origin => origins.has(origin)))
+  vi.spyOn(fakeBrowser.permissions, 'contains').mockImplementation(async (query) =>
+    (query.origins ?? []).every((origin) => origins.has(origin)),
+  )
   let service: AudioService | undefined
   let recording: { id: number; url: string } | undefined
-  capture.status.mockImplementation(id => recording?.id === id)
+  capture.status.mockImplementation((id) => recording?.id === id)
   capture.start.mockImplementation(async (id, href) => {
     service = await capture.options!.getConfig(id, href)
     if (!service) throw Error('Configuration unavailable')
     recording = { id, url: href }
   })
-  capture.stop.mockImplementation(async id => {
+  capture.stop.mockImplementation(async (id) => {
     if (!recording || (id !== undefined && id !== recording.id)) return
     const previous = recording
     recording = undefined
     capture.options!.onStopped?.(previous.id, previous.url)
   })
   // Every request stays within this process, including unexpected non-model traffic.
-  const fetcher = vi.spyOn(globalThis, 'fetch').mockImplementation(async input => {
+  const fetcher = vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
     if (String(input) !== textBase + '/chat/completions') throw Error('Unexpected fixture endpoint')
     return Response.json({ choices: [{ message: { content: JSON.stringify(['译文']) } }] })
   })
@@ -125,10 +175,16 @@ beforeEach(async () => {
   await settingsItem.setValue(DEFAULT_SETTINGS)
   vi.spyOn(fakeBrowser.contextMenus.onClicked, 'addListener').mockImplementation(() => undefined)
   vi.spyOn(fakeBrowser.commands.onCommand, 'addListener').mockImplementation(() => undefined)
-  vi.spyOn(fakeBrowser.runtime.onConnect, 'addListener').mockImplementation(listener => { connectionListeners.add(listener) })
-  vi.spyOn(fakeBrowser.permissions.onAdded, 'addListener').mockImplementation(listener=>{addedListeners.push(listener)})
+  vi.spyOn(fakeBrowser.runtime.onConnect, 'addListener').mockImplementation((listener) => {
+    connectionListeners.add(listener)
+  })
+  vi.spyOn(fakeBrowser.permissions.onAdded, 'addListener').mockImplementation((listener) => {
+    addedListeners.push(listener)
+  })
   removedListeners.length = 0
-  vi.spyOn(fakeBrowser.permissions.onRemoved, 'addListener').mockImplementation(listener => { removedListeners.push(listener) })
+  vi.spyOn(fakeBrowser.permissions.onRemoved, 'addListener').mockImplementation((listener) => {
+    removedListeners.push(listener)
+  })
   vi.spyOn(fakeBrowser.alarms, 'create').mockResolvedValue()
   vi.spyOn(fakeBrowser.alarms, 'clear').mockResolvedValue(true as never)
   installTranslationBackground()
@@ -150,7 +206,7 @@ describe('Chromium 视频后台消息', () => {
     expect(await trigger({ type: 'wt:media-scene' }, popup)).toMatchObject({ ...status, tabId, url })
     expect(await trigger(request, { ...popup, documentId: 'different-popup' })).toMatchObject({ ok: false })
     expect(await trigger(request, popup)).toMatchObject({ ok: true })
-    const actions = () => send.mock.calls.filter(call => (call[1] as { action?: string }).action === 'toggle')
+    const actions = () => send.mock.calls.filter((call) => (call[1] as { action?: string }).action === 'toggle')
     expect(actions()).toHaveLength(1)
     state.documentId = 'new-player-at-the-same-url'
     expect(await trigger(request, popup)).toMatchObject({ ok: false })
@@ -174,54 +230,61 @@ describe('Chromium 视频后台消息', () => {
     expect(reply).not.toHaveProperty('markdown')
   })
 
-  it('resumes only the prepared document after its missing grant and deduplicates the popup reply',async()=>{
-    const {origins} = fixture()
+  it('resumes only the prepared document after its missing grant and deduplicates the popup reply', async () => {
+    const { origins } = fixture()
     const site = 'https://www.youtube.com/*'
     origins.delete(site)
-    const sender = {...extension('/popup.html'), documentId:'popup-before-allow'}
-    const control = (action:'prepare'|'start') => trigger({type:'wt:video-audio',action,tabId,url,requestId:'real-gesture'},sender)
-    expect(await control('prepare')).toMatchObject({ok:true,active:false})
+    const sender = { ...extension('/popup.html'), documentId: 'popup-before-allow' }
+    const control = (action: 'prepare' | 'start') =>
+      trigger({ type: 'wt:video-audio', action, tabId, url, requestId: 'real-gesture' }, sender)
+    expect(await control('prepare')).toMatchObject({ ok: true, active: false })
     expect(capture.start).not.toHaveBeenCalled()
     origins.add(site)
-    for(const callback of addedListeners) callback({origins:[site]})
-    await vi.waitFor(()=>expect(capture.start).toHaveBeenCalledOnce())
-    expect(await control('start')).toMatchObject({ok:true,active:true})
+    for (const callback of addedListeners) callback({ origins: [site] })
+    await vi.waitFor(() => expect(capture.start).toHaveBeenCalledOnce())
+    expect(await control('start')).toMatchObject({ ok: true, active: true })
     expect(capture.start).toHaveBeenCalledTimes(1)
     await audio('stop')
   })
-  it('continues an Options grant only from a new toolbar invocation on the original tab and document',async()=>{
-    const {tabs,player}=fixture()
-    player.active=false
-    const options=extension('/options.html'), optionsTab={...player,id:18,url:options.url,active:true,lastAccessed:200}
+  it('continues an Options grant only from a new toolbar invocation on the original tab and document', async () => {
+    const { tabs, player } = fixture()
+    player.active = false
+    const options = extension('/options.html'),
+      optionsTab = { ...player, id: 18, url: options.url, active: true, lastAccessed: 200 }
     tabs.push(optionsTab)
-    const sender={...options,tab:optionsTab,documentId:'initial-options-document'}
+    const sender = { ...options, tab: optionsTab, documentId: 'initial-options-document' }
     capture.start.mockRejectedValueOnce(new TabInvocationRequired())
-    expect(await trigger({type:'wt:video-audio',action:'prepare',tabId,url,requestId:'options-consent'},sender)).toMatchObject({ok:false})
+    expect(
+      await trigger({ type: 'wt:video-audio', action: 'prepare', tabId, url, requestId: 'options-consent' }, sender),
+    ).toMatchObject({ ok: false })
     expect(player.active).toBe(true)
-    const other={...player,id:55,url:url+'-other',active:true}
-    player.active=false; tabs.push(other)
-    const popup={...extension('/popup.html'),documentId:'second-toolbar'}
-    const status={type:'wt:video-audio',action:'status'}
-    expect(await trigger(status,popup)).toMatchObject({ok:true,active:false,tabId:55})
+    const other = { ...player, id: 55, url: url + '-other', active: true }
+    player.active = false
+    tabs.push(other)
+    const popup = { ...extension('/popup.html'), documentId: 'second-toolbar' }
+    const status = { type: 'wt:video-audio', action: 'status' }
+    expect(await trigger(status, popup)).toMatchObject({ ok: true, active: false, tabId: 55 })
     expect(capture.start).toHaveBeenCalledOnce()
-    other.active=false; player.active=true
-    expect(await trigger(status,popup)).toMatchObject({ok:true,active:true,tabId,url})
-    expect(await trigger(status,popup)).toMatchObject({ok:true,active:true})
+    other.active = false
+    player.active = true
+    expect(await trigger(status, popup)).toMatchObject({ ok: true, active: true, tabId, url })
+    expect(await trigger(status, popup)).toMatchObject({ ok: true, active: true })
     expect(capture.start).toHaveBeenCalledTimes(2)
     await audio('stop')
   })
-  it.each(['cancel','different document'] as const)('a later grant does not revive a %s consent',async reason=>{
-    const {origins,state} = fixture()
-    const site='https://www.youtube.com/*'
+  it.each(['cancel', 'different document'] as const)('a later grant does not revive a %s consent', async (reason) => {
+    const { origins, state } = fixture()
+    const site = 'https://www.youtube.com/*'
     origins.delete(site)
-    const sender={...extension('/popup.html'),documentId:'popup-2'}
-    const control=(action:'prepare'|'cancel'|'start')=>trigger({type:'wt:video-audio',action,tabId,url,requestId:'denied-gesture'},sender)
-    expect(await control('prepare')).toMatchObject({ok:true,active:false})
-    if (reason==='cancel') await control('cancel')
-    else state.documentId='new-tab-document'
+    const sender = { ...extension('/popup.html'), documentId: 'popup-2' }
+    const control = (action: 'prepare' | 'cancel' | 'start') =>
+      trigger({ type: 'wt:video-audio', action, tabId, url, requestId: 'denied-gesture' }, sender)
+    expect(await control('prepare')).toMatchObject({ ok: true, active: false })
+    if (reason === 'cancel') await control('cancel')
+    else state.documentId = 'new-tab-document'
     origins.add(site)
-    for (const callback of addedListeners) callback({origins:[site]})
-    expect(await control('start')).toMatchObject({ok:false})
+    for (const callback of addedListeners) callback({ origins: [site] })
+    expect(await control('start')).toMatchObject({ ok: false })
     expect(capture.start).not.toHaveBeenCalled()
     await audio('stop')
   })
@@ -242,9 +305,14 @@ describe('Chromium 视频后台消息', () => {
   it('仅自己的弹窗和设置页能控制录音，拒绝内容脚本、其他扩展和相似页面', async () => {
     fixture()
     expect(capture.installs).toBe(1)
-    for (const sender of [content(), extension('/offscreen.html'), extension('/popup.html.backup'),
-      extension('/embed/options.html'), { ...extension('/popup.html'), id: 'other-extension' },
-      { ...extension('/options.html'), frameId: 2 }]) {
+    for (const sender of [
+      content(),
+      extension('/offscreen.html'),
+      extension('/popup.html.backup'),
+      extension('/embed/options.html'),
+      { ...extension('/popup.html'), id: 'other-extension' },
+      { ...extension('/options.html'), frameId: 2 },
+    ]) {
       for (const action of ['start', 'stop', 'status'] as const)
         expect(await audio(action, sender)).toMatchObject({ ok: false })
     }
@@ -262,7 +330,12 @@ describe('Chromium 视频后台消息', () => {
     const foreignTab = { ...player, id: 9, url: url + '2', windowId: 3, active: true, lastAccessed: 300 }
     tabs.push(olderTab, optionsTab, foreignTab)
     const sender = { ...options, tab: optionsTab }
-    expect(await trigger({ type: 'wt:video-audio', action: 'status' }, sender)).toMatchObject({ ok: true, active: false, tabId, url })
+    expect(await trigger({ type: 'wt:video-audio', action: 'status' }, sender)).toMatchObject({
+      ok: true,
+      active: false,
+      tabId,
+      url,
+    })
     expect(await audio('start', sender, { tabId: olderTab.id, url: olderTab.url })).toMatchObject({ ok: false })
     expect(await audio('start', sender, { tabId: foreignTab.id, url: foreignTab.url })).toMatchObject({ ok: false })
     expect(capture.start).not.toHaveBeenCalled()
@@ -293,9 +366,19 @@ describe('Chromium 视频后台消息', () => {
     const feed = (text: string) => capture.options!.onText(tabId, url, text, signal)
     expect(await audio('start')).toMatchObject({ ok: true, active: true })
     await feed('Synthetic first line')
-    expect(send).toHaveBeenCalledWith(tabId, { type: 'wt:video-audio-feed', url, active: true, text: 'Synthetic first line' }, { frameId: 0, documentId })
+    expect(send).toHaveBeenCalledWith(
+      tabId,
+      { type: 'wt:video-audio-feed', url, active: true, text: 'Synthetic first line' },
+      { frameId: 0, documentId },
+    )
     expect(await audio('stop')).toMatchObject({ ok: true, active: false })
-    await vi.waitFor(() => expect(send).toHaveBeenCalledWith(tabId, { type: 'wt:video-audio-feed', url, active: false }, { frameId: 0, documentId }))
+    await vi.waitFor(() =>
+      expect(send).toHaveBeenCalledWith(
+        tabId,
+        { type: 'wt:video-audio-feed', url, active: false },
+        { frameId: 0, documentId },
+      ),
+    )
     send.mockClear()
     await feed('Synthetic stopped line')
     expect(send).not.toHaveBeenCalled()
@@ -311,11 +394,15 @@ describe('Chromium 视频后台消息', () => {
     fixture()
     const connect = (id: string) => {
       const disconnected: Array<() => void> = []
-      const port = { name: 'wt:video-page-session', sender: { ...content(), documentId: id },
+      const port = {
+        name: 'wt:video-page-session',
+        sender: { ...content(), documentId: id },
         onDisconnect: { addListener: (callback: () => void) => disconnected.push(callback) },
-        onMessage: { addListener: vi.fn() }, disconnect: vi.fn() }
+        onMessage: { addListener: vi.fn() },
+        disconnect: vi.fn(),
+      }
       for (const listener of connectionListeners) listener(port as never)
-      return { port, close: () => disconnected.forEach(callback => callback()) }
+      return { port, close: () => disconnected.forEach((callback) => callback()) }
     }
     expect(await audio('start')).toMatchObject({ ok: true, active: true })
     expect(connect('same-url-different-document').port.disconnect).toHaveBeenCalled()
@@ -331,9 +418,17 @@ describe('Chromium 视频后台消息', () => {
     const { send, disconnect } = fixture()
     expect(await audio('start')).toMatchObject({ ok: true, active: true })
     disconnect()
-    await vi.waitFor(() => expect(send).toHaveBeenCalledWith(tabId, { type: 'wt:video-audio-feed', active: false, url }, { documentId, frameId: 0 }))
+    await vi.waitFor(() =>
+      expect(send).toHaveBeenCalledWith(
+        tabId,
+        { type: 'wt:video-audio-feed', active: false, url },
+        { documentId, frameId: 0 },
+      ),
+    )
     send.mockClear()
-    await capture.options!.onText(tabId, url, 'Late words after disconnect', new AbortController().signal).catch(() => undefined)
+    await capture
+      .options!.onText(tabId, url, 'Late words after disconnect', new AbortController().signal)
+      .catch(() => undefined)
     expect(send).not.toHaveBeenCalled()
     expect(await audio('status')).toMatchObject({ ok: true, active: false })
   })
@@ -343,7 +438,9 @@ describe('Chromium 视频后台消息', () => {
     expect(await audio('start')).toMatchObject({ ok: true, active: true })
     origins.delete('https://www.youtube.com/*')
     send.mockClear()
-    await capture.options!.onText(tabId, url, 'Late words after revocation', new AbortController().signal).catch(() => undefined)
+    await capture
+      .options!.onText(tabId, url, 'Late words after revocation', new AbortController().signal)
+      .catch(() => undefined)
     expect(send.mock.calls.some(([, message]) => (message as { text?: string }).text !== undefined)).toBe(false)
     await audio('stop')
   })
@@ -352,14 +449,19 @@ describe('Chromium 视频后台消息', () => {
     const { send } = fixture()
     expect(await audio('start')).toMatchObject({ ok: true, active: true })
     // Expose the updated storage read before Chrome delivers the corresponding change event.
-    vi.spyOn(translationConfigItem, 'getValue').mockResolvedValue({ ...config, asrBaseUrl: 'https://speech.example/other/v1' })
+    vi.spyOn(translationConfigItem, 'getValue').mockResolvedValue({
+      ...config,
+      asrBaseUrl: 'https://speech.example/other/v1',
+    })
     send.mockClear()
-    await capture.options!.onText(tabId, url, 'Result from the previous service', new AbortController().signal).catch(() => undefined)
+    await capture
+      .options!.onText(tabId, url, 'Result from the previous service', new AbortController().signal)
+      .catch(() => undefined)
     expect(send.mock.calls.some(([, message]) => (message as { text?: string }).text !== undefined)).toBe(false)
     await audio('stop')
   })
 
-  it.each(['master', 'config', 'permissions'] as const)('%s 变更使等待顶层文档核验的启动请求失效', async cause => {
+  it.each(['master', 'config', 'permissions'] as const)('%s 变更使等待顶层文档核验的启动请求失效', async (cause) => {
     const { send } = fixture()
     const entered = deferred<void>()
     const release = deferred<void>()
@@ -372,7 +474,8 @@ describe('Chromium 视频后台消息', () => {
     await entered.promise
     if (cause === 'master') await settingsItem.setValue({ ...DEFAULT_SETTINGS, enabled: false })
     if (cause === 'config') await translationConfigItem.setValue({ ...config, asrModel: 'different-model' })
-    if (cause === 'permissions') removedListeners.forEach(listener => listener({ origins: ['https://speech.example/*'] }))
+    if (cause === 'permissions')
+      removedListeners.forEach((listener) => listener({ origins: ['https://speech.example/*'] }))
     release.resolve()
     expect(await pending).toMatchObject({ ok: false })
     expect(capture.start).not.toHaveBeenCalled()
@@ -384,10 +487,18 @@ describe('字幕翻译权限与转写密钥', () => {
   it('站点授权可独立启用字幕，普通自动翻译仍需要自己的开关', async () => {
     const { fetcher } = fixture()
     const modelCalls = () => fetcher.mock.calls.filter(([input]) => !String(input).startsWith('chrome-extension://'))
-    expect(await trigger({ type: 'wt:page-modes' }, content())).toMatchObject({ ok: true, modes: { video: true, auto: false } })
-    expect(await trigger({ type: 'wt:translate', mode: 'auto', texts: ['An ordinary paragraph.'] }, content())).toMatchObject({ ok: false })
+    expect(await trigger({ type: 'wt:page-modes' }, content())).toMatchObject({
+      ok: true,
+      modes: { video: true, auto: false },
+    })
+    expect(
+      await trigger({ type: 'wt:translate', mode: 'auto', texts: ['An ordinary paragraph.'] }, content()),
+    ).toMatchObject({ ok: false })
     expect(modelCalls()).toHaveLength(0)
-    expect(await captions('An independently authorized synthetic caption.')).toMatchObject({ ok: true, texts: ['译文'] })
+    expect(await captions('An independently authorized synthetic caption.')).toMatchObject({
+      ok: true,
+      texts: ['译文'],
+    })
     expect(modelCalls()).toHaveLength(1)
   })
 
@@ -395,10 +506,17 @@ describe('字幕翻译权限与转写密钥', () => {
     const { origins } = fixture()
     const execute = vi.mocked(fakeBrowser.scripting.executeScript)
     execute.mockResolvedValueOnce([{ frameId: 0, documentId, result: 'synthetic-track-description' }] as never)
-    expect(await trigger({ type: 'wt:video-track' }, content())).toEqual({ ok: true, track: 'synthetic-track-description' })
-    expect(execute).toHaveBeenCalledWith(expect.objectContaining({
-      target: { tabId, documentIds: [documentId] }, world: 'MAIN', args: [url],
-    }))
+    expect(await trigger({ type: 'wt:video-track' }, content())).toEqual({
+      ok: true,
+      track: 'synthetic-track-description',
+    })
+    expect(execute).toHaveBeenCalledWith(
+      expect.objectContaining({
+        target: { tabId, documentIds: [documentId] },
+        world: 'MAIN',
+        args: [url],
+      }),
+    )
     origins.delete('https://www.youtube.com/*')
     execute.mockClear()
     expect(await trigger({ type: 'wt:video-track' }, content())).toEqual({ ok: true, track: null })
@@ -423,11 +541,16 @@ describe('字幕翻译权限与转写密钥', () => {
     origins.delete('https://www.youtube.com/*')
     expect(await captions('Synthetic caption without a grant.')).toMatchObject({ ok: false })
     await putManualPageGrant({ tabId, url, documentId, id: 'fixture-grant' })
-    expect(await captions('A synthetic caption with a temporary page grant.')).toMatchObject({ ok: true, texts: ['译文'] })
+    expect(await captions('A synthetic caption with a temporary page grant.')).toMatchObject({
+      ok: true,
+      texts: ['译文'],
+    })
     expect(await audio('start')).toMatchObject({ ok: false })
     state.documentId = 'same-url-new-document'
     expect(await captions('The old document no longer has a grant.')).toMatchObject({ ok: false })
-    expect(await captions('The new document has no grant yet.', { ...content(), documentId: state.documentId })).toMatchObject({ ok: false })
+    expect(
+      await captions('The new document has no grant yet.', { ...content(), documentId: state.documentId }),
+    ).toMatchObject({ ok: false })
     expect(fetcher).toHaveBeenCalledTimes(1)
   })
 
@@ -454,7 +577,9 @@ describe('字幕翻译权限与转写密钥', () => {
     origins.add('https://model.example/*')
     state.documentUrl = player.url = 'https://www.youtube.com/settings/tokens'
     const sender = content()
-    expect(await captions(sample, { ...sender, url: player.url, tab: { ...sender.tab, url: player.url } })).toMatchObject({ ok: false })
+    expect(
+      await captions(sample, { ...sender, url: player.url, tab: { ...sender.tab, url: player.url } }),
+    ).toMatchObject({ ok: false })
     expect(fetcher).not.toHaveBeenCalled()
   })
 
@@ -486,7 +611,12 @@ describe('字幕翻译权限与转写密钥', () => {
     expect(await audio('start')).toMatchObject({ ok: true, active: true })
     expect(service()).toMatchObject({ endpoint: speech + '/audio/transcriptions', apiKey: 'fixture-primary-key' })
     await audio('stop')
-    expect(await trigger({ type: 'wt:save-config', patch: { asrBaseUrl: speech }, asrApiKey: 'fixture-specific-key' }, extension('/options.html'))).toMatchObject({ ok: true })
+    expect(
+      await trigger(
+        { type: 'wt:save-config', patch: { asrBaseUrl: speech }, asrApiKey: 'fixture-specific-key' },
+        extension('/options.html'),
+      ),
+    ).toMatchObject({ ok: true })
     expect(await audio('start')).toMatchObject({ ok: true, active: true })
     expect(service()?.apiKey).toBe('fixture-specific-key')
     await audio('stop')
@@ -495,7 +625,11 @@ describe('字幕翻译权限与转写密钥', () => {
   it('保存并读回规范化的转写地址、模型和开关，留空时使用翻译端点与 whisper-1', async () => {
     const { service } = fixture()
     const options = extension('/options.html')
-    const patch = { videoSubtitleEnabled: false, asrBaseUrl: ' https://SPEECH.example/gateway/v1/// ', asrModel: 'synthetic-transcriber' }
+    const patch = {
+      videoSubtitleEnabled: false,
+      asrBaseUrl: ' https://SPEECH.example/gateway/v1/// ',
+      asrModel: 'synthetic-transcriber',
+    }
     const stored = { ...patch, asrBaseUrl: 'https://speech.example/gateway/v1' }
     expect(await trigger({ type: 'wt:save-config', patch }, options)).toMatchObject({ ok: true, config: stored })
     expect(await trigger({ type: 'wt:get-config' }, options)).toMatchObject({ ok: true, config: stored })
@@ -513,10 +647,15 @@ describe('字幕翻译权限与转写密钥', () => {
     await writeApiKey('fixture-old-main', textBase)
     await writeAsrApiKey('fixture-old-speech', asrBase)
     const write = vi.spyOn(translationConfigItem, 'setValue').mockRejectedValueOnce(Error('fixture write failed'))
-    const reply = await trigger({
-      type: 'wt:save-config', patch: { baseUrl: textBase, model: 'new-model', asrBaseUrl: asrBase, asrModel: 'new-asr-model' },
-      apiKey: 'fixture-new-main', asrApiKey: 'fixture-new-speech',
-    }, extension('/options.html'))
+    const reply = await trigger(
+      {
+        type: 'wt:save-config',
+        patch: { baseUrl: textBase, model: 'new-model', asrBaseUrl: asrBase, asrModel: 'new-asr-model' },
+        apiKey: 'fixture-new-main',
+        asrApiKey: 'fixture-new-speech',
+      },
+      extension('/options.html'),
+    )
     expect(write).toHaveBeenCalledOnce()
     expect(reply).toMatchObject({ ok: false })
     expect(await translationConfigItem.getValue()).toEqual(config)
@@ -528,9 +667,14 @@ describe('字幕翻译权限与转写密钥', () => {
     fixture()
     await writeAsrApiKey('fixture-bound-speech', asrBase)
     const newBase = 'https://ungranted.example/v1'
-    const reply = await trigger({
-      type: 'wt:save-config', patch: { asrBaseUrl: newBase }, asrApiKey: 'fixture-other-speech',
-    }, extension('/options.html'))
+    const reply = await trigger(
+      {
+        type: 'wt:save-config',
+        patch: { asrBaseUrl: newBase },
+        asrApiKey: 'fixture-other-speech',
+      },
+      extension('/options.html'),
+    )
     expect(reply).toMatchObject({ ok: false })
     expect(await translationConfigItem.getValue()).toMatchObject({ asrBaseUrl: asrBase })
     expect(await readAsrApiKey(asrBase)).toBe('fixture-bound-speech')

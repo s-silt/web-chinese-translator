@@ -555,7 +555,7 @@ describe('停用、换词典、切换语言、排除页面', () => {
       language: 'auto',
       uiLanguage: 'auto',
       theme: 'auto',
-  uiStyle: 'classic',
+      uiStyle: 'classic',
     }
     document.body.innerHTML = `${LIST('bug', 'list')}${SIDEBAR}<main></main>`
     const c = createController({

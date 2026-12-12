@@ -101,9 +101,7 @@ function createInputFrameInstance(): PageTranslationController {
     return true
   }
 
-  async function sendMessage<M extends TranslationMessage>(
-    message: M,
-  ): Promise<TranslationReply<M['type']>> {
+  async function sendMessage<M extends TranslationMessage>(message: M): Promise<TranslationReply<M['type']>> {
     const reply = await sendTranslationMessage(message)
     if (!reply.ok && reply.code === 'disconnected' && disposeIfInvalidated()) {
       return { ok: false, error: '', code: 'cancelled' }
@@ -133,10 +131,7 @@ function createInputFrameInstance(): PageTranslationController {
     return host === '' ? undefined : siteLanguage(languagePrefs, host, 'input')
   }
 
-  function resolveEffectiveReading(
-    cfg: TranslationConfig | undefined = config,
-    m: PageModes = modes,
-  ): TargetLanguage {
+  function resolveEffectiveReading(cfg: TranslationConfig | undefined = config, m: PageModes = modes): TargetLanguage {
     if (prefsReady) {
       const host = currentFrameHost()
       const siteReading = host === '' ? undefined : siteLanguage(languagePrefs, host, 'reading')
@@ -187,7 +182,7 @@ function createInputFrameInstance(): PageTranslationController {
           target,
           ui: uiLanguage,
         })
-        return reply.ok ? reply.tip ?? '' : ''
+        return reply.ok ? (reply.tip ?? '') : ''
       }
     },
     used(code) {
@@ -436,7 +431,9 @@ function createInputFrameInstance(): PageTranslationController {
       if (message.type === 'wt:refresh') {
         void reload().then((ok) => {
           sendResponse(
-            (ok ? { ok: true } : { ok: false, error: t('wtSettingsReadFailed') }) satisfies ContentTranslationReply<'wt:refresh'>,
+            (ok
+              ? { ok: true }
+              : { ok: false, error: t('wtSettingsReadFailed') }) satisfies ContentTranslationReply<'wt:refresh'>,
           )
         })
         return

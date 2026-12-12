@@ -86,7 +86,9 @@ export interface Instance {
 /** 收藏生词时的原句：当前选区所在块里含该词的那一句 */
 function sentenceAround(term: string): string {
   const node = window.getSelection()?.anchorNode
-  const block = (node instanceof Element ? node : node?.parentElement)?.closest('p, li, td, dd, blockquote, h1, h2, h3, h4, div')
+  const block = (node instanceof Element ? node : node?.parentElement)?.closest(
+    'p, li, td, dd, blockquote, h1, h2, h3, h4, div',
+  )
   const text = (block?.textContent ?? '').replace(/\s+/g, ' ').trim()
   const at = text.toLowerCase().indexOf(term.toLowerCase())
   if (at < 0) return ''
@@ -164,7 +166,8 @@ function createInstance(): Instance {
       !pageRestored &&
       !disposed &&
       !isSensitivePage(location.href) &&
-      (config === undefined || (isSiteScopeAllowed(location.href, config) && !isExcludedSite(location.href, config.excludedHosts))),
+      (config === undefined ||
+        (isSiteScopeAllowed(location.href, config) && !isExcludedSite(location.href, config.excludedHosts))),
     modelAllowed: () => autoActive && modelConfigured(),
     readingLanguage: () => modes.readingLanguage ?? config?.targetLanguage ?? 'zh-CN',
     uiLanguage: () => uiLanguage,
@@ -173,17 +176,19 @@ function createInstance(): Instance {
       void sendTranslationMessage({ type: 'wt:cancel-assist', requestId })
     },
   })
-  panel.setOnSaveWord((term, gloss) => learning.saveWord({
-    term,
-    gloss,
-    context: sentenceAround(term),
-    title: document.title,
-    url: location.href,
-  }))
+  panel.setOnSaveWord((term, gloss) =>
+    learning.saveWord({
+      term,
+      gloss,
+      context: sentenceAround(term),
+      title: document.title,
+      url: location.href,
+    }),
+  )
   const resolveEffectiveReading = (cfg: TranslationConfig | undefined, m: PageModes): TargetLanguage =>
     learning.ready()
-      ? learning.siteLanguage('reading') ?? cfg?.targetLanguage ?? 'zh-CN'
-      : m.readingLanguage ?? cfg?.targetLanguage ?? 'zh-CN'
+      ? (learning.siteLanguage('reading') ?? cfg?.targetLanguage ?? 'zh-CN')
+      : (m.readingLanguage ?? cfg?.targetLanguage ?? 'zh-CN')
   const effectiveReadingLanguage = () => resolveEffectiveReading(config, modes)
   let lastReadingTarget: TargetLanguage | undefined
   let appliedReadingLanguage: TargetLanguage | undefined
@@ -205,9 +210,7 @@ function createInstance(): Instance {
     return true
   }
 
-  async function sendMessage<M extends TranslationMessage>(
-    message: M,
-  ): Promise<TranslationReply<M['type']>> {
+  async function sendMessage<M extends TranslationMessage>(message: M): Promise<TranslationReply<M['type']>> {
     const reply = await sendTranslationMessage(message)
     if (!reply.ok && reply.code === 'disconnected' && disposeIfInvalidated()) {
       return { ok: false, error: '', code: 'cancelled' }
@@ -237,7 +240,9 @@ function createInstance(): Instance {
   }
 
   function selectionOn(): boolean {
-    return !document.hidden && modes.enabled && modes.selection && !suspended && config?.autoInteractionEnabled !== false
+    return (
+      !document.hidden && modes.enabled && modes.selection && !suspended && config?.autoInteractionEnabled !== false
+    )
   }
 
   function smartOn(): boolean {
@@ -307,7 +312,8 @@ function createInstance(): Instance {
         currentStatus.capped ||
         (currentStatus.progress?.translated ?? 0) > 0 ||
         (hoverTranslator?.hasTranslated() ?? false),
-      resumable: (!currentStatus.capped || currentStatus.budgetCapped === true) &&
+      resumable:
+        (!currentStatus.capped || currentStatus.budgetCapped === true) &&
         (restored || currentStatus.paused || currentStatus.budgetCapped === true),
       busy: floatingBusy,
       checking: floatingChecking,
@@ -409,9 +415,7 @@ function createInstance(): Instance {
       syncFloating()
     }
     if (action === 'translate-page') {
-      void sendMessage(view.configured
-        ? { type: 'wt:translate-page' }
-        : { type: 'wt:open-options', section: 'model' })
+      void sendMessage(view.configured ? { type: 'wt:translate-page' } : { type: 'wt:open-options', section: 'model' })
         .then((reply) => {
           if (!floatingLive(token, page, identity)) return
           if (!reply.ok) floatingError = reply.error || t('wtFloatingActionFailed')
@@ -500,9 +504,16 @@ function createInstance(): Instance {
   function syncPauseStatus(): void {
     syncVideo()
     chipAction = 'resume'
-    if (!autoOn() || engine === undefined || (config?.autoInteractionEnabled === false && !manualFeedback)) panel.hidePauseStatus()
+    if (!autoOn() || engine === undefined || (config?.autoInteractionEnabled === false && !manualFeedback))
+      panel.hidePauseStatus()
     else if (engine.isCapped()) panel.showPauseStatus(t('wtCapNotice'), engine.isBudgetCapped(), t('wtResume'), 'limit')
-    else if (engine.isAutoPaused()) panel.showPauseStatus(lastError === '' ? t('wtPausedBubbleTitle') : lastError, true, undefined, lastError === '' ? 'paused' : 'error')
+    else if (engine.isAutoPaused())
+      panel.showPauseStatus(
+        lastError === '' ? t('wtPausedBubbleTitle') : lastError,
+        true,
+        undefined,
+        lastError === '' ? 'paused' : 'error',
+      )
     else if (engine.failedCount() > 0) {
       chipAction = 'retry-failed'
       panel.showPauseStatus(t('wtFailedCount', { count: engine.failedCount() }), true, t('wtRetryFailed'), 'error')
@@ -617,12 +628,22 @@ function createInstance(): Instance {
       triggerMode: () => config?.inputTriggerMode ?? DEFAULT_TRANSLATION_CONFIG.inputTriggerMode,
       triggerHotkey: () => config?.inputTriggerHotkey ?? DEFAULT_TRANSLATION_CONFIG.inputTriggerHotkey,
     }
-    const translate: InputTranslationOptions['translate'] = async (texts, requestId, manualInput, inputTargetLanguage) => {
+    const translate: InputTranslationOptions['translate'] = async (
+      texts,
+      requestId,
+      manualInput,
+      inputTargetLanguage,
+    ) => {
       if (!inputTranslationOn()) return { ok: false, error: t('wtInputUnavailable') }
       return sendMessage({
-        type: 'wt:translate', mode: 'input', texts, requestId,
+        type: 'wt:translate',
+        mode: 'input',
+        texts,
+        requestId,
         ...(manualInput ? { manualInput: true } : {}),
-        ...((inputTargetLanguage ?? learning?.siteLanguage('input')) ? { inputTargetLanguage: inputTargetLanguage ?? learning?.siteLanguage('input') } : {}),
+        ...((inputTargetLanguage ?? learning?.siteLanguage('input'))
+          ? { inputTargetLanguage: inputTargetLanguage ?? learning?.siteLanguage('input') }
+          : {}),
       })
     }
     inputTranslation = createInputTranslation({
@@ -685,10 +706,21 @@ function createInstance(): Instance {
 
   function videoAllowed(): boolean {
     const url = location.href
-    return !disposed && !suspended && !pageRestored && modes.enabled &&
-      (autoOn() || modes.video === true) && modelConfigured() && config?.videoSubtitleEnabled === true &&
-      !engine?.isAutoPaused() && !engine?.isCapped() && isSiteScopeAllowed(url, config) &&
-      !isExcludedSite(url, config.excludedHosts) && !isSensitivePage(url) && pageModelPolicy(url) !== 'selection-only'
+    return (
+      !disposed &&
+      !suspended &&
+      !pageRestored &&
+      modes.enabled &&
+      (autoOn() || modes.video === true) &&
+      modelConfigured() &&
+      config?.videoSubtitleEnabled === true &&
+      !engine?.isAutoPaused() &&
+      !engine?.isCapped() &&
+      isSiteScopeAllowed(url, config) &&
+      !isExcludedSite(url, config.excludedHosts) &&
+      !isSensitivePage(url) &&
+      pageModelPolicy(url) !== 'selection-only'
+    )
   }
 
   function stopVideo(): void {
@@ -713,9 +745,15 @@ function createInstance(): Instance {
   }
 
   function videoState(): MediaState {
-    const scene = audioActive ? (lastLiveScene ?? 'meeting') :
-      parseGitHubUrl(location.href) ? 'github' : mediaScene(document) ?? 'article'
-    return { scene, ...(liveCaptions?.status() ?? videoPlayback?.status() ?? { enabled: false, pip: false, transcript: false }) }
+    const scene = audioActive
+      ? (lastLiveScene ?? 'meeting')
+      : parseGitHubUrl(location.href)
+        ? 'github'
+        : (mediaScene(document) ?? 'article')
+    return {
+      scene,
+      ...(liveCaptions?.status() ?? videoPlayback?.status() ?? { enabled: false, pip: false, transcript: false }),
+    }
   }
 
   function stopPageAudio(): void {
@@ -731,7 +769,11 @@ function createInstance(): Instance {
     if (!audioActive) {
       const old = audioPort
       audioPort = undefined
-      try { old?.disconnect() } catch { /* worker already stopped */ }
+      try {
+        old?.disconnect()
+      } catch {
+        /* worker already stopped */
+      }
     } else if (!audioPort) {
       try {
         const port = browser.runtime.connect({ name: 'wt:video-page-session' })
@@ -764,18 +806,28 @@ function createInstance(): Instance {
   }
 
   async function translateVideo(texts: string[], signal: AbortSignal): Promise<readonly string[] | undefined> {
-    if (signal.aborted || !videoAllowed() || !texts.length || texts.length > 20 ||
-        texts.some(text => !text.trim() || text.length > 1500)) return
+    if (
+      signal.aborted ||
+      !videoAllowed() ||
+      !texts.length ||
+      texts.length > 20 ||
+      texts.some((text) => !text.trim() || text.length > 1500)
+    )
+      return
     const chars = texts.reduce((n, text) => n + text.length, 0)
     if (chars > 4000) return
     const settle = ensureEngine().reserveCaptionCharacters(chars)
     if (!settle) return
-    const requestId = createId(), document = pageId, href = pageIdentity(location.href)
+    const requestId = createId(),
+      document = pageId,
+      href = pageIdentity(location.href)
     let cancelled!: () => void
-    const cancelReceipt = new Promise<undefined>(resolve => { cancelled = () => resolve(undefined) })
+    const cancelReceipt = new Promise<undefined>((resolve) => {
+      cancelled = () => resolve(undefined)
+    })
     const abort = () => {
       settle(0)
-      void sendTranslationMessage({ type: 'wt:cancel-assist', requestId }).then(reply => {
+      void sendTranslationMessage({ type: 'wt:cancel-assist', requestId }).then((reply) => {
         if (reply.ok) cancelled()
       })
     }
@@ -813,7 +865,7 @@ function createInstance(): Instance {
       // The route watcher disconnects its observers on hide and remembers the last identified room.
       return
     }
-    unwatchLiveRoute ??= watchLiveRoute(roomChanged => {
+    unwatchLiveRoute ??= watchLiveRoute((roomChanged) => {
       if (roomChanged) {
         stopPageAudio()
         stopVideo()
@@ -824,17 +876,24 @@ function createInstance(): Instance {
     const scene = mediaScene(document)
     const targetLanguage = effectiveReadingLanguage
     lastReadingTarget = targetLanguage()
-    const saveMediaVocab = learning === undefined
-      ? undefined
-      : (item: { term: string; gloss: string; context: string }) => learning.saveWord({
-          ...item,
-          title: document.title,
-          url: location.href,
-        })
+    const saveMediaVocab =
+      learning === undefined
+        ? undefined
+        : (item: { term: string; gloss: string; context: string }) =>
+            learning.saveWord({
+              ...item,
+              title: document.title,
+              url: location.href,
+            })
     const hudLabels = {
-      pip: t('wtMediaPip'), minutes: t('wtMediaMinutes'), copy: t('wtMediaCopy'),
-      smaller: t('wtMediaSmaller'), larger: t('wtMediaLarger'),
-      loop: t('wtMediaLoop'), saveWord: t('wtLearnSaveWord'), savedWord: t('wtLearnSaved'),
+      pip: t('wtMediaPip'),
+      minutes: t('wtMediaMinutes'),
+      copy: t('wtMediaCopy'),
+      smaller: t('wtMediaSmaller'),
+      larger: t('wtMediaLarger'),
+      loop: t('wtMediaLoop'),
+      saveWord: t('wtLearnSaveWord'),
+      savedWord: t('wtLearnSaved'),
     }
     if (audioActive || scene === 'meeting' || scene === 'live') {
       const nextScene = scene === 'live' ? 'live' : 'meeting'
@@ -845,8 +904,15 @@ function createInstance(): Instance {
       lastLiveScene = nextScene
       videoPlayback?.dispose()
       videoPlayback = undefined
-      const labels = { ...hudLabels, start: t('wtLiveStart'), stop: t('wtLiveStop'), collapse: t('wtLiveCollapse'),
-        expand: t('wtLiveExpand'), bilingual: t('wtLiveBilingual'), translatedOnly: t('wtLiveTranslation') }
+      const labels = {
+        ...hudLabels,
+        start: t('wtLiveStart'),
+        stop: t('wtLiveStop'),
+        collapse: t('wtLiveCollapse'),
+        expand: t('wtLiveExpand'),
+        bilingual: t('wtLiveBilingual'),
+        translatedOnly: t('wtLiveTranslation'),
+      }
       if (liveCaptions) {
         liveCaptions.setNative(!audioActive)
         if (refresh) liveCaptions.refresh(labels, invalidateTranslation)
@@ -873,7 +939,12 @@ function createInstance(): Instance {
         async translateDraft(texts, signal) {
           if (!videoAllowed() || texts.length !== 1 || signal.aborted) return
           nativeDraft ??= createNativeDraftTranslator(detectTargetLanguage)
-          const local = await nativeDraft.translate(texts[0]!, config?.sourceLanguage ?? 'auto', targetLanguage(), signal)
+          const local = await nativeDraft.translate(
+            texts[0]!,
+            config?.sourceLanguage ?? 'auto',
+            targetLanguage(),
+            signal,
+          )
           return local && !signal.aborted && videoAllowed() ? [local] : undefined
         },
       })
@@ -888,8 +959,13 @@ function createInstance(): Instance {
       videoPlayback = undefined
       return
     }
-    const labels = { ...hudLabels, start: t('wtVideoStart'), stop: t('wtVideoStop'),
-      bilingual: t('wtLiveBilingual'), translatedOnly: t('wtLiveTranslation') }
+    const labels = {
+      ...hudLabels,
+      start: t('wtVideoStart'),
+      stop: t('wtVideoStop'),
+      bilingual: t('wtLiveBilingual'),
+      translatedOnly: t('wtLiveTranslation'),
+    }
     if (videoPlayback) {
       if (refresh) videoPlayback.refresh(labels, invalidateTranslation)
       return
@@ -903,7 +979,7 @@ function createInstance(): Instance {
       readTrack: async () => {
         if (!videoAllowed()) return
         const reply = await sendMessage({ type: 'wt:video-track' })
-        return reply.ok ? reply.track ?? undefined : undefined
+        return reply.ok ? (reply.track ?? undefined) : undefined
       },
       translate: translateVideo,
     })
@@ -935,12 +1011,14 @@ function createInstance(): Instance {
     if (hoverOn() && !hoverTranslator) {
       hoverTranslator = createHoverTranslator({
         isEnabled: hoverOn,
-        isPageTranslated: node => engine?.isModelTranslated(node) === true,
+        isPageTranslated: (node) => engine?.isModelTranslated(node) === true,
         displayMode: () => config?.displayMode ?? 'replace',
         bilingualStyle: () => config?.bilingualStyle ?? 'subtle',
         translateText: async (text, signal) => {
           const requestId = createId()
-          const abort = () => { void sendTranslationMessage({ type: 'wt:cancel-assist', requestId }) }
+          const abort = () => {
+            void sendTranslationMessage({ type: 'wt:cancel-assist', requestId })
+          }
           signal.addEventListener('abort', abort, { once: true })
           const reqNavEpoch = navEpoch
           const identity = pageIdentity(location.href)
@@ -1280,7 +1358,8 @@ function createInstance(): Instance {
         pageRestored = false
       }
       const nextReadingLanguage = resolveEffectiveReading(nextConfig, nextModes)
-      const readingLanguageChanged = appliedReadingLanguage !== undefined && nextReadingLanguage !== appliedReadingLanguage
+      const readingLanguageChanged =
+        appliedReadingLanguage !== undefined && nextReadingLanguage !== appliedReadingLanguage
       appliedReadingLanguage = nextReadingLanguage
       lastReadingTarget = nextReadingLanguage
       const connectionChanged = translationOutputChanged(previousConfig, nextConfig) || readingLanguageChanged
@@ -1306,20 +1385,24 @@ function createInstance(): Instance {
         nextConfig.selectionToolbarEnabled !== hadToolbar ||
         nextConfig.autoInteractionEnabled !== previousConfig?.autoInteractionEnabled
       if (nextConfig.autoInteractionEnabled !== previousConfig?.autoInteractionEnabled) manualFeedback = false
-      const manualNotice = nextSettings.enabled && nextModes.enabled
-        ? assist.manualCancellationNotice(connectionChanged)
-        : undefined
+      const manualNotice =
+        nextSettings.enabled && nextModes.enabled ? assist.manualCancellationNotice(connectionChanged) : undefined
       config = nextConfig
       modes = nextModes
       syncVideo(true, connectionChanged)
-      if (!connectionChanged && previousConfig.displayMode !== nextConfig.displayMode) engine?.setDisplayMode(nextConfig.displayMode)
+      if (!connectionChanged && previousConfig.displayMode !== nextConfig.displayMode)
+        engine?.setDisplayMode(nextConfig.displayMode)
       if (previousConfig.bilingualStyle !== nextConfig.bilingualStyle) {
         engine?.setBilingualStyle(nextConfig.bilingualStyle)
         hoverTranslator?.setBilingualStyle(nextConfig.bilingualStyle)
       }
       panel.setPreferences(surfacePreferences)
       // 词条表内容变化（词典开关/自定义词典编辑）后强制重扫：恢复旧替换再用新表写。
-      if (nextModes.fixed && hadFixedEntries !== undefined && !sameFixedEntries(nextModes.fixedEntries, hadFixedEntries)) {
+      if (
+        nextModes.fixed &&
+        hadFixedEntries !== undefined &&
+        !sameFixedEntries(nextModes.fixedEntries, hadFixedEntries)
+      ) {
         fixedActive = false
       }
       if (connectionChanged || interactiveChanged) {
@@ -1425,11 +1508,14 @@ function createInstance(): Instance {
             sendResponse({ ok: true, ...videoState() })
             return
           }
-          void player.action(message.action).then(result => {
-            if (!result.ok || disposed || msgNavEpoch !== navEpoch || !matchesMediaPage(message.url))
-              sendResponse({ ok: false, error: '当前页面无法完成操作' })
-            else sendResponse({ ...videoState(), ...result })
-          }).catch(() => sendResponse({ ok: false, error: '当前页面无法完成操作' }))
+          void player
+            .action(message.action)
+            .then((result) => {
+              if (!result.ok || disposed || msgNavEpoch !== navEpoch || !matchesMediaPage(message.url))
+                sendResponse({ ok: false, error: '当前页面无法完成操作' })
+              else sendResponse({ ...videoState(), ...result })
+            })
+            .catch(() => sendResponse({ ok: false, error: '当前页面无法完成操作' }))
           return
         }
         case 'wt:show-selection':
@@ -1437,18 +1523,29 @@ function createInstance(): Instance {
           sendResponse({ ok: true } satisfies ContentTranslationReply<'wt:show-selection'>)
           return
         case 'wt:page-action':
-          sendResponse((sameNav ? onPageAction(message.action, message.url) : { ok: false, error: '页面已变化' }) satisfies ContentTranslationReply<'wt:page-action'>)
+          sendResponse(
+            (sameNav
+              ? onPageAction(message.action, message.url)
+              : { ok: false, error: '页面已变化' }) satisfies ContentTranslationReply<'wt:page-action'>,
+          )
           return
         case 'wt:refresh':
           void reload().then((ok) => {
-            sendResponse((ok ? { ok: true } : { ok: false, error: t('wtSettingsReadFailed') }) satisfies ContentTranslationReply<'wt:refresh'>)
+            sendResponse(
+              (ok
+                ? { ok: true }
+                : { ok: false, error: t('wtSettingsReadFailed') }) satisfies ContentTranslationReply<'wt:refresh'>,
+            )
           })
           return
         case 'wt:status':
           sendResponse({ ok: true, status: status() } satisfies ContentTranslationReply<'wt:status'>)
           return
         case 'wt:read-selection':
-          sendResponse({ ok: true, text: sameNav ? readSelectionText() : '' } satisfies ContentTranslationReply<'wt:read-selection'>)
+          sendResponse({
+            ok: true,
+            text: sameNav ? readSelectionText() : '',
+          } satisfies ContentTranslationReply<'wt:read-selection'>)
           return
       }
     })
@@ -1485,7 +1582,8 @@ function createInstance(): Instance {
     const token = ++copyResultEpoch
     const copyNavEpoch = navEpoch
     void copySelectionText(text).then((copied) => {
-      if (!disposed && token === copyResultEpoch && copyNavEpoch === navEpoch) panel.setCopyResultFeedback(copied, copyToken)
+      if (!disposed && token === copyResultEpoch && copyNavEpoch === navEpoch)
+        panel.setCopyResultFeedback(copied, copyToken)
     })
   })
 
@@ -1523,14 +1621,24 @@ function createInstance(): Instance {
   })
 
   function hoverOn(): boolean {
-    if (document.hidden || disposed || suspended || !modes.enabled || !modes.hover || !config?.hoverTranslateEnabled || !modelConfigured()) return false
+    if (
+      document.hidden ||
+      disposed ||
+      suspended ||
+      !modes.enabled ||
+      !modes.hover ||
+      !config?.hoverTranslateEnabled ||
+      !modelConfigured()
+    )
+      return false
     const url = location.href
     return isSiteScopeAllowed(url, config) && !isExcludedSite(url, config.excludedHosts) && !isSensitivePage(url)
   }
 
   const unwatchConfig = watchTranslationConfig((next, previous) => {
     // 纯外观变化保留悬停译文和在途请求；伴随的权限或连接变化仍立即撤销交互。
-    const styleOnly = previous.bilingualStyle !== next.bilingualStyle &&
+    const styleOnly =
+      previous.bilingualStyle !== next.bilingualStyle &&
       JSON.stringify({ ...previous, bilingualStyle: next.bilingualStyle }) === JSON.stringify(next)
     const url = location.href
     if (!styleOnly) disposeInteractionFeatures()
@@ -1600,7 +1708,7 @@ function createInstance(): Instance {
     syncFloating()
   }
   const visibilityEvents = new AbortController()
-  for (const name of ['visibilitychange','enterpictureinpicture','leavepictureinpicture','wt:media-visibility'])
+  for (const name of ['visibilitychange', 'enterpictureinpicture', 'leavepictureinpicture', 'wt:media-visibility'])
     document.addEventListener(name, onVisibilityChange, { signal: visibilityEvents.signal, capture: true })
   syncInvalidationTimer()
 

@@ -5,7 +5,11 @@ import { DEFAULT_SETTINGS, settingsItem, updateSettings } from '../../src/shared
 import { LOCALE_SCRIPT_ID } from '../../src/shared/locale-script'
 import { removeApi } from './shared/fake-api'
 import { fakeContentScripts, type FakeContentScripts } from './shared/fake-scripting'
-import { installTranslationBackground, learningCompletion, saveInitialLanguageDefaults } from '../../src/translation/background'
+import {
+  installTranslationBackground,
+  learningCompletion,
+  saveInitialLanguageDefaults,
+} from '../../src/translation/background'
 import { installLearningBackground } from '../../src/translation/learning-background'
 
 // 本套件验证上游 GitHub 后台；模型后台有独立单测及联合浏览器验收。

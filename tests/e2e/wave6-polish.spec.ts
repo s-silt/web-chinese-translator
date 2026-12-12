@@ -1,4 +1,11 @@
-import { expect, FIXTURE_URL, offlineTest as test, repoTab, waitForSiteContentReady, waitForSiteScriptRegistration } from './fixtures'
+import {
+  expect,
+  FIXTURE_URL,
+  offlineTest as test,
+  repoTab,
+  waitForSiteContentReady,
+  waitForSiteScriptRegistration,
+} from './fixtures'
 import type { Page } from '@playwright/test'
 import type { UiStyle } from '../../src/shared/settings'
 
@@ -174,7 +181,10 @@ test.describe('Wave 6 Polish, Multi-Locale Overflow, Motion & Containment E2E', 
       for (const uiStyle of STYLES) {
         await popup.evaluate(
           ({ lang, style }) => {
-            localStorage.setItem('gcn:ui-preferences', JSON.stringify({ uiLanguage: lang, theme: 'auto', uiStyle: style }))
+            localStorage.setItem(
+              'gcn:ui-preferences',
+              JSON.stringify({ uiLanguage: lang, theme: 'auto', uiStyle: style }),
+            )
             localStorage.setItem('gcn:popup-more-open', 'false')
           },
           { lang: uiLanguage, style: uiStyle },
@@ -198,8 +208,7 @@ test.describe('Wave 6 Polish, Multi-Locale Overflow, Motion & Containment E2E', 
         configured ? { baseUrl: 'https://api.openai.com/v1', model: 'gpt-4o-mini' } : {},
       )
       await popup.waitForFunction(
-        (isCfg) =>
-          document.querySelector(isCfg ? '[data-test="wt-auto"]' : '.popup-model-guide') !== null,
+        (isCfg) => document.querySelector(isCfg ? '[data-test="wt-auto"]' : '.popup-model-guide') !== null,
         configured,
       )
       for (const uiLanguage of LOCALES) {
@@ -276,12 +285,15 @@ test.describe('Wave 6 Polish, Multi-Locale Overflow, Motion & Containment E2E', 
     const sw = popup.locator('.popup-enable [role="switch"]')
     const beforeX = await popup.locator('.popup-enable .ui-switch-knob').evaluate((el) => el.getBoundingClientRect().x)
     await sw.click()
-    const afterToggle = await popup.evaluate(() => new Promise<{ anims: number; x: number }>((resolve) => {
-      requestAnimationFrame(() => {
-        const knob = document.querySelector('.popup-enable .ui-switch-knob')!
-        resolve({ anims: document.getAnimations().length, x: knob.getBoundingClientRect().x })
-      })
-    }))
+    const afterToggle = await popup.evaluate(
+      () =>
+        new Promise<{ anims: number; x: number }>((resolve) => {
+          requestAnimationFrame(() => {
+            const knob = document.querySelector('.popup-enable .ui-switch-knob')!
+            resolve({ anims: document.getAnimations().length, x: knob.getBoundingClientRect().x })
+          })
+        }),
+    )
     expect(afterToggle.anims).toBe(0)
     expect(Math.abs(afterToggle.x - beforeX)).toBeGreaterThanOrEqual(18)
 
@@ -328,14 +340,18 @@ test.describe('Wave 6 Polish, Multi-Locale Overflow, Motion & Containment E2E', 
     await styleTrigger.press('Escape')
     await expect(listbox).toBeHidden()
     await options.waitForTimeout(10)
-    const openEsc = await options.evaluate(() => (window as unknown as { __escState: { capturePrevented: boolean; bubbleHits: number } }).__escState)
+    const openEsc = await options.evaluate(
+      () => (window as unknown as { __escState: { capturePrevented: boolean; bubbleHits: number } }).__escState,
+    )
     expect(openEsc.capturePrevented).toBe(true)
     expect(openEsc.bubbleHits).toBe(0)
 
     // Case B: closed UiSelect -> Escape propagates freely without defaultPrevented
     await styleTrigger.press('Escape')
     await options.waitForTimeout(10)
-    const closedEsc = await options.evaluate(() => (window as unknown as { __escState: { capturePrevented: boolean; bubbleHits: number } }).__escState)
+    const closedEsc = await options.evaluate(
+      () => (window as unknown as { __escState: { capturePrevented: boolean; bubbleHits: number } }).__escState,
+    )
     expect(closedEsc.capturePrevented).toBe(false)
     expect(closedEsc.bubbleHits).toBe(1)
 

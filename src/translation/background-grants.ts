@@ -58,11 +58,13 @@ export function parseInjectionSnapshots(results: unknown): RawInjectionSnapshot[
     if (typeof item !== 'object' || item === null) continue
     const entry = item as { frameId?: unknown; documentId?: unknown; result?: unknown }
     const firefoxDocId =
-      isFirefoxBuild() && typeof entry.frameId === 'number' && entry.documentId === undefined && isManualSelectionSnapshot(entry.result)
+      isFirefoxBuild() &&
+      typeof entry.frameId === 'number' &&
+      entry.documentId === undefined &&
+      isManualSelectionSnapshot(entry.result)
         ? `ff:${entry.frameId}`
         : undefined
-    const docId =
-      typeof entry.documentId === 'string' && entry.documentId !== '' ? entry.documentId : firefoxDocId
+    const docId = typeof entry.documentId === 'string' && entry.documentId !== '' ? entry.documentId : firefoxDocId
     if (typeof entry.frameId === 'number' && docId !== undefined && isManualSelectionSnapshot(entry.result)) {
       parsed.push({
         frameId: entry.frameId,
@@ -87,9 +89,7 @@ export async function verifySelectionDocuments(tabId: number, grant: ManualGrant
       ? [grant.top.documentId]
       : [grant.top.documentId, grant.source.documentId]
   const frameIds =
-    grant.top.frameId === grant.source.frameId
-      ? [grant.top.frameId]
-      : [grant.top.frameId, grant.source.frameId]
+    grant.top.frameId === grant.source.frameId ? [grant.top.frameId] : [grant.top.frameId, grant.source.frameId]
   try {
     const results = await scripting.executeScript({
       target: ffFallback ? { tabId, frameIds } : { tabId, documentIds },

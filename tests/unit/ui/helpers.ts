@@ -27,7 +27,7 @@ export const STATUS: ContentStatus = {
   active: true,
   excluded: false,
   pages: ['common', 'repository', 'code'],
-  translatedCount: 120
+  translatedCount: 120,
 }
 
 export interface Scoped<T> {
@@ -85,7 +85,7 @@ export function mockContent(responder: ContentResponder): ReturnType<typeof vi.f
 
 /** 正常的内容脚本：返回状态 */
 export function contentWith(status: ContentStatus = STATUS): ContentResponder {
-  return message => (message.type === 'gcn:get-status' ? status : undefined)
+  return (message) => (message.type === 'gcn:get-status' ? status : undefined)
 }
 
 /** 内容脚本未注入 */
@@ -95,5 +95,5 @@ export function contentMissing(): never {
 
 /** 内容脚本收到的消息类型，按发送顺序 */
 export function messagesOf(send: ReturnType<typeof vi.fn>): string[] {
-  return send.mock.calls.map(call => (call[1] as ContentMessage).type)
+  return send.mock.calls.map((call) => (call[1] as ContentMessage).type)
 }

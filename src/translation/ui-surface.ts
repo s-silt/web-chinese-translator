@@ -43,7 +43,14 @@ export function createSurfaceExit(element: HTMLElement, host: HTMLElement) {
     isClosing: () => pending !== undefined,
     hide(finalize: () => void): void {
       if (pending !== undefined) return
-      if (!element.isConnected || document.hidden || host.style.display === 'none' || element.style.display === 'none' || element.hidden || typeof element.getAnimations !== 'function') {
+      if (
+        !element.isConnected ||
+        document.hidden ||
+        host.style.display === 'none' ||
+        element.style.display === 'none' ||
+        element.hidden ||
+        typeof element.getAnimations !== 'function'
+      ) {
         finalize()
         return
       }
@@ -51,9 +58,9 @@ export function createSurfaceExit(element: HTMLElement, host: HTMLElement) {
       element.setAttribute('data-wt-closing', '')
       element.setAttribute('aria-hidden', 'true')
       element.inert = true
-      const animations = element.getAnimations().filter(animation =>
-        'animationName' in animation && animation.animationName === 'wt-surface-exit',
-      )
+      const animations = element
+        .getAnimations()
+        .filter((animation) => 'animationName' in animation && animation.animationName === 'wt-surface-exit')
       const current: { timer?: ReturnType<typeof setTimeout>; finalize: () => void } = { finalize }
       pending = current
       if (animations.length === 0) {
@@ -65,7 +72,7 @@ export function createSurfaceExit(element: HTMLElement, host: HTMLElement) {
       pendingExits.set(host, exits)
       const duration = Number.parseFloat(getComputedStyle(element).getPropertyValue('--gcn-duration-exit'))
       current.timer = setTimeout(finish, Math.max(0, Math.min(Number.isFinite(duration) ? duration : 100, 1000)) + 50)
-      void Promise.allSettled(animations.map(animation => animation.finished)).then(() => {
+      void Promise.allSettled(animations.map((animation) => animation.finished)).then(() => {
         if (pending === current) finish()
       })
     },
@@ -85,10 +92,7 @@ export function syncSurfaceVisibility(host: HTMLElement): void {
   if (document.hidden) for (const finish of pendingExits.get(host) ?? []) finish()
 }
 
-export function applySurfacePreferences(
-  host: HTMLElement,
-  preferences: Partial<SurfacePreferences>,
-): void {
+export function applySurfacePreferences(host: HTMLElement, preferences: Partial<SurfacePreferences>): void {
   if (preferences.uiStyle !== undefined) {
     if (preferences.uiStyle === 'classic') host.removeAttribute('data-style')
     else host.dataset.style = preferences.uiStyle
@@ -146,7 +150,12 @@ export function createShadowHost(
   return { host, shadow, style }
 }
 
-export const SURFACE_CSS = tokens + '\n' + progress + '\n' + `:host {
+export const SURFACE_CSS =
+  tokens +
+  '\n' +
+  progress +
+  '\n' +
+  `:host {
   --wt-surface: var(--gcn-surface);
   --wt-ink: var(--gcn-fg);
   --wt-muted: var(--gcn-fg-muted);

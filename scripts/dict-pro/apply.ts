@@ -5,7 +5,11 @@
  * 只收各语言都有译文的词条（键集合与 zh-CN 严格一致），并复核与运行时 loader 相同的上限；之后再跑 fold.ts 去重。
  */
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
-import { BUILTIN_DICTIONARY_META, DICTIONARY_LANGUAGES, MAX_FIXED_ENTRIES } from '../../src/translation/dictionaries/index'
+import {
+  BUILTIN_DICTIONARY_META,
+  DICTIONARY_LANGUAGES,
+  MAX_FIXED_ENTRIES,
+} from '../../src/translation/dictionaries/index'
 import { ACCEPTED_WORDS, MAINLAND_TERMS } from '../data/mainland-terms'
 import { simplifiedChars } from '../data/simplified-only'
 import type { Packet } from './prepare'
@@ -17,7 +21,8 @@ interface Result {
 }
 
 const [packetPath, ...resultPaths] = process.argv.slice(2)
-if (packetPath === undefined || resultPaths.length === 0) throw new Error('usage: apply.ts <packet.json> <result.json...>')
+if (packetPath === undefined || resultPaths.length === 0)
+  throw new Error('usage: apply.ts <packet.json> <result.json...>')
 const packet = JSON.parse(readFileSync(packetPath, 'utf8')) as Packet
 const translations: Record<string, Record<string, Table>> = {}
 for (const path of resultPaths) {
@@ -36,7 +41,10 @@ const PLACEHOLDER = /^(?:missing|null|none)$/i
 const HAN_LATIN = /(?<=\p{Script=Han})(?=[A-Za-z0-9])|(?<=[A-Za-z0-9])(?=\p{Script=Han})/gu
 
 const usable = (key: string, value: string | undefined): value is string =>
-  typeof value === 'string' && value.trim() !== '' && value.length <= 400 && (!PLACEHOLDER.test(value) || PLACEHOLDER.test(key))
+  typeof value === 'string' &&
+  value.trim() !== '' &&
+  value.length <= 400 &&
+  (!PLACEHOLDER.test(value) || PLACEHOLDER.test(key))
 type LanguageCode = (typeof DICTIONARY_LANGUAGES)[number]
 type FixEntry = readonly [string, string] | Readonly<Partial<Record<LanguageCode, string>>>
 const LANG_SET: ReadonlySet<string> = new Set(DICTIONARY_LANGUAGES)
@@ -70,7 +78,9 @@ const fixed = (lang: LanguageCode, id: string, key: string): string | undefined 
 const VIETNAMESE_LETTER = /[ăâđêôơưĂÂĐÊÔƠƯạảấầẩẫậắằẳẵặẹẻẽếềểễệỉịọỏốồổỗộớờởỡợụủứừửữựỳỵỷỹ]/u
 const OTHER_LATIN = ['fr', 'es', 'pt', 'it', 'de'] as const
 const wrongLanguage = (lang: string, id: string, key: string, value: string): boolean =>
-  lang === 'vi' && value !== key && !VIETNAMESE_LETTER.test(value.normalize('NFC')) &&
+  lang === 'vi' &&
+  value !== key &&
+  !VIETNAMESE_LETTER.test(value.normalize('NFC')) &&
   OTHER_LATIN.some((other) => translations[other]?.[id]?.[key] === value)
 let noop = 0
 const mainland: string[] = []
@@ -90,20 +100,26 @@ for (const id of ids) {
   for (const key of Object.keys(overrides.fixes[id] ?? {})) {
     if (!listedKeys.has(key)) throw new Error(`overrides.json 修正了不在 ${id} 输入包里的词条：${key}`)
   }
-  const keys = listed.map((item) => item.key).filter((key) => {
-    if (UNSAFE.has(key) || key.trim() === '' || key.length > 200 || dropped.has(key)) return false
-    // 已有词条（原有 4 种语言都有译文）不因新语言失败而删除
-    if (known('zh-CN', key) !== undefined) return true
-    const complete = DICTIONARY_LANGUAGES.every((lang) => fixed(lang, id, key) !== undefined ||
-      (usable(key, translations[lang]?.[id]?.[key]) && !wrongLanguage(lang, id, key, translations[lang]![id]![key]!)))
-    if (!complete) incomplete++
-    // 中文译文与原文相同（品牌名、标识符）：替换不起作用，不收
-    if (complete && (fixed('zh-CN', id, key) ?? translations['zh-CN']![id]![key]) === key) {
-      noop++
-      return false
-    }
-    return complete
-  })
+  const keys = listed
+    .map((item) => item.key)
+    .filter((key) => {
+      if (UNSAFE.has(key) || key.trim() === '' || key.length > 200 || dropped.has(key)) return false
+      // 已有词条（原有 4 种语言都有译文）不因新语言失败而删除
+      if (known('zh-CN', key) !== undefined) return true
+      const complete = DICTIONARY_LANGUAGES.every(
+        (lang) =>
+          fixed(lang, id, key) !== undefined ||
+          (usable(key, translations[lang]?.[id]?.[key]) &&
+            !wrongLanguage(lang, id, key, translations[lang]![id]![key]!)),
+      )
+      if (!complete) incomplete++
+      // 中文译文与原文相同（品牌名、标识符）：替换不起作用，不收
+      if (complete && (fixed('zh-CN', id, key) ?? translations['zh-CN']![id]![key]) === key) {
+        noop++
+        return false
+      }
+      return complete
+    })
   if (keys.length === 0 || keys.length > MAX_FIXED_ENTRIES) throw new Error(`${id}: ${keys.length} entries`)
   sizes[id] = keys.length
   for (const lang of DICTIONARY_LANGUAGES) {
@@ -124,7 +140,8 @@ for (const id of ids) {
         fallback++
         continue
       }
-      const replaced = lang === 'zh-TW' ? overrides.zhTWReplace.reduce((text, [from, to]) => text.replaceAll(from, to), value) : value
+      const replaced =
+        lang === 'zh-TW' ? overrides.zhTWReplace.reduce((text, [from, to]) => text.replaceAll(from, to), value) : value
       const next = lang === 'zh-CN' || lang === 'zh-TW' ? replaced.replace(HAN_LATIN, ' ') : replaced
       if (next !== value) spaced++
       if (lang === 'zh-TW') {
@@ -138,5 +155,9 @@ for (const id of ids) {
     counts[lang] = (counts[lang] ?? 0) + keys.length
   }
 }
-const small = Object.entries(sizes).filter(([id, size]) => size < 80 && BUILTIN_DICTIONARY_META.find((meta) => meta.id === id)?.optionalHost === true)
-process.stdout.write(`written ${ids.length} tables × ${DICTIONARY_LANGUAGES.length} languages; skipped incomplete ${incomplete}; no-op ${noop}; fallback ${fallback}; spaced ${spaced}\n${JSON.stringify(counts)}\nnew sites under 80: ${JSON.stringify(Object.fromEntries(small))}\nzh-TW mainland terms: ${mainland.length} ${mainland.slice(0, 20).join(' | ')}\n`)
+const small = Object.entries(sizes).filter(
+  ([id, size]) => size < 80 && BUILTIN_DICTIONARY_META.find((meta) => meta.id === id)?.optionalHost === true,
+)
+process.stdout.write(
+  `written ${ids.length} tables × ${DICTIONARY_LANGUAGES.length} languages; skipped incomplete ${incomplete}; no-op ${noop}; fallback ${fallback}; spaced ${spaced}\n${JSON.stringify(counts)}\nnew sites under 80: ${JSON.stringify(Object.fromEntries(small))}\nzh-TW mainland terms: ${mainland.length} ${mainland.slice(0, 20).join(' | ')}\n`,
+)

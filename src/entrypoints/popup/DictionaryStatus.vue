@@ -5,21 +5,26 @@
       <div class="popup-engine-row">
         <span class="popup-engine-name">{{ githubPage ? t('wtGithubDictionary') : t('wtDictionary') }}</span>
         <span class="popup-row-end">
-          <UiBadge
-            v-if="githubPage"
-            :tone="githubTone"
-            dot
-            :live="false"
-            data-github-status
-            v-bind="githubStateTest"
-          >
+          <UiBadge v-if="githubPage" :tone="githubTone" dot :live="false" data-github-status v-bind="githubStateTest">
             {{ t(PAGE_STATE_MESSAGE[githubState]) }}
           </UiBadge>
           <UiBadge v-else :tone="dictEnabled ? 'success' : 'neutral'" dot>
             {{ dictEnabled ? t('wtDictOn') : t('wtDictOff') }}
           </UiBadge>
-          <UiButton v-if="githubPage && githubState === 'not-ready'" size="sm" data-github-action="reload" @click="emit('reload')">{{ t('reload') }}</UiButton>
-          <UiButton v-else-if="githubPage && githubState === 'unauthorized'" variant="primary" size="sm" data-github-action="authorize" @click="emit('authorize')">
+          <UiButton
+            v-if="githubPage && githubState === 'not-ready'"
+            size="sm"
+            data-github-action="reload"
+            @click="emit('reload')"
+            >{{ t('reload') }}</UiButton
+          >
+          <UiButton
+            v-else-if="githubPage && githubState === 'unauthorized'"
+            variant="primary"
+            size="sm"
+            data-github-action="authorize"
+            @click="emit('authorize')"
+          >
             {{ t('authorize') }}
           </UiButton>
           <slot />
@@ -42,9 +47,7 @@ const props = defineProps<{ githubState: PageState; githubPage: boolean; dictEna
 const emit = defineEmits<{ authorize: []; reload: [] }>()
 const { t } = useI18n()
 // Preserve the original selector for states where the user can grant access or reload.
-const githubNeedsAction = computed(
-  () => props.githubState === 'unauthorized' || props.githubState === 'not-ready',
-)
+const githubNeedsAction = computed(() => props.githubState === 'unauthorized' || props.githubState === 'not-ready')
 
 const githubStateTest = computed(() => (githubNeedsAction.value ? { 'data-test': 'state' } : {}))
 
@@ -117,5 +120,4 @@ const githubTone = computed<UiBadgeTone>(() => {
   max-width: 100%;
   gap: 8px;
 }
-
 </style>

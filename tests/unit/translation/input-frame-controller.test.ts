@@ -38,7 +38,11 @@ function collectReachableRuntimeModules(entryPath: string): Set<string> {
     visited.add(rel)
     const source = ts.createSourceFile(filePath, readFileSync(filePath, 'utf8'), ts.ScriptTarget.Latest, true)
     for (const stmt of source.statements) {
-      if (ts.isImportDeclaration(stmt) && !stmt.importClause?.isTypeOnly && ts.isStringLiteralLike(stmt.moduleSpecifier)) {
+      if (
+        ts.isImportDeclaration(stmt) &&
+        !stmt.importClause?.isTypeOnly &&
+        ts.isStringLiteralLike(stmt.moduleSpecifier)
+      ) {
         const clause = stmt.importClause
         const onlyTypes =
           clause !== undefined &&
@@ -50,7 +54,12 @@ function collectReachableRuntimeModules(entryPath: string): Set<string> {
         if (onlyTypes) continue
         const target = resolveLocal(filePath, stmt.moduleSpecifier.text)
         if (target !== undefined) visit(target)
-      } else if (ts.isExportDeclaration(stmt) && !stmt.isTypeOnly && stmt.moduleSpecifier && ts.isStringLiteralLike(stmt.moduleSpecifier)) {
+      } else if (
+        ts.isExportDeclaration(stmt) &&
+        !stmt.isTypeOnly &&
+        stmt.moduleSpecifier &&
+        ts.isStringLiteralLike(stmt.moduleSpecifier)
+      ) {
         const target = resolveLocal(filePath, stmt.moduleSpecifier.text)
         if (target !== undefined) visit(target)
       }

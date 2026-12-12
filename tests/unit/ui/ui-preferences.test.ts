@@ -78,11 +78,19 @@ describe('applyUiPreferences', () => {
     expect(label.value).toBe('启用')
     expect(root.dataset.theme).toBe('light')
     expect(root.lang).toBe('zh-CN')
-    expect(JSON.parse(localStorage.getItem(KEY) ?? 'null')).toEqual({ uiLanguage: 'zh-CN', theme: 'light', uiStyle: 'classic' })
+    expect(JSON.parse(localStorage.getItem(KEY) ?? 'null')).toEqual({
+      uiLanguage: 'zh-CN',
+      theme: 'light',
+      uiStyle: 'classic',
+    })
 
     applyUiPreferences({ uiLanguage: 'zh-CN', theme: 'auto', uiStyle: 'classic' })
     expect(root.dataset.theme).toBeUndefined()
-    expect(JSON.parse(localStorage.getItem(KEY) ?? 'null')).toEqual({ uiLanguage: 'zh-CN', theme: 'auto', uiStyle: 'classic' })
+    expect(JSON.parse(localStorage.getItem(KEY) ?? 'null')).toEqual({
+      uiLanguage: 'zh-CN',
+      theme: 'auto',
+      uiStyle: 'classic',
+    })
   })
 
   it('写不进缓存：照常应用', async () => {

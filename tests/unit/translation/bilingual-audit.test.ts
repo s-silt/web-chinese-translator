@@ -48,7 +48,11 @@ describe('双语场景样例核验（词库逐条核对 + 本地 Mock 上下文�
       recentPages: [],
     }
     const jobsCtx: TranslationContext = {
-      currentPage: { site: 'jobs.example.com', title: 'Careers - Senior Frontend Engineer', heading: 'Apply for this role' },
+      currentPage: {
+        site: 'jobs.example.com',
+        title: 'Careers - Senior Frontend Engineer',
+        heading: 'Apply for this role',
+      },
       recentPages: [],
     }
 

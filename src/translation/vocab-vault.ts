@@ -49,7 +49,8 @@ export function sanitizeVocabInput(value: unknown): VocabInput | undefined {
   let url = ''
   try {
     const parsed = new URL(v.url as string)
-    if (parsed.protocol === 'https:' || parsed.protocol === 'http:') url = `${parsed.origin}${parsed.pathname}`.slice(0, VAULT_FIELD_MAX.url)
+    if (parsed.protocol === 'https:' || parsed.protocol === 'http:')
+      url = `${parsed.origin}${parsed.pathname}`.slice(0, VAULT_FIELD_MAX.url)
   } catch {
     url = ''
   }
@@ -111,10 +112,10 @@ export async function saveVocab(input: VocabInput, now = Date.now()): Promise<Vo
     saved = {
       key,
       term: input.term,
-      gloss: input.gloss !== '' ? input.gloss : prev?.gloss ?? '',
-      context: input.context !== '' ? input.context : prev?.context ?? '',
-      title: input.title !== '' ? input.title : prev?.title ?? '',
-      url: input.url !== '' ? input.url : prev?.url ?? '',
+      gloss: input.gloss !== '' ? input.gloss : (prev?.gloss ?? ''),
+      context: input.context !== '' ? input.context : (prev?.context ?? ''),
+      title: input.title !== '' ? input.title : (prev?.title ?? ''),
+      url: input.url !== '' ? input.url : (prev?.url ?? ''),
       createdAt: prev?.createdAt ?? now,
       seenAt: now,
       encounters: (prev?.encounters ?? 0) + 1,
@@ -208,7 +209,9 @@ export async function vocabHintDetail(term: string): Promise<VocabHint | undefin
   const tx = db.transaction(STORE, 'readonly')
   const req = tx.objectStore(STORE).get(vocabKey(term))
   const found = await done(tx, () => req.result as VocabEntry | undefined)
-  return found === undefined ? undefined : { term: found.term, gloss: found.gloss, title: found.title, seenAt: found.seenAt }
+  return found === undefined
+    ? undefined
+    : { term: found.term, gloss: found.gloss, title: found.title, seenAt: found.seenAt }
 }
 
 /** TSV 单元格：制表符、换行替换为空格；以 = + - @ 开头时前置单引号（防公式执行），以 # 开头时同样处理（Anki 把 # 开头的行当注释） */
@@ -224,7 +227,9 @@ const html = (value: string): string =>
 export function exportAnkiTsv(entries: readonly VocabEntry[]): string {
   const lines = ['#separator:tab', '#html:true', '#columns:Front\tBack\tSource']
   for (const e of entries) {
-    const back = [html(e.gloss), e.context === '' ? '' : `<i>${html(e.context)}</i>`].filter((x) => x !== '').join('<br>')
+    const back = [html(e.gloss), e.context === '' ? '' : `<i>${html(e.context)}</i>`]
+      .filter((x) => x !== '')
+      .join('<br>')
     const source = e.url === '' ? html(e.title) : `<a href="${html(e.url)}">${html(e.title || e.url)}</a>`
     lines.push([html(e.term), back, source].map(tsvCell).join('\t'))
   }
@@ -240,7 +245,8 @@ export function exportMarkdown(entries: readonly VocabEntry[], heading: string):
     if (e.gloss !== '') out.push('', md(e.gloss))
     if (e.context !== '') out.push('', `> ${md(e.context)}`)
     const date = new Date(e.seenAt).toISOString().slice(0, 10)
-    const src = e.url === '' ? md(e.title) : `[${md(e.title || e.url)}](<${e.url.replace(/[<>\s]/g, encodeURIComponent)}>)`
+    const src =
+      e.url === '' ? md(e.title) : `[${md(e.title || e.url)}](<${e.url.replace(/[<>\s]/g, encodeURIComponent)}>)`
     out.push('', `- ${src} · ${date} · ×${e.encounters}`, '')
   }
   return out.join('\n')

@@ -1,8 +1,19 @@
 import { readFile } from 'node:fs/promises'
 interface ChromeApi {
-  storage: { local: { get(key: string): Promise<Record<string, { inputTargetLanguage?: string }>>; set(items: Record<string, unknown>): Promise<void> } }
+  storage: {
+    local: {
+      get(key: string): Promise<Record<string, { inputTargetLanguage?: string }>>
+      set(items: Record<string, unknown>): Promise<void>
+    }
+  }
   tabs: { query(q: { url: string }): Promise<Array<{ id?: number }>> }
-  scripting: { executeScript(o: { target: { tabId: number }; world: string; func: () => unknown }): Promise<Array<{ result: unknown }>> }
+  scripting: {
+    executeScript(o: {
+      target: { tabId: number }
+      world: string
+      func: () => unknown
+    }): Promise<Array<{ result: unknown }>>
+  }
   runtime: { sendMessage(m: unknown): Promise<unknown> }
 }
 declare const chrome: ChromeApi
@@ -24,7 +35,11 @@ const PAGE_B = `<!doctype html><html lang="en"><meta charset="utf-8"><title>Arti
 <p id="word">We need a tentative plan before Friday.</p>
 <label for="reply">Reply</label><textarea id="reply"></textarea></article></main></html>`
 
-test('四层语言选择器、毛玻璃遮罩、混写点拨、生词跨页 CSS.highlights 与导出', async ({ context, extension, extensionId }, testInfo) => {
+test('四层语言选择器、毛玻璃遮罩、混写点拨、生词跨页 CSS.highlights 与导出', async ({
+  context,
+  extension,
+  extensionId,
+}, testInfo) => {
   const prompts: string[] = []
   await context.route('https://**/*', async (route) => {
     const url = route.request().url()
@@ -34,17 +49,30 @@ test('四层语言选择器、毛玻璃遮罩、混写点拨、生词跨页 CSS.
     const { messages } = route.request().postDataJSON() as { messages: { content: string }[] }
     const system = messages[0]!.content
     prompts.push(system)
-    if (system.includes('writing tutor')) return route.fulfill({ json: { choices: [{ message: { content: '{"tip":"avoid → steer clear of"}' } }] } })
+    if (system.includes('writing tutor'))
+      return route.fulfill({ json: { choices: [{ message: { content: '{"tip":"avoid → steer clear of"}' } }] } })
     const content = JSON.parse(messages[1]!.content) as string[] | { texts: string[] }
     const texts = Array.isArray(content) ? content : content.texts
-    const out = texts.map((t) => (t.includes('规避') ? 'How do we steer clear of this memory leak before release?' : `译文：${t.slice(0, 12)}`))
+    const out = texts.map((t) =>
+      t.includes('规避') ? 'How do we steer clear of this memory leak before release?' : `译文：${t.slice(0, 12)}`,
+    )
     return route.fulfill({ json: { choices: [{ message: { content: JSON.stringify(out) } }] } })
   })
   await extension.setSettings({ uiLanguage: 'zh-CN' })
   await extension.setTranslationConfig({
-    baseUrl: ENDPOINT, model: 'fixture', inputTranslationEnabled: true, inputReplaceMode: 'auto', inputAutoReplaceDelayMs: 500,
-    inputTriggerMode: 'manual', inputTriggerHotkey: 'Alt+Enter', inputTargetLanguage: 'en', targetLanguage: 'zh-CN',
-    floatingButtonEnabled: false, displayMode: 'bilingual', autoOrigins: ['https://app.devin.ai'], disabledDictionaries: ['devin'],
+    baseUrl: ENDPOINT,
+    model: 'fixture',
+    inputTranslationEnabled: true,
+    inputReplaceMode: 'auto',
+    inputAutoReplaceDelayMs: 500,
+    inputTriggerMode: 'manual',
+    inputTriggerHotkey: 'Alt+Enter',
+    inputTargetLanguage: 'en',
+    targetLanguage: 'zh-CN',
+    floatingButtonEnabled: false,
+    displayMode: 'bilingual',
+    autoOrigins: ['https://app.devin.ai'],
+    disabledDictionaries: ['devin'],
   })
 
   // 1. 选择器：设置页按拼音首字母检索并键盘选择
@@ -58,7 +86,13 @@ test('四层语言选择器、毛玻璃遮罩、混写点拨、生词跨页 CSS.
   await expect(picker.getByRole('option').first()).toContainText('Español')
   await search.press('Enter')
   await expect(picker.locator('[data-lang="es"][aria-pressed="true"]')).toBeVisible()
-  await expect.poll(() => extension.page.evaluate(async () => (await chrome.storage.local.get('translationConfig')).translationConfig?.inputTargetLanguage)).toBe('es')
+  await expect
+    .poll(() =>
+      extension.page.evaluate(
+        async () => (await chrome.storage.local.get('translationConfig')).translationConfig?.inputTargetLanguage,
+      ),
+    )
+    .toBe('es')
   for (const query of ['ry', 'ri', 'ja', '日']) {
     await picker.locator('[data-action="more"]').click()
     await picker.locator('[data-action="search"]').fill(query)
@@ -73,18 +107,32 @@ test('四层语言选择器、毛玻璃遮罩、混写点拨、生词跨页 CSS.
   await reading.locator('[data-action="more"]').click()
   await reading.locator('[data-action="search"]').fill('ar')
   await expect(reading.getByRole('option').first()).toHaveAttribute('data-lang', 'ar')
-  const overflow = await popup.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)
+  const overflow = await popup.evaluate(
+    () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
+  )
   expect(overflow).toBeLessThanOrEqual(0)
   await popup.screenshot({ path: testInfo.outputPath('popup-picker-360.png') })
   await popup.close()
   await extension.setTranslationConfig({
-    baseUrl: ENDPOINT, model: 'fixture', inputTranslationEnabled: true, inputReplaceMode: 'auto', inputAutoReplaceDelayMs: 500,
-    inputTriggerMode: 'manual', inputTriggerHotkey: 'Alt+Enter', inputTargetLanguage: 'en', targetLanguage: 'zh-CN',
-    floatingButtonEnabled: false, displayMode: 'bilingual', autoOrigins: ['https://app.devin.ai'], disabledDictionaries: ['devin'],
+    baseUrl: ENDPOINT,
+    model: 'fixture',
+    inputTranslationEnabled: true,
+    inputReplaceMode: 'auto',
+    inputAutoReplaceDelayMs: 500,
+    inputTriggerMode: 'manual',
+    inputTriggerHotkey: 'Alt+Enter',
+    inputTargetLanguage: 'en',
+    targetLanguage: 'zh-CN',
+    floatingButtonEnabled: false,
+    displayMode: 'bilingual',
+    autoOrigins: ['https://app.devin.ai'],
+    disabledDictionaries: ['devin'],
   })
 
   // 2. 学习开关
-  await extension.page.evaluate(() => chrome.storage.local.set({ learningSettings: { mask: true, gloss: 'off', coach: true, vaultHighlight: true } }))
+  await extension.page.evaluate(() =>
+    chrome.storage.local.set({ learningSettings: { mask: true, gloss: 'off', coach: true, vaultHighlight: true } }),
+  )
   await waitForSiteScriptRegistration(extension.page, { url: URL_A })
   const page = await context.newPage()
   await page.goto(URL_A)
@@ -120,7 +168,17 @@ test('四层语言选择器、毛玻璃遮罩、混写点拨、生词跨页 CSS.
     const results = await chrome.scripting.executeScript({
       target: { tabId: tab!.id! },
       world: 'ISOLATED',
-      func: () => chrome.runtime.sendMessage({ type: 'wt:learn-vault-add', entry: { term: 'tentative', gloss: '暂定的', context: 'The committee reached a tentative consensus', title: document.title, url: location.href } }),
+      func: () =>
+        chrome.runtime.sendMessage({
+          type: 'wt:learn-vault-add',
+          entry: {
+            term: 'tentative',
+            gloss: '暂定的',
+            context: 'The committee reached a tentative consensus',
+            title: document.title,
+            url: location.href,
+          },
+        }),
     })
     return results[0]?.result as { ok: boolean } | undefined
   }, URL_A)
@@ -134,22 +192,41 @@ test('四层语言选择器、毛玻璃遮罩、混写点拨、生词跨页 CSS.
       for (const r of list) {
         const target = r.target as Element
         if (target.closest?.('[data-wt-root]')) continue
-        if (r.type === 'childList' && [...r.addedNodes, ...r.removedNodes].every((n) => (n as Element).hasAttribute?.('data-wt-root'))) continue
+        if (
+          r.type === 'childList' &&
+          [...r.addedNodes, ...r.removedNodes].every((n) => (n as Element).hasAttribute?.('data-wt-root'))
+        )
+          continue
         records.push({ type: r.type, name: target.nodeName })
       }
     })
     // 从解析完成后开始记录：之前是页面自身的解析
-    document.addEventListener('DOMContentLoaded', () => observer.observe(document, { subtree: true, childList: true, attributes: true, characterData: true }))
+    document.addEventListener('DOMContentLoaded', () =>
+      observer.observe(document, { subtree: true, childList: true, attributes: true, characterData: true }),
+    )
   })
-  await extension.page.evaluate(() => chrome.storage.local.set({ learningSettings: { mask: false, gloss: 'off', coach: true, vaultHighlight: true } }))
+  await extension.page.evaluate(() =>
+    chrome.storage.local.set({ learningSettings: { mask: false, gloss: 'off', coach: true, vaultHighlight: true } }),
+  )
   await extension.setTranslationConfig({
-    baseUrl: ENDPOINT, model: 'fixture', inputTranslationEnabled: true, inputTriggerMode: 'manual', inputTargetLanguage: 'en',
-    floatingButtonEnabled: false, autoOrigins: [], inputReplaceMode: 'auto', disabledDictionaries: ['devin'],
+    baseUrl: ENDPOINT,
+    model: 'fixture',
+    inputTranslationEnabled: true,
+    inputTriggerMode: 'manual',
+    inputTargetLanguage: 'en',
+    floatingButtonEnabled: false,
+    autoOrigins: [],
+    inputReplaceMode: 'auto',
+    disabledDictionaries: ['devin'],
   })
   const other = await context.newPage()
   await other.goto(URL_B)
   await waitForSiteContentReady(extension.page, other, { supported: true })
-  await expect.poll(() => other.evaluate(() => CSS.highlights.has('wt-vocab') ? [...CSS.highlights.get('wt-vocab')!].length : 0)).toBe(1)
+  await expect
+    .poll(() =>
+      other.evaluate(() => (CSS.highlights.has('wt-vocab') ? [...CSS.highlights.get('wt-vocab')!].length : 0)),
+    )
+    .toBe(1)
   const html = await other.evaluate(() => document.querySelector('main')!.outerHTML)
   expect(html).not.toContain('<mark')
   expect(html).toContain('<p id="word">We need a tentative plan before Friday.</p>')
@@ -170,15 +247,26 @@ test('四层语言选择器、毛玻璃遮罩、混写点拨、生词跨页 CSS.
   await reply.fill('这个方案我同意')
   await reply.press('Alt+Enter')
   await expect(reply).not.toHaveValue('这个方案我同意')
-  await expect(other.locator('[data-wt-root]').locator('[data-action="context-language"]')).toHaveAttribute('data-lang', 'ja')
+  await expect(other.locator('[data-wt-root]').locator('[data-action="context-language"]')).toHaveAttribute(
+    'data-lang',
+    'ja',
+  )
 
   // 5. 设置页导出
   await options.goto(`chrome-extension://${extensionId}/options.html#wt-learning-title`)
   await expect(options.locator('[data-test="wt-vault-list"]')).toContainText('tentative')
-  const [download] = await Promise.all([options.waitForEvent('download'), options.locator('[data-test="wt-vault-export-anki"]').click()])
+  const [download] = await Promise.all([
+    options.waitForEvent('download'),
+    options.locator('[data-test="wt-vault-export-anki"]').click(),
+  ])
   const tsv = await readFile((await download.path())!, 'utf8')
   expect(tsv).toContain('#separator:tab')
-  expect(tsv).toMatch(/tentative\t暂定的<br><i>The committee reached a tentative consensus<\/i>\t<a href="https:\/\/app\.devin\.ai\/lang-learn-a">Article A<\/a>/)
-  const [md] = await Promise.all([options.waitForEvent('download'), options.locator('[data-test="wt-vault-export-md"]').click()])
+  expect(tsv).toMatch(
+    /tentative\t暂定的<br><i>The committee reached a tentative consensus<\/i>\t<a href="https:\/\/app\.devin\.ai\/lang-learn-a">Article A<\/a>/,
+  )
+  const [md] = await Promise.all([
+    options.waitForEvent('download'),
+    options.locator('[data-test="wt-vault-export-md"]').click(),
+  ])
   expect(await readFile((await md.path())!, 'utf8')).toContain('## tentative')
 })

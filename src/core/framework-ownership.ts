@@ -7,9 +7,9 @@ const rootTargets: Record<string, string | undefined> = {
 }
 
 function renderRoots(hostState: string): string {
-  return Object.entries(rootTargets).map(([host, target]) =>
-    host + hostState + ' > [data-target~="' + target + '"]',
-  ).join(', ')
+  return Object.entries(rootTargets)
+    .map(([host, target]) => host + hostState + ' > [data-target~="' + target + '"]')
+    .join(', ')
 }
 
 /** Catalyst's declared render targets, including client-rendered applications. */
@@ -57,8 +57,9 @@ export function isCommittedFrameworkRoot(target: EventTarget | null): boolean {
   if (!(target instanceof Element)) return false
   if (isMountedVueContainer(target)) return true
   try {
-    return Object.getOwnPropertyNames(target).some(key =>
-      key.startsWith('__reactContainer$') && reactRootState(target, key) === false)
+    return Object.getOwnPropertyNames(target).some(
+      (key) => key.startsWith('__reactContainer$') && reactRootState(target, key) === false,
+    )
   } catch {
     return false
   }
@@ -115,11 +116,20 @@ export function isMountedVueContainer(element: EventTarget | null): boolean {
     if (app === null || typeof app !== 'object' || vnode === null || typeof vnode !== 'object') return false
     if (ownData(vnode, '__v_isVNode') !== true) return false
     const context = ownData(vnode, 'appContext')
-    if (context === null || typeof context !== 'object' || ownData(context, 'app') !== app ||
-        ownData(app, '_container') !== element) return false
+    if (
+      context === null ||
+      typeof context !== 'object' ||
+      ownData(context, 'app') !== app ||
+      ownData(app, '_container') !== element
+    )
+      return false
     const version = ownData(app, 'version')
-    return typeof version === 'string' && /^3\.\d+\.\d+(?:[-+][\w.-]+)*$/.test(version) &&
-      typeof ownData(app, 'mount') === 'function' && typeof ownData(app, 'unmount') === 'function'
+    return (
+      typeof version === 'string' &&
+      /^3\.\d+\.\d+(?:[-+][\w.-]+)*$/.test(version) &&
+      typeof ownData(app, 'mount') === 'function' &&
+      typeof ownData(app, 'unmount') === 'function'
+    )
   } catch {
     // A revoked or otherwise unreadable page object cannot confirm a completed mount.
     return false
@@ -134,10 +144,14 @@ function hasTarget(value: string | null, target: string): boolean {
   return value === target || (value !== null && value.includes(target) && value.split(/[\t\n\f\r ]+/).includes(target))
 }
 
-export function isPendingFrameworkRoot(element: Element, value: string | null = element.getAttribute('data-target')): boolean {
+export function isPendingFrameworkRoot(
+  element: Element,
+  value: string | null = element.getAttribute('data-target'),
+): boolean {
   if (!value?.includes('.reactRoot')) return false
   const host = element.parentElement
-  if (!host || !isFrameworkHost(host) || host.getAttribute('data-ssr') !== 'true' || host.classList.contains('loaded')) return false
+  if (!host || !isFrameworkHost(host) || host.getAttribute('data-ssr') !== 'true' || host.classList.contains('loaded'))
+    return false
   return hasTarget(value, rootTargets[host.localName]!)
 }
 
@@ -151,8 +165,12 @@ export function changedFrameworkRoots(element: Element, name: string, oldValue: 
   }
   if (!isFrameworkHost(element)) return []
   if (name === 'class') {
-    if (element.getAttribute('data-ssr') !== 'true' || hasTarget(oldValue,'loaded') === element.classList.contains('loaded')) return []
+    if (
+      element.getAttribute('data-ssr') !== 'true' ||
+      hasTarget(oldValue, 'loaded') === element.classList.contains('loaded')
+    )
+      return []
   } else if (name !== 'data-ssr' || (oldValue === 'true') === (element.getAttribute(name) === 'true')) return []
   const target = rootTargets[element.localName]!
-  return Array.from(element.children).filter(child => hasTarget(child.getAttribute('data-target'), target))
+  return Array.from(element.children).filter((child) => hasTarget(child.getAttribute('data-target'), target))
 }

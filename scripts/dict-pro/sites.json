@@ -1,105 +1,704 @@
 {
   "existing": {
-    "cursor": { "domain": "AI code editor: agents, models, pricing, docs", "urls": ["https://cursor.com/", "https://cursor.com/pricing", "https://cursor.com/docs"] },
-    "stackoverflow": { "domain": "Q&A community: questions, answers, votes, tags, reputation", "urls": ["https://superuser.com/questions", "https://askubuntu.com/questions?tab=Votes"] },
-    "npm": { "domain": "JavaScript package registry: packages, versions, dependencies, downloads", "urls": ["https://www.npmjs.com/package/react", "https://www.npmjs.com/search?q=vue"] },
-    "dockerhub": { "domain": "container image registry: repositories, tags, pulls, images", "urls": ["https://hub.docker.com/_/nginx", "https://hub.docker.com/search?q=python"] },
-    "huggingface": { "domain": "machine learning hub: models, datasets, Spaces (hosted ML demo apps), inference", "urls": ["https://huggingface.co/models", "https://huggingface.co/datasets", "https://huggingface.co/spaces"] },
-    "vercel": { "domain": "frontend cloud: deployments, projects, domains, serverless functions", "urls": ["https://vercel.com/", "https://vercel.com/pricing"] },
-    "supabase": { "domain": "Postgres backend platform: database, auth, storage, edge functions", "urls": ["https://supabase.com/", "https://supabase.com/pricing"] },
-    "figma": { "domain": "collaborative design tool: frames, layers, components, prototypes", "urls": ["https://www.figma.com/", "https://www.figma.com/community"] },
-    "linear": { "domain": "issue tracking and project planning: issues, cycles, projects, triage", "urls": ["https://linear.app/", "https://linear.app/pricing"] },
-    "hackernews": { "domain": "tech news aggregator: stories, comments, points, submissions", "urls": ["https://news.ycombinator.com/", "https://news.ycombinator.com/newest"] },
-    "devto": { "domain": "developer blogging community: posts, reactions, comments, tags", "urls": ["https://dev.to/", "https://dev.to/top/week"] },
-    "medium": { "domain": "blogging platform: stories, publications, claps, highlights", "urls": ["https://medium.com/tag/programming"] },
-    "kaggle": { "domain": "data science platform: competitions, datasets, notebooks, leaderboards", "urls": ["https://www.kaggle.com/competitions", "https://www.kaggle.com/datasets"] },
-    "leetcode": { "domain": "coding interview practice: problems, submissions, contests, difficulty", "urls": ["https://leetcode.com/problemset/", "https://leetcode.com/contest/"] },
-    "replit": { "domain": "online IDE with AI agent: repls, deployments, workspace", "urls": ["https://replit.com/", "https://replit.com/pricing"] },
-    "claude": { "domain": "AI assistant and developer console: chats, projects, API keys, usage", "urls": ["https://claude.ai/login", "https://console.anthropic.com/login"] },
-    "gemini": { "domain": "Google AI Studio: prompts, models, API keys, run settings", "urls": ["https://aistudio.google.com/"] },
-    "producthunt": { "domain": "product launch community: launches, upvotes, makers, collections", "urls": ["https://www.producthunt.com/", "https://www.producthunt.com/leaderboard/daily/2026/12/1"] },
-    "quora": { "domain": "Q&A community: questions, answers, spaces (topic communities), upvotes", "urls": ["https://www.quora.com/"] },
-    "openrouter": { "domain": "LLM API router: models, providers, credits, keys, activity", "urls": ["https://openrouter.ai/models", "https://openrouter.ai/rankings"] },
+    "cursor": {
+      "domain": "AI code editor: agents, models, pricing, docs",
+      "urls": ["https://cursor.com/", "https://cursor.com/pricing", "https://cursor.com/docs"]
+    },
+    "stackoverflow": {
+      "domain": "Q&A community: questions, answers, votes, tags, reputation",
+      "urls": ["https://superuser.com/questions", "https://askubuntu.com/questions?tab=Votes"]
+    },
+    "npm": {
+      "domain": "JavaScript package registry: packages, versions, dependencies, downloads",
+      "urls": ["https://www.npmjs.com/package/react", "https://www.npmjs.com/search?q=vue"]
+    },
+    "dockerhub": {
+      "domain": "container image registry: repositories, tags, pulls, images",
+      "urls": ["https://hub.docker.com/_/nginx", "https://hub.docker.com/search?q=python"]
+    },
+    "huggingface": {
+      "domain": "machine learning hub: models, datasets, Spaces (hosted ML demo apps), inference",
+      "urls": ["https://huggingface.co/models", "https://huggingface.co/datasets", "https://huggingface.co/spaces"]
+    },
+    "vercel": {
+      "domain": "frontend cloud: deployments, projects, domains, serverless functions",
+      "urls": ["https://vercel.com/", "https://vercel.com/pricing"]
+    },
+    "supabase": {
+      "domain": "Postgres backend platform: database, auth, storage, edge functions",
+      "urls": ["https://supabase.com/", "https://supabase.com/pricing"]
+    },
+    "figma": {
+      "domain": "collaborative design tool: frames, layers, components, prototypes",
+      "urls": ["https://www.figma.com/", "https://www.figma.com/community"]
+    },
+    "linear": {
+      "domain": "issue tracking and project planning: issues, cycles, projects, triage",
+      "urls": ["https://linear.app/", "https://linear.app/pricing"]
+    },
+    "hackernews": {
+      "domain": "tech news aggregator: stories, comments, points, submissions",
+      "urls": ["https://news.ycombinator.com/", "https://news.ycombinator.com/newest"]
+    },
+    "devto": {
+      "domain": "developer blogging community: posts, reactions, comments, tags",
+      "urls": ["https://dev.to/", "https://dev.to/top/week"]
+    },
+    "medium": {
+      "domain": "blogging platform: stories, publications, claps, highlights",
+      "urls": ["https://medium.com/tag/programming"]
+    },
+    "kaggle": {
+      "domain": "data science platform: competitions, datasets, notebooks, leaderboards",
+      "urls": ["https://www.kaggle.com/competitions", "https://www.kaggle.com/datasets"]
+    },
+    "leetcode": {
+      "domain": "coding interview practice: problems, submissions, contests, difficulty",
+      "urls": ["https://leetcode.com/problemset/", "https://leetcode.com/contest/"]
+    },
+    "replit": {
+      "domain": "online IDE with AI agent: repls, deployments, workspace",
+      "urls": ["https://replit.com/", "https://replit.com/pricing"]
+    },
+    "claude": {
+      "domain": "AI assistant and developer console: chats, projects, API keys, usage",
+      "urls": ["https://claude.ai/login", "https://console.anthropic.com/login"]
+    },
+    "gemini": {
+      "domain": "Google AI Studio: prompts, models, API keys, run settings",
+      "urls": ["https://aistudio.google.com/"]
+    },
+    "producthunt": {
+      "domain": "product launch community: launches, upvotes, makers, collections",
+      "urls": ["https://www.producthunt.com/", "https://www.producthunt.com/leaderboard/daily/2026/12/1"]
+    },
+    "quora": {
+      "domain": "Q&A community: questions, answers, spaces (topic communities), upvotes",
+      "urls": ["https://www.quora.com/"]
+    },
+    "openrouter": {
+      "domain": "LLM API router: models, providers, credits, keys, activity",
+      "urls": ["https://openrouter.ai/models", "https://openrouter.ai/rankings"]
+    },
     "bolt": { "domain": "AI app builder: prompts, projects, deploy", "urls": ["https://bolt.new/"] },
     "lovable": { "domain": "AI app builder: projects, prompts, publish", "urls": ["https://lovable.dev/"] },
-    "netlify": { "domain": "web hosting dashboard: sites, deploys, builds, domains", "urls": ["https://app.netlify.com/"] },
-    "railway": { "domain": "cloud deployment platform: projects, services, deployments, variables", "urls": ["https://railway.com/", "https://railway.com/pricing"] },
-    "render": { "domain": "cloud hosting dashboard: services, deploys, environment", "urls": ["https://dashboard.render.com/"] }
+    "netlify": {
+      "domain": "web hosting dashboard: sites, deploys, builds, domains",
+      "urls": ["https://app.netlify.com/"]
+    },
+    "railway": {
+      "domain": "cloud deployment platform: projects, services, deployments, variables",
+      "urls": ["https://railway.com/", "https://railway.com/pricing"]
+    },
+    "render": {
+      "domain": "cloud hosting dashboard: services, deploys, environment",
+      "urls": ["https://dashboard.render.com/"]
+    }
   },
   "added": [
-    { "id": "arxiv", "label": "arXiv", "hosts": ["arxiv.org"], "category": "academic", "domain": "preprint server for scientific papers: abstracts, submissions, listings, versions, categories", "urls": ["https://arxiv.org/list/cs.AI/recent", "https://arxiv.org/abs/1706.03762", "https://arxiv.org/search/?query=transformer&searchtype=all"] },
-    { "id": "googlescholar", "label": "Google Scholar", "hosts": ["scholar.google.com"], "category": "academic", "domain": "academic search engine: citations (cited by counts), author profiles, library, alerts", "urls": ["https://scholar.google.com/", "https://scholar.google.com/scholar?q=attention+is+all+you+need"] },
-    { "id": "semanticscholar", "label": "Semantic Scholar", "hosts": ["semanticscholar.org"], "category": "academic", "domain": "AI-powered academic search: papers, citations, references, authors, research feeds", "urls": ["https://www.semanticscholar.org/", "https://www.semanticscholar.org/search?q=large%20language%20models"] },
-    { "id": "pubmed", "label": "PubMed", "hosts": ["pubmed.ncbi.nlm.nih.gov"], "category": "academic", "domain": "biomedical literature database: abstracts, MeSH terms, filters, full text links, citations", "urls": ["https://pubmed.ncbi.nlm.nih.gov/", "https://pubmed.ncbi.nlm.nih.gov/?term=crispr"] },
-    { "id": "researchgate", "label": "ResearchGate", "hosts": ["researchgate.net"], "category": "academic", "domain": "academic social network: publications, researchers, questions, citations, followers", "urls": ["https://www.researchgate.net/", "https://www.researchgate.net/search"] },
-    { "id": "overleaf", "label": "Overleaf", "hosts": ["overleaf.com"], "category": "academic", "domain": "online LaTeX editor: projects, compile, PDF preview, source, review, history (menus and toolbars only)", "urls": ["https://www.overleaf.com/", "https://www.overleaf.com/latex/templates"] },
-    { "id": "connectedpapers", "label": "Connected Papers", "hosts": ["connectedpapers.com"], "category": "academic", "domain": "visual tool for exploring related academic papers: graphs, prior works, derivative works", "urls": ["https://www.connectedpapers.com/"] },
-    { "id": "orcid", "label": "ORCID", "hosts": ["orcid.org"], "category": "academic", "domain": "researcher identifier registry: works, employment, education, funding, peer review", "urls": ["https://orcid.org/", "https://orcid.org/0000-0002-1825-0097"] },
-    { "id": "tradingview", "label": "TradingView", "hosts": ["tradingview.com"], "category": "finance", "domain": "financial charting and trading platform: charts, indicators, watchlists, screeners, volume (trading volume), alerts", "urls": ["https://www.tradingview.com/markets/", "https://www.tradingview.com/symbols/NASDAQ-AAPL/", "https://www.tradingview.com/screener/"] },
-    { "id": "yahoofinance", "label": "Yahoo Finance", "hosts": ["finance.yahoo.com"], "category": "finance", "domain": "financial markets news and quotes: stock quotes, market cap, volume (trading volume), dividends, yield, portfolios", "urls": ["https://finance.yahoo.com/quote/AAPL/", "https://finance.yahoo.com/markets/"] },
-    { "id": "seekingalpha", "label": "Seeking Alpha", "hosts": ["seekingalpha.com"], "category": "finance", "domain": "stock research and investing analysis: ratings, earnings, dividends, valuation, quant ratings", "urls": ["https://seekingalpha.com/", "https://seekingalpha.com/symbol/AAPL"] },
-    { "id": "coingecko", "label": "CoinGecko", "hosts": ["coingecko.com"], "category": "finance", "domain": "cryptocurrency market data: prices, market cap, 24h volume (trading volume), exchanges, supply", "urls": ["https://www.coingecko.com/", "https://www.coingecko.com/en/coins/bitcoin"] },
-    { "id": "coinmarketcap", "label": "CoinMarketCap", "hosts": ["coinmarketcap.com"], "category": "finance", "domain": "cryptocurrency market data: prices, market cap, volume (trading volume), circulating supply, rankings", "urls": ["https://coinmarketcap.com/", "https://coinmarketcap.com/currencies/bitcoin/"] },
-    { "id": "fred", "label": "FRED", "hosts": ["fred.stlouisfed.org"], "category": "finance", "domain": "economic data series database: series, observations, frequency, units, graphs, releases", "urls": ["https://fred.stlouisfed.org/", "https://fred.stlouisfed.org/series/GDP"] },
-    { "id": "crunchbase", "label": "Crunchbase", "hosts": ["crunchbase.com"], "category": "finance", "domain": "company and startup database: funding rounds, investors, acquisitions, valuations", "urls": ["https://www.crunchbase.com/", "https://www.crunchbase.com/organization/openai"] },
-    { "id": "dribbble", "label": "Dribbble", "hosts": ["dribbble.com"], "category": "design", "domain": "design portfolio community: shots, designers, collections, hiring", "urls": ["https://dribbble.com/shots/popular", "https://dribbble.com/designers"] },
-    { "id": "behance", "label": "Behance", "hosts": ["behance.net"], "category": "design", "domain": "creative portfolio network: projects, appreciations, moodboards, creative fields", "urls": ["https://www.behance.net/", "https://www.behance.net/search/projects"] },
-    { "id": "miro", "label": "Miro", "hosts": ["miro.com"], "category": "design", "domain": "online whiteboard: boards, sticky notes, frames, templates, shapes, connectors", "urls": ["https://miro.com/", "https://miro.com/templates/"] },
-    { "id": "framer", "label": "Framer", "hosts": ["framer.com"], "category": "design", "domain": "website builder for designers: canvas, breakpoints, components, CMS, publish", "urls": ["https://www.framer.com/", "https://www.framer.com/marketplace/"] },
-    { "id": "webflow", "label": "Webflow", "hosts": ["webflow.com"], "category": "design", "domain": "visual website builder: designer, navigator, style panel, CMS collections, interactions, publish", "urls": ["https://webflow.com/", "https://webflow.com/templates"] },
-    { "id": "spline", "label": "Spline", "hosts": ["spline.design"], "category": "design", "domain": "3D design tool: scenes, objects, materials, lights, camera, states, events, keyframes", "urls": ["https://spline.design/", "https://community.spline.design/"] },
-    { "id": "unsplash", "label": "Unsplash", "hosts": ["unsplash.com"], "category": "design", "domain": "free stock photo platform: photos, collections, illustrations, downloads, license", "urls": ["https://unsplash.com/", "https://unsplash.com/s/photos/nature"] },
-    { "id": "midjourney", "label": "Midjourney", "hosts": ["midjourney.com"], "category": "design", "domain": "AI image generation: imagine, create, organize, variations, upscale, aspect ratio, stylize", "urls": ["https://www.midjourney.com/explore"] },
-    { "id": "elevenlabs", "label": "ElevenLabs", "hosts": ["elevenlabs.io"], "category": "design", "domain": "AI voice and audio generation: text to speech, voices, voice cloning, dubbing, stability, similarity", "urls": ["https://elevenlabs.io/", "https://elevenlabs.io/text-to-speech"] },
-    { "id": "runway", "label": "Runway", "hosts": ["runwayml.com"], "category": "design", "domain": "AI video generation and editing: generate video, keyframes, motion, timeline, assets", "urls": ["https://runwayml.com/"] },
-    { "id": "suno", "label": "Suno", "hosts": ["suno.com"], "category": "design", "domain": "AI music generation: songs, lyrics, styles, instrumental, workspaces, playlists", "urls": ["https://suno.com/", "https://suno.com/explore"] },
-    { "id": "notion", "label": "Notion", "hosts": ["notion.so"], "category": "productivity", "domain": "workspace for notes and docs: pages, databases, blocks, properties, views, teamspaces", "urls": ["https://www.notion.so/", "https://www.notion.so/templates"] },
-    { "id": "airtable", "label": "Airtable", "hosts": ["airtable.com"], "category": "productivity", "domain": "spreadsheet-database hybrid: bases, tables, fields, records, views, automations, interfaces", "urls": ["https://www.airtable.com/", "https://www.airtable.com/templates"] },
-    { "id": "asana", "label": "Asana", "hosts": ["asana.com"], "category": "productivity", "domain": "work management: tasks, projects, portfolios, goals, sections, assignees, due dates", "urls": ["https://asana.com/", "https://asana.com/templates"] },
-    { "id": "trello", "label": "Trello", "hosts": ["trello.com"], "category": "productivity", "domain": "kanban boards: boards, lists, cards, checklists, labels, power-ups", "urls": ["https://trello.com/", "https://trello.com/templates"] },
-    { "id": "clickup", "label": "ClickUp", "hosts": ["clickup.com"], "category": "productivity", "domain": "project management: spaces (workspace sections), folders, lists, tasks, sprints, docs, dashboards", "urls": ["https://clickup.com/", "https://clickup.com/templates"] },
-    { "id": "monday", "label": "monday.com", "hosts": ["monday.com"], "category": "productivity", "domain": "work operating system: boards, groups, items, columns, automations, dashboards", "urls": ["https://monday.com/", "https://monday.com/templates"] },
-    { "id": "coda", "label": "Coda", "hosts": ["coda.io"], "category": "productivity", "domain": "docs with tables and formulas: docs, pages, tables, packs, formulas, buttons", "urls": ["https://coda.io/", "https://coda.io/gallery"] },
-    { "id": "calendly", "label": "Calendly", "hosts": ["calendly.com"], "category": "productivity", "domain": "meeting scheduling: event types, availability, scheduled events, routing, workflows", "urls": ["https://calendly.com/", "https://calendly.com/pricing"] },
-    { "id": "loom", "label": "Loom", "hosts": ["loom.com"], "category": "productivity", "domain": "async video messaging: recordings, screen capture, library, comments, reactions, transcripts", "urls": ["https://www.loom.com/", "https://www.loom.com/pricing"] },
-    { "id": "typeform", "label": "Typeform", "hosts": ["typeform.com"], "category": "productivity", "domain": "online forms and surveys: forms, questions, logic, responses, results, integrations", "urls": ["https://www.typeform.com/", "https://www.typeform.com/templates/"] },
-    { "id": "slack", "label": "Slack", "hosts": ["app.slack.com"], "category": "productivity", "domain": "team chat app: channels, direct messages, threads, huddles, activity (navigation menus only)", "urls": ["https://app.slack.com/"] },
-    { "id": "shopify", "label": "Shopify", "hosts": ["admin.shopify.com"], "category": "commerce", "domain": "e-commerce store admin: orders, products, inventory, customers, discounts, fulfillment, conversion rate", "urls": ["https://admin.shopify.com/"] },
-    { "id": "stripe", "label": "Stripe", "hosts": ["dashboard.stripe.com"], "category": "commerce", "domain": "payments dashboard: payments, balances, payouts, customers, subscriptions, invoices, disputes", "urls": ["https://dashboard.stripe.com/login"] },
-    { "id": "ahrefs", "label": "Ahrefs", "hosts": ["ahrefs.com"], "category": "commerce", "domain": "SEO toolset: backlinks, referring domains, keywords, organic traffic, site audit, rank tracker", "urls": ["https://ahrefs.com/", "https://ahrefs.com/backlink-checker"] },
-    { "id": "semrush", "label": "Semrush", "hosts": ["semrush.com"], "category": "commerce", "domain": "SEO and marketing platform: keyword research, domain overview, position tracking, search volume, CPC", "urls": ["https://www.semrush.com/", "https://www.semrush.com/features/"] },
-    { "id": "hubspot", "label": "HubSpot", "hosts": ["app.hubspot.com"], "category": "commerce", "domain": "CRM and marketing hub: contacts, companies, deals, pipelines, tickets, sequences, conversion", "urls": ["https://app.hubspot.com/login"] },
-    { "id": "mailchimp", "label": "Mailchimp", "hosts": ["mailchimp.com"], "category": "commerce", "domain": "email marketing: campaigns, audiences, segments, automations, open rate, click rate", "urls": ["https://mailchimp.com/", "https://mailchimp.com/pricing/"] },
-    { "id": "gumroad", "label": "Gumroad", "hosts": ["gumroad.com"], "category": "commerce", "domain": "creator storefront: products, sales, customers, payouts, discover, library", "urls": ["https://gumroad.com/", "https://gumroad.com/discover"] },
-    { "id": "lemonsqueezy", "label": "Lemon Squeezy", "hosts": ["app.lemonsqueezy.com"], "category": "commerce", "domain": "merchant of record for digital products: stores, products, orders, subscriptions, licenses, affiliates", "urls": ["https://app.lemonsqueezy.com/login"] },
-    { "id": "searchconsole", "label": "Google Search Console", "hosts": ["search.google.com"], "category": "commerce", "domain": "search performance reporting for site owners: impressions, clicks, CTR, average position, indexing, sitemaps", "urls": ["https://search.google.com/search-console/about"] },
-    { "id": "youtube", "label": "YouTube", "hosts": ["youtube.com"], "category": "media", "domain": "video platform: videos, channels, subscriptions, playlists, volume (sound volume), captions, playback speed", "urls": ["https://www.youtube.com/", "https://www.youtube.com/watch?v=dQw4w9WgXcQ", "https://www.youtube.com/feed/trending"] },
-    { "id": "twitch", "label": "Twitch", "hosts": ["twitch.tv"], "category": "media", "domain": "live streaming: channels, streams, chat, followers, clips, volume (sound volume), host (streamer hosting)", "urls": ["https://www.twitch.tv/", "https://www.twitch.tv/directory"] },
-    { "id": "vimeo", "label": "Vimeo", "hosts": ["vimeo.com"], "category": "media", "domain": "video hosting: videos, showcases, folders, privacy, volume (sound volume), captions", "urls": ["https://vimeo.com/", "https://vimeo.com/watch"] },
-    { "id": "x", "label": "X", "hosts": ["x.com"], "category": "media", "domain": "social network: posts, replies, reposts, bookmarks, Spaces (live audio rooms), Spaces hosts and speakers", "urls": ["https://x.com/explore", "https://x.com/i/spaces"] },
-    { "id": "discord", "label": "Discord", "hosts": ["discord.com"], "category": "media", "domain": "community chat and voice: servers, channels, voice channels, stage, roles, direct messages", "urls": ["https://discord.com/", "https://discord.com/servers"] },
-    { "id": "meet", "label": "Google Meet", "hosts": ["meet.google.com"], "category": "media", "domain": "video meetings: host (meeting organizer), participants, mute, camera, present screen, captions, breakout rooms", "urls": ["https://meet.google.com/"] },
-    { "id": "zoom", "label": "Zoom", "hosts": ["app.zoom.us"], "category": "media", "domain": "video meetings: host (meeting host), co-host, participants, mute, share screen, recordings, webinars", "urls": ["https://app.zoom.us/wc"] },
-    { "id": "coursera", "label": "Coursera", "hosts": ["coursera.org"], "category": "media", "domain": "online courses: courses, specializations, certificates, modules, assignments, grades", "urls": ["https://www.coursera.org/", "https://www.coursera.org/learn/machine-learning"] },
-    { "id": "edx", "label": "edX", "hosts": ["edx.org"], "category": "media", "domain": "online courses: courses, programs, certificates, enroll, units, progress", "urls": ["https://www.edx.org/", "https://www.edx.org/search?q=python"] },
-    { "id": "udemy", "label": "Udemy", "hosts": ["udemy.com"], "category": "media", "domain": "online course marketplace: courses, lectures, sections, instructors, ratings, my learning", "urls": ["https://www.udemy.com/", "https://www.udemy.com/courses/development/"] },
-    { "id": "khanacademy", "label": "Khan Academy", "hosts": ["khanacademy.org"], "category": "media", "domain": "free learning platform: courses, units, lessons, exercises, mastery, practice", "urls": ["https://www.khanacademy.org/", "https://www.khanacademy.org/math/algebra"] },
-    { "id": "reddit", "label": "Reddit", "hosts": ["reddit.com"], "category": "media", "domain": "community forums: communities (subreddits), posts, comments, upvotes, awards, moderators", "urls": ["https://www.reddit.com/r/programming/", "https://www.reddit.com/r/AskReddit/"] },
-    { "id": "substack", "label": "Substack", "hosts": ["substack.com"], "category": "media", "domain": "newsletter platform: posts, subscriptions, notes, chat, paid subscribers, archive", "urls": ["https://substack.com/", "https://substack.com/browse/technology"] },
-    { "id": "goodreads", "label": "Goodreads", "hosts": ["goodreads.com"], "category": "media", "domain": "book community: books, shelves, ratings, reviews, reading challenge, want to read", "urls": ["https://www.goodreads.com/", "https://www.goodreads.com/book/show/5907.The_Hobbit"] },
-    { "id": "wikipedia", "label": "Wikipedia", "hosts": ["en.wikipedia.org"], "category": "media", "domain": "encyclopedia: article sidebar, tools menu, talk, view history, edit source, appearance (sidebar and toolbar only)", "urls": ["https://en.wikipedia.org/wiki/Machine_learning", "https://en.wikipedia.org/wiki/Main_Page"] },
-    { "id": "chatgpt", "label": "ChatGPT", "hosts": ["chatgpt.com", "platform.openai.com"], "category": "ai-model", "domain": "AI assistant and API platform: chats, GPTs, projects, models, API keys, usage, playground", "urls": ["https://chatgpt.com/", "https://platform.openai.com/docs/overview"] },
-    { "id": "perplexity", "label": "Perplexity", "hosts": ["perplexity.ai"], "category": "ai-model", "domain": "AI answer engine: threads, sources, Spaces (research collections), discover, focus", "urls": ["https://www.perplexity.ai/", "https://www.perplexity.ai/discover"] },
-    { "id": "v0", "label": "v0", "hosts": ["v0.dev"], "category": "ai-code", "domain": "AI UI and app generator: chats, projects, blocks, deploy, code preview", "urls": ["https://v0.dev/"] },
-    { "id": "cloudflare", "label": "Cloudflare", "hosts": ["dash.cloudflare.com"], "category": "cloud", "domain": "CDN and edge cloud dashboard: domains, DNS records, Workers, Pages, R2, WAF, host (hostname)", "urls": ["https://dash.cloudflare.com/login"] },
-    { "id": "gitlab", "label": "GitLab", "hosts": ["gitlab.com"], "category": "code", "domain": "DevOps platform: repositories, merge requests, issues, pipelines, jobs, runners, milestones", "urls": ["https://gitlab.com/gitlab-org/gitlab", "https://gitlab.com/explore/projects"] },
-    { "id": "pypi", "label": "PyPI", "hosts": ["pypi.org"], "category": "code", "domain": "Python package index: projects, releases, release history, download files, maintainers", "urls": ["https://pypi.org/project/requests/", "https://pypi.org/search/?q=django"] },
-    { "id": "crates", "label": "crates.io", "hosts": ["crates.io"], "category": "code", "domain": "Rust package registry: crates, versions, dependencies, dependents, downloads, owners", "urls": ["https://crates.io/", "https://crates.io/crates/serde"] },
-    { "id": "pkggodev", "label": "pkg.go.dev", "hosts": ["pkg.go.dev"], "category": "code", "domain": "Go package documentation: packages, modules, versions, imports, imported by, licenses", "urls": ["https://pkg.go.dev/", "https://pkg.go.dev/net/http"] },
-    { "id": "jsr", "label": "JSR", "hosts": ["jsr.io"], "category": "code", "domain": "JavaScript registry: packages, scopes, versions, docs, dependencies, score", "urls": ["https://jsr.io/", "https://jsr.io/@std/path"] },
-    { "id": "postman", "label": "Postman", "hosts": ["postman.com"], "category": "code", "domain": "API platform: collections, requests, environments, workspaces, mock servers, monitors, headers, body", "urls": ["https://www.postman.com/", "https://www.postman.com/explore"] },
-    { "id": "sentry", "label": "Sentry", "hosts": ["sentry.io"], "category": "cloud", "domain": "error tracking and performance monitoring: issues, events, releases, alerts, traces, replays", "urls": ["https://sentry.io/welcome/", "https://sentry.io/pricing/"] },
-    { "id": "grafana", "label": "Grafana", "hosts": ["grafana.com"], "category": "cloud", "domain": "observability dashboards: dashboards, panels, data sources, alerts, explore, queries", "urls": ["https://grafana.com/", "https://grafana.com/grafana/dashboards/"] },
-    { "id": "virustotal", "label": "VirusTotal", "hosts": ["virustotal.com"], "category": "code", "domain": "malware and URL scanning: file, URL, search, detection, relations, behavior, community", "urls": ["https://www.virustotal.com/gui/home/upload"] }
+    {
+      "id": "arxiv",
+      "label": "arXiv",
+      "hosts": ["arxiv.org"],
+      "category": "academic",
+      "domain": "preprint server for scientific papers: abstracts, submissions, listings, versions, categories",
+      "urls": [
+        "https://arxiv.org/list/cs.AI/recent",
+        "https://arxiv.org/abs/1706.03762",
+        "https://arxiv.org/search/?query=transformer&searchtype=all"
+      ]
+    },
+    {
+      "id": "googlescholar",
+      "label": "Google Scholar",
+      "hosts": ["scholar.google.com"],
+      "category": "academic",
+      "domain": "academic search engine: citations (cited by counts), author profiles, library, alerts",
+      "urls": ["https://scholar.google.com/", "https://scholar.google.com/scholar?q=attention+is+all+you+need"]
+    },
+    {
+      "id": "semanticscholar",
+      "label": "Semantic Scholar",
+      "hosts": ["semanticscholar.org"],
+      "category": "academic",
+      "domain": "AI-powered academic search: papers, citations, references, authors, research feeds",
+      "urls": ["https://www.semanticscholar.org/", "https://www.semanticscholar.org/search?q=large%20language%20models"]
+    },
+    {
+      "id": "pubmed",
+      "label": "PubMed",
+      "hosts": ["pubmed.ncbi.nlm.nih.gov"],
+      "category": "academic",
+      "domain": "biomedical literature database: abstracts, MeSH terms, filters, full text links, citations",
+      "urls": ["https://pubmed.ncbi.nlm.nih.gov/", "https://pubmed.ncbi.nlm.nih.gov/?term=crispr"]
+    },
+    {
+      "id": "researchgate",
+      "label": "ResearchGate",
+      "hosts": ["researchgate.net"],
+      "category": "academic",
+      "domain": "academic social network: publications, researchers, questions, citations, followers",
+      "urls": ["https://www.researchgate.net/", "https://www.researchgate.net/search"]
+    },
+    {
+      "id": "overleaf",
+      "label": "Overleaf",
+      "hosts": ["overleaf.com"],
+      "category": "academic",
+      "domain": "online LaTeX editor: projects, compile, PDF preview, source, review, history (menus and toolbars only)",
+      "urls": ["https://www.overleaf.com/", "https://www.overleaf.com/latex/templates"]
+    },
+    {
+      "id": "connectedpapers",
+      "label": "Connected Papers",
+      "hosts": ["connectedpapers.com"],
+      "category": "academic",
+      "domain": "visual tool for exploring related academic papers: graphs, prior works, derivative works",
+      "urls": ["https://www.connectedpapers.com/"]
+    },
+    {
+      "id": "orcid",
+      "label": "ORCID",
+      "hosts": ["orcid.org"],
+      "category": "academic",
+      "domain": "researcher identifier registry: works, employment, education, funding, peer review",
+      "urls": ["https://orcid.org/", "https://orcid.org/0000-0002-1825-0097"]
+    },
+    {
+      "id": "tradingview",
+      "label": "TradingView",
+      "hosts": ["tradingview.com"],
+      "category": "finance",
+      "domain": "financial charting and trading platform: charts, indicators, watchlists, screeners, volume (trading volume), alerts",
+      "urls": [
+        "https://www.tradingview.com/markets/",
+        "https://www.tradingview.com/symbols/NASDAQ-AAPL/",
+        "https://www.tradingview.com/screener/"
+      ]
+    },
+    {
+      "id": "yahoofinance",
+      "label": "Yahoo Finance",
+      "hosts": ["finance.yahoo.com"],
+      "category": "finance",
+      "domain": "financial markets news and quotes: stock quotes, market cap, volume (trading volume), dividends, yield, portfolios",
+      "urls": ["https://finance.yahoo.com/quote/AAPL/", "https://finance.yahoo.com/markets/"]
+    },
+    {
+      "id": "seekingalpha",
+      "label": "Seeking Alpha",
+      "hosts": ["seekingalpha.com"],
+      "category": "finance",
+      "domain": "stock research and investing analysis: ratings, earnings, dividends, valuation, quant ratings",
+      "urls": ["https://seekingalpha.com/", "https://seekingalpha.com/symbol/AAPL"]
+    },
+    {
+      "id": "coingecko",
+      "label": "CoinGecko",
+      "hosts": ["coingecko.com"],
+      "category": "finance",
+      "domain": "cryptocurrency market data: prices, market cap, 24h volume (trading volume), exchanges, supply",
+      "urls": ["https://www.coingecko.com/", "https://www.coingecko.com/en/coins/bitcoin"]
+    },
+    {
+      "id": "coinmarketcap",
+      "label": "CoinMarketCap",
+      "hosts": ["coinmarketcap.com"],
+      "category": "finance",
+      "domain": "cryptocurrency market data: prices, market cap, volume (trading volume), circulating supply, rankings",
+      "urls": ["https://coinmarketcap.com/", "https://coinmarketcap.com/currencies/bitcoin/"]
+    },
+    {
+      "id": "fred",
+      "label": "FRED",
+      "hosts": ["fred.stlouisfed.org"],
+      "category": "finance",
+      "domain": "economic data series database: series, observations, frequency, units, graphs, releases",
+      "urls": ["https://fred.stlouisfed.org/", "https://fred.stlouisfed.org/series/GDP"]
+    },
+    {
+      "id": "crunchbase",
+      "label": "Crunchbase",
+      "hosts": ["crunchbase.com"],
+      "category": "finance",
+      "domain": "company and startup database: funding rounds, investors, acquisitions, valuations",
+      "urls": ["https://www.crunchbase.com/", "https://www.crunchbase.com/organization/openai"]
+    },
+    {
+      "id": "dribbble",
+      "label": "Dribbble",
+      "hosts": ["dribbble.com"],
+      "category": "design",
+      "domain": "design portfolio community: shots, designers, collections, hiring",
+      "urls": ["https://dribbble.com/shots/popular", "https://dribbble.com/designers"]
+    },
+    {
+      "id": "behance",
+      "label": "Behance",
+      "hosts": ["behance.net"],
+      "category": "design",
+      "domain": "creative portfolio network: projects, appreciations, moodboards, creative fields",
+      "urls": ["https://www.behance.net/", "https://www.behance.net/search/projects"]
+    },
+    {
+      "id": "miro",
+      "label": "Miro",
+      "hosts": ["miro.com"],
+      "category": "design",
+      "domain": "online whiteboard: boards, sticky notes, frames, templates, shapes, connectors",
+      "urls": ["https://miro.com/", "https://miro.com/templates/"]
+    },
+    {
+      "id": "framer",
+      "label": "Framer",
+      "hosts": ["framer.com"],
+      "category": "design",
+      "domain": "website builder for designers: canvas, breakpoints, components, CMS, publish",
+      "urls": ["https://www.framer.com/", "https://www.framer.com/marketplace/"]
+    },
+    {
+      "id": "webflow",
+      "label": "Webflow",
+      "hosts": ["webflow.com"],
+      "category": "design",
+      "domain": "visual website builder: designer, navigator, style panel, CMS collections, interactions, publish",
+      "urls": ["https://webflow.com/", "https://webflow.com/templates"]
+    },
+    {
+      "id": "spline",
+      "label": "Spline",
+      "hosts": ["spline.design"],
+      "category": "design",
+      "domain": "3D design tool: scenes, objects, materials, lights, camera, states, events, keyframes",
+      "urls": ["https://spline.design/", "https://community.spline.design/"]
+    },
+    {
+      "id": "unsplash",
+      "label": "Unsplash",
+      "hosts": ["unsplash.com"],
+      "category": "design",
+      "domain": "free stock photo platform: photos, collections, illustrations, downloads, license",
+      "urls": ["https://unsplash.com/", "https://unsplash.com/s/photos/nature"]
+    },
+    {
+      "id": "midjourney",
+      "label": "Midjourney",
+      "hosts": ["midjourney.com"],
+      "category": "design",
+      "domain": "AI image generation: imagine, create, organize, variations, upscale, aspect ratio, stylize",
+      "urls": ["https://www.midjourney.com/explore"]
+    },
+    {
+      "id": "elevenlabs",
+      "label": "ElevenLabs",
+      "hosts": ["elevenlabs.io"],
+      "category": "design",
+      "domain": "AI voice and audio generation: text to speech, voices, voice cloning, dubbing, stability, similarity",
+      "urls": ["https://elevenlabs.io/", "https://elevenlabs.io/text-to-speech"]
+    },
+    {
+      "id": "runway",
+      "label": "Runway",
+      "hosts": ["runwayml.com"],
+      "category": "design",
+      "domain": "AI video generation and editing: generate video, keyframes, motion, timeline, assets",
+      "urls": ["https://runwayml.com/"]
+    },
+    {
+      "id": "suno",
+      "label": "Suno",
+      "hosts": ["suno.com"],
+      "category": "design",
+      "domain": "AI music generation: songs, lyrics, styles, instrumental, workspaces, playlists",
+      "urls": ["https://suno.com/", "https://suno.com/explore"]
+    },
+    {
+      "id": "notion",
+      "label": "Notion",
+      "hosts": ["notion.so"],
+      "category": "productivity",
+      "domain": "workspace for notes and docs: pages, databases, blocks, properties, views, teamspaces",
+      "urls": ["https://www.notion.so/", "https://www.notion.so/templates"]
+    },
+    {
+      "id": "airtable",
+      "label": "Airtable",
+      "hosts": ["airtable.com"],
+      "category": "productivity",
+      "domain": "spreadsheet-database hybrid: bases, tables, fields, records, views, automations, interfaces",
+      "urls": ["https://www.airtable.com/", "https://www.airtable.com/templates"]
+    },
+    {
+      "id": "asana",
+      "label": "Asana",
+      "hosts": ["asana.com"],
+      "category": "productivity",
+      "domain": "work management: tasks, projects, portfolios, goals, sections, assignees, due dates",
+      "urls": ["https://asana.com/", "https://asana.com/templates"]
+    },
+    {
+      "id": "trello",
+      "label": "Trello",
+      "hosts": ["trello.com"],
+      "category": "productivity",
+      "domain": "kanban boards: boards, lists, cards, checklists, labels, power-ups",
+      "urls": ["https://trello.com/", "https://trello.com/templates"]
+    },
+    {
+      "id": "clickup",
+      "label": "ClickUp",
+      "hosts": ["clickup.com"],
+      "category": "productivity",
+      "domain": "project management: spaces (workspace sections), folders, lists, tasks, sprints, docs, dashboards",
+      "urls": ["https://clickup.com/", "https://clickup.com/templates"]
+    },
+    {
+      "id": "monday",
+      "label": "monday.com",
+      "hosts": ["monday.com"],
+      "category": "productivity",
+      "domain": "work operating system: boards, groups, items, columns, automations, dashboards",
+      "urls": ["https://monday.com/", "https://monday.com/templates"]
+    },
+    {
+      "id": "coda",
+      "label": "Coda",
+      "hosts": ["coda.io"],
+      "category": "productivity",
+      "domain": "docs with tables and formulas: docs, pages, tables, packs, formulas, buttons",
+      "urls": ["https://coda.io/", "https://coda.io/gallery"]
+    },
+    {
+      "id": "calendly",
+      "label": "Calendly",
+      "hosts": ["calendly.com"],
+      "category": "productivity",
+      "domain": "meeting scheduling: event types, availability, scheduled events, routing, workflows",
+      "urls": ["https://calendly.com/", "https://calendly.com/pricing"]
+    },
+    {
+      "id": "loom",
+      "label": "Loom",
+      "hosts": ["loom.com"],
+      "category": "productivity",
+      "domain": "async video messaging: recordings, screen capture, library, comments, reactions, transcripts",
+      "urls": ["https://www.loom.com/", "https://www.loom.com/pricing"]
+    },
+    {
+      "id": "typeform",
+      "label": "Typeform",
+      "hosts": ["typeform.com"],
+      "category": "productivity",
+      "domain": "online forms and surveys: forms, questions, logic, responses, results, integrations",
+      "urls": ["https://www.typeform.com/", "https://www.typeform.com/templates/"]
+    },
+    {
+      "id": "slack",
+      "label": "Slack",
+      "hosts": ["app.slack.com"],
+      "category": "productivity",
+      "domain": "team chat app: channels, direct messages, threads, huddles, activity (navigation menus only)",
+      "urls": ["https://app.slack.com/"]
+    },
+    {
+      "id": "shopify",
+      "label": "Shopify",
+      "hosts": ["admin.shopify.com"],
+      "category": "commerce",
+      "domain": "e-commerce store admin: orders, products, inventory, customers, discounts, fulfillment, conversion rate",
+      "urls": ["https://admin.shopify.com/"]
+    },
+    {
+      "id": "stripe",
+      "label": "Stripe",
+      "hosts": ["dashboard.stripe.com"],
+      "category": "commerce",
+      "domain": "payments dashboard: payments, balances, payouts, customers, subscriptions, invoices, disputes",
+      "urls": ["https://dashboard.stripe.com/login"]
+    },
+    {
+      "id": "ahrefs",
+      "label": "Ahrefs",
+      "hosts": ["ahrefs.com"],
+      "category": "commerce",
+      "domain": "SEO toolset: backlinks, referring domains, keywords, organic traffic, site audit, rank tracker",
+      "urls": ["https://ahrefs.com/", "https://ahrefs.com/backlink-checker"]
+    },
+    {
+      "id": "semrush",
+      "label": "Semrush",
+      "hosts": ["semrush.com"],
+      "category": "commerce",
+      "domain": "SEO and marketing platform: keyword research, domain overview, position tracking, search volume, CPC",
+      "urls": ["https://www.semrush.com/", "https://www.semrush.com/features/"]
+    },
+    {
+      "id": "hubspot",
+      "label": "HubSpot",
+      "hosts": ["app.hubspot.com"],
+      "category": "commerce",
+      "domain": "CRM and marketing hub: contacts, companies, deals, pipelines, tickets, sequences, conversion",
+      "urls": ["https://app.hubspot.com/login"]
+    },
+    {
+      "id": "mailchimp",
+      "label": "Mailchimp",
+      "hosts": ["mailchimp.com"],
+      "category": "commerce",
+      "domain": "email marketing: campaigns, audiences, segments, automations, open rate, click rate",
+      "urls": ["https://mailchimp.com/", "https://mailchimp.com/pricing/"]
+    },
+    {
+      "id": "gumroad",
+      "label": "Gumroad",
+      "hosts": ["gumroad.com"],
+      "category": "commerce",
+      "domain": "creator storefront: products, sales, customers, payouts, discover, library",
+      "urls": ["https://gumroad.com/", "https://gumroad.com/discover"]
+    },
+    {
+      "id": "lemonsqueezy",
+      "label": "Lemon Squeezy",
+      "hosts": ["app.lemonsqueezy.com"],
+      "category": "commerce",
+      "domain": "merchant of record for digital products: stores, products, orders, subscriptions, licenses, affiliates",
+      "urls": ["https://app.lemonsqueezy.com/login"]
+    },
+    {
+      "id": "searchconsole",
+      "label": "Google Search Console",
+      "hosts": ["search.google.com"],
+      "category": "commerce",
+      "domain": "search performance reporting for site owners: impressions, clicks, CTR, average position, indexing, sitemaps",
+      "urls": ["https://search.google.com/search-console/about"]
+    },
+    {
+      "id": "youtube",
+      "label": "YouTube",
+      "hosts": ["youtube.com"],
+      "category": "media",
+      "domain": "video platform: videos, channels, subscriptions, playlists, volume (sound volume), captions, playback speed",
+      "urls": [
+        "https://www.youtube.com/",
+        "https://www.youtube.com/watch?v=dQw4w9WgXcQ",
+        "https://www.youtube.com/feed/trending"
+      ]
+    },
+    {
+      "id": "twitch",
+      "label": "Twitch",
+      "hosts": ["twitch.tv"],
+      "category": "media",
+      "domain": "live streaming: channels, streams, chat, followers, clips, volume (sound volume), host (streamer hosting)",
+      "urls": ["https://www.twitch.tv/", "https://www.twitch.tv/directory"]
+    },
+    {
+      "id": "vimeo",
+      "label": "Vimeo",
+      "hosts": ["vimeo.com"],
+      "category": "media",
+      "domain": "video hosting: videos, showcases, folders, privacy, volume (sound volume), captions",
+      "urls": ["https://vimeo.com/", "https://vimeo.com/watch"]
+    },
+    {
+      "id": "x",
+      "label": "X",
+      "hosts": ["x.com"],
+      "category": "media",
+      "domain": "social network: posts, replies, reposts, bookmarks, Spaces (live audio rooms), Spaces hosts and speakers",
+      "urls": ["https://x.com/explore", "https://x.com/i/spaces"]
+    },
+    {
+      "id": "discord",
+      "label": "Discord",
+      "hosts": ["discord.com"],
+      "category": "media",
+      "domain": "community chat and voice: servers, channels, voice channels, stage, roles, direct messages",
+      "urls": ["https://discord.com/", "https://discord.com/servers"]
+    },
+    {
+      "id": "meet",
+      "label": "Google Meet",
+      "hosts": ["meet.google.com"],
+      "category": "media",
+      "domain": "video meetings: host (meeting organizer), participants, mute, camera, present screen, captions, breakout rooms",
+      "urls": ["https://meet.google.com/"]
+    },
+    {
+      "id": "zoom",
+      "label": "Zoom",
+      "hosts": ["app.zoom.us"],
+      "category": "media",
+      "domain": "video meetings: host (meeting host), co-host, participants, mute, share screen, recordings, webinars",
+      "urls": ["https://app.zoom.us/wc"]
+    },
+    {
+      "id": "coursera",
+      "label": "Coursera",
+      "hosts": ["coursera.org"],
+      "category": "media",
+      "domain": "online courses: courses, specializations, certificates, modules, assignments, grades",
+      "urls": ["https://www.coursera.org/", "https://www.coursera.org/learn/machine-learning"]
+    },
+    {
+      "id": "edx",
+      "label": "edX",
+      "hosts": ["edx.org"],
+      "category": "media",
+      "domain": "online courses: courses, programs, certificates, enroll, units, progress",
+      "urls": ["https://www.edx.org/", "https://www.edx.org/search?q=python"]
+    },
+    {
+      "id": "udemy",
+      "label": "Udemy",
+      "hosts": ["udemy.com"],
+      "category": "media",
+      "domain": "online course marketplace: courses, lectures, sections, instructors, ratings, my learning",
+      "urls": ["https://www.udemy.com/", "https://www.udemy.com/courses/development/"]
+    },
+    {
+      "id": "khanacademy",
+      "label": "Khan Academy",
+      "hosts": ["khanacademy.org"],
+      "category": "media",
+      "domain": "free learning platform: courses, units, lessons, exercises, mastery, practice",
+      "urls": ["https://www.khanacademy.org/", "https://www.khanacademy.org/math/algebra"]
+    },
+    {
+      "id": "reddit",
+      "label": "Reddit",
+      "hosts": ["reddit.com"],
+      "category": "media",
+      "domain": "community forums: communities (subreddits), posts, comments, upvotes, awards, moderators",
+      "urls": ["https://www.reddit.com/r/programming/", "https://www.reddit.com/r/AskReddit/"]
+    },
+    {
+      "id": "substack",
+      "label": "Substack",
+      "hosts": ["substack.com"],
+      "category": "media",
+      "domain": "newsletter platform: posts, subscriptions, notes, chat, paid subscribers, archive",
+      "urls": ["https://substack.com/", "https://substack.com/browse/technology"]
+    },
+    {
+      "id": "goodreads",
+      "label": "Goodreads",
+      "hosts": ["goodreads.com"],
+      "category": "media",
+      "domain": "book community: books, shelves, ratings, reviews, reading challenge, want to read",
+      "urls": ["https://www.goodreads.com/", "https://www.goodreads.com/book/show/5907.The_Hobbit"]
+    },
+    {
+      "id": "wikipedia",
+      "label": "Wikipedia",
+      "hosts": ["en.wikipedia.org"],
+      "category": "media",
+      "domain": "encyclopedia: article sidebar, tools menu, talk, view history, edit source, appearance (sidebar and toolbar only)",
+      "urls": ["https://en.wikipedia.org/wiki/Machine_learning", "https://en.wikipedia.org/wiki/Main_Page"]
+    },
+    {
+      "id": "chatgpt",
+      "label": "ChatGPT",
+      "hosts": ["chatgpt.com", "platform.openai.com"],
+      "category": "ai-model",
+      "domain": "AI assistant and API platform: chats, GPTs, projects, models, API keys, usage, playground",
+      "urls": ["https://chatgpt.com/", "https://platform.openai.com/docs/overview"]
+    },
+    {
+      "id": "perplexity",
+      "label": "Perplexity",
+      "hosts": ["perplexity.ai"],
+      "category": "ai-model",
+      "domain": "AI answer engine: threads, sources, Spaces (research collections), discover, focus",
+      "urls": ["https://www.perplexity.ai/", "https://www.perplexity.ai/discover"]
+    },
+    {
+      "id": "v0",
+      "label": "v0",
+      "hosts": ["v0.dev"],
+      "category": "ai-code",
+      "domain": "AI UI and app generator: chats, projects, blocks, deploy, code preview",
+      "urls": ["https://v0.dev/"]
+    },
+    {
+      "id": "cloudflare",
+      "label": "Cloudflare",
+      "hosts": ["dash.cloudflare.com"],
+      "category": "cloud",
+      "domain": "CDN and edge cloud dashboard: domains, DNS records, Workers, Pages, R2, WAF, host (hostname)",
+      "urls": ["https://dash.cloudflare.com/login"]
+    },
+    {
+      "id": "gitlab",
+      "label": "GitLab",
+      "hosts": ["gitlab.com"],
+      "category": "code",
+      "domain": "DevOps platform: repositories, merge requests, issues, pipelines, jobs, runners, milestones",
+      "urls": ["https://gitlab.com/gitlab-org/gitlab", "https://gitlab.com/explore/projects"]
+    },
+    {
+      "id": "pypi",
+      "label": "PyPI",
+      "hosts": ["pypi.org"],
+      "category": "code",
+      "domain": "Python package index: projects, releases, release history, download files, maintainers",
+      "urls": ["https://pypi.org/project/requests/", "https://pypi.org/search/?q=django"]
+    },
+    {
+      "id": "crates",
+      "label": "crates.io",
+      "hosts": ["crates.io"],
+      "category": "code",
+      "domain": "Rust package registry: crates, versions, dependencies, dependents, downloads, owners",
+      "urls": ["https://crates.io/", "https://crates.io/crates/serde"]
+    },
+    {
+      "id": "pkggodev",
+      "label": "pkg.go.dev",
+      "hosts": ["pkg.go.dev"],
+      "category": "code",
+      "domain": "Go package documentation: packages, modules, versions, imports, imported by, licenses",
+      "urls": ["https://pkg.go.dev/", "https://pkg.go.dev/net/http"]
+    },
+    {
+      "id": "jsr",
+      "label": "JSR",
+      "hosts": ["jsr.io"],
+      "category": "code",
+      "domain": "JavaScript registry: packages, scopes, versions, docs, dependencies, score",
+      "urls": ["https://jsr.io/", "https://jsr.io/@std/path"]
+    },
+    {
+      "id": "postman",
+      "label": "Postman",
+      "hosts": ["postman.com"],
+      "category": "code",
+      "domain": "API platform: collections, requests, environments, workspaces, mock servers, monitors, headers, body",
+      "urls": ["https://www.postman.com/", "https://www.postman.com/explore"]
+    },
+    {
+      "id": "sentry",
+      "label": "Sentry",
+      "hosts": ["sentry.io"],
+      "category": "cloud",
+      "domain": "error tracking and performance monitoring: issues, events, releases, alerts, traces, replays",
+      "urls": ["https://sentry.io/welcome/", "https://sentry.io/pricing/"]
+    },
+    {
+      "id": "grafana",
+      "label": "Grafana",
+      "hosts": ["grafana.com"],
+      "category": "cloud",
+      "domain": "observability dashboards: dashboards, panels, data sources, alerts, explore, queries",
+      "urls": ["https://grafana.com/", "https://grafana.com/grafana/dashboards/"]
+    },
+    {
+      "id": "virustotal",
+      "label": "VirusTotal",
+      "hosts": ["virustotal.com"],
+      "category": "code",
+      "domain": "malware and URL scanning: file, URL, search, detection, relations, behavior, community",
+      "urls": ["https://www.virustotal.com/gui/home/upload"]
+    }
   ]
 }

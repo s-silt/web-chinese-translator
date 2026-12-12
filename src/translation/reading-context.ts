@@ -25,8 +25,13 @@ export function isReadableElement(element: Element, text?: Text): boolean {
  * its fragments again, or check readable styles on every distant article paragraph. */
 export function isReadableInViewport(element: Element): boolean {
   const rect = element.getBoundingClientRect()
-  return rect.bottom > 0 && rect.top < window.innerHeight && rect.right > 0 && rect.left < window.innerWidth &&
+  return (
+    rect.bottom > 0 &&
+    rect.top < window.innerHeight &&
+    rect.right > 0 &&
+    rect.left < window.innerWidth &&
     readable(element, undefined, true)
+  )
 }
 
 function readable(element: Element, text: Text | undefined, knownBox: boolean): boolean {
@@ -45,10 +50,13 @@ function readable(element: Element, text: Text | undefined, knownBox: boolean): 
     while (ancestor !== null && depth++ < 64) {
       const style = getComputedStyle(ancestor)
       if (
-        style.opacity === '0' || style.display === 'none' ||
-        style.visibility === 'hidden' || style.visibility === 'collapse' ||
+        style.opacity === '0' ||
+        style.display === 'none' ||
+        style.visibility === 'hidden' ||
+        style.visibility === 'collapse' ||
         style.contentVisibility === 'hidden'
-      ) return false
+      )
+        return false
       const ancestorRoot = ancestor.getRootNode()
       ancestor = ancestor.parentElement ?? (ancestorRoot instanceof ShadowRoot ? ancestorRoot.host : null)
     }
@@ -161,10 +169,12 @@ export function collectPageContext(): PageContext {
   if (body) {
     // Keep the node/time budget even when there is no heading. Only a candidate's
     // ancestors need layout checks; unrelated paragraphs don't supply any context.
-    const walker = document.createTreeWalker(body, NodeFilter.SHOW_ELEMENT, node => {
+    const walker = document.createTreeWalker(body, NodeFilter.SHOW_ELEMENT, (node) => {
       if (++inspected >= INSPECT_CAP || performance.now() - started >= TIME_CAP_MS) return NodeFilter.FILTER_ACCEPT
       const el = node as Element
-      return el.hasAttribute('hidden') || el.getAttribute('aria-hidden') === 'true' ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_ACCEPT
+      return el.hasAttribute('hidden') || el.getAttribute('aria-hidden') === 'true'
+        ? NodeFilter.FILTER_REJECT
+        : NodeFilter.FILTER_ACCEPT
     })
     candidates: while (inspected < INSPECT_CAP && performance.now() - started < TIME_CAP_MS) {
       const candidate = walker.nextNode() as Element | null
@@ -179,7 +189,10 @@ export function collectPageContext(): PageContext {
       }
       if (ancestor !== body) continue
       const text = readVisibleContext(candidate, HEADING_MAX).trim()
-      if (text) { heading = text.slice(0, HEADING_MAX); break }
+      if (text) {
+        heading = text.slice(0, HEADING_MAX)
+        break
+      }
       if (++h1Count >= 8) break
     }
   }

@@ -148,12 +148,16 @@ export function createMediaHud(
     button.textContent = text
     button.title = label
     button.setAttribute('aria-label', label)
-    button.addEventListener('click', event => {
-      if (!event.isTrusted || button.hidden || button.disabled || (actions.contains(button) && actions.inert)) return
-      event.stopPropagation()
-      // In particular, keep the PiP request on the native click's activation stack.
-      act(key)
-    }, listen)
+    button.addEventListener(
+      'click',
+      (event) => {
+        if (!event.isTrusted || button.hidden || button.disabled || (actions.contains(button) && actions.inert)) return
+        event.stopPropagation()
+        // In particular, keep the PiP request on the native click's activation stack.
+        act(key)
+      },
+      listen,
+    )
     return button
   }
 
@@ -202,13 +206,17 @@ export function createMediaHud(
       opt.textContent = LANGUAGE_CATALOG[code].autonym
       langSelect.append(opt)
     }
-    langSelect.addEventListener('change', event => {
-      if (!event.isTrusted || actions.inert) return
-      event.stopPropagation()
-      const next = langSelect.value
-      if (isLanguageCode(next)) hudOptions.languageHooks!.pick(next)
-      syncLanguages()
-    }, listen)
+    langSelect.addEventListener(
+      'change',
+      (event) => {
+        if (!event.isTrusted || actions.inert) return
+        event.stopPropagation()
+        const next = langSelect.value
+        if (isLanguageCode(next)) hudOptions.languageHooks!.pick(next)
+        syncLanguages()
+      },
+      listen,
+    )
     langGroup.append(langChipBox, langSelect)
   }
 
@@ -244,12 +252,16 @@ export function createMediaHud(
       btn.dir = 'auto'
       btn.textContent = LANGUAGE_CATALOG[code].autonym
       btn.setAttribute('aria-pressed', String(code === current))
-      btn.addEventListener('click', event => {
-        if (!event.isTrusted || actions.inert) return
-        event.stopPropagation()
-        hooks.pick(code)
-        syncLanguages()
-      }, listen)
+      btn.addEventListener(
+        'click',
+        (event) => {
+          if (!event.isTrusted || actions.inert) return
+          event.stopPropagation()
+          hooks.pick(code)
+          syncLanguages()
+        },
+        listen,
+      )
       langChipBox.append(btn)
     }
     langGroup.hidden = !currentEnabled
@@ -281,44 +293,76 @@ export function createMediaHud(
   function bind(trigger: HTMLElement) {
     if (life.signal.aborted || triggers.has(trigger)) return
     triggers.add(trigger)
-    trigger.addEventListener('pointerenter', e => {
-      if (e.pointerType === 'touch') return
-      const entering = !hovered.size
-      hovered.add(trigger)
-      if (entering && !e.buttons) delayed(true)
-    }, listen)
-    trigger.addEventListener('pointerleave', e => {
-      if (e.pointerType === 'touch') return
-      hovered.delete(trigger)
-      if (!hovered.size) delayed(false)
-    }, listen)
+    trigger.addEventListener(
+      'pointerenter',
+      (e) => {
+        if (e.pointerType === 'touch') return
+        const entering = !hovered.size
+        hovered.add(trigger)
+        if (entering && !e.buttons) delayed(true)
+      },
+      listen,
+    )
+    trigger.addEventListener(
+      'pointerleave',
+      (e) => {
+        if (e.pointerType === 'touch') return
+        hovered.delete(trigger)
+        if (!hovered.size) delayed(false)
+      },
+      listen,
+    )
     // Leave the original down/up target alone, even if a hover timer was pending.
     trigger.addEventListener('pointerdown', cancelDelay, { ...listen, passive: true })
-    trigger.addEventListener('pointerup', e => {
-      if (e.pointerType !== 'touch' && hovered.has(trigger) && actions.inert) delayed(true)
-    }, { ...listen, passive: true })
-    trigger.addEventListener('click', e => {
-      if (e.isTrusted && e.pointerType === 'touch' && !e.composedPath().includes(element)) show(true)
-    }, listen)
-    trigger.addEventListener('focusin', e => {
-      if (e.target !== disclosure && (e.target as Element | null)?.matches(':focus-visible')) show(true)
-    }, listen)
-    trigger.addEventListener('focusout', e => {
-      if (!hovered.size && !trigger.contains(e.relatedTarget as Node | null)) delayed(false)
-    }, listen)
+    trigger.addEventListener(
+      'pointerup',
+      (e) => {
+        if (e.pointerType !== 'touch' && hovered.has(trigger) && actions.inert) delayed(true)
+      },
+      { ...listen, passive: true },
+    )
+    trigger.addEventListener(
+      'click',
+      (e) => {
+        if (e.isTrusted && e.pointerType === 'touch' && !e.composedPath().includes(element)) show(true)
+      },
+      listen,
+    )
+    trigger.addEventListener(
+      'focusin',
+      (e) => {
+        if (e.target !== disclosure && (e.target as Element | null)?.matches(':focus-visible')) show(true)
+      },
+      listen,
+    )
+    trigger.addEventListener(
+      'focusout',
+      (e) => {
+        if (!hovered.size && !trigger.contains(e.relatedTarget as Node | null)) delayed(false)
+      },
+      listen,
+    )
   }
 
-  disclosure.addEventListener('click', e => {
-    if (!e.isTrusted) return
-    e.stopPropagation()
-    show(actions.inert)
-  }, listen)
-  element.addEventListener('keydown', e => {
-    if (!e.isTrusted || e.key !== 'Escape' || actions.inert) return
-    e.stopPropagation()
-    disclosure.focus({ preventScroll: true })
-    show(false)
-  }, listen)
+  disclosure.addEventListener(
+    'click',
+    (e) => {
+      if (!e.isTrusted) return
+      e.stopPropagation()
+      show(actions.inert)
+    },
+    listen,
+  )
+  element.addEventListener(
+    'keydown',
+    (e) => {
+      if (!e.isTrusted || e.key !== 'Escape' || actions.inert) return
+      e.stopPropagation()
+      disclosure.focus({ preventScroll: true })
+      show(false)
+    },
+    listen,
+  )
 
   function setState(enabled: boolean, bilingual: boolean, includesMinutes: boolean) {
     currentEnabled = enabled
@@ -334,9 +378,10 @@ export function createMediaHud(
     abLoop.title = labels.loop ?? translateMessage(language, 'wtMediaLoop')
     abLoop.setAttribute('aria-label', abLoop.title)
     abLoop.hidden = !enabled || !hudOptions.supportsLoop
-    const saveText = vocabSave.dataset.saved === '1'
-      ? (labels.savedWord ?? translateMessage(language, 'wtLearnSaved'))
-      : (labels.saveWord ?? translateMessage(language, 'wtLearnSaveWord'))
+    const saveText =
+      vocabSave.dataset.saved === '1'
+        ? (labels.savedWord ?? translateMessage(language, 'wtLearnSaved'))
+        : (labels.saveWord ?? translateMessage(language, 'wtLearnSaveWord'))
     vocabSave.title = saveText
     vocabSave.setAttribute('aria-label', saveText)
     vocabSave.hidden = !enabled || !hudOptions.supportsVocab
@@ -382,7 +427,12 @@ export function createMediaHud(
   setState(false, false, false)
   bind(element)
   return {
-    element, bind, setState, setLoopState, markVocabSaved, syncLanguages,
+    element,
+    bind,
+    setState,
+    setLoopState,
+    markVocabSaved,
+    syncLanguages,
     revealPip() {
       if (life.signal.aborted) return
       show(true)

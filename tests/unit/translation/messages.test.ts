@@ -45,8 +45,18 @@ describe('wt:read-selection 消息与回复校验', () => {
     expect(isTranslationMessage(message)).toBe(true)
     expect(isTranslationMessage({ ...message, patch: { autoInteractionEnabled: true } })).toBe(true)
     expect(isTranslationMessage({ ...message, patch: { autoInteractionEnabled: 'false' } })).toBe(false)
-    expect(isTranslationReply({ ok: true, config: { ...DEFAULT_TRANSLATION_CONFIG, autoInteractionEnabled: false } }, message)).toBe(true)
-    expect(isTranslationReply({ ok: true, config: { ...DEFAULT_TRANSLATION_CONFIG, autoInteractionEnabled: 'false' } }, message)).toBe(false)
+    expect(
+      isTranslationReply(
+        { ok: true, config: { ...DEFAULT_TRANSLATION_CONFIG, autoInteractionEnabled: false } },
+        message,
+      ),
+    ).toBe(true)
+    expect(
+      isTranslationReply(
+        { ok: true, config: { ...DEFAULT_TRANSLATION_CONFIG, autoInteractionEnabled: 'false' } },
+        message,
+      ),
+    ).toBe(false)
   })
 
   it('wt:read-selection 通过消息校验', () => {
@@ -216,10 +226,15 @@ describe('wt:read-selection 消息与回复校验', () => {
 describe('wt:translate-page 消息契约', () => {
   it('允许无目标或完整目标，拒绝不完整和非法目标', () => {
     expect(isTranslationMessage({ type: 'wt:translate-page' })).toBe(true)
-    expect(isTranslationMessage({ type: 'wt:translate-page', tabId: 7, url: 'https://page.example/article' })).toBe(true)
+    expect(isTranslationMessage({ type: 'wt:translate-page', tabId: 7, url: 'https://page.example/article' })).toBe(
+      true,
+    )
     for (const payload of [
-      { tabId: 7 }, { url: 'https://page.example' }, { tabId: -1, url: 'https://page.example' },
-      { tabId: 1.5, url: 'https://page.example' }, { tabId: 7, url: 'chrome://settings' },
+      { tabId: 7 },
+      { url: 'https://page.example' },
+      { tabId: -1, url: 'https://page.example' },
+      { tabId: 1.5, url: 'https://page.example' },
+      { tabId: 7, url: 'chrome://settings' },
       { tabId: 7, url: 'https://page.example/' + 'x'.repeat(8192) },
     ]) {
       expect(isTranslationMessage({ type: 'wt:translate-page', ...payload })).toBe(false)
@@ -336,15 +351,13 @@ describe('wt:open-options 固定分区', () => {
     ).toBe(false)
 
     const baseModes = { enabled: true, fixed: false, auto: false, selection: false, smart: false }
-    expect(
-      isTranslationReply({ ok: true, modes: { ...baseModes, input: false } }, { type: 'wt:page-modes' }),
-    ).toBe(true)
-    expect(
-      isTranslationReply({ ok: true, modes: { ...baseModes, input: 'true' } }, { type: 'wt:page-modes' }),
-    ).toBe(false)
-    expect(
-      isTranslationReply({ ok: true, modes: { ...baseModes, input: 1 } }, { type: 'wt:page-modes' }),
-    ).toBe(false)
+    expect(isTranslationReply({ ok: true, modes: { ...baseModes, input: false } }, { type: 'wt:page-modes' })).toBe(
+      true,
+    )
+    expect(isTranslationReply({ ok: true, modes: { ...baseModes, input: 'true' } }, { type: 'wt:page-modes' })).toBe(
+      false,
+    )
+    expect(isTranslationReply({ ok: true, modes: { ...baseModes, input: 1 } }, { type: 'wt:page-modes' })).toBe(false)
 
     const removedSubtitle = {
       type: 'wt:translate',
@@ -365,8 +378,12 @@ describe('wt:open-options 固定分区', () => {
     expect(isTranslationMessage({ ...validInput, inputTargetLanguage: 'ja' })).toBe(true)
     expect(isTranslationMessage({ ...validInput, manualInput: 'true' })).toBe(false)
     expect(isTranslationMessage({ ...removedSubtitle, manualInput: true })).toBe(false)
-    expect(isTranslationMessage({ type: 'wt:translate', mode: 'selection', texts: ['Hello'], manualInput: true })).toBe(false)
-    expect(isTranslationMessage({ type: 'wt:translate', mode: 'auto', texts: ['Hello'], manualInput: false })).toBe(false)
+    expect(isTranslationMessage({ type: 'wt:translate', mode: 'selection', texts: ['Hello'], manualInput: true })).toBe(
+      false,
+    )
+    expect(isTranslationMessage({ type: 'wt:translate', mode: 'auto', texts: ['Hello'], manualInput: false })).toBe(
+      false,
+    )
     expect(isContentTranslationMessage({ type: 'wt:translate-input' })).toBe(false)
     expect(isContentTranslationMessage({ type: 'wt:translate-input', text: '你好' })).toBe(false)
     for (const type of ['wt:refresh-input-frame', 'wt:stop-input-frame'] as const) {
@@ -394,7 +411,12 @@ describe('wt:open-options 固定分区', () => {
       { ...validInput, inputTargetLanguage: 'auto' },
       { ...validInput, inputTargetLanguage: undefined },
       { ...validInput, inputTargetLanguage: { value: 'ja' } },
-      ...['auto', 'selection', 'hover'].map((mode) => ({ ...validInput, pageId: 'page-1', mode, inputTargetLanguage: 'ja' })),
+      ...['auto', 'selection', 'hover'].map((mode) => ({
+        ...validInput,
+        pageId: 'page-1',
+        mode,
+        inputTargetLanguage: 'ja',
+      })),
       { ...removedSubtitle, sourceLanguage: 'en' },
       { ...removedSubtitle, extraField: true },
       { type: 'wt:translate', mode: 'selection', texts: ['Hello'], targetLanguage: 'en' },
@@ -438,10 +460,7 @@ describe('wt:open-options 固定分区', () => {
     expect(isTranslationReply({ ok: true, inputReplacement: 'nope' }, message)).toBe(false)
     expect(isTranslationReply({ ok: true, inputReplacement: 'bogus' })).toBe(false)
     expect(
-      isTranslationReply(
-        { ok: true, inputReplacement: 'bogus' },
-        { type: 'wt:cancel-models', requestId: 'req-123' },
-      ),
+      isTranslationReply({ ok: true, inputReplacement: 'bogus' }, { type: 'wt:cancel-models', requestId: 'req-123' }),
     ).toBe(false)
     expect(isTranslationReply({ ok: true }, { type: 'wt:cancel-models', requestId: 'req-123' })).toBe(true)
   })
@@ -608,16 +627,10 @@ describe('wt:document-input 消息契约', () => {
       expect(isTranslationReply(reply, read)).toBe(false)
     }
     expect(
-      isTranslationReply(
-        { ok: true, editor: { status: 'ok', text: 'x'.repeat(6001), canReplace: true } },
-        replace,
-      ),
+      isTranslationReply({ ok: true, editor: { status: 'ok', text: 'x'.repeat(6001), canReplace: true } }, replace),
     ).toBe(true)
     expect(
-      isTranslationReply(
-        { ok: true, editor: { status: 'ok', text: 'x'.repeat(18001), canReplace: true } },
-        replace,
-      ),
+      isTranslationReply({ ok: true, editor: { status: 'ok', text: 'x'.repeat(18001), canReplace: true } }, replace),
     ).toBe(false)
     expect(isTranslationReply({ ok: false, error: '失败' }, read)).toBe(true)
     expect(isTranslationReply({ ok: false }, read)).toBe(false)

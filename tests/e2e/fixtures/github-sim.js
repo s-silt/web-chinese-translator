@@ -47,20 +47,23 @@
   // Let the extension observe both the pre-commit document and the subsequent state change.
   for (const tag of ['react-app', 'react-partial']) {
     if (customElements.get(tag)) continue
-    customElements.define(tag, class extends HTMLElement {
-      connectedCallback() {
-        if (this.getAttribute('data-ssr') !== 'true') return
-        requestAnimationFrame(() => {
-          const commit = () => {
-            if (this.isConnected && this.querySelector(':scope > [data-target~="' + tag + '.reactRoot"]')) {
-              this.classList.add('loaded')
+    customElements.define(
+      tag,
+      class extends HTMLElement {
+        connectedCallback() {
+          if (this.getAttribute('data-ssr') !== 'true') return
+          requestAnimationFrame(() => {
+            const commit = () => {
+              if (this.isConnected && this.querySelector(':scope > [data-target~="' + tag + '.reactRoot"]')) {
+                this.classList.add('loaded')
+              }
             }
-          }
-          if (window.requestIdleCallback) window.requestIdleCallback(commit, { timeout: 250 })
-          else setTimeout(commit)
-        })
-      }
-    })
+            if (window.requestIdleCallback) window.requestIdleCallback(commit, { timeout: 250 })
+            else setTimeout(commit)
+          })
+        }
+      },
+    )
   }
 
   const PR_LABEL = '[data-tab-item="pull-requests"] [data-component="text"]'

@@ -62,16 +62,18 @@ async function popupRemote(session: CDPSession, targetId: string) {
   }
   async function clickAudio() {
     let position: { x: number; y: number } | undefined
-    await expect.poll(async () => {
-      const hit = await evaluate<{ x: number; y: number } | null>(`(() => {
+    await expect
+      .poll(async () => {
+        const hit = await evaluate<{ x: number; y: number } | null>(`(() => {
         const el = document.querySelector('${action}:enabled'); if (!el) return null;
         el.scrollIntoView({block:'center',behavior:'instant'});
         const rect=el.getBoundingClientRect(), x=rect.x+rect.width/2, y=rect.y+rect.height/2;
         return el.contains(document.elementFromPoint(x,y)) ? {x,y} : null;
       })()`)
-      if (hit) position = hit
-      return hit !== null
-    }).toBe(true)
+        if (hit) position = hit
+        return hit !== null
+      })
+      .toBe(true)
     for (const type of ['mousePressed', 'mouseReleased'])
       await send('Input.dispatchMouseEvent', { type, ...position, button: 'left', clickCount: 1 })
   }
@@ -117,8 +119,10 @@ async function ownPopup(page: Page, session: CDPSession, url: string) {
   try {
     await expect.poll(() => remote.evaluate<boolean>(`!!document.querySelector('${action}:enabled')`)).toBe(true)
   } catch (cause) {
-    const ui=await remote.evaluate<string>('document.querySelector(".video-controls")?.innerText ?? document.body.innerText')
-    throw Error('Toolbar control is unavailable: '+ui,{cause})
+    const ui = await remote.evaluate<string>(
+      'document.querySelector(".video-controls")?.innerText ?? document.body.innerText',
+    )
+    throw Error('Toolbar control is unavailable: ' + ui, { cause })
   }
   return remote
 }
@@ -231,19 +235,21 @@ test('complete extension starts and stops real tab audio subtitles from its tool
     await page.getByRole('button').click()
     const session = await context.browser()!.newBrowserCDPSession()
     const popupUrl = new URL('/popup.html', worker.url()).href
-    await worker.evaluate(()=>{
-      const scope=globalThis as unknown as {chrome:ExtensionApi; audioEvents:string[]}
-      scope.audioEvents=[]
+    await worker.evaluate(() => {
+      const scope = globalThis as unknown as { chrome: ExtensionApi; audioEvents: string[] }
+      scope.audioEvents = []
       const views = new Set<string>()
-      scope.chrome.runtime.onMessage.addListener((msg,sender)=>{
-        if (msg.type!=='wt:video-audio') return
+      scope.chrome.runtime.onMessage.addListener((msg, sender) => {
+        if (msg.type !== 'wt:video-audio') return
         if (msg.viewId) views.add(msg.viewId)
-        scope.audioEvents.push([msg.action,views.size,Boolean(sender.tab),Boolean(sender.documentId)].join('/'))
+        scope.audioEvents.push([msg.action, views.size, Boolean(sender.tab), Boolean(sender.documentId)].join('/'))
       })
-      scope.chrome.runtime.onConnect.addListener(port=>{
-        if (port.name!=='wt:offscreen-audio') return
+      scope.chrome.runtime.onConnect.addListener((port) => {
+        if (port.name !== 'wt:offscreen-audio') return
         scope.audioEvents.push('offscreen')
-        port.onMessage.addListener(msg=>{ if (msg.type==='failed'||msg.type==='ready') scope.audioEvents.push(msg.type) })
+        port.onMessage.addListener((msg) => {
+          if (msg.type === 'failed' || msg.type === 'ready') scope.audioEvents.push(msg.type)
+        })
       })
     })
     let popup = await ownPopup(page, session, popupUrl)
@@ -272,7 +278,7 @@ test('complete extension starts and stops real tab audio subtitles from its tool
       page = await context.newPage()
       await page.goto(site)
       await page.getByRole('button').click()
-      popup = await ownPopup(page,session,popupUrl)
+      popup = await ownPopup(page, session, popupUrl)
       expect(await status()).toMatch(/interpretation is off/i)
       expect(clips).toHaveLength(0)
       await popup.clickAudio()
@@ -284,8 +290,8 @@ test('complete extension starts and stops real tab audio subtitles from its tool
       const ui = await popup
         .evaluate<string>('document.querySelector(".video-controls")?.innerText')
         .catch(() => 'popup closed')
-      const events=await worker.evaluate(()=>(globalThis as unknown as {audioEvents:string[]}).audioEvents)
-      throw Error('Capture did not start: ' + JSON.stringify({ ui, firstUseClosedPopup,events }), { cause })
+      const events = await worker.evaluate(() => (globalThis as unknown as { audioEvents: string[] }).audioEvents)
+      throw Error('Capture did not start: ' + JSON.stringify({ ui, firstUseClosedPopup, events }), { cause })
     }
     const clip = clips[0]!
     expect(clip).toMatchObject({ rate: 16000, channels: 1 })

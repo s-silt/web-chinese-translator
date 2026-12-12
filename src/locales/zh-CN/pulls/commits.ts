@@ -2,7 +2,9 @@ import type { PageDictionary } from '../../../core/types'
 import { DATE_SOURCE, joinCjk, translateTime } from '../helpers'
 /** 提交签名状态（签名徽章的无障碍名称：verified: 0ff253b，与 commits 词典同译） */
 const VERIFICATION_STATES: Readonly<Record<string, string>> = {
-  verified: '已验证', unverified: '未验证', 'partially verified': '部分验证',
+  verified: '已验证',
+  unverified: '未验证',
+  'partially verified': '部分验证',
 }
 /**
  * “提交”标签页：按日期分组的提交列表、提交行操作、签名徽章、加载错误。与提交列表页（commits 词典）同译。
@@ -11,8 +13,12 @@ const VERIFICATION_STATES: Readonly<Record<string, string>> = {
  */
 export default {
   static: {
-    'Failed to load commit list.': '加载提交列表失败。', 'There are no commits in this pull request.': '此拉取请求中没有提交。', 'Loading commits': '正在加载提交', 'Unable to load commits': '无法加载提交',
-    "This pull request is big! We're only showing the most recent 250 commits": '此拉取请求较大！仅显示最近 250 个提交', 'Only the most recent 250 commits are being shown.': '仅显示最近 250 个提交。',
+    'Failed to load commit list.': '加载提交列表失败。',
+    'There are no commits in this pull request.': '此拉取请求中没有提交。',
+    'Loading commits': '正在加载提交',
+    'Unable to load commits': '无法加载提交',
+    "This pull request is big! We're only showing the most recent 250 commits": '此拉取请求较大！仅显示最近 250 个提交',
+    'Only the most recent 250 commits are being shown.': '仅显示最近 250 个提交。',
   },
   regexp: [
     // 日期分组标题：Commits on Oct 26, 2026

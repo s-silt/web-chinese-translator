@@ -16,15 +16,31 @@ export type LearningMessage =
   | { type: 'wt:learn-vault-seen'; term: string }
   | { type: 'wt:learn-lang-use'; code: LanguageCode; slot?: LanguageSlot; host?: string }
   | { type: 'wt:learn-gloss'; requestId: string; level: Exclude<GlossLevel, 'off'>; paragraphs: string[] }
-  | { type: 'wt:learn-coach'; requestId: string; draft: string; translation: string; target: LanguageCode; ui: LanguageCode }
+  | {
+      type: 'wt:learn-coach'
+      requestId: string
+      draft: string
+      translation: string
+      target: LanguageCode
+      ui: LanguageCode
+    }
 
 export type LearningReply =
-  | { ok: true; entry?: VocabEntry; hints?: VocabHint[]; hint?: VocabHint; prefs?: LanguagePreferences; glosses?: GlossItem[][]; tip?: string }
+  | {
+      ok: true
+      entry?: VocabEntry
+      hints?: VocabHint[]
+      hint?: VocabHint
+      prefs?: LanguagePreferences
+      glosses?: GlossItem[][]
+      tip?: string
+    }
   | { ok: false; error: string; disconnected?: true }
 
 const REQUEST_ID = /^[A-Za-z0-9_-]{1,64}$/
 const HOST = /^[a-z0-9.-]{1,253}$/
-const text = (value: unknown, max: number): value is string => typeof value === 'string' && value.trim() !== '' && value.length <= max
+const text = (value: unknown, max: number): value is string =>
+  typeof value === 'string' && value.trim() !== '' && value.length <= max
 
 export function parseLearningMessage(value: unknown): LearningMessage | undefined {
   if (typeof value !== 'object' || value === null) return undefined
@@ -54,14 +70,22 @@ export function parseLearningMessage(value: unknown): LearningMessage | undefine
     case 'wt:learn-gloss': {
       const paragraphs = v.paragraphs
       if (!REQUEST_ID.test(String(v.requestId)) || !isGlossLevel(v.level) || v.level === 'off') return undefined
-      if (!Array.isArray(paragraphs) || paragraphs.length === 0 || paragraphs.length > GLOSS_MAX_PARAGRAPHS) return undefined
+      if (!Array.isArray(paragraphs) || paragraphs.length === 0 || paragraphs.length > GLOSS_MAX_PARAGRAPHS)
+        return undefined
       if (!paragraphs.every((p) => text(p, GLOSS_MAX_CHARS))) return undefined
       return { type: v.type, requestId: String(v.requestId), level: v.level, paragraphs: paragraphs as string[] }
     }
     case 'wt:learn-coach':
       if (!REQUEST_ID.test(String(v.requestId)) || !text(v.draft, 2000) || !text(v.translation, 4000)) return undefined
       if (!isLanguageCode(v.target) || !isLanguageCode(v.ui)) return undefined
-      return { type: v.type, requestId: String(v.requestId), draft: v.draft, translation: v.translation, target: v.target, ui: v.ui }
+      return {
+        type: v.type,
+        requestId: String(v.requestId),
+        draft: v.draft,
+        translation: v.translation,
+        target: v.target,
+        ui: v.ui,
+      }
     default:
       return undefined
   }

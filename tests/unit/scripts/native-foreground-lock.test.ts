@@ -51,11 +51,7 @@ describe('Playwright Win32 前台文件互斥锁', () => {
 
   it('自动清理已退出 PID 或超过过期时限的陈旧死锁文件', async () => {
     const deadPidLock = nextLockPath('dead-pid')
-    writeFileSync(
-      deadPidLock,
-      JSON.stringify({ pid: 999_999_999, createdAt: Date.now(), token: 'dead' }),
-      'utf8',
-    )
+    writeFileSync(deadPidLock, JSON.stringify({ pid: 999_999_999, createdAt: Date.now(), token: 'dead' }), 'utf8')
     const result1 = await withNativeForegroundLock(async () => 'recovered-dead-pid', {
       lockPath: deadPidLock,
       waitTimeoutMs: 2_000,

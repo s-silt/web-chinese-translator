@@ -2,17 +2,7 @@ import fc from 'fast-check'
 import type { LocaleBundle } from '../../src/core/types'
 
 export type AlgTag =
-  | 'div'
-  | 'span'
-  | 'a'
-  | 'p'
-  | 'strong'
-  | 'kbd'
-  | 'code'
-  | 'pre'
-  | 'relative-time'
-  | 'input'
-  | 'button'
+  'div' | 'span' | 'a' | 'p' | 'strong' | 'kbd' | 'code' | 'pre' | 'relative-time' | 'input' | 'button'
 
 export interface AlgElement {
   readonly kind: 'element'
@@ -60,8 +50,8 @@ export const FORMAL_TEST_BUNDLE: LocaleBundle = [
         'View details': '查看详情',
         'Pull request (PR)': '拉取请求 (PR)',
         'GitHub Actions': 'GitHub 操作',
-        'Search': '搜索',
-        'Copy': '复制',
+        Search: '搜索',
+        Copy: '复制',
       },
       scoped: {
         'Filter issues': '筛选议题',
@@ -213,7 +203,12 @@ export function enumerateBoundedTrees(): AlgElement[] {
     for (let j = 0; j < childAtoms.length; j++) {
       trees.push({ kind: 'element', tag: 'div', attrs: {}, children: [childAtoms[i]!, childAtoms[j]!] })
       for (let k = 0; k < childAtoms.length; k++) {
-        trees.push({ kind: 'element', tag: 'div', attrs: {}, children: [childAtoms[i]!, childAtoms[j]!, childAtoms[k]!] })
+        trees.push({
+          kind: 'element',
+          tag: 'div',
+          attrs: {},
+          children: [childAtoms[i]!, childAtoms[j]!, childAtoms[k]!],
+        })
       }
     }
   }
@@ -262,8 +257,18 @@ export function enumerateBoundedTrees(): AlgElement[] {
           tag: 'div',
           attrs: { class: 'js-suggested-changes-blob' },
           children: [
-            { kind: 'element', tag: 'div', attrs: { class: 'blob-header' }, children: [{ kind: 'text', value: 'Suggested change' }] },
-            { kind: 'element', tag: 'div', attrs: { class: 'blob-wrapper' }, children: [{ kind: 'text', value: 'Open' }] },
+            {
+              kind: 'element',
+              tag: 'div',
+              attrs: { class: 'blob-header' },
+              children: [{ kind: 'text', value: 'Suggested change' }],
+            },
+            {
+              kind: 'element',
+              tag: 'div',
+              attrs: { class: 'blob-wrapper' },
+              children: [{ kind: 'text', value: 'Open' }],
+            },
           ],
         },
       ],
@@ -275,8 +280,19 @@ export function enumerateBoundedTrees(): AlgElement[] {
       children: [
         { kind: 'element', tag: 'code', attrs: {}, children: [{ kind: 'text', value: 'Open' }] },
         { kind: 'element', tag: 'pre', attrs: {}, children: [{ kind: 'text', value: 'Close' }] },
-        { kind: 'element', tag: 'relative-time', attrs: { datetime: '2026-10-26T02:03:00Z', title: '发布截止日期' }, children: [] },
-        { kind: 'element', tag: 'input', attrs: { type: 'text', value: 'Open', placeholder: 'Search' }, liveValue: 'Edited Open', children: [] },
+        {
+          kind: 'element',
+          tag: 'relative-time',
+          attrs: { datetime: '2026-10-26T02:03:00Z', title: '发布截止日期' },
+          children: [],
+        },
+        {
+          kind: 'element',
+          tag: 'input',
+          attrs: { type: 'text', value: 'Open', placeholder: 'Search' },
+          liveValue: 'Edited Open',
+          children: [],
+        },
       ],
     },
   )
@@ -296,9 +312,7 @@ export function enumerateBoundedTrees(): AlgElement[] {
   return trees
 }
 
-export const algTextArb: fc.Arbitrary<AlgText> = fc
-  .constantFrom(...TEXT_POOL)
-  .map((value) => ({ kind: 'text', value }))
+export const algTextArb: fc.Arbitrary<AlgText> = fc.constantFrom(...TEXT_POOL).map((value) => ({ kind: 'text', value }))
 
 export const algCommentArb: fc.Arbitrary<AlgComment> = fc
   .constantFrom('', ' ', 'react-text')

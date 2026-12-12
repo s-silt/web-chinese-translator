@@ -16,9 +16,11 @@ async function openImporter(
 ) {
   vi.spyOn(fakeBrowser.runtime, 'sendMessage').mockImplementation(async (raw: unknown) => {
     const message = raw as TranslationMessage
-    if (message.type === 'wt:get-config') return { ok: true, config: { ...DEFAULT_TRANSLATION_CONFIG, promptGlossary: read() }, keyState: 'none' }
+    if (message.type === 'wt:get-config')
+      return { ok: true, config: { ...DEFAULT_TRANSLATION_CONFIG, promptGlossary: read() }, keyState: 'none' }
     if (message.type === 'wt:get-usage-stats') return { ok: true, usageStats: emptyUsageStats() }
-    if (message.type === 'wt:get-cache-stats') return { ok: true, cacheStats: { entries: 0, expired: 0, approxBytes: 0, hosts: [] } }
+    if (message.type === 'wt:get-cache-stats')
+      return { ok: true, cacheStats: { entries: 0, expired: 0, approxBytes: 0, hosts: [] } }
     if (message.type === 'wt:save-config') return save(message)
     throw new Error(message.type)
   })
@@ -64,7 +66,9 @@ describe('批量导入术语', () => {
     let current = [{ source: 'local', target: '本地' }]
     const incoming = [{ source: 'remote', target: '其他窗口' }]
     let finish!: () => void
-    const pending = new Promise<void>(resolve => { finish = resolve })
+    const pending = new Promise<void>((resolve) => {
+      finish = resolve
+    })
     const save = vi.fn(async (message: Save): Promise<TranslationReply<'wt:save-config'>> => {
       if (save.mock.calls.length === 1) {
         current = incoming
@@ -86,7 +90,8 @@ describe('批量导入术语', () => {
       await submit.trigger('click')
       await flushPromises()
       expect(save.mock.calls[1]?.[0]).toMatchObject({
-        expectedGlossary: incoming, patch: { promptGlossary: [...incoming, { source: 'Token', target: '词元' }] },
+        expectedGlossary: incoming,
+        patch: { promptGlossary: [...incoming, { source: 'Token', target: '词元' }] },
       })
       expect(submit.attributes('disabled')).toBeDefined()
       await input.setValue('draft = 继续编辑')
@@ -114,17 +119,19 @@ describe('批量导入术语', () => {
       expect(useToasts().value.at(-1)?.key).toBe('wtGlossaryInvalidLine')
       expect(save).not.toHaveBeenCalled()
 
-      await input.setValue([
-        '| 原文 | 译文 |',
-        '| :--- | ---: |',
-        '| Hydrate | 水合 |',
-        'A=B',
-        'Ｃ＝Ｄ',
-        'Key：Value',
-        'Note： x = y',
-        'Arrow→箭头',
-        'TabA\tTabB',
-      ].join('\n'))
+      await input.setValue(
+        [
+          '| 原文 | 译文 |',
+          '| :--- | ---: |',
+          '| Hydrate | 水合 |',
+          'A=B',
+          'Ｃ＝Ｄ',
+          'Key：Value',
+          'Note： x = y',
+          'Arrow→箭头',
+          'TabA\tTabB',
+        ].join('\n'),
+      )
       await submit.trigger('click')
       await flushPromises()
       expect(save).toHaveBeenCalledOnce()

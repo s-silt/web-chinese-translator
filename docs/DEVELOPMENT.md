@@ -17,7 +17,7 @@ bun run build:firefox   # Firefox → .output/firefox-mv3
 
 - 网页翻译与阅读辅助问题请在[本项目反馈](https://github.com/s-silt/web-chinese-translator/issues/new/choose)；上游 GitHub 词库问题也可在[上游仓库](https://github.com/setube/github-chinese/issues/new/choose)反馈。
 - 改进译文：先读[术语表](GLOSSARY.md)；改动简体词典后同步繁体。
-- 界面截图：`WT_SHOTS=1 npx playwright test tests/e2e/screenshots.spec.ts --project=offline --headed`，输出到 `test-results/ui-shots/`（需有界面的浏览器以确认原生权限框）。
+- 先构建 Chrome 扩展，再用 `WT_SHOTS=1 npx playwright test tests/e2e/screenshots.spec.ts --project=offline-serial --headed` 录制界面截图。文件位于 `test-results/ui-shots/`。该流程需要有界面的浏览器以确认原生权限框。
 - 提交前运行以下检查（同[发布工作流](../.github/workflows/release.yml)）：
 
 ```bash
@@ -112,10 +112,10 @@ wxt.config.ts            WXT 配置与 manifest
 
 公开 GitHub Release 上传的发行资产保持精简契约，仅包含已校验固定扩展 ID 的 Chrome CRX 与 `SHA256SUMS.txt`；GitHub 按标签自动提供的源码归档仍会保留。提审 Chrome、Edge 与 Firefox AMO 时，可直接从对应 Actions 运行记录下载 `store-packages-<版本>` 工件，或从已发布的 `web-chinese-translator-<版本>-chrome.crx` 校验并提取内部 ZIP 负载提交 Chrome 应用商店。
 
-| 产物                                         | 说明                                                                               |
-| -------------------------------------------- | ---------------------------------------------------------------------------------- |
-| `web-chinese-translator-<版本>-chrome.crx`   | Chrome CRX3 扩展包（适用于允许自行分发安装的环境；普通用户推荐从 Chrome 商店安装） |
-| `SHA256SUMS.txt`                             | 公开 CRX 的 SHA-256，校验：`sha256sum -c SHA256SUMS.txt`                           |
+| 产物                                       | 说明                                                                               |
+| ------------------------------------------ | ---------------------------------------------------------------------------------- |
+| `web-chinese-translator-<版本>-chrome.crx` | Chrome CRX3 扩展包（适用于允许自行分发安装的环境；普通用户推荐从 Chrome 商店安装） |
+| `SHA256SUMS.txt`                           | 公开 CRX 的 SHA-256，校验：`sha256sum -c SHA256SUMS.txt`                           |
 
 <details>
 <summary><b>存储库机密与签名</b></summary>

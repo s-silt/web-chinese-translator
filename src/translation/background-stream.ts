@@ -14,7 +14,11 @@ export interface TextStream {
 }
 
 export function streamTranslatedText(
-  model: TranslationModelConfig, text: string, apiKey: string, signal: AbortSignal, onText: TextStream['onText'],
+  model: TranslationModelConfig,
+  text: string,
+  apiKey: string,
+  signal: AbortSignal,
+  onText: TextStream['onText'],
 ): Promise<string> {
   const language = model.targetLanguage
   const glossary = findMatchedGlossaryEntries(model.promptGlossary, [text])
@@ -24,12 +28,18 @@ export function streamTranslatedText(
     translationStyleInstruction(language, model.translationStyle),
     glossaryPromptInstruction(glossary),
     'Return only the translation, preserving line breaks and Markdown. Do not add explanations or JSON wrappers.',
-  ].filter(Boolean).join(' ')
+  ]
+    .filter(Boolean)
+    .join(' ')
   return requestCompletionStream(model, prompt, text, apiKey, (_delta, accumulated) => onText(accumulated), signal)
 }
 
 export function installTextStreamPort(
-  translate: (message: TextRequest, sender: MessageSender, stream: TextStream) => Promise<TranslationReply<'wt:translate-text'>>,
+  translate: (
+    message: TextRequest,
+    sender: MessageSender,
+    stream: TextStream,
+  ) => Promise<TranslationReply<'wt:translate-text'>>,
 ): void {
   browser.runtime.onConnect.addListener((port) => {
     if (port.name !== TEXT_STREAM_PORT) return
@@ -61,7 +71,9 @@ export function installTextStreamPort(
       void translate(message, sender, {
         signal: controller.signal,
         onText: (text) => post({ type: 'delta', text }),
-      }).catch(failureReply).then((reply) => post({ type: 'result', reply }))
+      })
+        .catch(failureReply)
+        .then((reply) => post({ type: 'result', reply }))
     })
   })
 }

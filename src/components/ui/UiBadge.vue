@@ -9,7 +9,11 @@
 import type { UiBadgeTone } from './types'
 
 /** 状态徽章。色调由 tone 决定；dot 显示左侧圆点；live 时作为读屏状态区，一页只给主状态用，避免轮询时反复朗读 */
-const { tone = 'neutral', dot = false, live = false } = defineProps<{
+const {
+  tone = 'neutral',
+  dot = false,
+  live = false,
+} = defineProps<{
   tone?: UiBadgeTone
   dot?: boolean
   live?: boolean

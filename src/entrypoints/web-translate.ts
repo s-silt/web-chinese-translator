@@ -3,5 +3,7 @@ import { startPageTranslation } from '../translation/controller'
 
 export default defineUnlistedScript({
   exclude: ['firefox'],
-  main() { void startPageTranslation() },
+  main() {
+    void startPageTranslation()
+  },
 })

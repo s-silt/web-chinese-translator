@@ -71,8 +71,8 @@ async function mountLiveTranslationModule(page: Page): Promise<void> {
     `,
   })
 
-  await page.waitForFunction(() =>
-    typeof (window as unknown as LiveFixturePageWindow).__wtWatcher?.dispose === 'function',
+  await page.waitForFunction(
+    () => typeof (window as unknown as LiveFixturePageWindow).__wtWatcher?.dispose === 'function',
   )
 
   await page.evaluate((urls) => {
@@ -203,7 +203,9 @@ test.describe('离线 Chromium 组件级真实 DOM 与事件验证（非真实�
     await expect(page.locator('[data-wt-root] .popover')).toBeHidden()
     await expect(textarea).toBeFocused()
     await page.waitForTimeout(900)
-    expect(await page.evaluate(() => (window as unknown as LiveFixturePageWindow).__wtCalls.length)).toBe(callsBeforeRestore)
+    expect(await page.evaluate(() => (window as unknown as LiveFixturePageWindow).__wtCalls.length)).toBe(
+      callsBeforeRestore,
+    )
 
     await page.evaluate(() => {
       const w = window as unknown as LiveFixturePageWindow
@@ -237,9 +239,7 @@ test.describe('离线 Chromium 组件级真实 DOM 与事件验证（非真实�
     await page.keyboard.insertText('！')
     await page.keyboard.press('Backspace')
 
-    await expect
-      .poll(() => editable.evaluate((el) => el.innerHTML), { timeout: 5_000 })
-      .toBe('Hello<br><br>World')
+    await expect.poll(() => editable.evaluate((el) => el.innerHTML), { timeout: 5_000 }).toBe('Hello<br><br>World')
     await inspectClosedShadowPage(page)
     await expect(restoreBtn).toBeVisible()
     await expect(page.locator('[data-wt-root] button[data-action="replace"]')).toBeHidden()
@@ -264,9 +264,7 @@ test.describe('离线 Chromium 组件级真实 DOM 与事件验证（非真实�
     expect(await page.evaluate(() => (window as unknown as { __xss?: number }).__xss)).toBeUndefined()
   })
 
-  test('视频字幕模块已移除且整页扫描排除字幕容器（YouTube 与 Netflix 字幕节点命中排除规则）', async ({
-    page,
-  }) => {
+  test('视频字幕模块已移除且整页扫描排除字幕容器（YouTube 与 Netflix 字幕节点命中排除规则）', async ({ page }) => {
     await expect(createTranslationModuleUrls(page, ['subtitles.ts'])).rejects.toThrow()
     await expect(createTranslationModuleUrls(page, ['subtitle-source.ts'])).rejects.toThrow()
 
@@ -315,7 +313,8 @@ test.describe('离线 Chromium 组件级真实 DOM 与事件验证（非真实�
     })
     await page.waitForFunction(() => Boolean((window as unknown as { __wtExcludedCheck?: unknown }).__wtExcludedCheck))
     const check = await page.evaluate(
-      () => (window as unknown as { __wtExcludedCheck: { normal: boolean; yt: boolean; nf: boolean } }).__wtExcludedCheck,
+      () =>
+        (window as unknown as { __wtExcludedCheck: { normal: boolean; yt: boolean; nf: boolean } }).__wtExcludedCheck,
     )
     expect(check).toEqual({ normal: false, yt: true, nf: true })
   })

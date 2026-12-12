@@ -415,7 +415,10 @@ export function createRecordStore(clock: () => number, isObserving: () => boolea
           const nextVal = i + 1 < entries.length ? entries[i + 1]!.mutation.oldValue : node.data
           const front = queue[0]!
           const oldVal = entry.mutation.oldValue
-          if ((oldVal === front.from || oldVal === null) && (nextVal === front.to || (i + 1 < entries.length && nextVal === null))) {
+          if (
+            (oldVal === front.from || oldVal === null) &&
+            (nextVal === front.to || (i + 1 < entries.length && nextVal === null))
+          ) {
             own.add(entry.mutation)
             lastOwnTextIndex.set(node, entry.index)
             queue.shift()

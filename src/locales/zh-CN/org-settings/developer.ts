@@ -66,12 +66,18 @@ const appRules = (apps.regexp ?? []).filter(([pattern]) => !pattern.test('Comple
 export default {
   static: {
     // GitHub 应用、OAuth 应用列表
-    'No Organization Owned Apps': '暂无组织拥有的应用', 'Do you want to develop an App that uses the GitHub API? Register an App to generate OAuth tokens.': '想开发使用 GitHub API 的应用？注册应用以生成 OAuth 令牌。',
-    'Want to build something that integrates with and extends GitHub? Register a new GitHub App to get started developing on the GitHub API.': '想构建与 GitHub 集成并扩展 GitHub 的工具？注册新的 GitHub 应用，开始基于 GitHub API 开发。',
+    'No Organization Owned Apps': '暂无组织拥有的应用',
+    'Do you want to develop an App that uses the GitHub API? Register an App to generate OAuth tokens.':
+      '想开发使用 GitHub API 的应用？注册应用以生成 OAuth 令牌。',
+    'Want to build something that integrates with and extends GitHub? Register a new GitHub App to get started developing on the GitHub API.':
+      '想构建与 GitHub 集成并扩展 GitHub 的工具？注册新的 GitHub 应用，开始基于 GitHub API 开发。',
     // 发布者验证
-    'There must be 1 or more GitHub/OAuth App registered by the organization to request publisher verification': '组织至少需要注册 1 个 GitHub 应用或 OAuth 应用才能申请发布者验证',
-    'You can request publisher verification for your organization. A': '你可以为组织申请发布者验证。验证后，你在市场中发布的应用将添加',
-    'badge will be added to your apps published in the marketplace, recognizing that apps and other published materials were created by you.': '徽章，表明这些应用和其他发布内容由你创建。',
+    'There must be 1 or more GitHub/OAuth App registered by the organization to request publisher verification':
+      '组织至少需要注册 1 个 GitHub 应用或 OAuth 应用才能申请发布者验证',
+    'You can request publisher verification for your organization. A':
+      '你可以为组织申请发布者验证。验证后，你在市场中发布的应用将添加',
+    'badge will be added to your apps published in the marketplace, recognizing that apps and other published materials were created by you.':
+      '徽章，表明这些应用和其他发布内容由你创建。',
     'Learn more about publisher verification.': '了解发布者验证。',
   },
   scoped: {

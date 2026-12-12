@@ -7,8 +7,12 @@ import { elementMatches } from './selectors'
 
 /** The initial scan can yield without retaining mutation records. Newly mounted controls still
  * use the normal scanner. The final scan sees the then-current DOM, also after stop or locale changes. */
-export function createHydrationScan(s: EngineState, scanner: Scanner, applier: Applier,
-  batch: Pick<ReturnType<typeof createMutationBatch>, 'onMutations' | 'mountedOverlays'>) {
+export function createHydrationScan(
+  s: EngineState,
+  scanner: Scanner,
+  applier: Applier,
+  batch: Pick<ReturnType<typeof createMutationBatch>, 'onMutations' | 'mountedOverlays'>,
+) {
   let visited = new WeakSet<Element>()
   const live = new Set<WeakRef<Element>>()
 
@@ -26,38 +30,47 @@ export function createHydrationScan(s: EngineState, scanner: Scanner, applier: A
 
   function protectedElement(element: Element): boolean {
     const slot = element.assignedSlot
-    return elementMatches(s.hardSkipIndex, element) || elementMatches(s.ignore, element) ||
-      isPendingFrameworkRoot(element) || Boolean(slot && applier.editorElement(slot))
+    return (
+      elementMatches(s.hardSkipIndex, element) ||
+      elementMatches(s.ignore, element) ||
+      isPendingFrameworkRoot(element) ||
+      Boolean(slot && applier.editorElement(slot))
+    )
   }
 
-  const startup = createHydrationStart(s.doc, () => {
-    clear()
-    if (s.active) {
-      scanner.walkDocument('translate')
-      applier.syncTitle()
-    }
-  }, protectedElement, blocked => {
-    const ancestors = new Set<Element>()
-    for (const root of blocked) {
-      for (let el = root.parentElement; el && !ancestors.has(el); el = el.parentElement) ancestors.add(el)
-    }
-    // Remove only the unresolved branch from this walk. Sibling islands can finish independently.
-    const queue: Element[] = [s.doc.documentElement]
-    applier.beginRound()
-    try {
-      for (const element of queue) {
-        if (blocked.has(element) || applier.insideSkipped(element)) continue
-        if (ancestors.has(element)) for (const child of element.children) queue.push(child)
-        else walk(element)
+  const startup = createHydrationStart(
+    s.doc,
+    () => {
+      clear()
+      if (s.active) {
+        scanner.walkDocument('translate')
+        applier.syncTitle()
       }
-    } finally {
-      applier.endRound()
-    }
-  })
+    },
+    protectedElement,
+    (blocked) => {
+      const ancestors = new Set<Element>()
+      for (const root of blocked) {
+        for (let el = root.parentElement; el && !ancestors.has(el); el = el.parentElement) ancestors.add(el)
+      }
+      // Remove only the unresolved branch from this walk. Sibling islands can finish independently.
+      const queue: Element[] = [s.doc.documentElement]
+      applier.beginRound()
+      try {
+        for (const element of queue) {
+          if (blocked.has(element) || applier.insideSkipped(element)) continue
+          if (ancestors.has(element)) for (const child of element.children) queue.push(child)
+          else walk(element)
+        }
+      } finally {
+        applier.endRound()
+      }
+    },
+  )
 
   function insideEarlyRegion(node: Node): boolean {
     if (live.size === 0) return false
-    for (let el = node.nodeType === 1 ? node as Element : node.parentElement; el; el = el.parentElement) {
+    for (let el = node.nodeType === 1 ? (node as Element) : node.parentElement; el; el = el.parentElement) {
       if (visited.has(el)) return true
     }
     return false
@@ -96,14 +109,18 @@ export function createHydrationScan(s: EngineState, scanner: Scanner, applier: A
   }
 
   return {
-    get pending(): boolean { return startup.pending },
-    get watchingParser(): boolean { return startup.watchingParser },
+    get pending(): boolean {
+      return startup.pending
+    },
+    get watchingParser(): boolean {
+      return startup.watchingParser
+    },
     start(): boolean {
       if (!startup.discoverDuringWalk()) return startup.start()
       let declared = false
       // A compound rule can reach a later island before the document walker sees its host.
       // Both paths withhold the source, then leave the outer scanner round before bootstrapping.
-      s.discoverHydrationRoot = element => {
+      s.discoverHydrationRoot = (element) => {
         if (!element.firstChild) return false
         for (let parent: Element | null = element; parent; parent = parent.parentElement) {
           if (protectedElement(parent)) return false
@@ -136,6 +153,9 @@ export function createHydrationScan(s: EngineState, scanner: Scanner, applier: A
         applier.endRound()
       }
     },
-    stop(): void { startup.stop(); clear() },
+    stop(): void {
+      startup.stop()
+      clear()
+    },
   }
 }

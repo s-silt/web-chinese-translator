@@ -60,10 +60,7 @@ const FIREFOX_SKIPPED_ENTRYPOINTS = new Set([
 ])
 
 /** 供 zip.excludeSources 使用的源码包附加排除规则 */
-export const EXCLUDED_SOURCE_GLOBS = [
-  ...[...EXCLUDED_SOURCE_DIRS].map((dir) => `${dir}/**`),
-  ...EXCLUDED_SOURCE_FILES,
-]
+export const EXCLUDED_SOURCE_GLOBS = [...[...EXCLUDED_SOURCE_DIRS].map((dir) => `${dir}/**`), ...EXCLUDED_SOURCE_FILES]
 
 /**
  * 源码包不收的路径，同 WXT 打包源码的默认排除（任一段以 . 开头、node_modules、__tests__、
@@ -162,11 +159,10 @@ export default defineConfig({
     // Chromium 安装、更新后向已打开的 GitHub 标签页注入脚本（Firefox 自动注入）。Firefox 的 scripting 无安装、更新提示
     permissions:
       browser === 'firefox'
-          ? ['storage', 'scripting']
+        ? ['storage', 'scripting']
         : ['storage', 'scripting', 'activeTab', 'contextMenus', 'alarms'],
     ...(browser === 'firefox' ? {} : { optional_permissions: ['tabCapture', 'offscreen'] }),
-    host_permissions:
-      browser === 'firefox' ? [...GITHUB_ORIGINS] : [...GITHUB_ORIGINS, ...builtinHostPatterns()],
+    host_permissions: browser === 'firefox' ? [...GITHUB_ORIGINS] : [...GITHUB_ORIGINS, ...builtinHostPatterns()],
     optional_host_permissions: browser === 'firefox' ? [] : ['https://*/*', 'http://*/*'],
     action: {
       default_title: '__MSG_extName__',
@@ -183,7 +179,10 @@ export default defineConfig({
           minimum_chrome_version: '116',
           commands: {
             'toggle-page-translation': { suggested_key: { default: 'Alt+T' }, description: '__MSG_cmdTogglePage__' },
-            'translate-selection': { suggested_key: { default: 'Alt+S' }, description: '__MSG_cmdTranslateSelection__' },
+            'translate-selection': {
+              suggested_key: { default: 'Alt+S' },
+              description: '__MSG_cmdTranslateSelection__',
+            },
           },
           web_accessible_resources: [
             { resources: ['locale-*.js'], matches: GITHUB_ORIGINS, use_dynamic_url: true },

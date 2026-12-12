@@ -7,15 +7,7 @@ import {
   EMPTY_ATTRIBUTE_RULES,
   type AttributeRuleSet,
 } from './attribute-rules'
-import {
-  SHOW_ELEMENT,
-  SHOW_TEXT,
-  TEXT_NODE,
-  TIME_TAGS,
-  childTexts,
-  isTextNode,
-  titleElement,
-} from './dom'
+import { SHOW_ELEMENT, SHOW_TEXT, TEXT_NODE, TIME_TAGS, childTexts, isTextNode, titleElement } from './dom'
 import { createTextFit, type TextFit } from './fit'
 import { hasLatin, hasNonSpace, isSpaceOnly } from './text'
 import {
@@ -95,7 +87,12 @@ export const SKIP_TAGS: ReadonlySet<string> = new Set([...[...IGNORE_TAGS].map((
 const SKIP_TAG_SELECTOR = [...SKIP_TAGS, ...TIME_TAGS].join(', ')
 export const REENTRY_SELECTOR = REENTRY_SELECTORS.join(', ')
 const RELEASE_SELECTOR = SKIP_TAG_RELEASE_SELECTORS.join(', ')
-export const HARD_SKIP_SELECTOR = [SKIP_TAG_SELECTOR, ...EXIT_SELECTORS, ...CODE_CONTAINER_SELECTORS, PENDING_FRAMEWORK_ROOT].join(', ')
+export const HARD_SKIP_SELECTOR = [
+  SKIP_TAG_SELECTOR,
+  ...EXIT_SELECTORS,
+  ...CODE_CONTAINER_SELECTORS,
+  PENDING_FRAMEWORK_ROOT,
+].join(', ')
 export const EXIT_SELECTOR = EXIT_SELECTORS.join(', ')
 export const LABEL_SELECTOR = LABEL_SELECTORS.join(', ')
 export const TRANSLATABLE: ReadonlySet<string> = new Set(TRANSLATABLE_ATTRIBUTES)
@@ -209,7 +206,10 @@ export function isReleasedTag(element: Element): boolean {
 }
 
 export function isReentry(element: Element): boolean {
-  return safeMatches(element, REENTRY_SELECTOR) && !(element.parentElement && closestOf(element.parentElement, HARD_SKIP_SELECTOR))
+  return (
+    safeMatches(element, REENTRY_SELECTOR) &&
+    !(element.parentElement && closestOf(element.parentElement, HARD_SKIP_SELECTOR))
+  )
 }
 
 export function isMirrorElement(element: Element): boolean {
@@ -300,13 +300,14 @@ export function createApplier(s: EngineState) {
   // A synchronous walk has already checked these elements, their ancestry and their slots.
   // Incremental entry points, siblings outside the walk and the next observer delivery recheck ownership.
   let scannedOpen: WeakSet<Element> | undefined
-  const entered = (element: Element): void => { scannedOpen?.add(element) }
+  const entered = (element: Element): void => {
+    scannedOpen?.add(element)
+  }
   const editorElement = (element: Element): boolean => !scannedOpen?.has(element) && inEditor(element, editorMemo)
   const editorText = (node: Text): boolean => {
     const parent = node.parentElement
     const slot = node.assignedSlot
-    return Boolean(slot && editorElement(slot)) ||
-      (parent !== null && (isNativeField(parent) || editorElement(parent)))
+    return Boolean(slot && editorElement(slot)) || (parent !== null && (isNativeField(parent) || editorElement(parent)))
   }
 
   /** Ordinary walk parents are already certified. Look up only members touched out of order
@@ -325,7 +326,7 @@ export function createApplier(s: EngineState) {
   }
 
   function closestSkipped(element: Element): Element | null {
-    for (let current: Element | null = element; current; ) {
+    for (let current: Element | null = element; current;) {
       let skipped: Element | null
       try {
         skipped = current.closest(s.skipSelector)
@@ -344,15 +345,17 @@ export function createApplier(s: EngineState) {
     const skipped = closestSkipped(element)
     if (!skipped) return false
     const reentry = closestOf(element, REENTRY_SELECTOR)
-    return !(reentry && reentry !== skipped && skipped.contains(reentry) && isReentry(reentry)) ||
+    return (
+      !(reentry && reentry !== skipped && skipped.contains(reentry) && isReentry(reentry)) ||
       reentry.closest(PENDING_FRAMEWORK_ROOT) !== null
+    )
   }
 
   function elementState(element: Element): 'inside' | 'root' | 'open' {
     if (isPendingFrameworkRoot(element) || editorElement(element)) return 'inside'
     const parent = element.parentElement
-    if (parent !== null && insideSkipped(parent) &&
-        (!isReentry(element) || element.closest(PENDING_FRAMEWORK_ROOT))) return 'inside'
+    if (parent !== null && insideSkipped(parent) && (!isReentry(element) || element.closest(PENDING_FRAMEWORK_ROOT)))
+      return 'inside'
     return elementMatches(s.ignore, element) ? 'root' : 'open'
   }
 
@@ -363,7 +366,8 @@ export function createApplier(s: EngineState) {
   s.timePositions = createPositionMemo(isSkippedElement)
   s.timeText = createTimeText(
     s.doc,
-    (element) => s.features.translateTime && element.getAttribute('lang') === s.timeLang && !s.timePositions.get(element),
+    (element) =>
+      s.features.translateTime && element.getAttribute('lang') === s.timeLang && !s.timePositions.get(element),
     s.host.MutationObserver,
     (element) => elementMatches(s.ignore, element),
   )
@@ -464,13 +468,17 @@ export function createApplier(s: EngineState) {
     s.untranslated.add(text, 'attr', currentPage())
   }
 
-  s.fitting = createTextFit(s.records, (node) => node.parentElement !== null &&
-    !insideSkipped(node.parentElement) && !withheldAtStartup(node.parentElement))
+  s.fitting = createTextFit(
+    s.records,
+    (node) =>
+      node.parentElement !== null && !insideSkipped(node.parentElement) && !withheldAtStartup(node.parentElement),
+  )
 
   function sourceOf(node: Text): string | Contested {
     const known = s.roundSources?.get(node)
     if (known !== undefined) return known
-    if (s.roundSources === null || !s.records.hasText(node) || s.records.ownText(node)) return s.records.textSource(node)
+    if (s.roundSources === null || !s.records.hasText(node) || s.records.ownText(node))
+      return s.records.textSource(node)
     const source = s.records.textSource(node)
     s.roundSources.set(node, source)
     return source
@@ -576,7 +584,8 @@ export function createApplier(s: EngineState) {
   }
 
   const webOwned = (node: Text): boolean => s.ownership.ownerOf(node) === 'web'
-  const unavailableText = (node: Text): boolean => webOwned(node) || editorText(node) || withheldAtStartup(node.parentElement)
+  const unavailableText = (node: Text): boolean =>
+    webOwned(node) || editorText(node) || withheldAtStartup(node.parentElement)
 
   function hasWebOwnedText(root: Node): boolean {
     if (isTextNode(root)) return unavailableText(root)
@@ -609,15 +618,20 @@ export function createApplier(s: EngineState) {
     s.mergeIndex.selector ? closestOf(element, s.mergeIndex.selector) : null
 
   function mergeTexts(region: Element): Text[] | undefined {
-    if (elementMatches(s.ignore, region) || region.closest(PENDING_FRAMEWORK_ROOT) || withheldAtStartup(region)) return undefined
+    if (elementMatches(s.ignore, region) || region.closest(PENDING_FRAMEWORK_ROOT) || withheldAtStartup(region))
+      return undefined
     const texts: Text[] = []
     const walker = s.doc.createTreeWalker(region, SHOW_ELEMENT | SHOW_TEXT)
     for (let node = walker.nextNode(); node; node = walker.nextNode()) {
       if (node.nodeType === TEXT_NODE) texts.push(node as Text)
-      else if (UNMERGEABLE_TAGS.has((node as Element).localName) || elementMatches(s.ignore, node as Element) ||
-        isPendingFrameworkRoot(node as Element) || (s.discoverHydrationRoot &&
+      else if (
+        UNMERGEABLE_TAGS.has((node as Element).localName) ||
+        elementMatches(s.ignore, node as Element) ||
+        isPendingFrameworkRoot(node as Element) ||
+        (s.discoverHydrationRoot &&
           ((node as Element).hasAttribute('data-reactroot') || (node as Element).hasAttribute('data-v-app')) &&
-          s.discoverHydrationRoot(node as Element)))
+          s.discoverHydrationRoot(node as Element))
+      )
         return undefined
     }
     return texts
@@ -859,7 +873,11 @@ export function createApplier(s: EngineState) {
     const parent = text.parentElement
     if (!parent || closestOf(parent, HARD_SKIP_SELECTOR) !== null) return false
     for (let el: Element | null = parent; el; el = el === region ? null : el.parentElement) {
-      if (elementMatches(s.labelIndex, el) || elementMatches(s.descriptionIndex, el) || elementMatches(s.listIndex, el)) {
+      if (
+        elementMatches(s.labelIndex, el) ||
+        elementMatches(s.descriptionIndex, el) ||
+        elementMatches(s.listIndex, el)
+      ) {
         return true
       }
     }

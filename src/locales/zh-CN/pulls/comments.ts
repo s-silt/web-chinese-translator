@@ -5,14 +5,19 @@ import { joinCjk } from '../helpers'
 const ITEM_TYPE: Readonly<Record<string, string>> = { comment: '评论', review: '审查' }
 /** 线程的解决原因：Resolved as Won't fix */
 const RESOLUTION_REASON: Readonly<Record<string, string>> = {
-  Addressed: '已处理', "Won't fix": '不予修复', Incorrect: '不正确',
+  Addressed: '已处理',
+  "Won't fix": '不予修复',
+  Incorrect: '不正确',
 }
 /** 批次无法提交的原因（横幅把前缀、原因、提示拼成一句） */
 const BATCH_PREFIX: Readonly<Record<string, string>> = {
-  'This batch doesn’t contain any suggestions to commit': '此批次不包含可提交的建议', 'This batch contains items other than committable suggestions, so it can’t be committed': '此批次包含可提交建议以外的项，无法提交',
+  'This batch doesn’t contain any suggestions to commit': '此批次不包含可提交的建议',
+  'This batch contains items other than committable suggestions, so it can’t be committed':
+    '此批次包含可提交建议以外的项，无法提交',
 }
 const BATCH_REASON: Readonly<Record<string, string>> = {
-  'Fix with Copilot isn’t available on your account': '你的帐户不支持使用 Copilot 修复', 'Fix with Copilot isn’t available on pull requests from a fork': '来自复刻的拉取请求不支持使用 Copilot 修复',
+  'Fix with Copilot isn’t available on your account': '你的帐户不支持使用 Copilot 修复',
+  'Fix with Copilot isn’t available on pull requests from a fork': '来自复刻的拉取请求不支持使用 Copilot 修复',
 }
 function escapeSource(texts: Readonly<Record<string, string>>): string {
   return Object.keys(texts)

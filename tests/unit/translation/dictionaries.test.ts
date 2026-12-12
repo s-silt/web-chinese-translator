@@ -11,7 +11,11 @@ import {
   matchesHost,
   MAX_FIXED_ENTRIES,
 } from '../../../src/translation/dictionaries/index'
-import { createBuiltinLoader, mergeFixedEntries, type DictionaryLoader } from '../../../src/translation/dictionaries/entries'
+import {
+  createBuiltinLoader,
+  mergeFixedEntries,
+  type DictionaryLoader,
+} from '../../../src/translation/dictionaries/entries'
 import { TARGET_LANGUAGES } from '../../../src/translation/target-language'
 
 /** 测试用本地文件 loader：读 public/dictionaries/<lang>/<id>.json，不经网络。 */
@@ -24,15 +28,37 @@ const DEVIN = BUILTIN_DICTIONARY_META.find((d) => d.id === 'devin')!
 const LANGS = DICTIONARY_LANGUAGES
 /** 原有 27 站的安装期权限：升级不得新增（Chrome 会因新增权限停用扩展并提示） */
 const INSTALL_PATTERNS = [
-  'https://*.aistudio.google.com/*', 'https://*.app.netlify.com/*', 'https://*.askubuntu.com/*', 'https://*.bolt.new/*',
-  'https://*.claude.ai/*', 'https://*.colab.research.google.com/*', 'https://*.console.anthropic.com/*',
-  'https://*.cursor.com/*', 'https://*.dashboard.render.com/*', 'https://*.dev.to/*', 'https://*.devin.ai/*',
-  'https://*.figma.com/*', 'https://*.hub.docker.com/*', 'https://*.huggingface.co/*', 'https://*.kaggle.com/*',
-  'https://*.leetcode.com/*', 'https://*.linear.app/*', 'https://*.lovable.dev/*', 'https://*.medium.com/*',
-  'https://*.news.ycombinator.com/*', 'https://*.npmjs.com/*', 'https://*.openrouter.ai/*',
-  'https://*.producthunt.com/*', 'https://*.quora.com/*', 'https://*.railway.com/*', 'https://*.replit.com/*',
-  'https://*.serverfault.com/*', 'https://*.stackexchange.com/*', 'https://*.supabase.com/*',
-  'https://*.superuser.com/*', 'https://*.vercel.com/*',
+  'https://*.aistudio.google.com/*',
+  'https://*.app.netlify.com/*',
+  'https://*.askubuntu.com/*',
+  'https://*.bolt.new/*',
+  'https://*.claude.ai/*',
+  'https://*.colab.research.google.com/*',
+  'https://*.console.anthropic.com/*',
+  'https://*.cursor.com/*',
+  'https://*.dashboard.render.com/*',
+  'https://*.dev.to/*',
+  'https://*.devin.ai/*',
+  'https://*.figma.com/*',
+  'https://*.hub.docker.com/*',
+  'https://*.huggingface.co/*',
+  'https://*.kaggle.com/*',
+  'https://*.leetcode.com/*',
+  'https://*.linear.app/*',
+  'https://*.lovable.dev/*',
+  'https://*.medium.com/*',
+  'https://*.news.ycombinator.com/*',
+  'https://*.npmjs.com/*',
+  'https://*.openrouter.ai/*',
+  'https://*.producthunt.com/*',
+  'https://*.quora.com/*',
+  'https://*.railway.com/*',
+  'https://*.replit.com/*',
+  'https://*.serverfault.com/*',
+  'https://*.stackexchange.com/*',
+  'https://*.supabase.com/*',
+  'https://*.superuser.com/*',
+  'https://*.vercel.com/*',
 ]
 
 describe('BUILTIN_DICTIONARY_META', () => {
@@ -64,7 +90,20 @@ describe('BUILTIN_DICTIONARY_META', () => {
   it('词典语言锁定 14 大主力语言，且全部属于 30 种目标语言；其余 16 语种内置表自动返回空表', async () => {
     expect(TARGET_LANGUAGES).toHaveLength(30)
     expect(DICTIONARY_LANGUAGES).toEqual([
-      'zh-CN', 'zh-TW', 'ja', 'ko', 'es', 'fr', 'de', 'pt', 'ru', 'it', 'ar', 'vi', 'th', 'id',
+      'zh-CN',
+      'zh-TW',
+      'ja',
+      'ko',
+      'es',
+      'fr',
+      'de',
+      'pt',
+      'ru',
+      'it',
+      'ar',
+      'vi',
+      'th',
+      'id',
     ])
     for (const lang of DICTIONARY_LANGUAGES) expect(TARGET_LANGUAGES).toContain(lang)
     expect(DICTIONARY_LANGUAGES).not.toContain('en')
@@ -100,10 +139,13 @@ describe('dictionariesForHostname / hostMatchPattern', () => {
   })
 
   it('后缀匹配与逐项比对结果一致，顺序随输入数组', () => {
-    const hosts = BUILTIN_DICTIONARY_META.flatMap((d) => d.hosts.flatMap((h) => [h, `www.${h}`, `a.b.${h}`, `${h}.cn`, `x${h}`]))
+    const hosts = BUILTIN_DICTIONARY_META.flatMap((d) =>
+      d.hosts.flatMap((h) => [h, `www.${h}`, `a.b.${h}`, `${h}.cn`, `x${h}`]),
+    )
     for (const host of hosts) {
-      expect(dictionariesForHostname(BUILTIN_DICTIONARY_META, host), host)
-        .toEqual(BUILTIN_DICTIONARY_META.filter((d) => matchesHost(d.hosts, host)))
+      expect(dictionariesForHostname(BUILTIN_DICTIONARY_META, host), host).toEqual(
+        BUILTIN_DICTIONARY_META.filter((d) => matchesHost(d.hosts, host)),
+      )
     }
     const nested = [
       { id: 'outer', hosts: ['example.com'] },
@@ -172,10 +214,22 @@ describe('dictionariesForHostname / hostMatchPattern', () => {
       ['en.wikipedia.org', 'wikipedia'],
     ]
     for (const [host, expectedId] of optionalHosts) {
-      expect(dictionariesForHostname(BUILTIN_DICTIONARY_META, host).map((d) => d.id), host).toEqual([expectedId])
+      expect(
+        dictionariesForHostname(BUILTIN_DICTIONARY_META, host).map((d) => d.id),
+        host,
+      ).toEqual([expectedId])
       expect(patterns.has(hostMatchPattern(host)), host).toBe(false)
     }
-    for (const host of ['notion.site', 'demo.notion.site', 'twitter.com', 'threads.net', 'gemini.google.com', 'stackoverflow.com', 'de.wikipedia.org', 'mail.yahoo.com']) {
+    for (const host of [
+      'notion.site',
+      'demo.notion.site',
+      'twitter.com',
+      'threads.net',
+      'gemini.google.com',
+      'stackoverflow.com',
+      'de.wikipedia.org',
+      'mail.yahoo.com',
+    ]) {
       expect(dictionariesForHostname(BUILTIN_DICTIONARY_META, host), host).toEqual([])
     }
 
@@ -218,7 +272,17 @@ describe('dictionariesForHostname / hostMatchPattern', () => {
     }
     // 即使词典（含自定义词典）覆盖了它们，用户托管子域与邮箱、银行站点也不匹配
     const broad = [{ hosts: ['vercel.app', 'netlify.app', 'google.com', 'yahoo.com', 'chase.com', 'example.com'] }]
-    for (const host of ['x.vercel.app', 'x.netlify.app', 'mail.google.com', 'accounts.google.com', 'mail.yahoo.com', 'secure.chase.com', 'bank.example.com', 'my-bank.example.com', 'webmail.example.com']) {
+    for (const host of [
+      'x.vercel.app',
+      'x.netlify.app',
+      'mail.google.com',
+      'accounts.google.com',
+      'mail.yahoo.com',
+      'secure.chase.com',
+      'bank.example.com',
+      'my-bank.example.com',
+      'webmail.example.com',
+    ]) {
       expect(dictionariesForHostname(broad, host), host).toEqual([])
     }
     expect(dictionariesForHostname(broad, 'tools.example.com')).toEqual(broad)
@@ -240,10 +304,20 @@ describe('mergeFixedEntries', () => {
 
   it('en 目标不加载内置表、超限按插入顺序截断到 MAX_FIXED_ENTRIES', async () => {
     const spy = vi.fn(readLocalFixture)
-    expect(Object.keys(await mergeFixedEntries(['devin', 'cursor'], [], 'en', createBuiltinLoader(spy)))).toHaveLength(0)
+    expect(Object.keys(await mergeFixedEntries(['devin', 'cursor'], [], 'en', createBuiltinLoader(spy)))).toHaveLength(
+      0,
+    )
     expect(spy).not.toHaveBeenCalled()
-    const big = { id: 'custom:b', label: 'b', hosts: [], entries: Object.fromEntries(Array.from({ length: 6000 }, (_, i) => [`K${i}`, `V${i}`])), enabled: true }
-    expect(Object.keys(await mergeFixedEntries(['devin'], [big], 'zh-CN', readLocalFixture))).toHaveLength(MAX_FIXED_ENTRIES)
+    const big = {
+      id: 'custom:b',
+      label: 'b',
+      hosts: [],
+      entries: Object.fromEntries(Array.from({ length: 6000 }, (_, i) => [`K${i}`, `V${i}`])),
+      enabled: true,
+    }
+    expect(Object.keys(await mergeFixedEntries(['devin'], [big], 'zh-CN', readLocalFixture))).toHaveLength(
+      MAX_FIXED_ENTRIES,
+    )
   })
 
   it('三本各 2000 条自定义词截断时保留最后一本，冲突键仍以自定义为准', async () => {
@@ -288,6 +362,39 @@ describe('mergeFixedEntries', () => {
     expect(withCustom['Settings']).toBe('自定义设置')
     expect(withCustom['CustomKey']).toBe('自定义值')
   })
+
+  it('空原型合并不拷贝原型链属性、保留反序键序与特殊键名且不共享可变输出', async () => {
+    const inherited = Object.assign(Object.create({ Leaked: '泄漏' }) as Record<string, string>, {
+      First: 'A1',
+      Shared: 'A',
+      constructor: '构造A',
+    })
+    const latest = {
+      Shared: 'B',
+      Second: 'B2',
+      toString: '转串B',
+    }
+    const load: DictionaryLoader = async (id): Promise<Record<string, string>> =>
+      id === 'common' ? { CommonOnly: '底表', Shared: '底' } : { SiteOnly: '站点' }
+    const first = await mergeFixedEntries(['cursor'], [{ entries: inherited }, { entries: latest }], 'zh-CN', load)
+    const second = await mergeFixedEntries(['cursor'], [{ entries: inherited }, { entries: latest }], 'zh-CN', load)
+    expect(Object.getPrototypeOf(first)).toBeNull()
+    expect(first).not.toBe(second)
+    expect(first).not.toBe(latest)
+    expect(first['Leaked']).toBeUndefined()
+    expect(first['valueOf']).toBeUndefined()
+    expect(first['constructor']).toBe('构造A')
+    expect(first['toString']).toBe('转串B')
+    expect(Object.keys(first)).toEqual([
+      'Shared',
+      'Second',
+      'toString',
+      'First',
+      'constructor',
+      'SiteOnly',
+      'CommonOnly',
+    ])
+  })
 })
 
 describe('built-in dictionary assets', () => {
@@ -311,15 +418,28 @@ describe('built-in dictionary assets', () => {
     }
 
     for (const meta of [...BUILTIN_DICTIONARY_META, { id: 'common' }]) {
-      const zhCN = JSON.parse(readFileSync(`public/dictionaries/zh-CN/${meta.id}.json`, 'utf8')) as Record<string, string>
+      const zhCN = JSON.parse(readFileSync(`public/dictionaries/zh-CN/${meta.id}.json`, 'utf8')) as Record<
+        string,
+        string
+      >
       const expectedKeys = Object.keys(zhCN).sort()
       expect(expectedKeys.length).toBeGreaterThan(0)
       for (const lang of LANGS) {
-        const table = JSON.parse(readFileSync(`public/dictionaries/${lang}/${meta.id}.json`, 'utf8')) as Record<string, string>
+        const table = JSON.parse(readFileSync(`public/dictionaries/${lang}/${meta.id}.json`, 'utf8')) as Record<
+          string,
+          string
+        >
         expect(Object.keys(table).sort(), `${meta.id}/${lang}`).toEqual(expectedKeys)
-        const invalid = Object.entries(table).filter(([key, value]) =>
-          ['__proto__', 'prototype', 'constructor'].includes(key) || key.trim() === '' || key.length > 200 ||
-          typeof value !== 'string' || value.trim() === '' || value !== value.trim() || value.length > 400)
+        const invalid = Object.entries(table).filter(
+          ([key, value]) =>
+            ['__proto__', 'prototype', 'constructor'].includes(key) ||
+            key.trim() === '' ||
+            key.length > 200 ||
+            typeof value !== 'string' ||
+            value.trim() === '' ||
+            value !== value.trim() ||
+            value.length > 400,
+        )
         expect(invalid, `${meta.id}/${lang}`).toEqual([])
       }
     }
@@ -330,7 +450,12 @@ describe('built-in dictionary assets', () => {
     const cursor = await readLocalFixture('cursor', 'zh-CN')
     expect(devin['Settings']).toBe('设置')
     expect(cursor['Models']).toBe('模型')
-    const merged = await mergeFixedEntries(['devin'], [{ entries: { Settings: '我的覆盖' } }], 'zh-CN', readLocalFixture)
+    const merged = await mergeFixedEntries(
+      ['devin'],
+      [{ entries: { Settings: '我的覆盖' } }],
+      'zh-CN',
+      readLocalFixture,
+    )
     expect(merged['Settings']).toBe('我的覆盖')
   })
 
@@ -343,7 +468,11 @@ describe('built-in dictionary assets', () => {
     expect(otherEntries['Analyze']).toBeUndefined()
     expect(otherEntries['Settings']).toBe('设置')
     const custom = await mergeFixedEntries(
-      ['devin'], [{ entries: { Analyze: '自定义分析' } }], 'zh-CN', readLocalFixture, other,
+      ['devin'],
+      [{ entries: { Analyze: '自定义分析' } }],
+      'zh-CN',
+      readLocalFixture,
+      other,
     )
     expect(custom['Analyze']).toBe('自定义分析')
   })
@@ -389,7 +518,18 @@ describe('createBuiltinLoader', () => {
     expect(await loader('ghost', 'zh-CN')).toEqual({})
     expect(read).toHaveBeenCalledTimes(2)
     // 超过 8 项淘汰最旧
-    for (const id of ['cursor', 'claude', 'linear', 'figma', 'vercel', 'supabase', 'npm', 'dockerhub', 'openrouter', 'railway']) {
+    for (const id of [
+      'cursor',
+      'claude',
+      'linear',
+      'figma',
+      'vercel',
+      'supabase',
+      'npm',
+      'dockerhub',
+      'openrouter',
+      'railway',
+    ]) {
       await loader(id, 'zh-CN')
     }
     const reads = read.mock.calls.length
@@ -416,19 +556,114 @@ describe('createBuiltinLoader', () => {
       const exhausted = createBuiltinLoader()
       await expect(exhausted('cursor', 'ko')).resolves.toEqual({})
       expect(fetchMock).toHaveBeenCalledTimes(2)
+
+      const parsed = JSON.parse('{"Direct":"冻结原对象"}') as Record<string, string>
+      fetchMock.mockReset()
+      fetchMock.mockResolvedValueOnce({ ok: true, json: async () => parsed } as Response)
+      const direct = await createBuiltinLoader()('devin', 'de')
+      expect(direct).toEqual(parsed)
+      expect(Object.isFrozen(direct)).toBe(true)
     } finally {
       vi.unstubAllGlobals()
     }
   })
 
   it('read reject 后返回空表，下一次相同 key 可重新读取', async () => {
-    const read = vi.fn()
-      .mockRejectedValueOnce(new Error('synthetic'))
-      .mockResolvedValueOnce({ Settings: '設定' })
+    const read = vi.fn().mockRejectedValueOnce(new Error('synthetic')).mockResolvedValueOnce({ Settings: '設定' })
     const loader = createBuiltinLoader(read)
     expect(await loader('devin', 'ja')).toEqual({})
     expect(await loader('devin', 'ja')).toEqual({ Settings: '設定' })
     expect(read).toHaveBeenCalledTimes(2)
+  })
+
+  it('超过 8 个未结算并发时首 key 仍复用同一 Promise 且不重复读取；跨语言并发隔离；拒绝不挤占成功 LRU 且可恢复', async () => {
+    interface Deferred {
+      resolve: (entries: Record<string, string>) => void
+      reject: (error: Error) => void
+    }
+    const deferred = new Map<string, Deferred>()
+    const impl: DictionaryLoader = (id, language) =>
+      new Promise<Record<string, string>>((resolve, reject) => {
+        deferred.set(`${language}:${id}`, { resolve, reject })
+      })
+    const read = vi.fn(impl)
+    const loader = createBuiltinLoader(read)
+    const ids = [
+      'devin',
+      'cursor',
+      'claude',
+      'linear',
+      'figma',
+      'vercel',
+      'supabase',
+      'npm',
+      'dockerhub',
+      'openrouter',
+    ] as const
+
+    const firstZh = loader(ids[0], 'zh-CN')
+    const firstJa = loader(ids[0], 'ja')
+    const firstDe = loader(ids[0], 'de')
+    const restZh = ids.slice(1).map((id) => loader(id, 'zh-CN'))
+    const cursorJa = loader('cursor', 'ja')
+
+    await Promise.resolve()
+    expect(deferred.size).toBe(13)
+    expect(read).toHaveBeenCalledTimes(13)
+    expect(loader(ids[0], 'zh-CN')).toBe(firstZh)
+    expect(loader(ids[0], 'ja')).toBe(firstJa)
+    expect(loader(ids[0], 'de')).toBe(firstDe)
+    expect(firstJa).not.toBe(firstZh)
+    expect(firstDe).not.toBe(firstZh)
+    expect(read).toHaveBeenCalledTimes(13)
+
+    for (const id of ids.slice(1, 9)) {
+      deferred.get(`zh-CN:${id}`)!.resolve({ Id: id })
+    }
+    await Promise.all(restZh.slice(0, 8))
+    expect(loader(ids[0], 'zh-CN')).toBe(firstZh)
+    expect(read).toHaveBeenCalledTimes(13)
+
+    const duplicateFailingZh = loader('openrouter', 'zh-CN')
+    expect(duplicateFailingZh).toBe(restZh[8]!)
+    deferred.get('zh-CN:openrouter')!.reject(new Error('boom-zh'))
+    deferred.get('ja:cursor')!.reject(new Error('boom-ja'))
+    await expect(restZh[8]!).resolves.toEqual({})
+    await expect(duplicateFailingZh).resolves.toEqual({})
+    await expect(cursorJa).resolves.toEqual({})
+
+    const callsBeforeHit = read.mock.calls.length
+    for (const id of ids.slice(2, 9)) {
+      await expect(loader(id, 'zh-CN')).resolves.toEqual({ Id: id })
+    }
+    await expect(loader('cursor', 'zh-CN')).resolves.toEqual({ Id: 'cursor' })
+    expect(read).toHaveBeenCalledTimes(callsBeforeHit)
+
+    deferred.get('zh-CN:devin')!.resolve({ Lang: 'zh-CN' })
+    deferred.get('ja:devin')!.resolve({ Lang: 'ja' })
+    deferred.get('de:devin')!.resolve({ Lang: 'de' })
+    await expect(firstZh).resolves.toEqual({ Lang: 'zh-CN' })
+    await expect(firstJa).resolves.toEqual({ Lang: 'ja' })
+    await expect(firstDe).resolves.toEqual({ Lang: 'de' })
+
+    const callsAfterSettle = read.mock.calls.length
+    await expect(loader('cursor', 'zh-CN')).resolves.toEqual({ Id: 'cursor' })
+    await expect(loader('devin', 'zh-CN')).resolves.toEqual({ Lang: 'zh-CN' })
+    await expect(loader('devin', 'ja')).resolves.toEqual({ Lang: 'ja' })
+    await expect(loader('devin', 'de')).resolves.toEqual({ Lang: 'de' })
+    expect(read).toHaveBeenCalledTimes(callsAfterSettle)
+
+    const retryZh = loader('openrouter', 'zh-CN')
+    const retryJa = loader('cursor', 'ja')
+    await Promise.resolve()
+    expect(read).toHaveBeenCalledTimes(callsAfterSettle + 2)
+    deferred.get('zh-CN:openrouter')!.resolve({ Recovered: 'zh-CN' })
+    deferred.get('ja:cursor')!.resolve({ Recovered: 'ja' })
+    await expect(retryZh).resolves.toEqual({ Recovered: 'zh-CN' })
+    await expect(retryJa).resolves.toEqual({ Recovered: 'ja' })
+    expect(await loader('openrouter', 'zh-CN')).toBe(await retryZh)
+    expect(await loader('cursor', 'ja')).toBe(await retryJa)
+    expect(read).toHaveBeenCalledTimes(callsAfterSettle + 2)
   })
 })
 

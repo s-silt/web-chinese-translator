@@ -1,5 +1,11 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { createFloatingEntry, type FloatingAction, type FloatingLabels, type FloatingPosition, type FloatingView } from '../../../src/translation/floating'
+import {
+  createFloatingEntry,
+  type FloatingAction,
+  type FloatingLabels,
+  type FloatingPosition,
+  type FloatingView,
+} from '../../../src/translation/floating'
 
 const BUTTON = 40
 const VISIBLE = 20
@@ -234,7 +240,12 @@ describe('悬浮入口', () => {
 
   it('dispose 清理自动收起计时器，迟到读取不会复活入口', async () => {
     let resolveRead!: (value: unknown) => void
-    const ui = mount({ read: () => new Promise((resolve) => { resolveRead = resolve }) })
+    const ui = mount({
+      read: () =>
+        new Promise((resolve) => {
+          resolveRead = resolve
+        }),
+    })
     await frames()
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
     ui.button().dispatchEvent(trustedPointer('pointerenter', { pointerType: 'mouse' }))
@@ -491,9 +502,22 @@ describe('悬浮入口', () => {
     const button = ui.button()
     const before = button.style.left
     button.dispatchEvent(new MouseEvent('click', { bubbles: true, detail: 1 }))
-    button.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, pointerId: 1, isPrimary: true, button: 0, clientX: 0, clientY: 0 }))
-    document.dispatchEvent(new PointerEvent('pointermove', { bubbles: true, pointerId: 1, isPrimary: true, clientX: 80, clientY: 0 }))
-    document.dispatchEvent(new PointerEvent('pointerup', { bubbles: true, pointerId: 1, isPrimary: true, clientX: 80, clientY: 0 }))
+    button.dispatchEvent(
+      new PointerEvent('pointerdown', {
+        bubbles: true,
+        pointerId: 1,
+        isPrimary: true,
+        button: 0,
+        clientX: 0,
+        clientY: 0,
+      }),
+    )
+    document.dispatchEvent(
+      new PointerEvent('pointermove', { bubbles: true, pointerId: 1, isPrimary: true, clientX: 80, clientY: 0 }),
+    )
+    document.dispatchEvent(
+      new PointerEvent('pointerup', { bubbles: true, pointerId: 1, isPrimary: true, clientX: 80, clientY: 0 }),
+    )
     expect(ui.entry.isMenuOpen()).toBe(false)
     expect(ui.onOpen).not.toHaveBeenCalled()
     expect(ui.onAction).not.toHaveBeenCalled()
@@ -647,9 +671,18 @@ describe('悬浮入口', () => {
     const ui = mount()
     const css = ui.root.querySelector('style')?.textContent ?? ''
     const forced = css.slice(css.lastIndexOf('.floating-auto::after { forced-color-adjust'))
-    expect(css.slice(0, css.length - forced.length).trimEnd().endsWith('@media (forced-colors: active) {')).toBe(true)
-    expect(forced).toContain('.floating-auto::after { forced-color-adjust: none; --gcn-knob: ButtonText; --gcn-switch-off: Canvas;')
-    expect(forced).toContain(".floating-auto[aria-checked='true']::after { --gcn-knob: HighlightText; --gcn-knob-on: HighlightText; --gcn-switch-on: Highlight;")
+    expect(
+      css
+        .slice(0, css.length - forced.length)
+        .trimEnd()
+        .endsWith('@media (forced-colors: active) {'),
+    ).toBe(true)
+    expect(forced).toContain(
+      '.floating-auto::after { forced-color-adjust: none; --gcn-knob: ButtonText; --gcn-switch-off: Canvas;',
+    )
+    expect(forced).toContain(
+      ".floating-auto[aria-checked='true']::after { --gcn-knob: HighlightText; --gcn-knob-on: HighlightText; --gcn-switch-on: Highlight;",
+    )
     expect(forced).toContain('.floating-auto:disabled::after { --gcn-knob: GrayText;')
   })
 

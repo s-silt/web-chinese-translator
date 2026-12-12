@@ -146,18 +146,19 @@ async function runJob(
 ): Promise<TranslateOutcome> {
   if (signal.aborted || epoch !== epoch0) throw new CompletionCancelledError()
   const endpoint = completionUrl(snapshot.config.baseUrl, snapshot.config.apiType)
-  const results = texts.map((text) =>
-    cacheGet(
-      cacheKey(
-        endpoint,
-        snapshot.config.model,
-        snapshot.config.targetLanguage,
-        bucketContext,
-        text,
-        snapshot.config.sourceLanguage,
-        optionsKey,
-      ),
-    ) ?? liveEntry(persisted.get(text)),
+  const results = texts.map(
+    (text) =>
+      cacheGet(
+        cacheKey(
+          endpoint,
+          snapshot.config.model,
+          snapshot.config.targetLanguage,
+          bucketContext,
+          text,
+          snapshot.config.sourceLanguage,
+          optionsKey,
+        ),
+      ) ?? liveEntry(persisted.get(text)),
   )
   let cachedChars = 0
   let cachedCount = 0
@@ -223,7 +224,11 @@ async function runJob(
       [...fresh].map(([text, value]) => [text, value.translation]),
     )
   }
-  return { ok: true, texts: results.map((value) => value?.translation ?? ''), ...cachedCharsField(cachedCount, cachedChars) }
+  return {
+    ok: true,
+    texts: results.map((value) => value?.translation ?? ''),
+    ...cachedCharsField(cachedCount, cachedChars),
+  }
 }
 
 export async function requestTranslation(
@@ -263,17 +268,23 @@ export async function requestTranslation(
       ),
     )
     // 含跨站近期阅读线索的译文只保留在内存，避免跨站隐私线索进入持久层；普通整页按站点域名共享缓存桶。
-    const persistentScope: PersistentCacheScope | undefined = persist && !hasCrossSiteRecent
-      ? {
-          endpoint,
-          model: snapshot.config.model,
-          prompt: translationPrompt(bucketContext, snapshot.config.targetLanguage, snapshot.config.sourceLanguage, snapshot.config.translationStyle),
-          targetLanguage: snapshot.config.targetLanguage,
-          ...(bucketContext === undefined ? {} : { context: bucketContext }),
-          requestOptionsKey: optionsKey,
-          ...(bucketContext?.currentPage.site ? { host: bucketContext.currentPage.site.toLowerCase() } : {}),
-        }
-      : undefined
+    const persistentScope: PersistentCacheScope | undefined =
+      persist && !hasCrossSiteRecent
+        ? {
+            endpoint,
+            model: snapshot.config.model,
+            prompt: translationPrompt(
+              bucketContext,
+              snapshot.config.targetLanguage,
+              snapshot.config.sourceLanguage,
+              snapshot.config.translationStyle,
+            ),
+            targetLanguage: snapshot.config.targetLanguage,
+            ...(bucketContext === undefined ? {} : { context: bucketContext }),
+            requestOptionsKey: optionsKey,
+            ...(bucketContext?.currentPage.site ? { host: bucketContext.currentPage.site.toLowerCase() } : {}),
+          }
+        : undefined
     let persisted: ReadonlyMap<string, TranslationCacheEntry> = new Map()
     if (persistentScope !== undefined) {
       const missing = new Set(texts.filter((_, index) => memory[index] === undefined))
@@ -307,12 +318,27 @@ export async function requestTranslation(
         return { ok: true, texts: cached.map((value) => value.translation), ...cachedCharsField(texts.length, chars) }
       }
     }
-    return await scheduleModelTask(mode === 'selection' ? 'interactive' : 'automatic', async (scheduledSignal) => {
-      checkActive(scheduledSignal)
-      if (!(await stillAllowed(snapshot))) throw new TranslationError('该站点未开启自动翻译')
-      checkActive(scheduledSignal)
-      return runJob(snapshot, mode, texts, epoch0, scheduledSignal, context, bucketContext, persisted, persistentScope, optionsKey)
-    }, signal)
+    return await scheduleModelTask(
+      mode === 'selection' ? 'interactive' : 'automatic',
+      async (scheduledSignal) => {
+        checkActive(scheduledSignal)
+        if (!(await stillAllowed(snapshot))) throw new TranslationError('该站点未开启自动翻译')
+        checkActive(scheduledSignal)
+        return runJob(
+          snapshot,
+          mode,
+          texts,
+          epoch0,
+          scheduledSignal,
+          context,
+          bucketContext,
+          persisted,
+          persistentScope,
+          optionsKey,
+        )
+      },
+      signal,
+    )
   } catch (error) {
     return { ok: false, ...describeFailure(error) }
   }

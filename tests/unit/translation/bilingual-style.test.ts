@@ -4,7 +4,8 @@ import { BILINGUAL_STYLE_ATTR, ensureBilingualStyle } from '../../../src/transla
 describe.each(['document', 'shadow'] as const)('双语样式表 %s', (kind) => {
   it('共存旧表与同名页面样式；再次附加不重复，移除新版表后能重新安装', () => {
     const doc = document
-    const shadow = kind === 'shadow' ? doc.body.appendChild(doc.createElement('div')).attachShadow({ mode: 'open' }) : undefined
+    const shadow =
+      kind === 'shadow' ? doc.body.appendChild(doc.createElement('div')).attachShadow({ mode: 'open' }) : undefined
     const container = shadow ?? doc.head
     const target = (shadow ?? doc.body).appendChild(doc.createElement('p'))
     const old = container.appendChild(doc.createElement('style'))

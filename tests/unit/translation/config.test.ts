@@ -199,9 +199,7 @@ describe('request-options 校验与规范化', () => {
   it('normalizeRequestParams 递归排序键名并拒绝非法、受限、超深或超大输入', () => {
     const normalized = normalizeRequestParams({ b: 1, a: { d: true, c: null } })
     expect(JSON.stringify(normalized)).toBe('{"a":{"c":null,"d":true},"b":1}')
-    expect(
-      requestOptionsKey({ requestParams: { b: 1, a: { d: true, c: null } } }),
-    ).toBe(
+    expect(requestOptionsKey({ requestParams: { b: 1, a: { d: true, c: null } } })).toBe(
       requestOptionsKey({ requestParams: { a: { c: null, d: true }, b: 1 } }),
     )
 
@@ -250,7 +248,8 @@ describe('request-options 校验与规范化', () => {
       { temperature: 0 },
       { requestParams: { a: 2, z: '中文' } },
       { customHeadersRevision: '11111111-1111-4111-8111-111111111111' },
-    ]) expect(await requestOptionsCacheKey({ ...a, ...change })).not.toBe(expected)
+    ])
+      expect(await requestOptionsCacheKey({ ...a, ...change })).not.toBe(expected)
 
     const digestSpy = vi.spyOn(crypto.subtle, 'digest').mockRejectedValueOnce(new Error('digest unavailable'))
     try {
@@ -277,9 +276,11 @@ describe('normalizeOrigin', () => {
 describe('sanitizeTranslationConfig', () => {
   it('旧配置默认没有排除网站，新列表规范化并去重', () => {
     expect(sanitizeTranslationConfig({ model: 'legacy' }).excludedHosts).toEqual([])
-    expect(sanitizeTranslationConfig({
-      excludedHosts: ['EXAMPLE.COM', 'https://example.com/path', 'https://other.example:8443/', '*.bad.example'],
-    }).excludedHosts).toEqual(['example.com', 'other.example'])
+    expect(
+      sanitizeTranslationConfig({
+        excludedHosts: ['EXAMPLE.COM', 'https://example.com/path', 'https://other.example:8443/', '*.bad.example'],
+      }).excludedHosts,
+    ).toEqual(['example.com', 'other.example'])
   })
 
   it('去重 autoOrigins、丢弃非法项、截断到 50', () => {
@@ -292,8 +293,13 @@ describe('sanitizeTranslationConfig', () => {
 
   it('旧 devinEnabled/cursorEnabled 开关迁移为 disabledDictionaries', () => {
     expect(sanitizeTranslationConfig({ devinEnabled: false }).disabledDictionaries).toEqual(['devin'])
-    expect(sanitizeTranslationConfig({ devinEnabled: false, cursorEnabled: false }).disabledDictionaries).toEqual(['devin', 'cursor'])
-    expect(sanitizeTranslationConfig({ disabledDictionaries: ['devin', 'unknown', 'cursor', 'devin'] }).disabledDictionaries).toEqual(['devin', 'cursor'])
+    expect(sanitizeTranslationConfig({ devinEnabled: false, cursorEnabled: false }).disabledDictionaries).toEqual([
+      'devin',
+      'cursor',
+    ])
+    expect(
+      sanitizeTranslationConfig({ disabledDictionaries: ['devin', 'unknown', 'cursor', 'devin'] }).disabledDictionaries,
+    ).toEqual(['devin', 'cursor'])
   })
 
   it('非法目标语言回落默认，已加入的拉丁语种保留', () => {
@@ -351,9 +357,24 @@ describe('sanitizeTranslationConfig', () => {
 
     for (const validDelay of [500, 600, 1000, 1500, 2000, 3000, 5000, 10_000]) {
       expect(isInputAutoReplaceDelay(validDelay)).toBe(true)
-      expect(sanitizeTranslationConfig({ inputAutoReplaceDelayMs: validDelay }).inputAutoReplaceDelayMs).toBe(validDelay)
+      expect(sanitizeTranslationConfig({ inputAutoReplaceDelayMs: validDelay }).inputAutoReplaceDelayMs).toBe(
+        validDelay,
+      )
     }
-    for (const badDelay of [499, 10_001, 150, 550, 1000.5, 0, -1000, '1000', null, undefined, Number.NaN, Number.POSITIVE_INFINITY]) {
+    for (const badDelay of [
+      499,
+      10_001,
+      150,
+      550,
+      1000.5,
+      0,
+      -1000,
+      '1000',
+      null,
+      undefined,
+      Number.NaN,
+      Number.POSITIVE_INFINITY,
+    ]) {
       expect(isInputAutoReplaceDelay(badDelay)).toBe(false)
       expect(sanitizeTranslationConfig({ inputAutoReplaceDelayMs: badDelay }).inputAutoReplaceDelayMs).toBe(1000)
     }
@@ -380,9 +401,11 @@ describe('sanitizeTranslationConfig', () => {
     expect(sanitizeTranslationConfig({ siteScopeMode: 'nope' }).siteScopeMode).toBe('all')
     expect(sanitizeTranslationConfig({ siteScopeMode: 'include' }).siteScopeMode).toBe('include')
     expect(sanitizeTranslationConfig({ siteScopeMode: 'exclude' }).siteScopeMode).toBe('exclude')
-    expect(sanitizeTranslationConfig({
-      siteScopeHosts: ['EXAMPLE.COM', 'https://example.com/path', 'https://other.example:8443/', '*.bad.example'],
-    }).siteScopeHosts).toEqual(['example.com', 'other.example'])
+    expect(
+      sanitizeTranslationConfig({
+        siteScopeHosts: ['EXAMPLE.COM', 'https://example.com/path', 'https://other.example:8443/', '*.bad.example'],
+      }).siteScopeHosts,
+    ).toEqual(['example.com', 'other.example'])
   })
 
   it('不包含 apiKey 字段；model 截断到 200', () => {
@@ -394,29 +417,35 @@ describe('sanitizeTranslationConfig', () => {
   it('选择工具栏默认关闭，并与划词/主动提示保持一致状态', () => {
     expect(DEFAULT_TRANSLATION_CONFIG.selectionToolbarEnabled).toBe(false)
     expect(sanitizeTranslationConfig({ model: 'legacy' }).selectionToolbarEnabled).toBe(false)
-    expect(sanitizeTranslationConfig({
-      selectionPopupEnabled: true,
-      selectionToolbarEnabled: true,
-      proactiveAssistEnabled: true,
-    })).toMatchObject({
+    expect(
+      sanitizeTranslationConfig({
+        selectionPopupEnabled: true,
+        selectionToolbarEnabled: true,
+        proactiveAssistEnabled: true,
+      }),
+    ).toMatchObject({
       selectionPopupEnabled: true,
       selectionToolbarEnabled: true,
       proactiveAssistEnabled: false,
     })
-    expect(sanitizeTranslationConfig({
-      selectionPopupEnabled: false,
-      selectionToolbarEnabled: true,
-      proactiveAssistEnabled: true,
-    })).toMatchObject({
+    expect(
+      sanitizeTranslationConfig({
+        selectionPopupEnabled: false,
+        selectionToolbarEnabled: true,
+        proactiveAssistEnabled: true,
+      }),
+    ).toMatchObject({
       selectionPopupEnabled: false,
       selectionToolbarEnabled: false,
       proactiveAssistEnabled: false,
     })
-    expect(sanitizeTranslationConfig({
-      selectionPopupEnabled: true,
-      selectionToolbarEnabled: false,
-      proactiveAssistEnabled: true,
-    })).toMatchObject({
+    expect(
+      sanitizeTranslationConfig({
+        selectionPopupEnabled: true,
+        selectionToolbarEnabled: false,
+        proactiveAssistEnabled: true,
+      }),
+    ).toMatchObject({
       selectionPopupEnabled: true,
       selectionToolbarEnabled: false,
       proactiveAssistEnabled: true,
@@ -430,18 +459,26 @@ describe('sanitizeTranslationConfig', () => {
       expect(sanitizeTranslationConfig({ floatingButtonEnabled }).floatingButtonEnabled).toBe(true)
     }
     expect(sanitizeTranslationConfig({ floatingButtonEnabled: false }).floatingButtonEnabled).toBe(false)
-    expect(sanitizeTranslationConfig({
-      floatingButtonEnabled: true,
-      selectionPopupEnabled: false,
-      proactiveAssistEnabled: true,
-    })).toMatchObject({
+    expect(
+      sanitizeTranslationConfig({
+        floatingButtonEnabled: true,
+        selectionPopupEnabled: false,
+        proactiveAssistEnabled: true,
+      }),
+    ).toMatchObject({
       floatingButtonEnabled: true,
       selectionPopupEnabled: false,
       proactiveAssistEnabled: false,
     })
   })
   it('旧配置缺省或损坏高级字段时回落默认，合法值保留', () => {
-    const legacy = sanitizeTranslationConfig({ model: 'legacy', requestParams: { model: 'override' }, temperature: 9, apiType: 'bad', customHeadersRevision: 'not-uuid' })
+    const legacy = sanitizeTranslationConfig({
+      model: 'legacy',
+      requestParams: { model: 'override' },
+      temperature: 9,
+      apiType: 'bad',
+      customHeadersRevision: 'not-uuid',
+    })
     expect(legacy.apiType).toBe('chat-completions')
     expect(legacy.temperature).toBeNull()
     expect(legacy.requestParams).toEqual({})
@@ -467,10 +504,17 @@ describe('floatingButtonEnabled 保存', () => {
 
   it('自动弹窗旧配置默认开启，关闭持久化且不改变其他功能偏好', async () => {
     expect(sanitizeTranslationConfig({ model: 'legacy' }).autoInteractionEnabled).toBe(true)
-    await updateTranslationConfig({ selectionPopupEnabled: true, proactiveAssistEnabled: true, floatingButtonEnabled: true })
+    await updateTranslationConfig({
+      selectionPopupEnabled: true,
+      proactiveAssistEnabled: true,
+      floatingButtonEnabled: true,
+    })
     await updateTranslationConfig({ autoInteractionEnabled: false })
     expect(await getTranslationConfig()).toMatchObject({
-      autoInteractionEnabled: false, selectionPopupEnabled: true, proactiveAssistEnabled: true, floatingButtonEnabled: true,
+      autoInteractionEnabled: false,
+      selectionPopupEnabled: true,
+      proactiveAssistEnabled: true,
+      floatingButtonEnabled: true,
     })
     await updateTranslationConfig({ model: 'different-model' })
     expect((await getTranslationConfig()).autoInteractionEnabled).toBe(false)
@@ -493,12 +537,18 @@ describe('floatingButtonEnabled 保存', () => {
     expect(DEFAULT_TRANSLATION_CONFIG.inputTranslationEnabled).toBe(false)
     expect(DEFAULT_TRANSLATION_CONFIG.inputReplaceMode).toBe('auto')
     for (const inputReplaceMode of [undefined, 'hotkey', 'bad']) {
-      const migrated = sanitizeTranslationConfig({ inputTranslationEnabled: true, inputReplaceMode, videoSubtitlesEnabled: true })
+      const migrated = sanitizeTranslationConfig({
+        inputTranslationEnabled: true,
+        inputReplaceMode,
+        videoSubtitlesEnabled: true,
+      })
       expect(migrated.inputTranslationEnabled).toBe(false)
       expect(migrated.inputReplaceMode).toBe('auto')
       expect(migrated).not.toHaveProperty('videoSubtitlesEnabled')
     }
-    expect(sanitizeTranslationConfig({ inputTranslationEnabled: true, inputReplaceMode: 'auto' }).inputTranslationEnabled).toBe(true)
+    expect(
+      sanitizeTranslationConfig({ inputTranslationEnabled: true, inputReplaceMode: 'auto' }).inputTranslationEnabled,
+    ).toBe(true)
     await updateTranslationConfig({ inputTranslationEnabled: true })
     expect((await getTranslationConfig()).inputTranslationEnabled).toBe(true)
     await updateTranslationConfig({ model: 'other' })

@@ -310,4 +310,3 @@ export async function bundleDanmakuFixture(): Promise<string> {
   if (code === undefined || code.length === 0) throw new Error('empty danmaku fixture')
   return code
 }
-

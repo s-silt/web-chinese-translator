@@ -9,18 +9,44 @@ import { ARIA_DATE_SOURCE, COMPACT_DATE_SOURCE, formatMonthYear, translateAriaDa
  */
 /** 反应名称（经典页面的 aria-label 与反应摘要） */
 const REACTIONS: Readonly<Record<string, string>> = {
-  'thumbs up': '点赞', 'thumbs down': '点踩', laugh: '大笑', hooray: '欢呼', confused: '困惑', heart: '爱心', rocket: '火箭', eyes: '眼睛',
+  'thumbs up': '点赞',
+  'thumbs down': '点踩',
+  laugh: '大笑',
+  hooray: '欢呼',
+  confused: '困惑',
+  heart: '爱心',
+  rocket: '火箭',
+  eyes: '眼睛',
 }
 const REACTION_SOURCE = '(thumbs up|thumbs down|laugh|hooray|confused|heart|rocket|eyes)'
 /** React 反应按钮中的表情字符 */
 const EMOJI_SOURCE = '(👍|👎|😄|🎉|😕|❤️|🚀|👀)'
 /** 隐藏评论的原因（菜单项为首字母大写，评论头部为小写连字符） */
 const HIDE_REASONS: Readonly<Record<string, string>> = {
-  Spam: '垃圾信息', Abuse: '滥用', 'Off-topic': '偏离主题', 'Off Topic': '偏离主题', Outdated: '过时', Duplicate: '重复', Resolved: '已解决', 'Low quality': '低质量', spam: '垃圾信息', abuse: '滥用', 'off-topic': '偏离主题', outdated: '过时',
-  duplicate: '重复', resolved: '已解决', 'low-quality': '低质量',
+  Spam: '垃圾信息',
+  Abuse: '滥用',
+  'Off-topic': '偏离主题',
+  'Off Topic': '偏离主题',
+  Outdated: '过时',
+  Duplicate: '重复',
+  Resolved: '已解决',
+  'Low quality': '低质量',
+  spam: '垃圾信息',
+  abuse: '滥用',
+  'off-topic': '偏离主题',
+  outdated: '过时',
+  duplicate: '重复',
+  resolved: '已解决',
+  'low-quality': '低质量',
 }
 const CONTENT_TYPES: Readonly<Record<string, string>> = {
-  comment: '评论', reply: '回复', issue: '议题', 'pull request': '拉取请求', discussion: '讨论', commit: '提交', content: '内容',
+  comment: '评论',
+  reply: '回复',
+  issue: '议题',
+  'pull request': '拉取请求',
+  discussion: '讨论',
+  commit: '提交',
+  content: '内容',
 }
 const LOGIN = '([\\w.-]+(?:\\[bot\\])?)'
 /** 反应按钮的上下文：octocat's comment, 7:05 AM today（没有作者时只有 comment, …） */

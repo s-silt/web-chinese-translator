@@ -27,7 +27,9 @@ export function createInstanceId(): string {
 }
 
 function marksOn(root: Element): string[] {
-  return root.getAttributeNames().filter((attr) => attr.startsWith(INSTANCE_MARK_PREFIX) && root.getAttribute(attr) === '')
+  return root
+    .getAttributeNames()
+    .filter((attr) => attr.startsWith(INSTANCE_MARK_PREFIX) && root.getAttribute(attr) === '')
 }
 
 export function createInstanceMark(doc: Document, id: string = createInstanceId()): InstanceMark {
@@ -41,7 +43,12 @@ export function createInstanceMark(doc: Document, id: string = createInstanceId(
 
   const drainRecords = (records: MutationRecord[], root: Element): void => {
     for (const r of records) {
-      if (r.attributeName && r.attributeName !== name && stale.has(r.attributeName) && (r.oldValue === null || r.oldValue !== '')) {
+      if (
+        r.attributeName &&
+        r.attributeName !== name &&
+        stale.has(r.attributeName) &&
+        (r.oldValue === null || r.oldValue !== '')
+      ) {
         stale.delete(r.attributeName)
       }
     }
@@ -97,7 +104,12 @@ export function createInstanceMark(doc: Document, id: string = createInstanceId(
       const root = syncRoot()
       if (!root) return false
       for (const r of observer.takeRecords()) {
-        if (r.attributeName && r.attributeName !== name && stale.has(r.attributeName) && (r.oldValue === null || r.oldValue !== '')) {
+        if (
+          r.attributeName &&
+          r.attributeName !== name &&
+          stale.has(r.attributeName) &&
+          (r.oldValue === null || r.oldValue !== '')
+        ) {
           stale.delete(r.attributeName)
         }
       }

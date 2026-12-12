@@ -68,7 +68,7 @@ function isIgnorableCdpError(error: unknown): boolean {
     message.includes('Could not find node with given id') ||
     message.includes('Node with given id does not belong to the document') ||
     message.includes('Inspected target navigated or closed') ||
-    message.includes('Protocol error') && message.includes('closed')
+    (message.includes('Protocol error') && message.includes('closed'))
   )
 }
 

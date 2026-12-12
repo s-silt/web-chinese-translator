@@ -28,7 +28,9 @@ vi.mock('../../../src/translation/clipboard', () => ({
 
 const activeInputWatchers: Array<ReturnType<typeof createInputTranslationController>> = []
 
-function createInputTranslation(...args: Parameters<typeof createInputTranslationController>): ReturnType<typeof createInputTranslationController> {
+function createInputTranslation(
+  ...args: Parameters<typeof createInputTranslationController>
+): ReturnType<typeof createInputTranslationController> {
   const watcher = createInputTranslationController(...args)
   activeInputWatchers.push(watcher)
   return watcher
@@ -115,9 +117,16 @@ describe('输入翻译触发、防抖、IME 与过滤规则', () => {
     const password = document.body.appendChild(document.createElement('input'))
     password.type = 'password'
     const translate = vi.fn(async (_texts: string[], _id: string, _manual?: boolean, language?: string) => ({
-      ok: true as const, texts: [language === 'ja' ? '日本語結果' : 'English output'],
+      ok: true as const,
+      texts: [language === 'ja' ? '日本語結果' : 'English output'],
     }))
-    createInputTranslation({ translate, cancel: vi.fn(), t: key => key, triggerMode: () => 'manual', triggerHotkey: () => 'Ctrl+Enter' })
+    createInputTranslation({
+      translate,
+      cancel: vi.fn(),
+      t: (key) => key,
+      triggerMode: () => 'manual',
+      triggerHotkey: () => 'Ctrl+Enter',
+    })
     const press = (target: Element, key: string, init: KeyboardEventInit, trusted = true) => {
       const event = new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true, ...init })
       Object.defineProperty(event, 'isTrusted', { value: trusted })
@@ -155,9 +164,14 @@ describe('输入翻译触发、防抖、IME 与过滤规则', () => {
   it('手动翻译在用户继续编辑后取消；迟到的成功结果保留最新草稿', async () => {
     const field = document.body.appendChild(document.createElement('textarea'))
     let complete!: (reply: { ok: true; texts: string[] }) => void
-    const translate = vi.fn(() => new Promise<{ ok: true; texts: string[] }>(resolve => { complete = resolve }))
+    const translate = vi.fn(
+      () =>
+        new Promise<{ ok: true; texts: string[] }>((resolve) => {
+          complete = resolve
+        }),
+    )
     const cancel = vi.fn()
-    const watcher = createInputTranslation({ translate, cancel, t: key => key, triggerMode: () => 'manual' })
+    const watcher = createInputTranslation({ translate, cancel, t: (key) => key, triggerMode: () => 'manual' })
     trustedInput(field, '翻译初稿')
     expect(watcher.translateAndReplace()).toBe(true)
     trustedInput(field, '用户新输入的草稿')
@@ -396,7 +410,12 @@ describe('直接替换、还原、失败复制与安全并发保护', () => {
 
     let pendingResolve: ((value: { ok: true; texts: string[] }) => void) | undefined
     const translate = vi.fn((texts: string[]) => {
-      if (texts[0] === '在途变敏感' || texts[0] === '在途切换字段' || texts[0] === '回复后变密码' || texts[0] === '动态切换富文本类名') {
+      if (
+        texts[0] === '在途变敏感' ||
+        texts[0] === '在途切换字段' ||
+        texts[0] === '回复后变密码' ||
+        texts[0] === '动态切换富文本类名'
+      ) {
         return new Promise<{ ok: true; texts: string[] }>((resolve) => {
           pendingResolve = resolve
         })
@@ -492,9 +511,12 @@ describe('直接替换、还原、失败复制与安全并发保护', () => {
     document.body.append(input)
 
     let resolveTranslate: ((value: { ok: true; texts: string[] }) => void) | undefined
-    const translate = vi.fn(() => new Promise<{ ok: true; texts: string[] }>((resolve) => {
-      resolveTranslate = resolve
-    }))
+    const translate = vi.fn(
+      () =>
+        new Promise<{ ok: true; texts: string[] }>((resolve) => {
+          resolveTranslate = resolve
+        }),
+    )
     const watcher = createInputTranslation({
       translate,
       cancel: () => undefined,
@@ -655,47 +677,52 @@ describe('Discord 纯文本草稿', () => {
     setPageUrl('about:blank')
   })
 
-  it.each(['animation', 'timeout'] as const)('切换目标后重新聚焦同一草稿，%s 收尾仍使旧还原记录失效', async (completion) => {
-    setPageUrl('https://discord.com/channels/@me/1')
-    const field = mountSlate(['原始草稿'])
-    const outside = document.createElement('button')
-    document.body.append(outside)
-    const replaceDiscordInput = vi.fn(async (request: { text: string }) => {
-      writeSlateText(field, request.text)
-      return 'ok' as const
-    })
-    const watcher = createInputTranslation({
-      translate: vi.fn(async () => ({ ok: true as const, texts: ['Translated draft'] })),
-      cancel: vi.fn(),
-      t: (key) => zhCN[key],
-      replaceDiscordInput,
-    })
-    try {
-      focusEditable(field)
-      expect(watcher.translateAndReplace()).toBe(true)
-      await vi.advanceTimersByTimeAsync(300)
-      expect(readDiscordDraft(field)).toBe('Translated draft')
-      expect(requirePopoverButton('restore')).not.toBeNull()
-      const popover = popoverShadow()!.querySelector<HTMLElement>('.popover')!
-      let finishAnimation: () => void = () => undefined
-      const finished = new Promise<void>((resolve) => { finishAnimation = resolve })
-      Object.defineProperty(popover, 'getAnimations', {
-        value: () => [{ animationName: 'wt-surface-exit', finished }],
+  it.each(['animation', 'timeout'] as const)(
+    '切换目标后重新聚焦同一草稿，%s 收尾仍使旧还原记录失效',
+    async (completion) => {
+      setPageUrl('https://discord.com/channels/@me/1')
+      const field = mountSlate(['原始草稿'])
+      const outside = document.createElement('button')
+      document.body.append(outside)
+      const replaceDiscordInput = vi.fn(async (request: { text: string }) => {
+        writeSlateText(field, request.text)
+        return 'ok' as const
       })
-      outside.focus()
-      await vi.advanceTimersByTimeAsync(20)
-      expect(popover.hasAttribute('data-wt-closing')).toBe(true)
-      field.focus()
-      if (completion === 'animation') finishAnimation()
-      await vi.advanceTimersByTimeAsync(200)
-      expect(isPopoverOpen()).toBe(false)
-      expect(popover.querySelector('button[data-action="restore"]')).toBeNull()
-      expect(readDiscordDraft(field)).toBe('Translated draft')
-      expect(replaceDiscordInput).toHaveBeenCalledTimes(1)
-    } finally {
-      watcher.dispose()
-    }
-  })
+      const watcher = createInputTranslation({
+        translate: vi.fn(async () => ({ ok: true as const, texts: ['Translated draft'] })),
+        cancel: vi.fn(),
+        t: (key) => zhCN[key],
+        replaceDiscordInput,
+      })
+      try {
+        focusEditable(field)
+        expect(watcher.translateAndReplace()).toBe(true)
+        await vi.advanceTimersByTimeAsync(300)
+        expect(readDiscordDraft(field)).toBe('Translated draft')
+        expect(requirePopoverButton('restore')).not.toBeNull()
+        const popover = popoverShadow()!.querySelector<HTMLElement>('.popover')!
+        let finishAnimation: () => void = () => undefined
+        const finished = new Promise<void>((resolve) => {
+          finishAnimation = resolve
+        })
+        Object.defineProperty(popover, 'getAnimations', {
+          value: () => [{ animationName: 'wt-surface-exit', finished }],
+        })
+        outside.focus()
+        await vi.advanceTimersByTimeAsync(20)
+        expect(popover.hasAttribute('data-wt-closing')).toBe(true)
+        field.focus()
+        if (completion === 'animation') finishAnimation()
+        await vi.advanceTimersByTimeAsync(200)
+        expect(isPopoverOpen()).toBe(false)
+        expect(popover.querySelector('button[data-action="restore"]')).toBeNull()
+        expect(readDiscordDraft(field)).toBe('Translated draft')
+        expect(replaceDiscordInput).toHaveBeenCalledTimes(1)
+      } finally {
+        watcher.dispose()
+      }
+    },
+  )
 
   it.each(['内容改变', '主动关闭'] as const)('淡出重入前%s后不恢复旧撤销记录', async (invalidation) => {
     setPageUrl('https://discord.com/channels/@me/1')
@@ -994,7 +1021,9 @@ describe('Discord 纯文本草稿', () => {
     await vi.advanceTimersByTimeAsync(1000)
     expect(translate).not.toHaveBeenCalled()
 
-    editable.dispatchEvent(new CompositionEvent('compositionend', { bubbles: true, composed: true, data: '被忽略的事件数据' }))
+    editable.dispatchEvent(
+      new CompositionEvent('compositionend', { bubbles: true, composed: true, data: '被忽略的事件数据' }),
+    )
     await vi.advanceTimersByTimeAsync(1000)
     await Promise.resolve()
     expect(translate).toHaveBeenCalledTimes(1)
@@ -1007,9 +1036,12 @@ describe('Discord 纯文本草稿', () => {
     const field = mountSlate(['水水水水水水'])
     const translate = vi.fn(async () => ({ ok: true as const, texts: ['Hello'] }))
     let resolveReplace: (status: DiscordReplacementStatus) => void = () => undefined
-    const replaceDiscordInput = vi.fn(() => new Promise<DiscordReplacementStatus>((resolve) => {
-      resolveReplace = resolve
-    }))
+    const replaceDiscordInput = vi.fn(
+      () =>
+        new Promise<DiscordReplacementStatus>((resolve) => {
+          resolveReplace = resolve
+        }),
+    )
     const watcher = createInputTranslation({
       translate,
       cancel: () => undefined,
@@ -1170,7 +1202,7 @@ describe('Discord 纯文本草稿', () => {
       trustedInput(field)
       await vi.advanceTimersByTimeAsync(1000)
       await Promise.resolve()
-        await vi.advanceTimersByTimeAsync(400)
+      await vi.advanceTimersByTimeAsync(400)
       await Promise.resolve()
       expect(popoverShadow()?.querySelector('[role="status"]')?.textContent).toBe(zhCN.wtInputReplacePartial)
       trustedClick(requirePopoverButton('copy-original'))
@@ -1214,7 +1246,7 @@ describe('Discord 纯文本草稿', () => {
       trustedInput(field)
       await vi.advanceTimersByTimeAsync(1000)
       await Promise.resolve()
-        await vi.advanceTimersByTimeAsync(0)
+      await vi.advanceTimersByTimeAsync(0)
       expect(readDiscordDraft(field)).toBe('Hello')
       phase = 'restore'
       trustedClick(requirePopoverButton('restore'))
@@ -1312,13 +1344,11 @@ describe('Discord 纯文本草稿', () => {
     const multiline = mountSlate(['你', '', '好'])
     multiline.setAttribute('data-wt-discord-input', elementId)
     const blank = {
-      children: [
-        { children: [{ text: '你' }] },
-        { children: [{ text: '' }] },
-        { children: [{ text: '好' }] },
-      ],
+      children: [{ children: [{ text: '你' }] }, { children: [{ text: '' }] }, { children: [{ text: '好' }] }],
       selection: null as unknown,
-      apply() { return undefined },
+      apply() {
+        return undefined
+      },
       insertText(next: string) {
         this.children = [{ children: [{ text: next }] }]
       },
@@ -1584,7 +1614,10 @@ describe('ChatGPT Claude Telegram 纯文本草稿', () => {
     const replaceChatInput = vi.fn(async () => 'ok' as const)
     let resolveComplex!: (reply: { ok: true; texts: string[] }) => void
     const complex = createInputTranslation({
-      translate: () => new Promise(resolve => { resolveComplex = resolve }),
+      translate: () =>
+        new Promise((resolve) => {
+          resolveComplex = resolve
+        }),
       cancel: () => undefined,
       t: (k) => zhCN[k],
       replaceChatInput,
@@ -1602,9 +1635,12 @@ describe('ChatGPT Claude Telegram 纯文本草稿', () => {
 
     const pending = mountChat(['需要翻译的中文内容'])
     let resolveReplace: (status: ChatReplacementStatus) => void = () => undefined
-    const hanging = vi.fn(() => new Promise<ChatReplacementStatus>((resolve) => {
-      resolveReplace = resolve
-    }))
+    const hanging = vi.fn(
+      () =>
+        new Promise<ChatReplacementStatus>((resolve) => {
+          resolveReplace = resolve
+        }),
+    )
     const watcher = createInputTranslation({
       translate,
       cancel: () => undefined,
@@ -1642,110 +1678,122 @@ describe('ChatGPT Claude Telegram 纯文本草稿', () => {
     expect(disposed.getAttribute('data-wt-chat-input')).toBeNull()
   })
 
-  it.each(['https://chatgpt.com/c/1', 'https://github.com/example/project/issues/1'])('序列化后的主世界函数只用绑定的 EditorView，按模型换行且不读 pmViewDesc：%s', (url) => {
-    setPageUrl(url)
-    const source = replaceChatDraftInMainWorld.toString()
-    expect(source.includes('isSupportedChatUrl')).toBe(false)
-    expect(source.includes('CHAT_HOSTS')).toBe(false)
-    expect(source.includes('pmViewDesc')).toBe(false)
-    const isolated = new Function(`return (${source})`)() as typeof replaceChatDraftInMainWorld
-    const elementId = 'aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee'
-    const root = mountChat(['你好'])
-    root.setAttribute('data-wt-chat-input', elementId)
-    const decoy = document.createElement('div')
-    decoy.className = 'ProseMirror'
-    ;(root as unknown as { pmViewDesc?: unknown }).pmViewDesc = { view: { dom: decoy } }
-    expect(isolated({ elementId, expectedText: '你好', text: 'Hello' })).toBe('unsupported')
-    expect(readChatDraft(root)).toBe('你好')
+  it.each(['https://chatgpt.com/c/1', 'https://github.com/example/project/issues/1'])(
+    '序列化后的主世界函数只用绑定的 EditorView，按模型换行且不读 pmViewDesc：%s',
+    (url) => {
+      setPageUrl(url)
+      const source = replaceChatDraftInMainWorld.toString()
+      expect(source.includes('isSupportedChatUrl')).toBe(false)
+      expect(source.includes('CHAT_HOSTS')).toBe(false)
+      expect(source.includes('pmViewDesc')).toBe(false)
+      const isolated = new Function(`return (${source})`)() as typeof replaceChatDraftInMainWorld
+      const elementId = 'aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee'
+      const root = mountChat(['你好'])
+      root.setAttribute('data-wt-chat-input', elementId)
+      const decoy = document.createElement('div')
+      decoy.className = 'ProseMirror'
+      ;(root as unknown as { pmViewDesc?: unknown }).pmViewDesc = { view: { dom: decoy } }
+      expect(isolated({ elementId, expectedText: '你好', text: 'Hello' })).toBe('unsupported')
+      expect(readChatDraft(root)).toBe('你好')
 
-    let current = '你好'
-    let dispatched = 0
-    const view = {
-      dom: root,
-      editable: true,
-      composing: false,
-      dispatch(transaction: { applyText?: string }) {
-        dispatched += 1
-        if (typeof transaction.applyText === 'string') current = transaction.applyText
-      },
-      get state() {
-        return chatState(current)
-      },
-    }
-    ;(root as unknown as { editor?: unknown }).editor = { view }
-    expect(isolated({ elementId, expectedText: '别的', text: 'Hello' })).toBe('changed')
-    expect(dispatched).toBe(0)
-    expect(isolated({ elementId, expectedText: '你好', text: 'Hello' })).toBe('ok')
-    expect(current).toBe('Hello')
-    expect(dispatched).toBe(1)
-
-    current = '你好'
-    view.composing = true
-    expect(isolated({ elementId, expectedText: '你好', text: 'Hello' })).toBe('failed')
-    expect(current).toBe('你好')
-    view.composing = false
-    root.removeAttribute('data-wt-chat-input')
-
-    const mention = mountChat(['你好'])
-    mention.setAttribute('data-wt-chat-input', elementId)
-    ;(mention as unknown as { editor?: unknown }).editor = {
-      view: {
-        dom: mention,
-        editable: true,
-        composing: false,
-        dispatch() { throw new Error('should not dispatch') },
-        state: chatState('你好', 'mention'),
-      },
-    }
-    expect(isolated({ elementId, expectedText: '你好', text: 'Hello' })).toBe('unsupported')
-    expect(readChatDraft(mention)).toBe('你好')
-    mention.removeAttribute('data-wt-chat-input')
-
-    const multiline = mountChat(['你', '', '好'])
-    multiline.setAttribute('data-wt-chat-input', elementId)
-    let multilineText = '你\n\n好'
-    ;(multiline as unknown as { editor?: unknown }).editor = {
-      view: {
-        dom: multiline,
-        editable: true,
-        dispatch(transaction: { applyText?: string }) {
-          if (typeof transaction.applyText === 'string') multilineText = transaction.applyText
-        },
-        get state() { return chatState(multilineText) },
-      },
-    }
-    expect(isolated({ elementId, expectedText: '你\n\n好', text: 'Line\r\n\r\nTwo' })).toBe('ok')
-    expect(multilineText).toBe('Line\n\nTwo')
-    expect(readChatDraft(multiline)).toBe('你\n\n好')
-    multiline.removeAttribute('data-wt-chat-input')
-
-    const hardBreakModel = mountChat(['x'])
-    hardBreakModel.innerHTML = '<p><br><br class="ProseMirror-trailingBreak"></p><p>你好</p>'
-    hardBreakModel.setAttribute('data-wt-chat-input', elementId)
-    let hardBreakText = '\n\n你好'
-    ;(hardBreakModel as unknown as { editor?: unknown }).editor = {
-      view: {
-        dom: hardBreakModel,
+      let current = '你好'
+      let dispatched = 0
+      const view = {
+        dom: root,
         editable: true,
         composing: false,
         dispatch(transaction: { applyText?: string }) {
-          if (typeof transaction.applyText === 'string') hardBreakText = transaction.applyText
+          dispatched += 1
+          if (typeof transaction.applyText === 'string') current = transaction.applyText
         },
-        get state() { return chatState(hardBreakText) },
-      },
-    }
-    expect(isolated({ elementId, expectedText: '\n\n你好', text: 'Hello' })).toBe('ok')
-    expect(hardBreakText).toBe('Hello')
-  })
+        get state() {
+          return chatState(current)
+        },
+      }
+      ;(root as unknown as { editor?: unknown }).editor = { view }
+      expect(isolated({ elementId, expectedText: '别的', text: 'Hello' })).toBe('changed')
+      expect(dispatched).toBe(0)
+      expect(isolated({ elementId, expectedText: '你好', text: 'Hello' })).toBe('ok')
+      expect(current).toBe('Hello')
+      expect(dispatched).toBe(1)
+
+      current = '你好'
+      view.composing = true
+      expect(isolated({ elementId, expectedText: '你好', text: 'Hello' })).toBe('failed')
+      expect(current).toBe('你好')
+      view.composing = false
+      root.removeAttribute('data-wt-chat-input')
+
+      const mention = mountChat(['你好'])
+      mention.setAttribute('data-wt-chat-input', elementId)
+      ;(mention as unknown as { editor?: unknown }).editor = {
+        view: {
+          dom: mention,
+          editable: true,
+          composing: false,
+          dispatch() {
+            throw new Error('should not dispatch')
+          },
+          state: chatState('你好', 'mention'),
+        },
+      }
+      expect(isolated({ elementId, expectedText: '你好', text: 'Hello' })).toBe('unsupported')
+      expect(readChatDraft(mention)).toBe('你好')
+      mention.removeAttribute('data-wt-chat-input')
+
+      const multiline = mountChat(['你', '', '好'])
+      multiline.setAttribute('data-wt-chat-input', elementId)
+      let multilineText = '你\n\n好'
+      ;(multiline as unknown as { editor?: unknown }).editor = {
+        view: {
+          dom: multiline,
+          editable: true,
+          dispatch(transaction: { applyText?: string }) {
+            if (typeof transaction.applyText === 'string') multilineText = transaction.applyText
+          },
+          get state() {
+            return chatState(multilineText)
+          },
+        },
+      }
+      expect(isolated({ elementId, expectedText: '你\n\n好', text: 'Line\r\n\r\nTwo' })).toBe('ok')
+      expect(multilineText).toBe('Line\n\nTwo')
+      expect(readChatDraft(multiline)).toBe('你\n\n好')
+      multiline.removeAttribute('data-wt-chat-input')
+
+      const hardBreakModel = mountChat(['x'])
+      hardBreakModel.innerHTML = '<p><br><br class="ProseMirror-trailingBreak"></p><p>你好</p>'
+      hardBreakModel.setAttribute('data-wt-chat-input', elementId)
+      let hardBreakText = '\n\n你好'
+      ;(hardBreakModel as unknown as { editor?: unknown }).editor = {
+        view: {
+          dom: hardBreakModel,
+          editable: true,
+          composing: false,
+          dispatch(transaction: { applyText?: string }) {
+            if (typeof transaction.applyText === 'string') hardBreakText = transaction.applyText
+          },
+          get state() {
+            return chatState(hardBreakText)
+          },
+        },
+      }
+      expect(isolated({ elementId, expectedText: '\n\n你好', text: 'Hello' })).toBe('ok')
+      expect(hardBreakText).toBe('Hello')
+    },
+  )
 
   it('pending 替换时可信 beforeinput 在 DOM 仍是旧草稿时立刻撤标记，旧回复不能覆盖新请求状态', async () => {
     setPageUrl('https://chatgpt.com/c/1')
     const field = mountChat(['旧草稿中文'])
     const translate = vi.fn(async (_texts: string[]) => ({ ok: true as const, texts: ['English'] }))
     let resolveReplace: (status: ChatReplacementStatus) => void = () => undefined
-    const replaceChatInput = vi.fn(() => new Promise<ChatReplacementStatus>((resolve) => {
-      if (replaceChatInput.mock.calls.length === 1) resolveReplace = resolve
-    }))
+    const replaceChatInput = vi.fn(
+      () =>
+        new Promise<ChatReplacementStatus>((resolve) => {
+          if (replaceChatInput.mock.calls.length === 1) resolveReplace = resolve
+        }),
+    )
     const watcher = createInputTranslation({
       translate,
       cancel: () => undefined,
@@ -1807,7 +1855,9 @@ function chatState(text: string, extra?: string) {
   const lines = text.split('\n')
   const doc = {
     content: { size: Math.max(text.length, 1) },
-    textBetween() { return text },
+    textBetween() {
+      return text
+    },
     descendants(callback: (node: { type: { name: string } }) => boolean | void) {
       callback({ type: { name: 'doc' } })
       callback({ type: { name: 'paragraph' } })
@@ -1822,14 +1872,20 @@ function chatState(text: string, extra?: string) {
   return {
     doc,
     schema: {
-      text(value: string) { return { kind: 'text', value } },
+      text(value: string) {
+        return { kind: 'text', value }
+      },
       nodes: {
         paragraph: {
           create(_attrs: null, content: ReadonlyArray<{ kind: string; value?: string }>) {
             return { kind: 'paragraph', content }
           },
         },
-        hard_break: { create() { return { kind: 'hard_break' } } },
+        hard_break: {
+          create() {
+            return { kind: 'hard_break' }
+          },
+        },
       },
     },
     tr: {
@@ -1855,10 +1911,13 @@ describe('直接替换', () => {
     const input = document.createElement('textarea')
     document.body.append(input)
     let resolveReply: (value: { ok: true; texts: string[] }) => void = () => undefined
-    const translate = vi.fn((_texts: string[], _id: string, manual?: boolean) => new Promise<{ ok: true; texts: string[] }>((resolve) => {
-      resolveReply = resolve
-      expect(manual).toBeUndefined()
-    }))
+    const translate = vi.fn(
+      (_texts: string[], _id: string, manual?: boolean) =>
+        new Promise<{ ok: true; texts: string[] }>((resolve) => {
+          resolveReply = resolve
+          expect(manual).toBeUndefined()
+        }),
+    )
     const watcher = createInputTranslation({
       translate,
       cancel: vi.fn(),
@@ -1908,9 +1967,12 @@ describe('直接替换', () => {
     const input = document.createElement('textarea')
     document.body.append(input)
     let resolveReply: (value: { ok: true; texts: string[] }) => void = () => undefined
-    const translate = vi.fn(() => new Promise<{ ok: true; texts: string[] }>((resolve) => {
-      resolveReply = resolve
-    }))
+    const translate = vi.fn(
+      () =>
+        new Promise<{ ok: true; texts: string[] }>((resolve) => {
+          resolveReply = resolve
+        }),
+    )
     const watcher = createInputTranslation({
       translate,
       cancel: vi.fn(),
@@ -1955,9 +2017,12 @@ describe('直接替换', () => {
     const input = document.createElement('textarea')
     document.body.append(input)
     let resolveReply: ((value: { ok: true; texts: string[] }) => void) | undefined
-    const translate = vi.fn(() => new Promise<{ ok: true; texts: string[] }>((resolve) => {
-      resolveReply = resolve
-    }))
+    const translate = vi.fn(
+      () =>
+        new Promise<{ ok: true; texts: string[] }>((resolve) => {
+          resolveReply = resolve
+        }),
+    )
     const watcher = createInputTranslation({
       translate,
       cancel: vi.fn(),
@@ -2137,7 +2202,10 @@ describe('WhatsApp Slack Teams 纯文本草稿', () => {
     quill.innerHTML = '<p>a<br>b</p><p><br></p>'
     expect(readChatDraft(quill)).toBe('a\nb\n')
 
-    const rooster = mountManaged('https://teams.microsoft.com/v2/', '<div>第一行</div><div><br></div><div>第三行<br></div><div><br></div>')
+    const rooster = mountManaged(
+      'https://teams.microsoft.com/v2/',
+      '<div>第一行</div><div><br></div><div>第三行<br></div><div><br></div>',
+    )
     expect(readChatDraft(rooster)).toBe('第一行\n\n第三行\n')
     rooster.innerHTML = '<div><br></div>'
     expect(readChatDraft(rooster)).toBe('')
@@ -2167,7 +2235,11 @@ describe('WhatsApp Slack Teams 纯文本草稿', () => {
 
       const composingField = mountManaged(site.url, site.html)
       const composingTranslate = vi.fn(async () => ({ ok: true as const, texts: ['Hello'] }))
-      const composing = createInputTranslation({ translate: composingTranslate, cancel: () => undefined, t: (key) => zhCN[key] })
+      const composing = createInputTranslation({
+        translate: composingTranslate,
+        cancel: () => undefined,
+        t: (key) => zhCN[key],
+      })
       trustedBeforeInput(composingField, true)
       await vi.advanceTimersByTimeAsync(1000)
       expect(composingTranslate).not.toHaveBeenCalled()
@@ -2191,18 +2263,30 @@ describe('WhatsApp Slack Teams 纯文本草稿', () => {
     setPageUrl('https://chatgpt.com/c/1')
     const lexical = mountManaged('https://chatgpt.com/c/1', '<p>你好</p>', 'lexical')
     lexical.setAttribute('data-wt-chat-input', elementId)
-    let lexicalJson: unknown = { root: { type: 'root', children: [{ type: 'paragraph', children: [{ type: 'text', text: '你好', mode: 'normal' }] }] } }
+    let lexicalJson: unknown = {
+      root: {
+        type: 'root',
+        children: [{ type: 'paragraph', children: [{ type: 'text', text: '你好', mode: 'normal' }] }],
+      },
+    }
     let lexicalWrites = 0
     let editable = true
     let composing = false
     const lexicalEditor = {
       getRootElement: () => lexical,
       getEditorState: () => ({ toJSON: () => lexicalJson }),
-      parseEditorState(serialized: string) { return JSON.parse(serialized) as unknown },
-      setEditorState(state: unknown) { lexicalWrites += 1; lexicalJson = state },
+      parseEditorState(serialized: string) {
+        return JSON.parse(serialized) as unknown
+      },
+      setEditorState(state: unknown) {
+        lexicalWrites += 1
+        lexicalJson = state
+      },
       isEditable: () => editable,
       isComposing: () => composing,
-      focus() { return undefined },
+      focus() {
+        return undefined
+      },
     }
     ;(lexical as unknown as { __lexicalEditor?: unknown }).__lexicalEditor = lexicalEditor
     const otherLexicalRoot = document.createElement('div')
@@ -2213,11 +2297,18 @@ describe('WhatsApp Slack Teams 纯文本草稿', () => {
     expect(isolated({ elementId, expectedText: '你好', text: 'Hello' })).toBe('ok')
     expect(lexicalWrites).toBe(1)
     expect(isolated({ elementId, expectedText: '别的', text: 'Hello' })).toBe('changed')
-    lexicalJson = { root: { type: 'root', children: [{ type: 'paragraph', children: [{ type: 'mention', text: '你好' }] }] } }
+    lexicalJson = {
+      root: { type: 'root', children: [{ type: 'paragraph', children: [{ type: 'mention', text: '你好' }] }] },
+    }
     expect(isolated({ elementId, expectedText: '你好', text: 'Hello' })).toBe('unsupported')
     lexicalJson = { root: { type: 'element', children: [] } }
     expect(isolated({ elementId, expectedText: '你好', text: 'Hello' })).toBe('unsupported')
-    lexicalJson = { root: { type: 'root', children: [{ type: 'paragraph', children: [{ type: 'text', text: '你好', mode: 'normal' }] }] } }
+    lexicalJson = {
+      root: {
+        type: 'root',
+        children: [{ type: 'paragraph', children: [{ type: 'text', text: '你好', mode: 'normal' }] }],
+      },
+    }
     editable = false
     expect(isolated({ elementId, expectedText: '你好', text: 'Hello' })).toBe('failed')
     editable = true
@@ -2228,12 +2319,20 @@ describe('WhatsApp Slack Teams 纯文本草稿', () => {
     editable = true
     for (const target of ['ok', 'changed', 'unsupported', 'failed'] as const) {
       lexical.innerHTML = '<p>你好</p>'
-      lexicalJson = { root: { type: 'root', children: [{ type: 'paragraph', children: [{ type: 'text', text: '你好', mode: 'normal' }] }] } }
+      lexicalJson = {
+        root: {
+          type: 'root',
+          children: [{ type: 'paragraph', children: [{ type: 'text', text: '你好', mode: 'normal' }] }],
+        },
+      }
       const writesBefore = lexicalWrites
       expect(isolated({ elementId, expectedText: '你好', text: target })).toBe('ok')
       expect(lexicalWrites).toBe(writesBefore + 1)
       const stored = lexicalJson as { root: { children: { children: { type: string; text?: string }[] }[] } }
-      const storedText = stored.root.children[0]?.children.filter((child) => child.type === 'text').map((child) => child.text ?? '').join('')
+      const storedText = stored.root.children[0]?.children
+        .filter((child) => child.type === 'text')
+        .map((child) => child.text ?? '')
+        .join('')
       expect(storedText).toBe(target)
     }
 
@@ -2257,7 +2356,9 @@ describe('WhatsApp Slack Teams 纯文本草稿', () => {
         quillOps = [{ insert: value }]
       },
       isEnabled: () => enabled,
-      setSelection() { return undefined },
+      setSelection() {
+        return undefined
+      },
     }
     const quillParent = document.createElement('div')
     quillParent.append(quillRoot)
@@ -2324,7 +2425,13 @@ describe('WhatsApp Slack Teams 纯文本草稿', () => {
     expect(isolated({ elementId, expectedText: '你好', text: 'Hello' })).toBe('changed')
     roosterModel = {
       blockGroupType: 'Document',
-      blocks: [{ blockType: 'Paragraph', format: {}, segments: [{ segmentType: 'Text', text: '你好', format: { link: 'https://example.com' } }] }],
+      blocks: [
+        {
+          blockType: 'Paragraph',
+          format: {},
+          segments: [{ segmentType: 'Text', text: '你好', format: { link: 'https://example.com' } }],
+        },
+      ],
     }
     expect(isolated({ elementId, expectedText: '你好', text: 'Hello' })).toBe('unsupported')
     roosterModel = {
@@ -2337,7 +2444,13 @@ describe('WhatsApp Slack Teams 纯文本草稿', () => {
     disposed = false
     roosterModel = {
       blockGroupType: 'Document',
-      blocks: [{ blockType: 'Paragraph', format: {}, segments: [{ segmentType: 'Text', text: '你好', format: {}, data: { type: 'mention' } }] }],
+      blocks: [
+        {
+          blockType: 'Paragraph',
+          format: {},
+          segments: [{ segmentType: 'Text', text: '你好', format: {}, data: { type: 'mention' } }],
+        },
+      ],
     }
     const roosterWritesBeforeData = roosterWrites
     expect(isolated({ elementId, expectedText: '你好', text: 'Hello' })).toBe('unsupported')
@@ -2364,7 +2477,9 @@ describe('WhatsApp Slack Teams 纯文本草稿', () => {
         expect(container).toBe(quillContainer)
         expect(bubble).toBe(true)
         return {
-          get root() { return findRoot },
+          get root() {
+            return findRoot
+          },
           getContents: () => ({ ops: foundOps }),
           getText: () => foundText,
           setText(value: string, source: string) {
@@ -2374,7 +2489,9 @@ describe('WhatsApp Slack Teams 纯文本草稿', () => {
             foundOps = [{ insert: value }]
           },
           isEnabled: () => true,
-          setSelection() { return undefined },
+          setSelection() {
+            return undefined
+          },
         }
       },
     }
@@ -2518,7 +2635,9 @@ describe('视频站点输入框 YouTube Bilibili', () => {
 
   it('shadow 宿主 hidden/data-sensitive/aria-readonly 与本地敏感标签均不请求', async () => {
     setPageUrl('https://www.bilibili.com/video/BV1')
-    for (const attrs of [{ hidden: '' }, { 'data-sensitive': '' }, { 'aria-readonly': 'true' }] as Array<Record<string, string>>) {
+    for (const attrs of [{ hidden: '' }, { 'data-sensitive': '' }, { 'aria-readonly': 'true' }] as Array<
+      Record<string, string>
+    >) {
       const { field } = mountShadowBili(attrs)
       const translate = vi.fn(async (texts: string[]) => ({ ok: true as const, texts: [`JA:${texts[0]}`] }))
       const watcher = createInputTranslation({ translate, cancel: vi.fn(), t: (k) => zhCN[k] })
@@ -2551,7 +2670,11 @@ describe('视频站点输入框 YouTube Bilibili', () => {
     const calls: string[] = []
     const exec = (...args: unknown[]): boolean => {
       calls.push(String(args[0]))
-      if (args[0] === 'insertText') { field.querySelector('span')!.textContent = String(args[2]); trustedInput(field); return true }
+      if (args[0] === 'insertText') {
+        field.querySelector('span')!.textContent = String(args[2])
+        trustedInput(field)
+        return true
+      }
       return false
     }
     Object.defineProperty(document, 'execCommand', { configurable: true, value: exec })
@@ -2562,7 +2685,9 @@ describe('视频站点输入框 YouTube Bilibili', () => {
     await vi.advanceTimersByTimeAsync(1000)
     expect(translate).toHaveBeenCalledTimes(1)
     await vi.advanceTimersByTimeAsync(0)
-    await Promise.resolve(); await Promise.resolve(); await Promise.resolve()
+    await Promise.resolve()
+    await Promise.resolve()
+    await Promise.resolve()
     expect(calls).toContain('insertText')
     expect(field.textContent).toBe('JA:请检查这段代码')
     await vi.advanceTimersByTimeAsync(1000)
@@ -2589,7 +2714,9 @@ describe('视频站点输入框 YouTube Bilibili', () => {
     await vi.advanceTimersByTimeAsync(1000)
     expect(translate).toHaveBeenCalledTimes(1)
     await vi.advanceTimersByTimeAsync(0)
-    await Promise.resolve(); await Promise.resolve(); await Promise.resolve()
+    await Promise.resolve()
+    await Promise.resolve()
+    await Promise.resolve()
     expect(field.textContent).toBe('请检查这段代码')
     expect(translate).toHaveBeenCalledTimes(1)
     watcher.dispose()
@@ -2926,8 +3053,13 @@ describe('输入不再提供替换快捷键', () => {
     const other = document.createElement('textarea')
     document.body.append(textarea, other)
     let resolveTranslate!: (reply: { ok: true; texts: string[] } | { ok: false; error: string }) => void
-    const translate = vi.fn(() => new Promise<{ ok: true; texts: string[] } | { ok: false; error: string }>(resolve => { resolveTranslate = resolve }))
-    const watcher = createInputTranslation({ translate, cancel: vi.fn(), t: key => zhCN[key] })
+    const translate = vi.fn(
+      () =>
+        new Promise<{ ok: true; texts: string[] } | { ok: false; error: string }>((resolve) => {
+          resolveTranslate = resolve
+        }),
+    )
+    const watcher = createInputTranslation({ translate, cancel: vi.fn(), t: (key) => zhCN[key] })
     trustedInput(textarea, '初始中文草稿')
     await vi.advanceTimersByTimeAsync(1000)
     expect(dispatchTab(textarea).defaultPrevented).toBe(false)
@@ -2957,7 +3089,12 @@ describe('输入不再提供替换快捷键', () => {
     document.body.append(textarea)
     let replaceKey = 'Ctrl+Enter'
     const translate = vi.fn(async (texts: string[]) => ({ ok: true as const, texts: [`Translated: ${texts[0]}`] }))
-    const watcher = createInputTranslation({ translate, cancel: vi.fn(), t: key => zhCN[key], replaceKey: () => replaceKey })
+    const watcher = createInputTranslation({
+      translate,
+      cancel: vi.fn(),
+      t: (key) => zhCN[key],
+      replaceKey: () => replaceKey,
+    })
     for (const key of ['Ctrl+Enter', '']) {
       replaceKey = key
       trustedInput(textarea, `旧配置草稿${key}`)
@@ -3032,7 +3169,12 @@ describe('停止输入后自动替换（replaceMode = auto）', () => {
     const textarea = document.createElement('textarea')
     document.body.append(textarea)
     const translate = vi.fn(async (texts: string[]) => ({ ok: true as const, texts: [`EN:${texts[0]}`] }))
-    const watcher = createInputTranslation({ translate, cancel: vi.fn(), t: key => zhCN[key], autoReplaceDelayMs: () => 1000 })
+    const watcher = createInputTranslation({
+      translate,
+      cancel: vi.fn(),
+      t: (key) => zhCN[key],
+      autoReplaceDelayMs: () => 1000,
+    })
     trustedInput(textarea, '第一版中文')
     await vi.advanceTimersByTimeAsync(800)
     expect(translate).not.toHaveBeenCalled()
@@ -3099,7 +3241,12 @@ describe('停止输入后自动替换（replaceMode = auto）', () => {
     const textarea = document.createElement('textarea')
     document.body.append(textarea)
     let finish!: () => void
-    const translate = vi.fn((texts: string[]) => new Promise<{ ok: true; texts: string[] }>(resolve => { finish = () => resolve({ ok: true, texts: [`EN:${texts[0]}`] }) }))
+    const translate = vi.fn(
+      (texts: string[]) =>
+        new Promise<{ ok: true; texts: string[] }>((resolve) => {
+          finish = () => resolve({ ok: true, texts: [`EN:${texts[0]}`] })
+        }),
+    )
     const watcher = createInputTranslation({
       translate,
       cancel: () => undefined,
@@ -3324,7 +3471,7 @@ describe('停止输入后自动替换（replaceMode = auto）', () => {
       trustedInput(textarea, '需要还原的普通草稿')
       await vi.advanceTimersByTimeAsync(1000)
       await Promise.resolve()
-        expect(textarea.value).toBe('EN:需要还原的普通草稿')
+      expect(textarea.value).toBe('EN:需要还原的普通草稿')
 
       const plainShadow = popoverShadow()!
       const plainPopover = plainShadow.querySelector<HTMLElement>('.popover')!
@@ -3364,7 +3511,12 @@ describe('停止输入后自动替换（replaceMode = auto）', () => {
       textarea.focus()
       outside.remove()
       trustedInput(textarea)
-      const tabAfterRestore = new KeyboardEvent('keydown', { key: 'Tab', bubbles: true, composed: true, cancelable: true })
+      const tabAfterRestore = new KeyboardEvent('keydown', {
+        key: 'Tab',
+        bubbles: true,
+        composed: true,
+        cancelable: true,
+      })
       Object.defineProperty(tabAfterRestore, 'isTrusted', { value: true, configurable: true })
       textarea.dispatchEvent(tabAfterRestore)
       expect(tabAfterRestore.defaultPrevented).toBe(false)
@@ -3414,7 +3566,7 @@ describe('停止输入后自动替换（replaceMode = auto）', () => {
       trustedInput(discordField)
       await vi.advanceTimersByTimeAsync(1000)
       await Promise.resolve()
-        await vi.advanceTimersByTimeAsync(20)
+      await vi.advanceTimersByTimeAsync(20)
       await Promise.resolve()
       expect(readDiscordDraft(discordField)).toBe('Managed:需要还原的托管草稿')
 
@@ -3490,9 +3642,6 @@ describe('停止输入后自动替换（replaceMode = auto）', () => {
     }
   })
 })
-
-
-
 
 describe('文档编辑器根节点不走普通输入路径', () => {
   it('TinyMCE/CKEditor 可编辑根返回 false，不发网络请求也不改 DOM', async () => {
@@ -3716,8 +3865,16 @@ describe('外观、标题、焦点与生命周期', () => {
     const input = document.createElement('textarea')
     document.body.append(input)
     const translate = vi.fn(async (texts: string[]) => ({ ok: true as const, texts: [`EN:${texts[0]}`] }))
-    const watcher = createInputTranslation({ translate, cancel: () => undefined, t: (k) => zhCN[k], replaceMode: () => 'auto', autoReplaceDelayMs: () => 1000 })
-    const hidden = (value: boolean): void => { Object.defineProperty(document, 'hidden', { value, configurable: true }) }
+    const watcher = createInputTranslation({
+      translate,
+      cancel: () => undefined,
+      t: (k) => zhCN[k],
+      replaceMode: () => 'auto',
+      autoReplaceDelayMs: () => 1000,
+    })
+    const hidden = (value: boolean): void => {
+      Object.defineProperty(document, 'hidden', { value, configurable: true })
+    }
     const visibility = vi.spyOn(document, 'visibilityState', 'get')
     try {
       focusEditable(input)
@@ -3828,14 +3985,23 @@ describe('外观、标题、焦点与生命周期', () => {
       expect(readChatDraft(field)).toBe('推特回复里的中文草稿')
 
       // 2. Draft.js 在 keydown 拦截 Backspace（preventDefault，不触发 beforeinput/input）修改草稿后仍触发重译
-      const backspaceEvent = new KeyboardEvent('keydown', { key: 'Backspace', bubbles: true, composed: true, cancelable: true })
+      const backspaceEvent = new KeyboardEvent('keydown', {
+        key: 'Backspace',
+        bubbles: true,
+        composed: true,
+        cancelable: true,
+      })
       Object.defineProperty(backspaceEvent, 'isTrusted', { value: true, configurable: true })
-      field.addEventListener('keydown', (e) => {
-        if (e.key === 'Backspace') {
-          e.preventDefault()
-          writeDraftDom(field, ['推特回复里的中文'])
-        }
-      }, { once: true })
+      field.addEventListener(
+        'keydown',
+        (e) => {
+          if (e.key === 'Backspace') {
+            e.preventDefault()
+            writeDraftDom(field, ['推特回复里的中文'])
+          }
+        },
+        { once: true },
+      )
       field.dispatchEvent(backspaceEvent)
       await vi.advanceTimersByTimeAsync(1010)
       await Promise.resolve()
@@ -3847,10 +4013,14 @@ describe('外观、标题、焦点与生命周期', () => {
       // 3. Draft.js 在 paste 拦截粘贴（preventDefault，不触发 beforeinput/input）后触发翻译与替换
       const pasteEvent = new Event('paste', { bubbles: true, composed: true, cancelable: true })
       Object.defineProperty(pasteEvent, 'isTrusted', { value: true, configurable: true })
-      field.addEventListener('paste', (e) => {
-        e.preventDefault()
-        writeDraftDom(field, ['粘贴进来的多行回复', '第二行内容'])
-      }, { once: true })
+      field.addEventListener(
+        'paste',
+        (e) => {
+          e.preventDefault()
+          writeDraftDom(field, ['粘贴进来的多行回复', '第二行内容'])
+        },
+        { once: true },
+      )
       field.dispatchEvent(pasteEvent)
       await vi.advanceTimersByTimeAsync(1010)
       await Promise.resolve()

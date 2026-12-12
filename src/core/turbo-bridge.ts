@@ -1,4 +1,11 @@
-import { FRAMEWORK_COMMITTED_EVENT, hasPendingReactHydration, isCommittedFrameworkRoot, isMountedVueContainer, REACT_HYDRATING_EVENT, VUE_MOUNTED_EVENT } from './framework-ownership'
+import {
+  FRAMEWORK_COMMITTED_EVENT,
+  hasPendingReactHydration,
+  isCommittedFrameworkRoot,
+  isMountedVueContainer,
+  REACT_HYDRATING_EVENT,
+  VUE_MOUNTED_EVENT,
+} from './framework-ownership'
 
 /**
  * Turbo 缓存桥接，运行在页面主世界（读得到 window.Turbo）。

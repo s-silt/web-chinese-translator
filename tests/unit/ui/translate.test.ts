@@ -78,7 +78,7 @@ function deferred(): { promise: Promise<unknown>; resolve(value: unknown): void 
   return { promise, resolve }
 }
 
-it.each(['success', 'error', 'cancel'] as const)('等待指示在 %s 后移除，保留独立状态文字', async completion => {
+it.each(['success', 'error', 'cancel'] as const)('等待指示在 %s 后移除，保留独立状态文字', async (completion) => {
   const pending = deferred()
   translateReplies.push(() => pending.promise)
   const wrapper = await render()
@@ -88,7 +88,9 @@ it.each(['success', 'error', 'cancel'] as const)('等待指示在 %s 后移除�
   expect(wrapper.get('.wt-progress').attributes('aria-hidden')).toBe('true')
   expect(wrapper.get('[data-test="wt-text-busy"]').attributes('role')).toBe('status')
   if (completion === 'cancel') await wrapper.get('[data-test="wt-text-cancel"]').trigger('click')
-  pending.resolve(completion === 'error' ? { ok: false, error: 'Synthetic failure' } : { ok: true, texts: ['Synthetic result'] })
+  pending.resolve(
+    completion === 'error' ? { ok: false, error: 'Synthetic failure' } : { ok: true, texts: ['Synthetic result'] },
+  )
   await settle()
   expect(wrapper.find('.wt-progress').exists()).toBe(false)
   expect(wrapper.get('[data-test="wt-text-result"]').attributes('aria-busy')).toBe('false')
@@ -427,7 +429,10 @@ describe.skipIf(!App)('文本翻译窗口', () => {
     await wrapper.get('[data-test="wt-text-input"]').setValue('Hello')
     const stale = deferred()
     const latest = deferred()
-    configReplies.push(() => stale.promise, () => latest.promise)
+    configReplies.push(
+      () => stale.promise,
+      () => latest.promise,
+    )
     await wrapper.get('[data-test="wt-text-reload"]').trigger('click')
     await settle()
     window.dispatchEvent(new Event('focus'))
@@ -452,7 +457,10 @@ describe.skipIf(!App)('文本翻译窗口', () => {
   it('过期的配置读取结果被忽略', async () => {
     const first = deferred()
     const second = deferred()
-    configReplies.push(() => first.promise, () => second.promise)
+    configReplies.push(
+      () => first.promise,
+      () => second.promise,
+    )
     const wrapper = mount(required(App))
     await settle()
     window.dispatchEvent(new Event('focus'))
@@ -573,7 +581,10 @@ describe.skipIf(!App)('文本翻译窗口', () => {
   it('焦点在翻译按钮上发起翻译：焦点移到取消，完成或取消后回到翻译按钮', async () => {
     const first = deferred()
     const second = deferred()
-    translateReplies.push(() => first.promise, () => second.promise)
+    translateReplies.push(
+      () => first.promise,
+      () => second.promise,
+    )
     const wrapper = mount(required(App), { attachTo: document.body })
     await settle()
     const focused = (): string | undefined => (document.activeElement as HTMLElement | null)?.dataset.test
@@ -604,7 +615,11 @@ describe.skipIf(!App)('文本翻译窗口', () => {
   it('焦点在重试按钮上重试时焦点移到取消；焦点在输入框时不移动焦点', async () => {
     const retried = deferred()
     const typed = deferred()
-    translateReplies.push(() => ({ ok: false, error: '服务失败' }), () => retried.promise, () => typed.promise)
+    translateReplies.push(
+      () => ({ ok: false, error: '服务失败' }),
+      () => retried.promise,
+      () => typed.promise,
+    )
     const wrapper = mount(required(App), { attachTo: document.body })
     await settle()
     const focused = (): string | undefined => (document.activeElement as HTMLElement | null)?.dataset.test
@@ -653,14 +668,20 @@ describe.skipIf(!App)('文本翻译窗口', () => {
     expect(await failing('en', { ok: false, error: raw, code: 'rate_limited' })).toBe('Too many requests')
     expect(lastHint).toBe(en.wtConnRecoveryRateLimited)
     expect(await failing('ja', { ok: false, error: '凭证无效或没有访问权限', code: 'auth' })).toBe('API キーが無効です')
-    expect(await failing('ko', { ok: false, error: '无法连接翻译服务', code: 'network' })).not.toMatch(/[\u4e00-\u9fff]/)
-    expect(await failing('en', { ok: false, error: '模型服务暂时不可用，请稍后重试', code: 'server' })).toBe('Translation failed')
+    expect(await failing('ko', { ok: false, error: '无法连接翻译服务', code: 'network' })).not.toMatch(
+      /[\u4e00-\u9fff]/,
+    )
+    expect(await failing('en', { ok: false, error: '模型服务暂时不可用，请稍后重试', code: 'server' })).toBe(
+      'Translation failed',
+    )
     expect(lastHint).toBe(en.textTranslateErrorHint)
     expect(await failing('en', { ok: false, error: '总开关已关闭' })).toBe('Translation failed: 总开关已关闭')
     expect(await failing('zh-TW', { ok: false, error: raw, code: 'rate_limited' })).toBe(zhTW.wtConnRateLimited)
     expect(await failing('zh-CN', { ok: false, error: raw, code: 'rate_limited' })).toBe(raw)
     expect(lastHint).toBe('请稍后再试，并检查服务商的额度或频率限制。')
-    expect(await failing('zh-CN', { ok: false, error: '凭证无效或没有访问权限', code: 'auth' })).toBe('凭证无效或没有访问权限')
+    expect(await failing('zh-CN', { ok: false, error: '凭证无效或没有访问权限', code: 'auth' })).toBe(
+      '凭证无效或没有访问权限',
+    )
     expect(lastHint).toBe('检查 API Key 和服务商的访问权限后重试。')
   })
 
@@ -699,9 +720,18 @@ it.each(['edit', 'disconnect'] as const)('流式 %s 立即结束当前请求且�
   let push!: (message: unknown) => void
   let disconnect!: () => void
   const port = {
-    onDisconnect: { addListener: (listener: () => void) => { disconnect = listener } },
-    onMessage: { addListener: (listener: (message: unknown) => void) => { push = listener } },
-    disconnect: vi.fn(), postMessage: vi.fn(),
+    onDisconnect: {
+      addListener: (listener: () => void) => {
+        disconnect = listener
+      },
+    },
+    onMessage: {
+      addListener: (listener: (message: unknown) => void) => {
+        push = listener
+      },
+    },
+    disconnect: vi.fn(),
+    postMessage: vi.fn(),
   }
   vi.mocked(fakeBrowser.runtime.connect).mockReturnValue(port as never)
   const wrapper = await render()

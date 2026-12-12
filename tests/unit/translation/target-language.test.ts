@@ -145,7 +145,9 @@ describe('30 语标准目标语言契约', () => {
     const generic = { english: false, inflected: false, arabicIndic: false, seAsian: false, cjk: false }
     for (const language of TARGET_LANGUAGES) {
       for (const style of ['natural', 'technical', 'academic', 'concise'] as const) {
-        expect(translationStyleInstruction(language, style)).not.toBe(translationStyleInstruction(language, style, generic))
+        expect(translationStyleInstruction(language, style)).not.toBe(
+          translationStyleInstruction(language, style, generic),
+        )
       }
     }
     expect(translationStyleInstruction('en')).toContain('English subject–verb order')
@@ -172,8 +174,11 @@ describe('30 语标准目标语言契约', () => {
     expect(detectTargetLanguage('Αθήνα')).toBe('el')
   })
 
-  it.each(['vi', 'id', 'it', 'tr', 'pl', 'ms', 'nl', 'sv', 'cs', 'ro', 'hu', 'fi', 'tl'] as const)('accepts Latin drafts for %s', (language) => {
-    expect(isCandidateDraft('Menu', language, 'en')).toBe(true)
-    expect(isCandidateDraft('言語', language, 'en')).toBe(false)
-  })
+  it.each(['vi', 'id', 'it', 'tr', 'pl', 'ms', 'nl', 'sv', 'cs', 'ro', 'hu', 'fi', 'tl'] as const)(
+    'accepts Latin drafts for %s',
+    (language) => {
+      expect(isCandidateDraft('Menu', language, 'en')).toBe(true)
+      expect(isCandidateDraft('言語', language, 'en')).toBe(false)
+    },
+  )
 })

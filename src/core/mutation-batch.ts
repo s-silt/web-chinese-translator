@@ -1,4 +1,10 @@
-import { changedFrameworkRoots, isFrameworkHost, isPendingFrameworkRoot, PENDING_FRAMEWORK_ROOT, releasesTranslationFence } from './framework-ownership'
+import {
+  changedFrameworkRoots,
+  isFrameworkHost,
+  isPendingFrameworkRoot,
+  PENDING_FRAMEWORK_ROOT,
+  releasesTranslationFence,
+} from './framework-ownership'
 import {
   closestOf,
   HARD_SKIP_SELECTOR,
@@ -49,12 +55,7 @@ export const PARSING_OBSERVE_OPTIONS: MutationObserverInit = {
   attributeFilter: [...new Set([...OBSERVE_OPTIONS.attributeFilter, 'id', 'data-reactroot', 'data-v-app'])],
 }
 
-export function createMutationBatch(
-  s: EngineState,
-  scanner: Scanner,
-  applier: Applier,
-  checkLocation: () => boolean,
-) {
+export function createMutationBatch(s: EngineState, scanner: Scanner, applier: Applier, checkLocation: () => boolean) {
   const runNeedsWork = (run: readonly Text[]): boolean =>
     run.some((node) => hasLatin(node.data) || s.records.hasText(node)) ||
     SPACE_ONLY_RE.test(run.map((node) => node.data).join(''))
@@ -74,16 +75,23 @@ export function createMutationBatch(
   function mountedOverlays(roots: ReadonlySet<Element>): Set<Element> {
     const overlays = new Set<Element>()
     const parents = new Map<Element, 'closed' | 'overlay' | 'open'>()
-    const excluded = (element: Element): boolean => elementMatches(s.hardSkipIndex, element) ||
-      elementMatches(s.ignore, element) || isPendingFrameworkRoot(element) || applier.editorElement(element)
+    const excluded = (element: Element): boolean =>
+      elementMatches(s.hardSkipIndex, element) ||
+      elementMatches(s.ignore, element) ||
+      isPendingFrameworkRoot(element) ||
+      applier.editorElement(element)
     for (const root of roots) {
       if (!root.isConnected || root.getRootNode() !== s.doc) continue
       const parent = root.parentElement
       if (parent) {
         let state = parents.get(parent)
         if (state === undefined) {
-          state = isCovered(parent, roots) || applier.insideSkipped(parent) ? 'closed' :
-            parent.closest(TRANSIENT_UI_SELECTOR) ? 'overlay' : 'open'
+          state =
+            isCovered(parent, roots) || applier.insideSkipped(parent)
+              ? 'closed'
+              : parent.closest(TRANSIENT_UI_SELECTOR)
+                ? 'overlay'
+                : 'open'
           parents.set(parent, state)
         }
         if (state === 'closed') continue
@@ -171,7 +179,13 @@ export function createMutationBatch(
 
   function rejudgeHosts(hosts: ReadonlySet<Element>, roots: ReadonlySet<Element>): void {
     for (const element of hosts) {
-      if (!element.isConnected || element.getRootNode() !== s.doc || (roots.size > 0 && isCovered(element, roots)) || applier.insideSkipped(element)) continue
+      if (
+        !element.isConnected ||
+        element.getRootNode() !== s.doc ||
+        (roots.size > 0 && isCovered(element, roots)) ||
+        applier.insideSkipped(element)
+      )
+        continue
       const region = applier.handleMerge(element, 'translate')
       if (region !== null) {
         s.fitting.touch(region)
@@ -186,7 +200,13 @@ export function createMutationBatch(
   function processReshapedMerges(reshaped: ReadonlySet<Element>): void {
     if (!s.mergeIndex.selector) return
     for (const element of reshaped) {
-      if (!element.isConnected || element.getRootNode() !== s.doc || applier.closestMerge(element) === null || applier.insideSkipped(element)) continue
+      if (
+        !element.isConnected ||
+        element.getRootNode() !== s.doc ||
+        applier.closestMerge(element) === null ||
+        applier.insideSkipped(element)
+      )
+        continue
       const region = applier.handleMerge(element, 'translate')
       if (region !== null) s.fitting.touch(region)
     }
@@ -195,11 +215,7 @@ export function createMutationBatch(
   function relevantAttributes(element: Element, names: ReadonlySet<string>): readonly string[] {
     const localName = element.localName
     if (TIME_TAGS.has(localName)) return TIME_ATTRIBUTES.some((name) => names.has(name)) ? TIME_ATTRIBUTES : []
-    return [...names].filter(
-      (name) =>
-        TRANSLATABLE.has(name) ||
-        (MIRROR.has(name) && isMirrorElement(element)),
-    )
+    return [...names].filter((name) => TRANSLATABLE.has(name) || (MIRROR.has(name) && isMirrorElement(element)))
   }
 
   function processAttributeChanges(
@@ -301,14 +317,21 @@ export function createMutationBatch(
       } else if (mutation.attributeName) {
         const element = mutation.target as Element
         const name = mutation.attributeName
-        if (name === 'translate' && !applier.insideSkipped(element) && releasesTranslationFence(element, mutation.oldValue)) {
+        if (
+          name === 'translate' &&
+          !applier.insideSkipped(element) &&
+          releasesTranslationFence(element, mutation.oldValue)
+        ) {
           roots.add(element)
         }
         if (name === 'data-target' || ((name === 'class' || name === 'data-ssr') && isFrameworkHost(element))) {
           for (const root of changedFrameworkRoots(element, name, mutation.oldValue)) roots.add(root)
         }
-        if (name === 'slot' || (name === 'contenteditable' && !element.hasAttribute(name)) ||
-          editorMarkerChanged(name, mutation.oldValue, element.getAttribute(name))) {
+        if (
+          name === 'slot' ||
+          (name === 'contenteditable' && !element.hasAttribute(name)) ||
+          editorMarkerChanged(name, mutation.oldValue, element.getAttribute(name))
+        ) {
           if (applier.editorElement(element)) {
             editorBoundaries.add(element)
             continue
@@ -357,7 +380,8 @@ export function createMutationBatch(
       rejudgeHosts(hosts, roots)
       processReshapedMerges(reshaped)
       processAttributeChanges(changed, roots)
-      for (const element of reshaped) if (element.isConnected && element.getRootNode() === s.doc) applier.restoreStructural(element)
+      for (const element of reshaped)
+        if (element.isConnected && element.getRootNode() === s.doc) applier.restoreStructural(element)
       for (const node of removed) {
         if (node.isConnected && node.getRootNode() === s.doc) continue
         if (isTextNode(node)) {

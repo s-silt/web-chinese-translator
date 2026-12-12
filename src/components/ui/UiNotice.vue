@@ -12,7 +12,11 @@
 </template>
 
 <script setup lang="ts">
-const { tone = 'info', live = undefined, title = undefined } = defineProps<{
+const {
+  tone = 'info',
+  live = undefined,
+  title = undefined,
+} = defineProps<{
   tone?: 'info' | 'success' | 'warning' | 'error'
   title?: string
   live?: 'polite' | 'assertive'

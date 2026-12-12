@@ -3,8 +3,16 @@ import type { CaptionVocabItem } from './media-vocab'
 
 export type MediaAction = 'toggle' | 'pip' | 'transcript' | 'export' | 'bilingual' | 'font-increase' | 'font-decrease'
 export type HudAction = MediaAction | 'ab-loop' | 'vocab-save'
-export interface MediaResult { ok: boolean; gestureRequired?: boolean; markdown?: string }
-export interface MediaStatus { enabled: boolean; pip: boolean; transcript: boolean }
+export interface MediaResult {
+  ok: boolean
+  gestureRequired?: boolean
+  markdown?: string
+}
+export interface MediaStatus {
+  enabled: boolean
+  pip: boolean
+  transcript: boolean
+}
 export interface MediaController {
   status(): MediaStatus
   action(command: MediaAction): Promise<MediaResult>

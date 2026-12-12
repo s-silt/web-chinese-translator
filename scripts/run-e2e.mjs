@@ -22,5 +22,8 @@ if (cliArgs.length > 0 || (process.env.E2E_LIVE && process.env.E2E_LIVE !== '0')
 }
 
 const offlineStatus = runPlaywright(['--project=offline', '--output=test-results/offline'], 'offline')
-const serialStatus = runPlaywright(['--project=offline-serial', '--output=test-results/offline-serial'], 'offline-serial')
+const serialStatus = runPlaywright(
+  ['--project=offline-serial', '--output=test-results/offline-serial'],
+  'offline-serial',
+)
 process.exit(offlineStatus !== 0 ? offlineStatus : serialStatus)

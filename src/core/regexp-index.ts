@@ -422,10 +422,7 @@ function unionPairSets(a: Set<number> | undefined, b: Set<number> | undefined): 
   return out
 }
 
-function unionCharSets(
-  a: Set<string> | undefined,
-  b: ReadonlySet<string> | undefined,
-): Set<string> | undefined {
+function unionCharSets(a: Set<string> | undefined, b: ReadonlySet<string> | undefined): Set<string> | undefined {
   if (!a || !b) return undefined
   if (b.size === 0) return a
   if (a.size === 0) return new Set(b)
@@ -710,7 +707,13 @@ function parseSeqFast(source: string, start: number, end: number, exactCase: boo
           }
         }
         if (allPureLiteral) {
-          if (sub.minLen > 0 && sub.minLen === sub.maxLen && sub.prefix.length === sub.minLen && sub.guardPrefixes === null && !sub.hasAssertion) {
+          if (
+            sub.minLen > 0 &&
+            sub.minLen === sub.maxLen &&
+            sub.prefix.length === sub.minLen &&
+            sub.guardPrefixes === null &&
+            !sub.hasAssertion
+          ) {
             pureLitPrefixes.push(sub.prefix)
           } else {
             allPureLiteral = false
@@ -742,8 +745,14 @@ function parseSeqFast(source: string, start: number, end: number, exactCase: boo
         maxLen: gMax,
         seqPrefix: singleSub && !singleSub.nullable ? singleSub.prefix : '',
         seqSuffix: singleSub && !singleSub.nullable ? singleSub.suffix : '',
-        guardPrefixes: allPureLiteral ? pureLitPrefixes : singleSub && !singleSub.nullable ? singleSub.guardPrefixes : null,
-        exactGuardPrefixes: allPureLiteral || (singleSub !== undefined && !singleSub.nullable && !singleSub.hasAssertion && singleSub.exactGuardPrefixes),
+        guardPrefixes: allPureLiteral
+          ? pureLitPrefixes
+          : singleSub && !singleSub.nullable
+            ? singleSub.guardPrefixes
+            : null,
+        exactGuardPrefixes:
+          allPureLiteral ||
+          (singleSub !== undefined && !singleSub.nullable && !singleSub.hasAssertion && singleSub.exactGuardPrefixes),
         anchors: singleSub?.anchor ? [singleSub.anchor] : [],
       }
       next = close + 1
@@ -766,7 +775,17 @@ function parseSeqFast(source: string, start: number, end: number, exactCase: boo
         exactGuardPrefixes: false,
         anchors: [],
       }
-    } else if (ch === '^' || ch === '$' || ch === '?' || ch === '*' || ch === '+' || ch === '{' || ch === '}' || ch === ')' || ch === ']') {
+    } else if (
+      ch === '^' ||
+      ch === '$' ||
+      ch === '?' ||
+      ch === '*' ||
+      ch === '+' ||
+      ch === '{' ||
+      ch === '}' ||
+      ch === ')' ||
+      ch === ']'
+    ) {
       return undefined
     } else {
       const s = singletonCharSet(ch)
@@ -1294,7 +1313,12 @@ function expandBranches(body: string, exactCase: boolean, hasBackref: boolean): 
     if (cur.endsWith(')?') && expanded.length + work.length + 2 <= MAX_BRANCHES) {
       let openOpt = -1
       for (let k = cur.length - 3; k >= 0; k--) {
-        if (cur[k] === '(' && (k === 0 || cur[k - 1] !== '\\') && closingParen(cur, k) === cur.length - 2 && cur.slice(k, k + 3) === '(?:') {
+        if (
+          cur[k] === '(' &&
+          (k === 0 || cur[k - 1] !== '\\') &&
+          closingParen(cur, k) === cur.length - 2 &&
+          cur.slice(k, k + 3) === '(?:'
+        ) {
           openOpt = k
           break
         }
@@ -1596,10 +1620,7 @@ function isPastRelativeAgoAt(text: string, pLen: number): boolean {
   return PAST_TIME_UNITS.has(text.slice(sp + 1, len - 4))
 }
 
-function matchNumericRule(
-  source: string,
-  pat: string,
-): { prefix: string; baseSuf: string; sufPlural: string } | null {
+function matchNumericRule(source: string, pat: string): { prefix: string; baseSuf: string; sufPlural: string } | null {
   if (!source.startsWith('^') || !source.endsWith('$')) return null
   const inner = source.slice(1, -1)
   const at = inner.indexOf(pat)
@@ -1715,7 +1736,10 @@ interface QuadEntry {
   readonly penultMask: Uint32Array | null
 }
 
-function extractSimpleTemplate1(pattern: RegExp, replacement: string | ((...a: string[]) => string)): { outPre: string | null; outSuf: string | null } {
+function extractSimpleTemplate1(
+  pattern: RegExp,
+  replacement: string | ((...a: string[]) => string),
+): { outPre: string | null; outSuf: string | null } {
   if (typeof replacement !== 'string') return { outPre: null, outSuf: null }
   if (!replacement.includes('$')) return { outPre: replacement, outSuf: null }
   const steps = buildTemplateSteps(pattern, replacement)
@@ -1738,10 +1762,22 @@ function extractSimpleTemplate2(
   if (steps.length === 3 && steps[0] === 1 && typeof steps[1] === 'string' && steps[2] === 2) {
     return { outPre: '', outMid: steps[1], outSuf: '' }
   }
-  if (steps.length === 4 && typeof steps[0] === 'string' && steps[1] === 1 && typeof steps[2] === 'string' && steps[3] === 2) {
+  if (
+    steps.length === 4 &&
+    typeof steps[0] === 'string' &&
+    steps[1] === 1 &&
+    typeof steps[2] === 'string' &&
+    steps[3] === 2
+  ) {
     return { outPre: steps[0], outMid: steps[2], outSuf: '' }
   }
-  if (steps.length === 4 && steps[0] === 1 && typeof steps[1] === 'string' && steps[2] === 2 && typeof steps[3] === 'string') {
+  if (
+    steps.length === 4 &&
+    steps[0] === 1 &&
+    typeof steps[1] === 'string' &&
+    steps[2] === 2 &&
+    typeof steps[3] === 'string'
+  ) {
     return { outPre: '', outMid: steps[1], outSuf: steps[3] }
   }
   if (
@@ -1913,7 +1949,9 @@ function compileRuleFast(
 
 const PATTERN_ANALYSIS_CACHE = new Map<string, PatternAnalysis>()
 
-function splitCharCodes(chars: ReadonlySet<string> | undefined): [readonly number[] | null, ReadonlySet<string> | null] {
+function splitCharCodes(
+  chars: ReadonlySet<string> | undefined,
+): [readonly number[] | null, ReadonlySet<string> | null] {
   if (!chars || chars.size === 0) return [null, null]
   const ascii: number[] = []
   let nonAscii: Set<string> | null = null
@@ -2650,7 +2688,13 @@ function evalWord2Entry(e: QuadEntry, text: string, len: number): string | undef
   return ws.exec2(text, text.slice(0, sp), g2)
 }
 
-function evalEntry(e: QuadEntry, text: string, len: number, check2: boolean, commaState: number): readonly [string | undefined, number] {
+function evalEntry(
+  e: QuadEntry,
+  text: string,
+  len: number,
+  check2: boolean,
+  commaState: number,
+): readonly [string | undefined, number] {
   if (len < e.minLen || len > e.maxLen) return [undefined, commaState]
   if (e.s3 >= 0 && text.charCodeAt(len - 3) !== e.s3) return [undefined, commaState]
   if (e.p2 >= 0 && text.charCodeAt(2) !== e.p2) return [undefined, commaState]
@@ -2834,7 +2878,17 @@ export function createRegExpLookup(
     compiledIndexed[pos] = idxEntry
 
     if (wildBothBranches.length > 0) {
-      const dummyPosEntry = specializeEntry({ ...fast, branches: wildBothBranches }, pos, 'a', 97, 97, 97, 'a', 97, true)
+      const dummyPosEntry = specializeEntry(
+        { ...fast, branches: wildBothBranches },
+        pos,
+        'a',
+        97,
+        97,
+        97,
+        'a',
+        97,
+        true,
+      )
       if (dummyPosEntry !== null && dummyPosEntry.anchor.length >= 2) {
         wildEntries.push({
           pos,
@@ -2855,7 +2909,8 @@ export function createRegExpLookup(
       wildHeadIndices.push(pos)
       if (compiledIndexed[pos]!.branches.length > 0) wildHeadNoDeferIndices.push(pos)
     } else {
-      if (info.headCodes) for (let i = 0; i < info.headCodes.length; i++) asciiHeadBuckets[info.headCodes[i]!]!.push(pos)
+      if (info.headCodes)
+        for (let i = 0; i < info.headCodes.length; i++) asciiHeadBuckets[info.headCodes[i]!]!.push(pos)
       if (info.headNonAscii) {
         for (const ch of info.headNonAscii) {
           let list = nonAsciiHeadBuckets.get(ch)
@@ -2878,9 +2933,7 @@ export function createRegExpLookup(
     if (!uniqueWildAnchors.includes(a)) uniqueWildAnchors.push(a)
   }
   const wildAnchorSource =
-    uniqueWildAnchors.length > 0
-      ? uniqueWildAnchors.map((a) => a.replace(ESCAPE_RE_SRC, '\\$&')).join('|')
-      : undefined
+    uniqueWildAnchors.length > 0 ? uniqueWildAnchors.map((a) => a.replace(ESCAPE_RE_SRC, '\\$&')).join('|') : undefined
 
   const headIndexedCache: (readonly number[] | undefined)[] = new Array(ASCII_LIMIT)
   const headFullCache: (readonly number[] | undefined)[] = new Array(ASCII_LIMIT)
@@ -2913,12 +2966,7 @@ export function createRegExpLookup(
     return own ? mergeOrdered(own, wild) : wild
   }
 
-  function resolveNonQuad(
-    ch0: string,
-    c0: number,
-    chLast: string,
-    cLast: number,
-  ): readonly QuadEntry[] | null {
+  function resolveNonQuad(ch0: string, c0: number, chLast: string, cLast: number): readonly QuadEntry[] | null {
     const positions = headPosForChar(ch0, c0, false)
     const out: QuadEntry[] = []
     for (let i = 0; i < positions.length; i++) {

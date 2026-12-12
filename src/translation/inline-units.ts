@@ -81,8 +81,11 @@ export function inlineUnitFor(node: Text, options: InlineUnitOptions): InlineUni
   }
   if (block.firstChild === node && block.lastChild === node) return undefined
   if (isStandalone(block, isExcluded)) return undefined
-  if (block.closest('[translate="no"], .notranslate') !== null ||
-    (block instanceof HTMLElement && block.isContentEditable)) return undefined
+  if (
+    block.closest('[translate="no"], .notranslate') !== null ||
+    (block instanceof HTMLElement && block.isContentEditable)
+  )
+    return undefined
 
   const nodes: Text[] = []
   const sources: string[] = []
@@ -135,7 +138,8 @@ export function inlineUnitFor(node: Text, options: InlineUnitOptions): InlineUni
       if (isStandalone(el2, isExcluded)) {
         standalone.add(next)
         tags.push(tagName(el2))
-        if (!isExcluded(el2)) placeholders[next] = (el2.textContent ?? '').trim() || el2.getAttribute('alt')?.trim() || ''
+        if (!isExcluded(el2))
+          placeholders[next] = (el2.textContent ?? '').trim() || el2.getAttribute('alt')?.trim() || ''
         if (!append(`<${next}/>`)) return false
         next += 1
         continue
@@ -156,7 +160,18 @@ export function inlineUnitFor(node: Text, options: InlineUnitOptions): InlineUni
   }
   if (!serialize(block, 1)) return undefined
   if (nodes.length < 2) return undefined
-  return { block, nodes, sources, containers, pairedTags: paired, standaloneTags: standalone, structure, tags, placeholders, template }
+  return {
+    block,
+    nodes,
+    sources,
+    containers,
+    pairedTags: paired,
+    standaloneTags: standalone,
+    structure,
+    tags,
+    placeholders,
+    template,
+  }
 }
 
 /** 快照有效性：block 仍挂载、重序列化结果与单元完全一致（结构/节点/原文均未变） */
@@ -164,9 +179,15 @@ export function isInlineUnitCurrent(unit: InlineUnit, options: InlineUnitOptions
   const first = unit.nodes[0]
   if (first === undefined || !unit.block.isConnected) return false
   const current = inlineUnitFor(first, options)
-  return current !== undefined && current.block === unit.block && current.template === unit.template &&
-    current.structure.length === unit.structure.length && current.structure.every((n, i) => n === unit.structure[i]) &&
-    current.nodes.length === unit.nodes.length && current.nodes.every((n, i) => n === unit.nodes[i] && current.sources[i] === unit.sources[i])
+  return (
+    current !== undefined &&
+    current.block === unit.block &&
+    current.template === unit.template &&
+    current.structure.length === unit.structure.length &&
+    current.structure.every((n, i) => n === unit.structure[i]) &&
+    current.nodes.length === unit.nodes.length &&
+    current.nodes.every((n, i) => n === unit.nodes[i] && current.sources[i] === unit.sources[i])
+  )
 }
 
 /** 同页回放的精确键：逐节点原文 + 有序标签名 + 模板（含空白）；仅数字占位的模板不足以区分结构。 */

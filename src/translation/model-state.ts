@@ -71,20 +71,21 @@ export function sceneProfile(config: TranslationConfig, scene: ModelScene) {
 export function modelSnapshot(scene: ModelScene = 'page'): Promise<ModelSnapshot> {
   return readConsistentModelState(async (config, revision) => {
     const snapshot = resolveSceneSnapshot({ config, revision, apiKey: '', customHeaders: {} }, scene)
-    if (config.baseUrl === '' || credentialOrigin(config.baseUrl) !== credentialOrigin(snapshot.config.baseUrl)) return snapshot
+    if (config.baseUrl === '' || credentialOrigin(config.baseUrl) !== credentialOrigin(snapshot.config.baseUrl))
+      return snapshot
     return {
       ...snapshot,
       apiKey: await readApiKey(config.baseUrl),
-      customHeaders: config.customHeadersRevision === '' ? {} : await readCustomHeaders(config.baseUrl, config.customHeadersRevision),
+      customHeaders:
+        config.customHeadersRevision === ''
+          ? {}
+          : await readCustomHeaders(config.baseUrl, config.customHeadersRevision),
     }
   })
 }
 
 /** 输入草稿需单独选择使用划词档案。凭据仅在来源相同的接口间复用。 */
-export function resolveSceneSnapshot(
-  snapshot: ModelSnapshot,
-  scene: ModelScene,
-): ModelSnapshot {
+export function resolveSceneSnapshot(snapshot: ModelSnapshot, scene: ModelScene): ModelSnapshot {
   const profile = sceneProfile(snapshot.config, scene)
   if (!profile) return snapshot
   const sameOrigin = credentialOrigin(profile.baseUrl) === credentialOrigin(snapshot.config.baseUrl)
@@ -92,7 +93,7 @@ export function resolveSceneSnapshot(
   return {
     ...snapshot,
     apiKey: sameOrigin ? snapshot.apiKey : '',
-    customHeaders: sameOrigin ? snapshot.customHeaders ?? {} : {},
+    customHeaders: sameOrigin ? (snapshot.customHeaders ?? {}) : {},
     config: {
       ...snapshot.config,
       baseUrl: profile.baseUrl,

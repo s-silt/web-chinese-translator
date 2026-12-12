@@ -47,27 +47,38 @@ async function readBundledTable(id: string, language: TargetLanguage): Promise<E
   }
 }
 
-/** LRU 缓存 loader：同 key 并发只读一次；失败可重试；超过 8 项淘汰最旧。 */
+/** LRU 缓存 loader：同 key 未结算并发只读一次；成功后入 8 项 LRU；失败回退空表且可重试。 */
 export function createBuiltinLoader(read: DictionaryLoader = readBundledTable): DictionaryLoader {
-  const cache = new Map<string, Promise<Entries>>()
+  const cache = new Map<string, Entries>()
+  const pending = new Map<string, Promise<Entries>>()
   return (id, language) => {
     if (!IDS.has(id) || !LANGS.has(language)) return Promise.resolve(EMPTY)
     const key = `${language}:${id}`
-    const found = cache.get(key)
-    if (found) {
+    const cached = cache.get(key)
+    if (cached) {
       cache.delete(key)
-      cache.set(key, found)
-      return found
+      cache.set(key, cached)
+      return Promise.resolve(cached)
     }
-    const pending = Promise.resolve()
+    const inflight = pending.get(key)
+    if (inflight) return inflight
+    // Register the shared promise before calling even a synchronous or reentrant loader.
+    const request: Promise<Entries> = Promise.resolve()
       .then(() => read(id, language))
-      .catch(() => {
-        if (cache.get(key) === pending) cache.delete(key)
-        return EMPTY
-      })
-    cache.set(key, pending)
-    while (cache.size > 8) cache.delete(cache.keys().next().value!)
-    return pending
+      .then(
+        (entries) => {
+          pending.delete(key)
+          cache.set(key, entries)
+          while (cache.size > 8) cache.delete(cache.keys().next().value!)
+          return entries
+        },
+        () => {
+          pending.delete(key)
+          return EMPTY
+        },
+      )
+    pending.set(key, request)
+    return request
   }
 }
 
@@ -87,23 +98,32 @@ export async function mergeFixedEntries(
 ): Promise<Entries> {
   if (!LANGS.has(language)) return EMPTY
   // Imported fixed dictionaries have no target-language field. Only the bundled tables are localized.
-  const customTables = isPageLocale(language) ? custom.map((dictionary) => dictionary.entries) : []
+  const includeCustom = isPageLocale(language) && custom.length > 0
   const selected = [...new Set(ids)].filter((id) => id !== 'common' && IDS.has(id))
-  if (selected.length === 0 && customTables.length === 0) return EMPTY
-  const tables = await Promise.all(
-    ['common', ...selected].map(async (id) => {
-      const entries = await load(id, language)
-      if (id !== 'devin' || (page !== undefined && isDevinReviewRoute(page))) return entries
-      return Object.fromEntries(Object.entries(entries).filter(([text]) => !isDevinReviewEntry(text)))
-    }),
-  )
-  const chosen = new Map<string, string>()
-  const layers = [...tables, ...customTables]
-  for (const table of layers.reverse()) {
-    for (const [key, value] of Object.entries(table)) {
-      if (!chosen.has(key)) chosen.set(key, value)
-      if (chosen.size === MAX_FIXED_ENTRIES) return Object.fromEntries(chosen)
+  if (selected.length === 0 && !includeCustom) return EMPTY
+  const loadedIds = ['common', ...selected]
+  const tables = await Promise.all(loadedIds.map((id) => load(id, language)))
+  const filterDevinReview = selected.includes('devin') && (page === undefined || !isDevinReviewRoute(page))
+  const chosen: Record<string, string> = Object.create(null)
+  let count = 0
+  const addLayer = (table: Entries, skipDevinReview: boolean): boolean => {
+    for (const key of Object.keys(table)) {
+      if (skipDevinReview && isDevinReviewEntry(key)) continue
+      if (!(key in chosen)) {
+        chosen[key] = table[key]!
+        count += 1
+        if (count >= MAX_FIXED_ENTRIES) return true
+      }
+    }
+    return false
+  }
+  if (includeCustom) {
+    for (let i = custom.length - 1; i >= 0; i -= 1) {
+      if (addLayer(custom[i]!.entries, false)) return chosen
     }
   }
-  return Object.fromEntries(chosen)
+  for (let i = tables.length - 1; i >= 0; i -= 1) {
+    if (addLayer(tables[i]!, filterDevinReview && loadedIds[i] === 'devin')) return chosen
+  }
+  return chosen
 }

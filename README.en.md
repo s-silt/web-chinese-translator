@@ -21,13 +21,13 @@
 [View all demos and screenshots](docs/DEMOS.en.md)
 Input translation replaces drafts after a typing pause by default. Choose manual mode to translate only when you press the shortcut. After replacement, choose Restore original or press Alt+Z to recover the draft from local memory.
 
-| Core Capability | Description |
-| --- | --- |
-| **Video and live captions** | Videos display captions inside the player. Live streams show the last complete line above the current draft. In meetings, X Spaces, Discord voice calls, and podcasts, expand the bilingual transcript and copy it as Markdown. Supported browsers can show captions in an always-on-top window. For tabs without readable captions, start tab audio interpretation from the Chrome or Edge popup and choose a transcription endpoint in Settings. |
-| **Webpage translation** | Connect an OpenAI- or Anthropic-compatible endpoint for full-page or per-site automatic translation across 30 languages (including RTL and space-free scripts). Replace the original text or show a translation below it with a subtle border, highlight, or underline. Hold Alt and hover to translate one paragraph |
-| **Reading, input & learning** | Selection translation and definitions, multilingual draft translation for chat input fields and web search boxes, plus optional blur-to-reveal masks, single-cue A-B replay, inline vocabulary glosses, mixed-draft writing tips, and a local vocabulary vault (Anki / Markdown export) |
-| **Offline UI dictionaries** | Menus and buttons on 101 popular sites across 14 languages (on-demand host access for 74 newly added sites; Cursor, Claude, Notion, YouTube, TradingView, arXiv, etc., spanning development, research, finance, design, productivity, commerce, and media) and GitHub are replaced locally without calling a model |
-| **Translation settings** | Exclude sites, choose where the extension runs, set a per-page character limit, and select model profiles and translation styles. Input drafts use the main endpoint by default. To send drafts to the selected profile, enable “Also use this profile for input translation” in Translation tools. Lenient multi-format glossary and JSON dictionary import, plus credential-free settings backup export |
+| Core Capability               | Description                                                                                                                                                                                                                                                                                                                                                                                                                                        |
+| ----------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Video and live captions**   | Videos display captions inside the player. Live streams show the last complete line above the current draft. In meetings, X Spaces, Discord voice calls, and podcasts, expand the bilingual transcript and copy it as Markdown. Supported browsers can show captions in an always-on-top window. For tabs without readable captions, start tab audio interpretation from the Chrome or Edge popup and choose a transcription endpoint in Settings. |
+| **Webpage translation**       | Connect an endpoint compatible with OpenAI Chat Completions or Responses for full-page or per-site automatic translation across 30 languages (including RTL and space-free scripts). Replace the original text or show a translation below it with a subtle border, highlight, or underline. Hold Alt and hover to translate one paragraph                                                                                                         |
+| **Reading, input & learning** | Selection translation and definitions, multilingual draft translation for chat input fields and web search boxes, plus optional blur-to-reveal masks, single-cue A-B replay, inline vocabulary glosses, mixed-draft writing tips, and a local vocabulary vault (Anki / Markdown export)                                                                                                                                                            |
+| **Offline UI dictionaries**   | Menus and buttons on 101 popular sites across 14 languages (on-demand host access for 74 newly added sites; Cursor, Claude, Notion, YouTube, TradingView, arXiv, etc., spanning development, research, finance, design, productivity, commerce, and media) and GitHub are replaced locally without calling a model                                                                                                                                 |
+| **Translation settings**      | Exclude sites, choose where the extension runs, set a per-page character limit, and select model profiles and translation styles. Input drafts use the main endpoint by default. To send drafts to the selected profile, enable “Also use this profile for input translation” in Translation tools. Lenient multi-format glossary and JSON dictionary import, plus credential-free settings backup export                                          |
 
 To import glossary terms, enter `source = target` or `source -> target` on each line, or paste two spreadsheet columns. When a tab aligns the translation, a trailing space-separated `=`, `->`, or `=>` marks the end of the source. Blank lines and headers with three or more columns starting with `# ` are skipped. For a literal trailing operator, use a pair such as `["release =", "发行版"]`. **Copy glossary** preserves these characters automatically.
 
@@ -39,6 +39,13 @@ Page text ──► Authorized site + Configured endpoint ──► Your model e
     └──► UI dictionaries (popular sites / GitHub / custom) ──► In-place replacement        Offline
 ```
 
+## What's New in 0.6.4
+
+- Fixed a bug that occasionally made the popup show translation progress from the previous tab after you switched tabs.
+- If a chat reply streams in and translation fails partway through, retrying translates just the failed portion. Restoring the original also keeps text that arrived later.
+- The “Dictionaries and glossary” and “Language learning” panels in Settings now load when you open them. You can switch sections in the same settings tab without losing an unsaved custom dictionary draft.
+- Pages that request the same built-in dictionary at the same time now share a single request.
+
 ## Quick Start
 
 1. Recommended: install on Chrome from the [Chrome Web Store](https://chromewebstore.google.com/detail/gbjmhoaejahffdnefecjfgkoifggpdhe) for automatic updates.
@@ -46,18 +53,18 @@ Page text ──► Authorized site + Configured endpoint ──► Your model e
 3. Click "Configure model" or "Model settings" in the popup: choose a provider preset, enter your API Key and model name, and click "Save & connect". The connection badge shows latency or the reason for failure.
 4. Open a supported English webpage and click "Translate this page" in the popup. Enable "Auto-translate this site" for sites you visit often.
 
-| Task | Entry Point |
-| --- | --- |
-| Translate or restore the current page | Main button in the popup, or `Alt+T` |
-| Always auto-translate a site | "Auto-translate this site" in the popup |
-| Never call a model on a site | "Exclude this site" in the popup (local dictionaries still work) |
-| Translate selected text | Select text and right-click "Translate selected text", or press `Alt+S` |
+| Task                                             | Entry Point                                                                                                                                                                                                          |
+| ------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Translate or restore the current page            | Main button in the popup, or `Alt+T`                                                                                                                                                                                 |
+| Always auto-translate a site                     | "Auto-translate this site" in the popup                                                                                                                                                                              |
+| Never call a model on a site                     | "Exclude this site" in the popup (local dictionaries still work)                                                                                                                                                     |
+| Translate selected text                          | Select text and right-click "Translate selected text", or press `Alt+S`                                                                                                                                              |
 | Translate drafts in input fields or search boxes | Enable Input translation and grant access. In manual mode, press Alt+Enter by default. In ordinary input fields, the result panel also lets you pick a different language for that draft. You decide when to send it |
-| Translate an online document editor | Enable Input translation and grant access; supported safe plain text is replaced after typing stops, while complex formatting offers preview and copy only |
-| Paste arbitrary text or Markdown | Use Text translation in the popup or webpage floating menu, up to 6000 characters per request; it reuses the existing model configuration and does not restore drafts after the window closes |
-| Long article stops translating midway | Raise "Per-page limit" in Settings, or click "Resume translation" |
-| Add or override UI dictionary entries | "Dictionaries and glossary" in Settings; for GitHub, use "GitHub rules" |
-| Full documentation | [Usage Guide](docs/USAGE.md) (Chinese) |
+| Translate an online document editor              | Enable Input translation and grant access; supported safe plain text is replaced after typing stops, while complex formatting offers preview and copy only                                                           |
+| Paste arbitrary text or Markdown                 | Use Text translation in the popup or webpage floating menu, up to 6000 characters per request; it reuses the existing model configuration and does not restore drafts after the window closes                        |
+| Long article stops translating midway            | Raise "Per-page limit" in Settings, or click "Resume translation"                                                                                                                                                    |
+| Add or override UI dictionary entries            | "Dictionaries and glossary" in Settings; for GitHub, use "GitHub rules"                                                                                                                                              |
+| Full documentation                               | [Usage Guide](docs/USAGE.md) (Chinese)                                                                                                                                                                               |
 
 In-place replacement is currently unsupported in Word for the web and desktop Word; use the text translation window to paste text instead. Editor compatibility depends on the version and document structure. Restoration checks current content and does not overwrite newer drafts with an old replacement record.
 

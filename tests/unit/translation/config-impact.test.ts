@@ -22,14 +22,27 @@ function request(kind: RequestScope['kind'], recentSites: readonly string[] = []
 
 describe('配置变更影响判定', () => {
   it('改交互模型只取消划词、输入、悬停和独立窗口，整页预算与主动陪读保留', () => {
-    const profile = { id: 'custom', name: 'Custom', baseUrl: BASE.baseUrl, model: 'alt', apiType: 'chat-completions' as const, temperature: null }
+    const profile = {
+      id: 'custom',
+      name: 'Custom',
+      baseUrl: BASE.baseUrl,
+      model: 'alt',
+      apiType: 'chat-completions' as const,
+      temperature: null,
+    }
     const next = { ...BASE, selectionProfileId: profile.id, modelProfiles: [profile] }
     expect(translationOutputChanged(BASE, next)).toBe(false)
-    for (const kind of ['selection', 'hover', 'selection-assist', 'text'] as const) expect(requestAffected(request(kind), BASE, next)).toBe(true)
-    for (const kind of ['auto', 'assist', 'test', 'catalog', 'input'] as const) expect(requestAffected(request(kind), BASE, next)).toBe(false)
+    for (const kind of ['selection', 'hover', 'selection-assist', 'text'] as const)
+      expect(requestAffected(request(kind), BASE, next)).toBe(true)
+    for (const kind of ['auto', 'assist', 'test', 'catalog', 'input'] as const)
+      expect(requestAffected(request(kind), BASE, next)).toBe(false)
     expect(requestAffected(request('input'), next, { ...next, inputUsesSelectionProfile: true })).toBe(true)
-    expect(requestAffected(request('hover'), next, { ...next, hoverTranslateEnabled: !next.hoverTranslateEnabled })).toBe(true)
-    expect(requestAffected(request('text'), next, { ...next, modelProfiles: [{ ...profile, name: 'Renamed' }] })).toBe(false)
+    expect(
+      requestAffected(request('hover'), next, { ...next, hoverTranslateEnabled: !next.hoverTranslateEnabled }),
+    ).toBe(true)
+    expect(requestAffected(request('text'), next, { ...next, modelProfiles: [{ ...profile, name: 'Renamed' }] })).toBe(
+      false,
+    )
   })
   it('只有接口地址或模型算连接变更', () => {
     expect(translationOutputChanged(BASE, { ...BASE })).toBe(false)
@@ -48,10 +61,7 @@ describe('配置变更影响判定', () => {
     expect(translationOutputChanged(BASE, { ...BASE, temperature: 0 })).toBe(true)
     expect(translationOutputChanged(BASE, { ...BASE, requestParams: { reasoning_effort: 'low' } })).toBe(true)
     expect(
-      translationOutputChanged(
-        { ...BASE, requestParams: { b: 1, a: 2 } },
-        { ...BASE, requestParams: { a: 2, b: 1 } },
-      ),
+      translationOutputChanged({ ...BASE, requestParams: { b: 1, a: 2 } }, { ...BASE, requestParams: { a: 2, b: 1 } }),
     ).toBe(false)
     expect(
       translationOutputChanged(BASE, {
@@ -83,12 +93,15 @@ describe('配置变更影响判定', () => {
     expect(requestAffected(request('selection'), BASE, { ...BASE, autoOrigins: [] })).toBe(false)
   })
 
-  it.each(['auto', 'selection', 'assist'] as const)('%s 请求：排除本站时受影响，排除其他站点时不因本站受影响', (kind) => {
-    expect(requestAffected(request(kind), BASE, { ...BASE, excludedHosts: ['a.example'] })).toBe(true)
-    if (kind !== 'assist') {
-      expect(requestAffected(request(kind), BASE, { ...BASE, excludedHosts: ['c.example'] })).toBe(false)
-    }
-  })
+  it.each(['auto', 'selection', 'assist'] as const)(
+    '%s 请求：排除本站时受影响，排除其他站点时不因本站受影响',
+    (kind) => {
+      expect(requestAffected(request(kind), BASE, { ...BASE, excludedHosts: ['a.example'] })).toBe(true)
+      if (kind !== 'assist') {
+        expect(requestAffected(request(kind), BASE, { ...BASE, excludedHosts: ['c.example'] })).toBe(false)
+      }
+    },
+  )
 
   it('取消排除本站也算本站模式变化', () => {
     const excluded = { ...BASE, excludedHosts: ['a.example'] }
@@ -115,13 +128,28 @@ describe('配置变更影响判定', () => {
     const still = { ...BASE, siteScopeMode: 'include' as const, siteScopeHosts: ['a.example'] }
     expect(requestAffected(request('selection'), BASE, still)).toBe(false)
     expect(requestAffected(request('auto', ['c.example']), BASE, still)).toBe(true)
-    expect(requestAffected(request('auto', ['c.example']), BASE, { ...BASE, siteScopeMode: 'exclude', siteScopeHosts: ['d.example'] })).toBe(false)
+    expect(
+      requestAffected(request('auto', ['c.example']), BASE, {
+        ...BASE,
+        siteScopeMode: 'exclude',
+        siteScopeHosts: ['d.example'],
+      }),
+    ).toBe(false)
     expect(requestAffected(request('assist'), BASE, { ...BASE, siteScopeMode: 'exclude' })).toBe(true)
   })
 
   it('连接测试与模型列表不属于任何站点', () => {
-    expect(requestAffected({ kind: 'test', url: '', recentSites: [] }, BASE, { ...BASE, excludedHosts: ['a.example'] })).toBe(false)
-    expect(requestAffected({ kind: 'catalog', url: '', recentSites: [] }, BASE, { ...BASE, excludedHosts: ['a.example'], selectionPopupEnabled: false, siteScopeMode: 'include' })).toBe(false)
+    expect(
+      requestAffected({ kind: 'test', url: '', recentSites: [] }, BASE, { ...BASE, excludedHosts: ['a.example'] }),
+    ).toBe(false)
+    expect(
+      requestAffected({ kind: 'catalog', url: '', recentSites: [] }, BASE, {
+        ...BASE,
+        excludedHosts: ['a.example'],
+        selectionPopupEnabled: false,
+        siteScopeMode: 'include',
+      }),
+    ).toBe(false)
   })
 
   it('输入翻译请求仅受对应开关、自动弹窗、站点排除及网站范围影响', () => {
@@ -129,7 +157,13 @@ describe('配置变更影响判定', () => {
 
     expect(requestAffected(request('input'), subOn, { ...subOn, inputTranslationEnabled: false })).toBe(true)
     expect(requestAffected(request('input'), subOn, { ...subOn, autoInteractionEnabled: false })).toBe(false)
-    expect(requestAffected(request('input'), { ...subOn, inputReplaceMode: 'auto' }, { ...subOn, inputReplaceMode: 'auto', autoInteractionEnabled: false })).toBe(false)
+    expect(
+      requestAffected(
+        request('input'),
+        { ...subOn, inputReplaceMode: 'auto' },
+        { ...subOn, inputReplaceMode: 'auto', autoInteractionEnabled: false },
+      ),
+    ).toBe(false)
     expect(requestAffected(request('input'), subOn, { ...subOn, inputReplaceMode: 'auto' })).toBe(false)
     expect(requestAffected(request('input'), subOn, { ...subOn, autoOrigins: [] })).toBe(false)
     expect(requestAffected(request('input'), subOn, { ...subOn, excludedHosts: ['a.example'] })).toBe(true)

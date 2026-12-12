@@ -13,16 +13,21 @@ const simplified = testMatcher()
 const traditional = testMatcher({}, [['common', { static: { Settings: '設定', Issues: '議題', Close: '關閉' } }]])
 
 it('observes the same GitHub hydration contract in the general fixed dictionary engine', async () => {
-  document.body.innerHTML = '<react-partial data-ssr="true"><div data-target="react-partial.reactRoot"><button>Settings</button><input placeholder="Settings" value="mine"></div><button>Close</button></react-partial>'
+  document.body.innerHTML =
+    '<react-partial data-ssr="true"><div data-target="react-partial.reactRoot"><button>Settings</button><input placeholder="Settings" value="mine"></div><button>Close</button></react-partial>'
   const host = document.body.firstElementChild!
   const field = host.querySelector('input')!
   const [inner, neighbor] = [...host.querySelectorAll('button')]
   const node = inner!.firstChild
   const entries: Record<string, string> = { Settings: '设置', Close: '关闭' }
   const engine = createDomEngine({
-    targetLanguage: () => 'zh-CN', fixedEnabled: () => true, autoEnabled: () => false,
-    translateFixed: text => entries[text],
-    onAutoBatch: () => { throw new Error('Unexpected model request') },
+    targetLanguage: () => 'zh-CN',
+    fixedEnabled: () => true,
+    autoEnabled: () => false,
+    translateFixed: (text) => entries[text],
+    onAutoBatch: () => {
+      throw new Error('Unexpected model request')
+    },
   })
   try {
     engine.start()
@@ -45,75 +50,88 @@ it('observes the same GitHub hydration contract in the general fixed dictionary 
   }
 })
 
-it.each(['react-app', 'react-partial'])('keeps %s SSR Text identity through mount, updates, locale changes and unmount', hostTag => {
-  fc.assert(fc.property(fc.array(fc.integer({ min: 0, max: 8 }), { minLength: 8, maxLength: 30 }), operations => {
-    document.body.replaceChildren()
-    const host = document.createElement(hostTag)
-    host.setAttribute('data-ssr', 'true')
-    const region = document.createElement('div')
-    const marker = hostTag + '.reactRoot'
-    region.setAttribute('data-target', marker)
-    const target = document.createElement('button')
-    let source = 'Settings'
-    const text = document.createTextNode(source)
-    target.title = source
-    target.append(text)
-    region.append(target)
-    const other = document.createElement('button')
-    other.textContent = 'Close'
-    host.append(region, other)
-    document.body.append(host)
-    let active = true
-    let matcher = simplified
-    const translator = createTranslator({ host: window, matcher })
-    function assertView() {
-      translator.flush()
-      const pending = region.parentElement === host && region.getAttribute('data-target') === marker &&
-        host.getAttribute('data-ssr') === 'true' && !host.classList.contains('loaded')
-      const expected = active && !pending ? matcher.translate(source, translator.pages) : source
-      expect(target.firstChild).toBe(text)
-      expect(target.childNodes.length).toBe(1)
-      expect(text.data).toBe(expected)
-      expect(target.title).toBe(expected)
-      expect(other.textContent).toBe(active ? matcher.translate('Close', translator.pages) : 'Close')
-    }
-    try {
-      translator.start()
-      assertView()
-      for (const op of operations) {
-        if (op === 0) host.classList.toggle('loaded')
-        if (op === 1) {
-          source = source === 'Settings' ? 'Issues' : 'Settings'
-          target.title = source
-          text.data = source
+it.each(['react-app', 'react-partial'])(
+  'keeps %s SSR Text identity through mount, updates, locale changes and unmount',
+  (hostTag) => {
+    fc.assert(
+      fc.property(fc.array(fc.integer({ min: 0, max: 8 }), { minLength: 8, maxLength: 30 }), (operations) => {
+        document.body.replaceChildren()
+        const host = document.createElement(hostTag)
+        host.setAttribute('data-ssr', 'true')
+        const region = document.createElement('div')
+        const marker = hostTag + '.reactRoot'
+        region.setAttribute('data-target', marker)
+        const target = document.createElement('button')
+        let source = 'Settings'
+        const text = document.createTextNode(source)
+        target.title = source
+        target.append(text)
+        region.append(target)
+        const other = document.createElement('button')
+        other.textContent = 'Close'
+        host.append(region, other)
+        document.body.append(host)
+        let active = true
+        let matcher = simplified
+        const translator = createTranslator({ host: window, matcher })
+        function assertView() {
+          translator.flush()
+          const pending =
+            region.parentElement === host &&
+            region.getAttribute('data-target') === marker &&
+            host.getAttribute('data-ssr') === 'true' &&
+            !host.classList.contains('loaded')
+          const expected = active && !pending ? matcher.translate(source, translator.pages) : source
+          expect(target.firstChild).toBe(text)
+          expect(target.childNodes.length).toBe(1)
+          expect(text.data).toBe(expected)
+          expect(target.title).toBe(expected)
+          expect(other.textContent).toBe(active ? matcher.translate('Close', translator.pages) : 'Close')
         }
-        if (op === 2) {
-          active = !active
-          if (active) translator.start()
-          else translator.stop()
+        try {
+          translator.start()
+          assertView()
+          for (const op of operations) {
+            if (op === 0) host.classList.toggle('loaded')
+            if (op === 1) {
+              source = source === 'Settings' ? 'Issues' : 'Settings'
+              target.title = source
+              text.data = source
+            }
+            if (op === 2) {
+              active = !active
+              if (active) translator.start()
+              else translator.stop()
+            }
+            if (op === 3) {
+              matcher = matcher === simplified ? traditional : simplified
+              translator.setLocale(matcher, matcher === simplified ? 'zh-CN' : 'zh-TW')
+            }
+            if (op === 4)
+              region.setAttribute(
+                'data-target',
+                region.getAttribute('data-target') === marker ? 'another.target' : marker,
+              )
+            if (op === 5) host.setAttribute('data-ssr', host.getAttribute('data-ssr') === 'true' ? 'false' : 'true')
+            if (op === 6) (region.parentElement === host ? document.body : host).append(region)
+            if (op === 7) {
+              const probe = document.createElement('i')
+              probe.textContent = 'Close'
+              region.append(probe)
+              probe.remove()
+            }
+            if (op === 8) host.classList.toggle('unrelated')
+            assertView()
+          }
+        } finally {
+          translator.stop()
+          document.body.replaceChildren()
         }
-        if (op === 3) {
-          matcher = matcher === simplified ? traditional : simplified
-          translator.setLocale(matcher, matcher === simplified ? 'zh-CN' : 'zh-TW')
-        }
-        if (op === 4) region.setAttribute('data-target', region.getAttribute('data-target') === marker ? 'another.target' : marker)
-        if (op === 5) host.setAttribute('data-ssr', host.getAttribute('data-ssr') === 'true' ? 'false' : 'true')
-        if (op === 6) (region.parentElement === host ? document.body : host).append(region)
-        if (op === 7) {
-          const probe = document.createElement('i')
-          probe.textContent = 'Close'
-          region.append(probe)
-          probe.remove()
-        }
-        if (op === 8) host.classList.toggle('unrelated')
-        assertView()
-      }
-    } finally {
-      translator.stop()
-      document.body.replaceChildren()
-    }
-  }), { seed: 170121, numRuns: 20 })
-})
+      }),
+      { seed: 170121, numRuns: 20 },
+    )
+  },
+)
 
 it.each([
   { setting: null, expected: 'Settings' },
@@ -154,7 +172,8 @@ it.each([
 })
 
 it('resumes the hydrated Vue root on removing translate=no and leaves ordinary siblings intact', () => {
-  document.body.innerHTML = '<main translate="no"><button title="Settings">Settings</button></main>' +
+  document.body.innerHTML =
+    '<main translate="no"><button title="Settings">Settings</button></main>' +
     '<aside translate="no" data-v-app><button>Close</button></aside>'
   const root = document.querySelector('main')!
   const other = document.querySelector('aside')!
@@ -206,22 +225,34 @@ it('ignores stale, inherited or accessor-backed mount metadata without calling a
   const query = () => !root.dispatchEvent(new Event(VUE_MOUNTED_EVENT, { cancelable: true }))
   const bridge = installTurboBridge(window)
   let calls = 0
-  const unexpected = () => { calls++ }
+  const unexpected = () => {
+    calls++
+  }
   const mounted = { _container: root, version: '3.5.22', mount: unexpected, unmount: unexpected }
   try {
     Object.defineProperty(root, '__vue_app__', { get: unexpected, configurable: true })
     expect(query()).toBe(false)
     const accessors = Object.create(null, {
-      _container: { value: root }, version: { get: unexpected }, mount: { value: unexpected }, unmount: { value: unexpected },
+      _container: { value: root },
+      version: { get: unexpected },
+      mount: { value: unexpected },
+      unmount: { value: unexpected },
     })
     const revoked = Proxy.revocable({}, {})
     revoked.revoke()
     Object.defineProperty(root, '__vue_app__', { value: mounted, configurable: true })
     expect(query()).toBe(false)
-    for (const candidate of [Object.create(mounted), accessors, revoked.proxy, { ...mounted, version: '2.7.0' },
-      { ...mounted, _container: document.createElement('div') }, { ...mounted, unmount: null }]) {
+    for (const candidate of [
+      Object.create(mounted),
+      accessors,
+      revoked.proxy,
+      { ...mounted, version: '2.7.0' },
+      { ...mounted, _container: document.createElement('div') },
+      { ...mounted, unmount: null },
+    ]) {
       Object.defineProperty(root, '_vnode', {
-        value: { __v_isVNode: true, appContext: { app: candidate } }, configurable: true,
+        value: { __v_isVNode: true, appContext: { app: candidate } },
+        configurable: true,
       })
       Object.defineProperty(root, '__vue_app__', { value: candidate, configurable: true })
       expect(query()).toBe(false)
@@ -234,7 +265,8 @@ it('ignores stale, inherited or accessor-backed mount metadata without calling a
 })
 
 it('keeps an enclosing merge rule from writing across an uncommitted SSR root', () => {
-  document.body.innerHTML = '<div class="hint">Press <react-app data-ssr="true"><span data-target="react-app.reactRoot">Settings</span></react-app></div>'
+  document.body.innerHTML =
+    '<div class="hint">Press <react-app data-ssr="true"><span data-target="react-app.reactRoot">Settings</span></react-app></div>'
   const box = document.body.firstElementChild!
   const host = box.firstElementChild!
   const target = host.firstElementChild!

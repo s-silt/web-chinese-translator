@@ -61,7 +61,7 @@ describe('registered tab capture worklet', () => {
     const processor = start(rate)
     expect(processor.process([[]])).toBe(true)
     render(processor, 5 * rate, silence)
-    render(processor, 5 * rate, i => i % 2 ? 0.5 : -0.5)
+    render(processor, 5 * rate, (i) => (i % 2 ? 0.5 : -0.5))
     render(processor, 5 * rate, tone(rate), -1)
     render(processor, 0.08 * rate, tone(rate))
     render(processor, 5 * rate, silence)
@@ -99,7 +99,7 @@ describe('registered tab capture worklet', () => {
     expect(processor.clips[0]!.byteLength).toBe(64044)
   })
 
-  it.each([8000, 11025, 44100, 48000, 192000])('keeps 400 Hz pitch in successive four-second WAVs at %i Hz', rate => {
+  it.each([8000, 11025, 44100, 48000, 192000])('keeps 400 Hz pitch in successive four-second WAVs at %i Hz', (rate) => {
     const processor = start(rate)
     render(processor, 8 * rate, tone(rate))
     expect(processor.clips).toHaveLength(2)

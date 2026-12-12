@@ -1,11 +1,21 @@
 import { describe, expect, it } from 'vitest'
-import { captionBalanceFamily, layoutCaptionLines, layoutCaptionLinesWithWeight } from '../../../src/translation/video-caption-lines'
+import {
+  captionBalanceFamily,
+  layoutCaptionLines,
+  layoutCaptionLinesWithWeight,
+} from '../../../src/translation/video-caption-lines'
 import { CAPTION_STYLE_MODEL } from '../../../src/translation/video-caption-style-model'
 
 describe('production caption line layout', () => {
   it.each([
-    ['zh-TW', 'cjk'], ['ja', 'cjk'], ['ko', 'cjk'], ['th', 'thai'],
-    ['ar', 'arabicIndic'], ['hi', 'arabicIndic'], ['tr', 'spaced'], ['fr', 'spaced'],
+    ['zh-TW', 'cjk'],
+    ['ja', 'cjk'],
+    ['ko', 'cjk'],
+    ['th', 'thai'],
+    ['ar', 'arabicIndic'],
+    ['hi', 'arabicIndic'],
+    ['tr', 'spaced'],
+    ['fr', 'spaced'],
   ] as const)('uses the exported subtitle calibration for %s', (language, family) => {
     const text = 'A long subtitle has several possible word boundaries, with another long phrase after the comma.'
     expect(captionBalanceFamily(language)).toBe(family)
@@ -27,6 +37,6 @@ describe('production caption line layout', () => {
     const { lines } = layoutCaptionLines(text, 'ja', 6000)
     expect(lines).toHaveLength(2)
     expect(lines.join('')).toBe(text)
-    expect(lines.some(line => line.includes('namespace.module_name'))).toBe(true)
+    expect(lines.some((line) => line.includes('namespace.module_name'))).toBe(true)
   })
 })

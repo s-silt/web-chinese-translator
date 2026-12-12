@@ -10,7 +10,7 @@ interface DictionaryTrace {
 let tracing: DictionaryTrace | undefined
 
 export function traceDictionarySources(): DictionaryTrace {
-  return tracing ??= { merges: new WeakMap(), preserved: new WeakMap() }
+  return (tracing ??= { merges: new WeakMap(), preserved: new WeakMap() })
 }
 
 export function recordDictionaryMerge(result: PageDictionary, inputs: readonly PageDictionary[]): PageDictionary {

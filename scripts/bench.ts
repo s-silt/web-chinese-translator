@@ -345,9 +345,13 @@ function printBench(report: BenchReport): void {
   process.stdout.write(
     `Init: zh-CN ${report.init.zhCnInitMs}ms | zh-TW ${report.init.zhTwInitMs}ms | Total ${report.init.totalInitMs}ms | Heap Δ ${report.init.heapUsedDeltaMb} MB | RSS Δ ${report.init.rssDeltaMb} MB\n\n`,
   )
-  process.stdout.write('| Suite | Median (ms / 10k) | Min (ms) | p95 (ms) | p99 (ms) | Throughput (ops/sec) |\n|---|---:|---:|---:|---:|---:|\n')
+  process.stdout.write(
+    '| Suite | Median (ms / 10k) | Min (ms) | p95 (ms) | p99 (ms) | Throughput (ops/sec) |\n|---|---:|---:|---:|---:|---:|\n',
+  )
   for (const s of report.throughput) {
-    process.stdout.write(`| ${s.name} | ${s.medianMs} | ${s.minMs} | ${s.p95Ms} | ${s.p99Ms} | ${s.opsPerSec.toLocaleString('en-US')} |\n`)
+    process.stdout.write(
+      `| ${s.name} | ${s.medianMs} | ${s.minMs} | ${s.p95Ms} | ${s.p99Ms} | ${s.opsPerSec.toLocaleString('en-US')} |\n`,
+    )
   }
   process.stdout.write(
     `\n5,000-Node DOM (${report.dom5000.totalNodes} nodes, ${report.dom5000.textNodes} text nodes, ${report.dom5000.translatedCount} translated): Translate ${report.dom5000.translateMedianMs}ms (min ${report.dom5000.translateMinMs}ms) + Restore ${report.dom5000.restoreMedianMs}ms (min ${report.dom5000.restoreMinMs}ms) = ${report.dom5000.totalCycleMedianMs}ms\n`,

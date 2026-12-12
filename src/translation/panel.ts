@@ -1,6 +1,12 @@
 import type { UiStyle } from '../shared/settings'
 import { setTranslationDirection } from './text-direction'
-import { createFloatingEntry, type FloatingCallbacks, type FloatingEntry, type FloatingLabels, type FloatingView } from './floating'
+import {
+  createFloatingEntry,
+  type FloatingCallbacks,
+  type FloatingEntry,
+  type FloatingLabels,
+  type FloatingView,
+} from './floating'
 import type { AssistResult } from './intent'
 import { deepActiveElement } from './input-translation'
 import type { SelectionAnchor } from './selection'
@@ -85,7 +91,11 @@ export interface TranslationPanel {
   setStyle(style: 'classic' | 'cyber' | 'glass'): void
   setPreferences(preferences: SurfacePreferences): void
   setLabels(labels: PanelLabels): void
-  showToolbar(anchor: SelectionAnchor, configured: boolean, onAction: (action: ToolbarAction, copyToken?: number) => void): void
+  showToolbar(
+    anchor: SelectionAnchor,
+    configured: boolean,
+    onAction: (action: ToolbarAction, copyToken?: number) => void,
+  ): void
   setToolbarCopyResult(copied: boolean, copyToken?: number): void
   focusToolbar(): boolean
   isOpen(): boolean
@@ -259,7 +269,9 @@ export function createTranslationPanel(): TranslationPanel {
     saveWordButton.disabled = true
     void onSaveWord(pair.term, pair.gloss).then((ok) => {
       if (saveWordPair !== pair) return
-      saveWordButton.textContent = ok ? labels.savedWord ?? DEFAULT_LABELS.savedWord : labels.saveWord ?? DEFAULT_LABELS.saveWord
+      saveWordButton.textContent = ok
+        ? (labels.savedWord ?? DEFAULT_LABELS.savedWord)
+        : (labels.saveWord ?? DEFAULT_LABELS.saveWord)
       saveWordButton.disabled = ok
     })
   })
@@ -330,10 +342,13 @@ export function createTranslationPanel(): TranslationPanel {
     button.type = 'button'
     button.dataset.action = action
     button.textContent =
-      action === 'translate' ? labels.toolbarTranslate :
-      action === 'define' ? labels.toolbarDefine :
-      action === 'explain' ? labels.toolbarExplain :
-      labels.copy
+      action === 'translate'
+        ? labels.toolbarTranslate
+        : action === 'define'
+          ? labels.toolbarDefine
+          : action === 'explain'
+            ? labels.toolbarExplain
+            : labels.copy
   }
   toolbarClose.type = 'button'
   toolbarClose.className = 'toolbar-close'
@@ -345,14 +360,22 @@ export function createTranslationPanel(): TranslationPanel {
   configureHint.setAttribute('role', 'status')
   configureHint.textContent = labels.configureHint
   configureHint.hidden = true
-  toolbar.append(translateButton, defineButton, explainButton, copyButton, toolbarClose, configureHint, toolbarAnnouncement)
+  toolbar.append(
+    translateButton,
+    defineButton,
+    explainButton,
+    copyButton,
+    toolbarClose,
+    configureHint,
+    toolbarAnnouncement,
+  )
   const panelAnnouncement = document.createElement('span')
   panelAnnouncement.className = 'panel-announcement'
   panelAnnouncement.setAttribute('role', 'status')
   panelAnnouncement.setAttribute('aria-live', 'polite')
   panel.append(header, body, status, panelErrorDetails.element, actions, panelAnnouncement, createProgressIndicator())
   shadow.append(style, panel, hint, pauseStatus, toolbar)
-  const surfaceExits = [panel, hint, toolbar].map(element => ({ element, exit: createSurfaceExit(element, host) }))
+  const surfaceExits = [panel, hint, toolbar].map((element) => ({ element, exit: createSurfaceExit(element, host) }))
 
   let attached = false
   let modalHost: HTMLDialogElement | undefined
@@ -487,7 +510,7 @@ export function createTranslationPanel(): TranslationPanel {
   }
 
   function modalFor(node: Node | null): HTMLDialogElement | undefined {
-    let element = node instanceof Element ? node : node?.parentElement ?? null
+    let element = node instanceof Element ? node : (node?.parentElement ?? null)
     for (let depth = 0; element !== null && depth < 64; depth += 1) {
       if (element instanceof HTMLDialogElement && element.open && element.isConnected) {
         try {
@@ -602,7 +625,11 @@ export function createTranslationPanel(): TranslationPanel {
 
   function syncHostAttachment(): void {
     if (disposed) return
-    const visible = state !== 'hidden' || pauseShown || floatingEntry !== undefined || surfaceExits.some(({ exit }) => exit.isClosing())
+    const visible =
+      state !== 'hidden' ||
+      pauseShown ||
+      floatingEntry !== undefined ||
+      surfaceExits.some(({ exit }) => exit.isClosing())
     if (visible) attach()
     else {
       releaseModal()
@@ -661,7 +688,8 @@ export function createTranslationPanel(): TranslationPanel {
         viewport() {
           const scale = zoomScale()
           const width = Math.min(window.innerWidth, document.documentElement.clientWidth || window.innerWidth) / scale
-          const height = Math.min(window.innerHeight, document.documentElement.clientHeight || window.innerHeight) / scale
+          const height =
+            Math.min(window.innerHeight, document.documentElement.clientHeight || window.innerHeight) / scale
           return { width, height, scale }
         },
         avoidRects,
@@ -796,11 +824,18 @@ export function createTranslationPanel(): TranslationPanel {
       const clampY = (top: number): number => Math.max(margin, Math.min(top, height - h - margin))
       const candidates = [{ x, y }]
       if (anchor !== undefined) {
-        candidates.push({ x: anchor.left, y: anchor.top - h - 8 / scale }, { x: anchor.left, y: anchor.bottom + 8 / scale })
+        candidates.push(
+          { x: anchor.left, y: anchor.top - h - 8 / scale },
+          { x: anchor.left, y: anchor.bottom + 8 / scale },
+        )
       }
       const obstacles = avoidRects()
-      const point = candidates.map(({ x, y }) => ({ x: clampX(x), y: clampY(y) }))
-        .find(({ x, y }) => !obstacles.some((rect) => x < rect.right && x + w > rect.left && y < rect.bottom && y + h > rect.top))
+      const point = candidates
+        .map(({ x, y }) => ({ x: clampX(x), y: clampY(y) }))
+        .find(
+          ({ x, y }) =>
+            !obstacles.some((rect) => x < rect.right && x + w > rect.left && y < rect.bottom && y + h > rect.top),
+        )
       if (point === undefined) {
         pauseStatus.style.display = 'none'
         floatingEntry?.setNoticeVisible(false)
@@ -814,7 +849,12 @@ export function createTranslationPanel(): TranslationPanel {
   }
 
   /** 同类失败只提醒一次，关闭提示不会改变暂停或失败状态。 */
-  function setPauseStatus(reason: string | undefined, resumable: boolean, actionLabel?: string, kind: PauseKind = 'paused'): void {
+  function setPauseStatus(
+    reason: string | undefined,
+    resumable: boolean,
+    actionLabel?: string,
+    kind: PauseKind = 'paused',
+  ): void {
     if (reason === undefined || pauseKind !== kind) {
       pauseDismissed = false
       noticeErrorDetails.element.open = false
@@ -823,12 +863,18 @@ export function createTranslationPanel(): TranslationPanel {
     noticeErrorDetails.element.hidden = reason === undefined || kind !== 'error'
     pauseKind = reason === undefined ? undefined : kind
     pauseShown = reason !== undefined && !pauseDismissed
-    const text = reason === undefined ? '' : kind === 'error' ? labels.failed ?? DEFAULT_LABELS.failed
-      : kind === 'limit' ? labels.limit ?? DEFAULT_LABELS.limit : labels.paused ?? DEFAULT_LABELS.paused
+    const text =
+      reason === undefined
+        ? ''
+        : kind === 'error'
+          ? (labels.failed ?? DEFAULT_LABELS.failed)
+          : kind === 'limit'
+            ? (labels.limit ?? DEFAULT_LABELS.limit)
+            : (labels.paused ?? DEFAULT_LABELS.paused)
     if (pauseReason.textContent !== text) pauseReason.textContent = text
     if (pauseSpeech.title !== (reason ?? '')) pauseSpeech.title = reason ?? ''
     defaultResumeLabel = actionLabel === undefined
-    const action = kind === 'error' ? labels.retry ?? DEFAULT_LABELS.retry : actionLabel ?? labels.resume
+    const action = kind === 'error' ? (labels.retry ?? DEFAULT_LABELS.retry) : (actionLabel ?? labels.resume)
     if (pauseLink.textContent !== action) pauseLink.textContent = action
     pauseLink.hidden = !resumable
     resumeButton.disabled = !resumable
@@ -883,9 +929,9 @@ export function createTranslationPanel(): TranslationPanel {
     labels = { ...DEFAULT_LABELS, ...next }
     panel.setAttribute('aria-label', labels.result)
     closeButton.setAttribute('aria-label', labels.close)
-    title.textContent = feedbackError ? labels.failed ?? DEFAULT_LABELS.failed : labels[titleIntent]
+    title.textContent = feedbackError ? (labels.failed ?? DEFAULT_LABELS.failed) : labels[titleIntent]
     if (!copyResultFeedback.isActive()) copyResultButton.textContent = labels.copy
-    literalButton.textContent = feedbackError ? labels.retry ?? DEFAULT_LABELS.retry : labels.literal
+    literalButton.textContent = feedbackError ? (labels.retry ?? DEFAULT_LABELS.retry) : labels.literal
     moreSummary.setAttribute('aria-label', labels.more ?? DEFAULT_LABELS.more)
     panelErrorDetails.summary.textContent = labels.details
     noticeErrorDetails.summary.textContent = labels.details

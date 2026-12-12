@@ -95,7 +95,8 @@ export class Pcm16Resampler {
 
   /** Normalize the final partial bin, or hold the last sample of a finite input. */
   tail(): number {
-    const value = this.rate > TARGET_SAMPLE_RATE && this.phase > 0 ? this.weightedSum / this.phase : this.previous ?? 0
+    const value =
+      this.rate > TARGET_SAMPLE_RATE && this.phase > 0 ? this.weightedSum / this.phase : (this.previous ?? 0)
     return floatToPcm16(Math.fround(value))
   }
 }

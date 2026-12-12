@@ -12,7 +12,7 @@ test('Colab 的菜单、自定义控件与还原走扩展入口，笔记本内�
     <div class="output-iframe-container"><colab-static-output-renderer id="output"></colab-static-output-renderer></div></div>
     <div class="variable-name"><button id="variable">Resources</button></div>
     <iframe srcdoc="<button>Run all</button>"></iframe>`
-  await context.route(origin + '/**', route => route.fulfill({ contentType: 'text/html; charset=utf-8', body: mock }))
+  await context.route(origin + '/**', (route) => route.fulfill({ contentType: 'text/html; charset=utf-8', body: mock }))
   const options = await context.newPage()
   await options.goto(`chrome-extension://${extensionId}/options.html`)
   const page = await context.newPage()
@@ -21,12 +21,14 @@ test('Colab 的菜单、自定义控件与还原走扩展入口，笔记本内�
     const slotted = document.createElement('colab-toolbar-button')
     slotted.id = 'slotted'
     slotted.textContent = 'Runtime'
-    slotted.attachShadow({ mode: 'open' }).innerHTML = '<span><slot id="visible"></slot></span>' +
+    slotted.attachShadow({ mode: 'open' }).innerHTML =
+      '<span><slot id="visible"></slot></span>' +
       '<colab-static-output-renderer><slot id="log-slot" name="output"></slot></colab-static-output-renderer>'
     document.body.append(slotted)
     const variableHost = document.createElement('colab-variables')
     const variables = variableHost.attachShadow({ mode: 'open' })
-    variables.innerHTML = '<table><thead><tr><th id="variable-header">Resources</th></tr></thead><tbody>' +
+    variables.innerHTML =
+      '<table><thead><tr><th id="variable-header">Resources</th></tr></thead><tbody>' +
       '<tr class="row"><td class="cell name"><button id="variable-data">Runtime</button></td></tr></tbody></table>'
     document.body.append(variableHost)
     const host = document.querySelector('#output')!
@@ -47,12 +49,12 @@ test('Colab 的菜单、自定义控件与还原走扩展入口，笔记本内�
   await expect(page.locator('#new')).toHaveText('管理会话')
   for (const selector of ['#prose', '#source', '#log']) await expect(page.locator(selector)).toHaveText('Runtime')
   await expect(page.locator('#slotted')).toHaveText('运行时')
-  await page.locator('#slotted').evaluate(el => {
+  await page.locator('#slotted').evaluate((el) => {
     el.shadowRoot!.querySelector('slot#visible')!.setAttribute('name', 'controls')
     el.shadowRoot!.querySelector('slot#log-slot')!.removeAttribute('name')
   })
   await expect(page.locator('#slotted')).toHaveText('Runtime')
-  await page.locator('#slotted').evaluate(el => {
+  await page.locator('#slotted').evaluate((el) => {
     const text = el.firstChild as Text
     for (let i = 0; i < 800; i++) text.data = i % 2 ? 'Resources' : 'Runtime'
     el.insertAdjacentHTML('afterend', '<button id="after-slot">Files</button>')
@@ -77,13 +79,16 @@ test('Colab 的菜单、自定义控件与还原走扩展入口，笔记本内�
     return { detached, live: new WeakRef(document.querySelector('#clear')!) }
   })
   try {
-    await expect.poll(async () => {
-      await page.requestGC()
-      return outputRefs.evaluate(({ detached, live }) => ({
-        total: detached.length, retained: detached.filter(ref => ref.deref()).length,
-        liveControl: live.deref()?.textContent,
-      }))
-    }).toEqual({ total: 512, retained: 0, liveControl: '清除所有输出' })
+    await expect
+      .poll(async () => {
+        await page.requestGC()
+        return outputRefs.evaluate(({ detached, live }) => ({
+          total: detached.length,
+          retained: detached.filter((ref) => ref.deref()).length,
+          liveControl: live.deref()?.textContent,
+        }))
+      })
+      .toEqual({ total: 512, retained: 0, liveControl: '清除所有输出' })
   } finally {
     await outputRefs.dispose()
   }

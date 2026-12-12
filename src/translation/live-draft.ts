@@ -9,8 +9,20 @@ export interface LiveUpdate {
 // Source time is monotonic wall time in milliseconds, including audio-only calls.
 export function createLiveDraft() {
   let sequence = 0
-  let turn: { id: number; utterance?: string; speaker: string; text: string; prior: string; changed: number; sent: string; sentAt: number; revision: number } | undefined
-  const recent = new Map<string,{ text:string; at:number; utterance?:string }>()
+  let turn:
+    | {
+        id: number
+        utterance?: string
+        speaker: string
+        text: string
+        prior: string
+        changed: number
+        sent: string
+        sentAt: number
+        revision: number
+      }
+    | undefined
+  const recent = new Map<string, { text: string; at: number; utterance?: string }>()
   function emit(text: string, phase: LiveUpdate['phase']): LiveUpdate {
     const t = turn!
     return { id: t.id, revision: ++t.revision, speaker: t.speaker, text, phase }
@@ -19,7 +31,7 @@ export function createLiveDraft() {
     if (!turn) return []
     const update = emit(turn.text, 'commit')
     recent.delete(turn.speaker)
-    recent.set(turn.speaker,{text:turn.text,at:now,utterance:turn.utterance})
+    recent.set(turn.speaker, { text: turn.text, at: now, utterance: turn.utterance })
     if (recent.size > 32) recent.delete(recent.keys().next().value!)
     turn = undefined
     return [update]
@@ -29,7 +41,8 @@ export function createLiveDraft() {
     const age = now - turn.changed
     if (age >= 980 || (age >= 230 && /[.!?。！？]["'”’）)]*$/u.test(turn.text))) return commit(now)
     if (now - turn.sentAt < 280) return []
-    const words = turn.text.split(/\s+/u), previous = turn.prior.split(/\s+/u)
+    const words = turn.text.split(/\s+/u),
+      previous = turn.prior.split(/\s+/u)
     // Up to five trailing words may still be rewritten. Only translate an unchanged prefix.
     let count = 0
     while (count < words.length - 5 && words[count] === previous[count]) count++
@@ -50,7 +63,17 @@ export function createLiveDraft() {
     }
     const updates = turn && (turn.speaker !== speaker || turn.utterance !== utterance) ? commit(now) : []
     if (!turn) {
-      turn = { id: ++sequence, utterance, speaker, text, prior: '', changed: now, sent: '', sentAt: -Infinity, revision: 0 }
+      turn = {
+        id: ++sequence,
+        utterance,
+        speaker,
+        text,
+        prior: '',
+        changed: now,
+        sent: '',
+        sentAt: -Infinity,
+        revision: 0,
+      }
     } else if (turn.text !== text) {
       turn.prior = turn.text
       turn.text = text
@@ -59,5 +82,13 @@ export function createLiveDraft() {
     updates.push(...(final ? commit(now) : tick(now)))
     return updates
   }
-  return { observe, tick, pending: () => Boolean(turn), reset() { turn = undefined; recent.clear() } }
+  return {
+    observe,
+    tick,
+    pending: () => Boolean(turn),
+    reset() {
+      turn = undefined
+      recent.clear()
+    },
+  }
 }

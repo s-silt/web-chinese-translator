@@ -55,7 +55,8 @@ export function isAssistInput(value: unknown): value is AssistInput {
   if (
     value.requestedIntent !== undefined &&
     (trigger !== 'selection' || (value.requestedIntent !== 'define' && value.requestedIntent !== 'explain'))
-  ) return false
+  )
+    return false
   if (typeof value.text !== 'string') return false
   const textLength = value.text.trim().length
   if (trigger === 'selection' && (textLength < 1 || value.text.length > SELECTION_TEXT_MAX)) return false

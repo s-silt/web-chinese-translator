@@ -6,12 +6,26 @@ import Popup from '../../../src/entrypoints/popup/App.vue'
 import Options from '../../../src/entrypoints/options/App.vue'
 import { clearToasts } from '../../../src/components/toast'
 import { DEFAULT_TRANSLATION_CONFIG, type TranslationConfig } from '../../../src/translation/config'
-import { isTranslationMessage, type MediaAction, type MediaState, type TranslationReply } from '../../../src/translation/messages'
+import {
+  isTranslationMessage,
+  type MediaAction,
+  type MediaState,
+  type TranslationReply,
+} from '../../../src/translation/messages'
 import { MESSAGES } from '../../../src/i18n'
 import zhCN from '../../../src/i18n/zh-CN'
 import { settingsItem } from '../../../src/shared/settings'
 import { TARGET_LANGUAGES, TARGET_LANGUAGE_NATIVE_LABEL } from '../../../src/translation/target-language'
-import { mockContent, mockPermission, mockVersion, openTab, seedChineseUi, settle, contentWith, ZH_SETTINGS } from './helpers'
+import {
+  mockContent,
+  mockPermission,
+  mockVersion,
+  openTab,
+  seedChineseUi,
+  settle,
+  contentWith,
+  ZH_SETTINGS,
+} from './helpers'
 
 const PAGE = { tabId: 17, url: 'https://video.example/watch?v=lesson' }
 const DOCUMENT_ID = '8834c3e1-47c1-4097-b619-a80117b6a861'
@@ -23,7 +37,7 @@ const CONFIG: TranslationConfig = {
   asrModel: 'transcriber',
 }
 const GET_CONFIG = { type: 'wt:get-config' }
-const STATUS = { type: 'wt:video-audio', action: 'status',viewId:expect.any(String) }
+const STATUS = { type: 'wt:video-audio', action: 'status', viewId: expect.any(String) }
 const ACTION = '[data-test="wt-video-audio-action"]'
 const CAPTIONS = '[data-test="wt-video-captions"] [role="switch"]'
 const BASE = '[data-test="wt-video-asr-base"]'
@@ -39,10 +53,7 @@ interface SceneFixture {
   act?(action: MediaAction): TranslationReply<'wt:media-action'> | Promise<TranslationReply<'wt:media-action'>>
 }
 
-function background(
-  readStatus: ReadStatus = () => ({ ok: true, active: false, ...PAGE }),
-  scene?: SceneFixture,
-) {
+function background(readStatus: ReadStatus = () => ({ ok: true, active: false, ...PAGE }), scene?: SceneFixture) {
   let config = CONFIG
   return vi.spyOn(fakeBrowser.runtime, 'sendMessage').mockImplementation(async (message: unknown) => {
     if (!isTranslationMessage(message)) throw new Error('无效的翻译消息')
@@ -96,7 +107,16 @@ describe('scene-aware controls', () => {
     const url = media ? PAGE.url : scene === 'github' ? 'https://github.com/vuejs/core' : 'https://example.com/article'
     const tabId = await openTab(url)
     background(() => ({ ok: true, active: false, url, tabId }), {
-      state: () => ({ ok: true, scene, url, tabId, documentId: DOCUMENT_ID, enabled: media, pip: media, transcript: scene === 'meeting' }),
+      state: () => ({
+        ok: true,
+        scene,
+        url,
+        tabId,
+        documentId: DOCUMENT_ID,
+        enabled: media,
+        pip: media,
+        transcript: scene === 'meeting',
+      }),
     })
     const wrapper = mount(Popup, { attachTo: document.body })
     await vi.waitFor(() => expect(wrapper.find(CAPTIONS).exists()).toBe(true))
@@ -124,7 +144,9 @@ describe('scene-aware controls', () => {
       expect(captions.attributes('aria-checked')).toBe('true')
       expect(primary.get(`label[for="${captions.attributes('id')}"]`).text()).toBe(labels.popupCaptionMaster)
       expect(primary.get('[data-media-action="toggle"]').attributes('aria-pressed')).toBe('true')
-      expect(primary.get('[data-media-action="toggle"]').text()).toBe(scene === 'vod' ? labels.wtVideoStop : labels.wtLiveStop)
+      expect(primary.get('[data-media-action="toggle"]').text()).toBe(
+        scene === 'vod' ? labels.wtVideoStop : labels.wtLiveStop,
+      )
       expect(primary.find('[data-media-action="font-increase"]').exists()).toBe(scene === 'live')
       expect(primary.get<HTMLButtonElement>('[data-media-action="export"]').element.disabled).toBe(scene !== 'meeting')
       expect(primary.get(ACTION).attributes('aria-describedby')).toBe('wt-video-state wt-video-disclosure')
@@ -140,7 +162,16 @@ describe('scene-aware controls', () => {
     mockPermission(false)
     const request = vi.spyOn(fakeBrowser.permissions, 'request')
     const send = background(() => ({ ok: true, active: false, tabId, url }), {
-      state: () => ({ ok: true, scene: 'article', tabId, url, documentId: DOCUMENT_ID, enabled: false, pip: false, transcript: false }),
+      state: () => ({
+        ok: true,
+        scene: 'article',
+        tabId,
+        url,
+        documentId: DOCUMENT_ID,
+        enabled: false,
+        pip: false,
+        transcript: false,
+      }),
     })
     const wrapper = mount(Popup)
     const more = wrapper.get('[data-popup-more]')
@@ -160,14 +191,22 @@ describe('scene-aware controls', () => {
   })
 
   const meeting: Extract<TranslationReply<'wt:media-scene'>, { ok: true }> = {
-    ok: true, ...PAGE, documentId: DOCUMENT_ID, scene: 'meeting', enabled: true, pip: true, transcript: true,
+    ok: true,
+    ...PAGE,
+    documentId: DOCUMENT_ID,
+    scene: 'meeting',
+    enabled: true,
+    pip: true,
+    transcript: true,
   }
   it('ignores a previous document that replies after the active scene has changed', async () => {
     mockVersion()
     mockPermission(true)
     await openTab(PAGE.url)
     let release!: (scene: SceneReply) => void
-    const pending = new Promise<SceneReply>(resolve => { release = resolve })
+    const pending = new Promise<SceneReply>((resolve) => {
+      release = resolve
+    })
     const state = vi.fn<SceneFixture['state']>(() => meeting).mockImplementationOnce(() => pending)
     background(undefined, { state })
     const wrapper = mount(Popup)
@@ -218,12 +257,14 @@ describe('scene-aware controls', () => {
     await settle()
     const source = wrapper.get<HTMLSelectElement>('[data-media-language="source"]')
     const target = wrapper.get('[data-media-language="target"]')
-    expect(source.findAll('option').map(item => item.element.value)).toEqual(['auto', ...TARGET_LANGUAGES])
+    expect(source.findAll('option').map((item) => item.element.value)).toEqual(['auto', ...TARGET_LANGUAGES])
     await source.setValue('de')
     await settle()
     await target.get('[data-action="more"]').trigger('click')
     await settle()
-    expect(new Set(target.findAll('[role="option"]').map(item => item.attributes('data-lang')))).toEqual(new Set(TARGET_LANGUAGES))
+    expect(new Set(target.findAll('[role="option"]').map((item) => item.attributes('data-lang')))).toEqual(
+      new Set(TARGET_LANGUAGES),
+    )
     await target.get('[role="option"][data-lang="ar"]').trigger('click')
     await settle()
     expect(source.element.value).toBe('de')
@@ -231,7 +272,9 @@ describe('scene-aware controls', () => {
     expect(activeChip.attributes('data-lang')).toBe('ar')
     expect(activeChip.attributes('lang')).toBe('ar')
     expect(activeChip.text()).toBe(TARGET_LANGUAGE_NATIVE_LABEL.ar)
-    expect(send.mock.calls.map(([m]) => m).filter(m => isTranslationMessage(m) && m.type === 'wt:save-config')).toEqual([
+    expect(
+      send.mock.calls.map(([m]) => m).filter((m) => isTranslationMessage(m) && m.type === 'wt:save-config'),
+    ).toEqual([
       { type: 'wt:save-config', patch: { sourceLanguage: 'de' } },
       { type: 'wt:save-config', patch: { targetLanguage: 'ar' } },
     ])
@@ -261,8 +304,13 @@ describe('scene-aware controls', () => {
       const click = async (action: MediaAction) => {
         await wrapper.get(`[data-media-action="${action}"]`).trigger('click')
         await settle()
-        expect(send).toHaveBeenCalledWith({ type: 'wt:media-action', action, ...PAGE, documentId: DOCUMENT_ID,
-          ...(action === 'toggle' ? { enabled: !meeting.enabled } : {}) })
+        expect(send).toHaveBeenCalledWith({
+          type: 'wt:media-action',
+          action,
+          ...PAGE,
+          documentId: DOCUMENT_ID,
+          ...(action === 'toggle' ? { enabled: !meeting.enabled } : {}),
+        })
       }
       await click('pip')
       expect(wrapper.get('[data-media-feedback]').text()).toBe(zhCN.popupPipGesture)
@@ -287,7 +335,9 @@ describe('scene-aware controls', () => {
   it('discards an export that arrives after a reload of the same URL', async () => {
     mockPermission(true)
     let finish!: (reply: { ok: true; markdown: string }) => void
-    const reply = new Promise<{ ok: true; markdown: string }>(resolve => { finish = resolve })
+    const reply = new Promise<{ ok: true; markdown: string }>((resolve) => {
+      finish = resolve
+    })
     const send = background(undefined, { state: () => meeting, act: () => reply })
     const wrapper = mount(VideoControls, { props: { media: meeting } })
     await settle()
@@ -336,7 +386,9 @@ describe('视频字幕控件', () => {
     expect(send.mock.calls.map(([message]) => message)).not.toContainEqual(
       expect.objectContaining({ type: 'wt:video-audio' }),
     )
-    expect(send.mock.calls.map(([message]) => message)).not.toContainEqual(expect.objectContaining({ type: 'wt:media-scene' }))
+    expect(send.mock.calls.map(([message]) => message)).not.toContainEqual(
+      expect.objectContaining({ type: 'wt:media-scene' }),
+    )
     expect(request).not.toHaveBeenCalled()
   })
 
@@ -358,7 +410,9 @@ describe('视频字幕控件', () => {
   it('启动在点击当下申请所需权限，获准后向已校验的页面发送启动消息', async () => {
     const send = background()
     let grant!: (value: boolean) => void
-    const pending = new Promise<boolean>(resolve => { grant = resolve })
+    const pending = new Promise<boolean>((resolve) => {
+      grant = resolve
+    })
     const request = vi.spyOn(fakeBrowser.permissions, 'request').mockImplementation(() => pending)
     const wrapper = await render()
     expect(request).not.toHaveBeenCalled()
@@ -369,13 +423,15 @@ describe('视频字幕控件', () => {
     expect(request).toHaveBeenCalledTimes(1)
     await Promise.resolve()
     const sent = send.mock.calls.map<unknown>(([message]) => message).filter(isTranslationMessage)
-    const prepare = sent.find(msg => msg.type === 'wt:video-audio' && msg.action === 'prepare')
-    expect(prepare).toMatchObject({type:'wt:video-audio',action:'prepare',...PAGE,requestId:expect.any(String)})
-    const start = {...prepare,action:'start'}
+    const prepare = sent.find((msg) => msg.type === 'wt:video-audio' && msg.action === 'prepare')
+    expect(prepare).toMatchObject({ type: 'wt:video-audio', action: 'prepare', ...PAGE, requestId: expect.any(String) })
+    const start = { ...prepare, action: 'start' }
     const [permissions] = request.mock.calls[0]!
     expect([...(permissions.permissions ?? [])].sort()).toEqual(['offscreen', 'tabCapture'])
     expect([...(permissions.origins ?? [])].sort()).toEqual([
-      'https://speech.example/*', 'https://translation.example/*', 'https://video.example/*',
+      'https://speech.example/*',
+      'https://translation.example/*',
+      'https://video.example/*',
     ])
     expect(send).not.toHaveBeenCalledWith(start)
     grant(true)
@@ -394,7 +450,9 @@ describe('视频字幕控件', () => {
     expect(send.mock.calls.map(([message]) => message)).not.toContainEqual(
       expect.objectContaining({ type: 'wt:video-audio', action: 'start' }),
     )
-    expect(send).toHaveBeenCalledWith(expect.objectContaining({action:'cancel',...PAGE,requestId:expect.any(String)}))
+    expect(send).toHaveBeenCalledWith(
+      expect.objectContaining({ action: 'cancel', ...PAGE, requestId: expect.any(String) }),
+    )
     expect(wrapper.get<HTMLButtonElement>(ACTION).element.disabled).toBe(false)
     expect(wrapper.get('[role="alert"]').text()).toBe('未获得捕获标签页音频的权限。')
     expect(wrapper.get('[role="alert"]').isVisible()).toBe(true)
@@ -434,7 +492,9 @@ describe('视频字幕控件', () => {
   it('加载时的状态晚到，仍对重新获得焦点的页面执行操作', async () => {
     const nextPage = { tabId: 31, url: 'https://video.example/live' }
     let releaseOld!: (reply: AudioReply) => void
-    const pending = new Promise<AudioReply>(resolve => { releaseOld = resolve })
+    const pending = new Promise<AudioReply>((resolve) => {
+      releaseOld = resolve
+    })
     const readStatus = vi.fn<ReadStatus>(() => ({ ok: true, active: true, ...nextPage }))
     readStatus.mockImplementationOnce(() => pending)
     const send = background(readStatus)
@@ -470,17 +530,22 @@ describe('视频字幕控件', () => {
     await settle()
     expect(password.value).toBe('')
     expect(send).toHaveBeenCalledWith({
-      type: 'wt:save-config', patch: { asrBaseUrl, asrModel: 'new-transcriber' }, asrApiKey: 'fixture-only',
+      type: 'wt:save-config',
+      patch: { asrBaseUrl, asrModel: 'new-transcriber' },
+      asrApiKey: 'fixture-only',
     })
-    expect(send.mock.calls.map(([message]) => message).filter(message =>
-      isTranslationMessage(message) && message.type === 'wt:save-config',
-    )).toHaveLength(1)
+    expect(
+      send.mock.calls
+        .map(([message]) => message)
+        .filter((message) => isTranslationMessage(message) && message.type === 'wt:save-config'),
+    ).toHaveLength(1)
     send.mockClear()
     await wrapper.get(MODEL).setValue('other-transcriber')
     await wrapper.get(SAVE).trigger('click')
     await settle()
     expect(send).toHaveBeenCalledWith({
-      type: 'wt:save-config', patch: { asrBaseUrl, asrModel: 'other-transcriber' },
+      type: 'wt:save-config',
+      patch: { asrBaseUrl, asrModel: 'other-transcriber' },
     })
   })
 

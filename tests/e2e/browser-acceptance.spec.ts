@@ -95,22 +95,28 @@ test.describe('Wave 7 real Chromium browser acceptance', () => {
     for (const [uiStyle, theme] of STYLE_THEMES) {
       for (const uiLanguage of UI_LOCALES) {
         await extension.setSettings({ uiStyle, theme, uiLanguage })
-        await expect.poll(() =>
-          extension.page.evaluate(() => ({
-            style: document.documentElement.dataset.style,
-            theme: document.documentElement.dataset.theme,
-            overflowX: document.documentElement.scrollWidth > document.documentElement.clientWidth,
-          })),
-        ).toEqual({
-          style: uiStyle === 'classic' ? undefined : uiStyle,
-          theme,
-          overflowX: false,
-        })
+        await expect
+          .poll(() =>
+            extension.page.evaluate(() => ({
+              style: document.documentElement.dataset.style,
+              theme: document.documentElement.dataset.theme,
+              overflowX: document.documentElement.scrollWidth > document.documentElement.clientWidth,
+            })),
+          )
+          .toEqual({
+            style: uiStyle === 'classic' ? undefined : uiStyle,
+            theme,
+            overflowX: false,
+          })
       }
     }
   })
 
-  test('GitHub 词典、Popup 开关实时切换、自定义词条增删改导入导出与排除路径回滚', async ({ context, extension, extensionId }) => {
+  test('GitHub 词典、Popup 开关实时切换、自定义词条增删改导入导出与排除路径回滚', async ({
+    context,
+    extension,
+    extensionId,
+  }) => {
     const repoPage = await context.newPage()
     await repoPage.goto(FIXTURE_URL.repo)
     await expect(repoTab(repoPage, 'pull-requests')).toHaveText('拉取请求')

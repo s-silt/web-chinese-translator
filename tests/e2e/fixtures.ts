@@ -267,7 +267,14 @@ export const test = base.extend<ExtensionFixtures>({
       locale: 'en-US',
       viewport: { width: 1440, height: 900 },
       // 浏览器界面语言用简体中文：扩展界面（自动识别）与页面翻译语言都按简体，断言的界面文字与之对应
-      args: [`--disable-extensions-except=${EXTENSION_PATH}`, `--load-extension=${EXTENSION_PATH}`, '--lang=zh-CN', '--host-resolver-rules=MAP reader.fixture.test 127.0.0.1', '--no-proxy-server', ...NATIVE_ACCESSIBILITY_ARGS],
+      args: [
+        `--disable-extensions-except=${EXTENSION_PATH}`,
+        `--load-extension=${EXTENSION_PATH}`,
+        '--lang=zh-CN',
+        '--host-resolver-rules=MAP reader.fixture.test 127.0.0.1',
+        '--no-proxy-server',
+        ...NATIVE_ACCESSIBILITY_ARGS,
+      ],
     })
     await installClosedShadowInspection(context)
     await use(context)
@@ -407,20 +414,35 @@ export async function waitForSiteScriptRegistration(
         }
         if (options.excludedHosts !== undefined) {
           const actual = cfg.excludedHosts ?? []
-          if (actual.length !== options.excludedHosts.length || options.excludedHosts.some((host) => !actual.includes(host))) {
+          if (
+            actual.length !== options.excludedHosts.length ||
+            options.excludedHosts.some((host) => !actual.includes(host))
+          ) {
             return { ok: false, reason: 'model-excluded-hosts-mismatch', actual }
           }
         }
-        if (options.selectionPopupEnabled !== undefined && Boolean(cfg.selectionPopupEnabled) !== options.selectionPopupEnabled) {
+        if (
+          options.selectionPopupEnabled !== undefined &&
+          Boolean(cfg.selectionPopupEnabled) !== options.selectionPopupEnabled
+        ) {
           return { ok: false, reason: 'selectionPopupEnabled-mismatch', actual: cfg.selectionPopupEnabled }
         }
-        if (options.selectionToolbarEnabled !== undefined && Boolean(cfg.selectionToolbarEnabled) !== options.selectionToolbarEnabled) {
+        if (
+          options.selectionToolbarEnabled !== undefined &&
+          Boolean(cfg.selectionToolbarEnabled) !== options.selectionToolbarEnabled
+        ) {
           return { ok: false, reason: 'selectionToolbarEnabled-mismatch', actual: cfg.selectionToolbarEnabled }
         }
-        if (options.proactiveAssistEnabled !== undefined && Boolean(cfg.proactiveAssistEnabled) !== options.proactiveAssistEnabled) {
+        if (
+          options.proactiveAssistEnabled !== undefined &&
+          Boolean(cfg.proactiveAssistEnabled) !== options.proactiveAssistEnabled
+        ) {
           return { ok: false, reason: 'proactiveAssistEnabled-mismatch', actual: cfg.proactiveAssistEnabled }
         }
-        if (options.floatingButtonEnabled !== undefined && Boolean(cfg.floatingButtonEnabled) !== options.floatingButtonEnabled) {
+        if (
+          options.floatingButtonEnabled !== undefined &&
+          Boolean(cfg.floatingButtonEnabled) !== options.floatingButtonEnabled
+        ) {
           return { ok: false, reason: 'floatingButtonEnabled-mismatch', actual: cfg.floatingButtonEnabled }
         }
         if (options.autoOrigin !== undefined && !(cfg.autoOrigins ?? []).includes(options.autoOrigin)) {
@@ -456,7 +478,9 @@ export async function waitForSiteContentReady(
               }
             }
             const tabs = await chrome.tabs.query({})
-            const tab = tabs.find((item) => item.url === targetUrl) ?? tabs.find((item) => item.url?.split('#')[0] === targetUrl.split('#')[0])
+            const tab =
+              tabs.find((item) => item.url === targetUrl) ??
+              tabs.find((item) => item.url?.split('#')[0] === targetUrl.split('#')[0])
             if (tab?.id === undefined) return { ok: false, reason: 'tab-not-found' }
             if (doRefresh) {
               await chrome.tabs.sendMessage(tab.id, { type: 'wt:refresh' }).catch(() => undefined)

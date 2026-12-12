@@ -57,9 +57,7 @@ function withPageSession<M extends TranslationMessage>(message: M): M {
 
 function queueWaitMs(message: TranslationMessage): number {
   if (message.type === 'wt:translate') {
-    return message.mode === 'auto'
-      ? QUEUE_WAIT_LIMIT_MS.automatic
-      : QUEUE_WAIT_LIMIT_MS.interactive
+    return message.mode === 'auto' ? QUEUE_WAIT_LIMIT_MS.automatic : QUEUE_WAIT_LIMIT_MS.interactive
   }
   if (message.type === 'wt:assist') {
     return message.input.trigger === 'selection' ? QUEUE_WAIT_LIMIT_MS.interactive : QUEUE_WAIT_LIMIT_MS.automatic
@@ -96,9 +94,7 @@ export async function sendTranslationMessage<M extends TranslationMessage>(
   const timeout = new Promise<TranslationReply<M['type']>>((resolve) => {
     timer = setTimeout(() => {
       if (
-        (message.type === 'wt:assist' ||
-          message.type === 'wt:translate' ||
-          message.type === 'wt:translate-text') &&
+        (message.type === 'wt:assist' || message.type === 'wt:translate' || message.type === 'wt:translate-text') &&
         message.requestId !== undefined
       ) {
         void Promise.resolve()
@@ -112,7 +108,10 @@ export async function sendTranslationMessage<M extends TranslationMessage>(
       resolve({ ok: false, error: '后台响应超时，请重试', code: 'disconnected' })
     }, watchdogMs(message))
   })
-  void send.then(() => undefined, () => undefined)
+  void send.then(
+    () => undefined,
+    () => undefined,
+  )
   try {
     return await Promise.race([send, timeout])
   } finally {

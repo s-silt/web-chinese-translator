@@ -30,14 +30,7 @@ import {
   labelName,
 } from './replacers'
 
-export {
-  DEPENDABOT_RULES_SCOPED,
-  LABEL_SUGGESTION_IGNORE,
-  SLOT_FN_SPEC,
-  SORT_VALUE,
-  STAR_LIST_NAMES,
-  labelName,
-}
+export { DEPENDABOT_RULES_SCOPED, LABEL_SUGGESTION_IGNORE, SLOT_FN_SPEC, SORT_VALUE, STAR_LIST_NAMES, labelName }
 
 const SEP_ENTRY = '\u001e'
 const SEP_FIELD = '\u001f'

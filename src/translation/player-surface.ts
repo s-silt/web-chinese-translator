@@ -1,7 +1,21 @@
-import { isMaskActive, MASK_HOST_ATTR, MASK_TARGET_ATTR, SHADOW_MASK_CSS, subscribeLearningMask, toggleMaskReveal } from './learning-mask'
+import {
+  isMaskActive,
+  MASK_HOST_ATTR,
+  MASK_TARGET_ATTR,
+  SHADOW_MASK_CSS,
+  subscribeLearningMask,
+  toggleMaskReveal,
+} from './learning-mask'
 import { startMediaLoop, type MediaLoop } from './learning-media-loop'
 import { createMediaHud, HUD_CSS } from './live-hud'
-import type { HudAction, MediaHudLabels, MediaLanguageHooks, MediaResult, MediaStatus, SaveMediaVocab } from './live-media'
+import type {
+  HudAction,
+  MediaHudLabels,
+  MediaLanguageHooks,
+  MediaResult,
+  MediaStatus,
+  SaveMediaVocab,
+} from './live-media'
 import { createMediaPip } from './live-pip'
 import { extractCaptionVocab, readRootSelection } from './media-vocab'
 import { observePlayerControls } from './video-control-geometry'
@@ -40,11 +54,16 @@ export function createPlayerSurface(
   const host = doc.createElement('div')
   host.dataset.wtRoot = ''
   host.dir = 'auto'
-  host.style.cssText = 'all:initial!important;position:fixed!important;display:none!important;' +
+  host.style.cssText =
+    'all:initial!important;position:fixed!important;display:none!important;' +
     'left:0!important;top:0!important;z-index:2147483647!important;pointer-events:none!important;contain:content!important;'
   const root = host.attachShadow({ mode: 'closed' })
   const sheet = new CSSStyleSheet()
-  sheet.replaceSync(SURFACE_CSS + HUD_CSS + SHADOW_MASK_CSS + `
+  sheet.replaceSync(
+    SURFACE_CSS +
+      HUD_CSS +
+      SHADOW_MASK_CSS +
+      `
     .media-hud{position:absolute;z-index:1;inset:8px 8px auto auto;max-inline-size:calc(100% - 16px);
       flex-direction:row-reverse}
     :host([data-no-pip]) .media-hud [data-action="pip"]{display:none}
@@ -53,7 +72,8 @@ export function createPlayerSurface(
       white-space:pre-line;overflow-wrap:anywhere;unicode-bidi:plaintext}
     .caption span{background:#151515d9;box-decoration-break:clone;-webkit-box-decoration-break:clone;
       unicode-bidi:plaintext;cursor:move;touch-action:none}
-    .caption bdi{unicode-bidi:plaintext}.caption span:not(:empty){pointer-events:auto}`)
+    .caption bdi{unicode-bidi:plaintext}.caption span:not(:empty){pointer-events:auto}`,
+  )
   root.adoptedStyleSheets = [sheet]
   const captionBox = doc.createElement('div')
   captionBox.className = 'caption'
@@ -67,13 +87,21 @@ export function createPlayerSurface(
   let scalePercent = 100
   let drag: { id: number; x: number; y: number; left: number; bottom: number; moved: boolean } | undefined
   let suppressClick = false
-  let left = 4, bottom = 10
-  let width = 0, height = 0, captionHeight = 0, controlsDepth = 0
-  let enabled = false, inDocumentPip = false, pendingFrame = 0
-  let rendered: DisplayCue | null = null, ownedCue: VTTCue | undefined
-  let lastSourceText = '', lastTranslation = ''
+  let left = 4,
+    bottom = 10
+  let width = 0,
+    height = 0,
+    captionHeight = 0,
+    controlsDepth = 0
+  let enabled = false,
+    inDocumentPip = false,
+    pendingFrame = 0
+  let rendered: DisplayCue | null = null,
+    ownedCue: VTTCue | undefined
+  let lastSourceText = '',
+    lastTranslation = ''
   let loopState: { loop: MediaLoop; cue: DisplayCue } | undefined
-  const unwatchMask = subscribeLearningMask(blurred => {
+  const unwatchMask = subscribeLearningMask((blurred) => {
     if (blurred) host.setAttribute(MASK_HOST_ATTR, '1')
     else host.removeAttribute(MASK_HOST_ATTR)
   })
@@ -133,8 +161,8 @@ export function createPlayerSurface(
 
   function placeCaption() {
     const room = Math.max(0, height - captionHeight)
-    const offset = Math.round(Math.min(room, height * bottom / 100 + controlsDepth))
-    captionBox.style.transform = `translate3d(${Math.round(width * (left - 4) / 100)}px, ${-offset}px, 0)`
+    const offset = Math.round(Math.min(room, (height * bottom) / 100 + controlsDepth))
+    captionBox.style.transform = `translate3d(${Math.round((width * (left - 4)) / 100)}px, ${-offset}px, 0)`
   }
 
   function geometry() {
@@ -188,8 +216,15 @@ export function createPlayerSurface(
 
   function render(cue: DisplayCue | null) {
     if (lifetime.signal.aborted) return
-    const validCue = enabled && cue && Number.isSafeInteger(cue.startMs) && Number.isSafeInteger(cue.endMs) &&
-      cue.startMs >= 0 && cue.endMs > cue.startMs ? cue : null
+    const validCue =
+      enabled &&
+      cue &&
+      Number.isSafeInteger(cue.startMs) &&
+      Number.isSafeInteger(cue.endMs) &&
+      cue.startMs >= 0 &&
+      cue.endMs > cue.startMs
+        ? cue
+        : null
     rendered = validCue ?? (enabled && loopState ? loopState.cue : null)
     hud.setLoopState(Boolean(loopState), loopableCue(rendered))
     // Playback includes original + newline + translation in text. Either part can be multiline.
@@ -197,8 +232,13 @@ export function createPlayerSurface(
     const text = rendered?.text ?? ''
     const suffix = translated ? '\n' + translated : ''
     const sourceText = suffix && text.endsWith(suffix) ? text.slice(0, -suffix.length) : text
-    const formatted = translated ? layoutCaptionLines(translated, options.targetLanguage?.() ?? 'zh-CN',
-      rendered!.endMs - rendered!.startMs).lines.join('\n') : ''
+    const formatted = translated
+      ? layoutCaptionLines(
+          translated,
+          options.targetLanguage?.() ?? 'zh-CN',
+          rendered!.endMs - rendered!.startMs,
+        ).lines.join('\n')
+      : ''
     lastSourceText = sourceText
     lastTranslation = translated ?? ''
     const entries: Array<{ text: string; masked: boolean }> = []
@@ -281,51 +321,73 @@ export function createPlayerSurface(
     return { ok: true }
   }
 
-  caption.addEventListener('pointerdown', event => {
-    if (!event.isTrusted || event.button !== 0 || !event.isPrimary || !width || !height) return
-    suppressClick = false
-    drag = { id: event.pointerId, x: event.clientX, y: event.clientY, left, bottom, moved: false }
-  }, listen)
-  caption.addEventListener('pointermove', event => {
-    if (event.pointerId !== drag?.id || !width || !height) return
-    if (!drag.moved) {
-      if (Math.hypot(event.clientX - drag.x, event.clientY - drag.y) < 4) return
-      drag.moved = true
-      suppressClick = true
-      caption.setPointerCapture(event.pointerId)
-    }
-    left = Math.max(0, Math.min(60, drag.left + (event.clientX - drag.x) * 100 / width))
-    bottom = Math.max(0, Math.min(85, drag.bottom - (event.clientY - drag.y) * 100 / height))
-    placeCaption()
-  }, listen)
+  caption.addEventListener(
+    'pointerdown',
+    (event) => {
+      if (!event.isTrusted || event.button !== 0 || !event.isPrimary || !width || !height) return
+      suppressClick = false
+      drag = { id: event.pointerId, x: event.clientX, y: event.clientY, left, bottom, moved: false }
+    },
+    listen,
+  )
+  caption.addEventListener(
+    'pointermove',
+    (event) => {
+      if (event.pointerId !== drag?.id || !width || !height) return
+      if (!drag.moved) {
+        if (Math.hypot(event.clientX - drag.x, event.clientY - drag.y) < 4) return
+        drag.moved = true
+        suppressClick = true
+        caption.setPointerCapture(event.pointerId)
+      }
+      left = Math.max(0, Math.min(60, drag.left + ((event.clientX - drag.x) * 100) / width))
+      bottom = Math.max(0, Math.min(85, drag.bottom - ((event.clientY - drag.y) * 100) / height))
+      placeCaption()
+    },
+    listen,
+  )
   const finishDrag = (event: PointerEvent) => {
     if (drag?.id === event.pointerId) drag = undefined
   }
   caption.addEventListener('pointerup', finishDrag, listen)
   caption.addEventListener('pointercancel', finishDrag, listen)
-  caption.addEventListener('lostpointercapture', () => { drag = undefined }, listen)
-  caption.addEventListener('click', event => {
-    const wasDrag = suppressClick
-    suppressClick = false
-    if (!event.isTrusted || wasDrag || !isMaskActive()) return
-    const target = (event.target as Element | null)?.closest<HTMLElement>(`[${MASK_TARGET_ATTR}="1"]`)
-    if (!target) return
-    event.stopPropagation()
-    toggleMaskReveal(target)
-  }, listen)
-  caption.addEventListener('keydown', event => {
-    if (!event.isTrusted || !isMaskActive() || (event.key !== 'Enter' && event.key !== ' ')) return
-    const target = (event.target as Element | null)?.closest<HTMLElement>(`[${MASK_TARGET_ATTR}="1"]`)
-    if (!target) return
-    event.preventDefault()
-    event.stopPropagation()
-    toggleMaskReveal(target)
-  }, listen)
+  caption.addEventListener(
+    'lostpointercapture',
+    () => {
+      drag = undefined
+    },
+    listen,
+  )
+  caption.addEventListener(
+    'click',
+    (event) => {
+      const wasDrag = suppressClick
+      suppressClick = false
+      if (!event.isTrusted || wasDrag || !isMaskActive()) return
+      const target = (event.target as Element | null)?.closest<HTMLElement>(`[${MASK_TARGET_ATTR}="1"]`)
+      if (!target) return
+      event.stopPropagation()
+      toggleMaskReveal(target)
+    },
+    listen,
+  )
+  caption.addEventListener(
+    'keydown',
+    (event) => {
+      if (!event.isTrusted || !isMaskActive() || (event.key !== 'Enter' && event.key !== ' ')) return
+      const target = (event.target as Element | null)?.closest<HTMLElement>(`[${MASK_TARGET_ATTR}="1"]`)
+      if (!target) return
+      event.preventDefault()
+      event.stopPropagation()
+      toggleMaskReveal(target)
+    },
+    listen,
+  )
 
   function observeSurfaceSize() {
     // The opener may be backgrounded while the user resizes the Document PiP window.
     const viewport = host.ownerDocument.defaultView!
-    const observer = new viewport.ResizeObserver(entries => {
+    const observer = new viewport.ResizeObserver((entries) => {
       for (const entry of entries) {
         if (entry.target === captionBox) captionHeight = entry.contentRect.height
         if (inDocumentPip && entry.target === host) {
@@ -342,7 +404,14 @@ export function createPlayerSurface(
   let resize = observeSurfaceSize()
   doc.addEventListener('scroll', queueGeometry, { ...listen, capture: true, passive: true })
   win.addEventListener('resize', queueGeometry, listen)
-  doc.addEventListener('fullscreenchange', () => { queueGeometry(); syncTrack() }, listen)
+  doc.addEventListener(
+    'fullscreenchange',
+    () => {
+      queueGeometry()
+      syncTrack()
+    },
+    listen,
+  )
   video.addEventListener('enterpictureinpicture', syncTrack, listen)
   video.addEventListener('leavepictureinpicture', syncTrack, listen)
   video.addEventListener('loadstart', stopLoop, listen)
@@ -350,7 +419,11 @@ export function createPlayerSurface(
   setEnabled(false)
   geometry()
   return {
-    setEnabled, render, refresh, status, action,
+    setEnabled,
+    render,
+    refresh,
+    status,
+    action,
     dispose() {
       if (lifetime.signal.aborted) return
       stopLoop()

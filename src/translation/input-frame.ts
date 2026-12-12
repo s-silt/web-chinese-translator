@@ -138,14 +138,19 @@ export function readInputFrameSnapshot(): InputFrameSnapshot | undefined {
         cur = parent
       }
     }
-    const inspectClosed = (globalThis as { chrome?: { dom?: { openOrClosedShadowRoot?: (el: Element) => ShadowRoot | null } } })
-      .chrome?.dom?.openOrClosedShadowRoot
+    const inspectClosed = (
+      globalThis as { chrome?: { dom?: { openOrClosedShadowRoot?: (el: Element) => ShadowRoot | null } } }
+    ).chrome?.dom?.openOrClosedShadowRoot
     let active: Element | null = document.activeElement
     let shadowExhausted = false
     for (let depth = 0; depth < 32 && active !== null; depth += 1) {
       let root: ShadowRoot | null = active.shadowRoot
       if (!root && typeof inspectClosed === 'function') {
-        try { root = inspectClosed(active) ?? null } catch { root = null }
+        try {
+          root = inspectClosed(active) ?? null
+        } catch {
+          root = null
+        }
       }
       const next = root?.activeElement
       if (!next) break

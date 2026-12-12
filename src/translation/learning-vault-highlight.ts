@@ -9,7 +9,8 @@ import type { VocabHint } from './vocab-vault'
 export const HIGHLIGHT_NAME = 'wt-vocab'
 const HIGHLIGHT_CSS = `::highlight(${HIGHLIGHT_NAME}) { text-decoration: underline dotted 1.5px color-mix(in srgb, #3b82f6 70%, currentColor); text-underline-offset: 3px; }`
 const SKIP = new Set(['SCRIPT', 'STYLE', 'NOSCRIPT', 'TEXTAREA', 'INPUT', 'CODE', 'PRE', 'KBD', 'SAMP', 'svg'])
-const UNSPACED_SCRIPT = /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Thai}\p{Script=Lao}\p{Script=Khmer}\p{Script=Myanmar}]/u
+const UNSPACED_SCRIPT =
+  /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Thai}\p{Script=Lao}\p{Script=Khmer}\p{Script=Myanmar}]/u
 const MAX_RANGES = 400
 const MAX_TEXT_NODES = 4000
 const SLICE_NODES = 250
@@ -50,7 +51,11 @@ export function buildMatcher(hints: readonly VocabHint[]): { re: RegExp; byKey: 
 }
 
 export function supportsHighlights(): boolean {
-  return typeof globalThis.Highlight === 'function' && typeof globalThis.CSS?.highlights?.set === 'function' && typeof globalThis.StaticRange === 'function'
+  return (
+    typeof globalThis.Highlight === 'function' &&
+    typeof globalThis.CSS?.highlights?.set === 'function' &&
+    typeof globalThis.StaticRange === 'function'
+  )
 }
 
 function isHiddenElement(el: HTMLElement): boolean {
@@ -63,7 +68,12 @@ function createTextWalker(doc: Document, root: Node): TreeWalker {
   return doc.createTreeWalker(root, NodeFilter.SHOW_TEXT, {
     acceptNode(node) {
       for (let el = node.parentElement; el !== null; el = el.parentElement) {
-        if (SKIP.has(el.tagName) || el.isContentEditable || el.hasAttribute('data-wt-bilingual') || isHiddenElement(el)) {
+        if (
+          SKIP.has(el.tagName) ||
+          el.isContentEditable ||
+          el.hasAttribute('data-wt-bilingual') ||
+          isHiddenElement(el)
+        ) {
           return NodeFilter.FILTER_REJECT
         }
       }
@@ -79,7 +89,15 @@ function scanNode(node: Node, matcher: { re: RegExp; byKey: Map<string, VocabHin
     const hint = matcher.byKey.get(match[0].toLowerCase())
     if (hint === undefined) continue
     const start = match.index
-    out.push({ range: new StaticRange({ startContainer: node, startOffset: start, endContainer: node, endOffset: start + match[0].length }), hint })
+    out.push({
+      range: new StaticRange({
+        startContainer: node,
+        startOffset: start,
+        endContainer: node,
+        endOffset: start + match[0].length,
+      }),
+      hint,
+    })
     if (out.length >= MAX_RANGES) break
   }
 }
@@ -92,7 +110,11 @@ export function collectHits(root: Node, hints: readonly VocabHint[]): Hit[] {
   const walker = createTextWalker(doc, root)
   const hits: Hit[] = []
   let visited = 0
-  for (let node = walker.nextNode(); node !== null && hits.length < MAX_RANGES && visited < MAX_TEXT_NODES; node = walker.nextNode()) {
+  for (
+    let node = walker.nextNode();
+    node !== null && hits.length < MAX_RANGES && visited < MAX_TEXT_NODES;
+    node = walker.nextNode()
+  ) {
     visited += 1
     scanNode(node, matcher, hits)
   }
@@ -191,27 +213,32 @@ export function createVaultHighlighter(doc: Document = document): VaultHighlight
     let visited = 0
     const controller = new AbortController()
     scanAbort = controller
-    runTaskSlices('background', () => {
-      const started = performance.now()
-      let stepNodes = 0
-      while (stepNodes < SLICE_NODES && collected.length < MAX_RANGES && visited < MAX_TEXT_NODES) {
-        const node = walker.nextNode()
-        if (node === null) {
+    runTaskSlices(
+      'background',
+      () => {
+        const started = performance.now()
+        let stepNodes = 0
+        while (stepNodes < SLICE_NODES && collected.length < MAX_RANGES && visited < MAX_TEXT_NODES) {
+          const node = walker.nextNode()
+          if (node === null) {
+            if (!controller.signal.aborted) applyHits(collected)
+            return false
+          }
+          stepNodes += 1
+          visited += 1
+          if (!node.isConnected) continue
+          scanNode(node, matcher, collected)
+          if (performance.now() - started >= SLICE_BUDGET_MS) break
+        }
+        if (collected.length >= MAX_RANGES || visited >= MAX_TEXT_NODES) {
           if (!controller.signal.aborted) applyHits(collected)
           return false
         }
-        stepNodes += 1
-        visited += 1
-        if (!node.isConnected) continue
-        scanNode(node, matcher, collected)
-        if (performance.now() - started >= SLICE_BUDGET_MS) break
-      }
-      if (collected.length >= MAX_RANGES || visited >= MAX_TEXT_NODES) {
-        if (!controller.signal.aborted) applyHits(collected)
-        return false
-      }
-      return !controller.signal.aborted
-    }, controller.signal, 'inline')
+        return !controller.signal.aborted
+      },
+      controller.signal,
+      'inline',
+    )
   }
 
   function schedule(): void {

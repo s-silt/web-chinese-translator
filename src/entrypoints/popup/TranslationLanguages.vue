@@ -2,13 +2,9 @@
   <section class="ui-group wt-langs" aria-labelledby="wt-langs-title">
     <div class="wt-langs-head">
       <h3 id="wt-langs-title" class="ui-subtitle">{{ t('languageSection') }}</h3>
-      <button
-        v-if="hasSiteOverride"
-        type="button"
-        class="wt-site-reset"
-        data-action="forget-site"
-        @click="resetSite"
-      >{{ t('wtSiteLangReset') }}</button>
+      <button v-if="hasSiteOverride" type="button" class="wt-site-reset" data-action="forget-site" @click="resetSite">
+        {{ t('wtSiteLangReset') }}
+      </button>
     </div>
     <div class="wt-lang-row">
       <span class="ui-label">{{ t('wtTargetLanguage') }}</span>
@@ -64,12 +60,20 @@ const input = ref<LanguageCode>('en')
 const prefs = ref<LanguagePreferences>(DEFAULT_LANGUAGE_PREFERENCES)
 
 const site = (slot: LanguageSlot) => (host.value === '' ? undefined : { host: host.value, slot })
-const effectiveReading = computed(() => (host.value ? siteLanguage(prefs.value, host.value, 'reading') : undefined) ?? reading.value)
-const effectiveInput = computed(() => (host.value ? siteLanguage(prefs.value, host.value, 'input') : undefined) ?? input.value)
+const effectiveReading = computed(
+  () => (host.value ? siteLanguage(prefs.value, host.value, 'reading') : undefined) ?? reading.value,
+)
+const effectiveInput = computed(
+  () => (host.value ? siteLanguage(prefs.value, host.value, 'input') : undefined) ?? input.value,
+)
 const hasSiteOverride = computed(() => {
   if (!host.value) return false
   const pair = prefs.value.sites[host.value]
-  return Boolean(pair && ((pair.reading !== undefined && pair.reading !== reading.value) || (pair.input !== undefined && pair.input !== input.value)))
+  return Boolean(
+    pair &&
+    ((pair.reading !== undefined && pair.reading !== reading.value) ||
+      (pair.input !== undefined && pair.input !== input.value)),
+  )
 })
 
 let unwatchConfig: (() => void) | undefined
@@ -113,8 +117,29 @@ async function save(key: 'targetLanguage' | 'inputTargetLanguage', value: Langua
 </script>
 
 <style scoped>
-.wt-langs { display: grid; gap: 8px; }
-.wt-langs-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-width: 0; }
-.wt-site-reset { border: 0; background: transparent; color: var(--gcn-accent, LinkText); font: inherit; font-size: 12px; cursor: pointer; padding: 0; }
-.wt-lang-row { display: grid; gap: 4px; min-width: 0; }
+.wt-langs {
+  display: grid;
+  gap: 8px;
+}
+.wt-langs-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-width: 0;
+}
+.wt-site-reset {
+  border: 0;
+  background: transparent;
+  color: var(--gcn-accent, LinkText);
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+  padding: 0;
+}
+.wt-lang-row {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+}
 </style>

@@ -1,6 +1,8 @@
 import { enableAutoUnmount, mount, type DOMWrapper, type VueWrapper } from '@vue/test-utils'
+import { effectScope } from 'vue'
 import { fakeBrowser } from 'wxt/testing/fake-browser'
 import { clearToasts } from '../../../src/components/toast'
+import { usePopup } from '../../../src/entrypoints/popup/usePopup'
 import { getSettings, settingsItem } from '../../../src/shared/settings'
 import { DEFAULT_TRANSLATION_CONFIG } from '../../../src/translation/config'
 import { isContentTranslationMessage, isTranslationMessage } from '../../../src/translation/messages'
@@ -46,7 +48,16 @@ async function openPageScene(scene: 'article' | 'github', url: string) {
     if (!isTranslationMessage(message)) return undefined
     switch (message.type) {
       case 'wt:media-scene':
-        return { ok: true, scene, tabId, url, documentId: 'popup-document', enabled: false, pip: false, transcript: false }
+        return {
+          ok: true,
+          scene,
+          tabId,
+          url,
+          documentId: 'popup-document',
+          enabled: false,
+          pip: false,
+          transcript: false,
+        }
       case 'wt:get-config':
         return { ok: true, config: DEFAULT_TRANSLATION_CONFIG, keyState: 'none', hasKey: false }
       case 'wt:video-audio':
@@ -191,7 +202,10 @@ describe.skipIf(!App)('弹出页组件', () => {
     await openPageScene('article', 'https://medium.com/@writer/article')
     vi.spyOn(fakeBrowser.tabs, 'sendMessage').mockImplementation(async (_tabId, message: unknown) => {
       if (isContentTranslationMessage(message) && message.type === 'wt:status') {
-        return { ok: true, status: { supported: true, fixed: true, auto: false, paused: false, capped: false, failed: 0, error: '' } }
+        return {
+          ok: true,
+          status: { supported: true, fixed: true, auto: false, paused: false, capped: false, failed: 0, error: '' },
+        }
       }
       return undefined
     })
@@ -438,12 +452,20 @@ describe.skipIf(!App)('弹出页组件', () => {
           .filter((item) => item.element.closest('.popup-more, .popup-engines') === null)
           .map((item) => (item.element as HTMLButtonElement).disabled)
       expect(disabled()).toEqual([true, true])
-      expect((wrapper.get('[data-test="wt-popup-floating"] [role="switch"]').element as HTMLButtonElement).disabled).toBe(true)
-      expect((wrapper.get('[data-test="wt-popup-auto-interaction"] [role="switch"]').element as HTMLButtonElement).disabled).toBe(true)
+      expect(
+        (wrapper.get('[data-test="wt-popup-floating"] [role="switch"]').element as HTMLButtonElement).disabled,
+      ).toBe(true)
+      expect(
+        (wrapper.get('[data-test="wt-popup-auto-interaction"] [role="switch"]').element as HTMLButtonElement).disabled,
+      ).toBe(true)
       await settle()
       expect(disabled()).toEqual([false, false])
-      expect((wrapper.get('[data-test="wt-popup-floating"] [role="switch"]').element as HTMLButtonElement).disabled).toBe(true)
-      expect((wrapper.get('[data-test="wt-popup-auto-interaction"] [role="switch"]').element as HTMLButtonElement).disabled).toBe(true)
+      expect(
+        (wrapper.get('[data-test="wt-popup-floating"] [role="switch"]').element as HTMLButtonElement).disabled,
+      ).toBe(true)
+      expect(
+        (wrapper.get('[data-test="wt-popup-auto-interaction"] [role="switch"]').element as HTMLButtonElement).disabled,
+      ).toBe(true)
     })
 
     it('设置齿轮打开失败时提示显示在页面顶部，分区布局不变', async () => {
@@ -628,7 +650,14 @@ describe.skipIf(!App)('弹出页组件', () => {
       mockContent(contentWith())
       const wrapper = await render()
       // 「自动」括注识别结果，用界面语言书写；其余语言名用各自语言书写并标注 lang
-      expect(optionLabels(wrapper, 'ui-language')).toEqual(['自动（繁体中文）', '简体中文', '繁體中文', 'English', '日本語', '한국어'])
+      expect(optionLabels(wrapper, 'ui-language')).toEqual([
+        '自动（繁体中文）',
+        '简体中文',
+        '繁體中文',
+        'English',
+        '日本語',
+        '한국어',
+      ])
       expect(optionLabels(wrapper, 'page-language')).toEqual(['自动（繁体中文）', '简体中文', '繁體中文'])
       expect(optionLangs(wrapper, 'ui-language')).toEqual([undefined, 'zh-CN', 'zh-TW', 'en', 'ja', 'ko'])
       expect(optionLangs(wrapper, 'page-language')).toEqual([undefined, 'zh-CN', 'zh-TW'])
@@ -804,6 +833,91 @@ describe.skipIf(!App)('弹出页组件', () => {
       expect(wrapper.find('[data-test="repository"]').exists()).toBe(false)
       expect(wrapper.get('[data-test="settings"]').attributes('aria-label')).toBe(settingsLabel)
       expect(document.documentElement.lang).toBe(uiLanguage)
+    })
+  })
+
+  describe('状态轮询竞态', () => {
+    it('切页 load 等待新标签响应期间触发 refreshStatus：不轮询旧标签，待最新 load 完成后合并重放', async () => {
+      let activeTab = { id: 1, url: REPO_URL }
+      vi.spyOn(fakeBrowser.tabs, 'query').mockImplementation((async () => [activeTab]) as never)
+
+      const tab2Resolvers: Array<(value: unknown) => void> = []
+      const requestedTabs: number[] = []
+      vi.spyOn(fakeBrowser.tabs, 'sendMessage').mockImplementation(((tabId: number) => {
+        requestedTabs.push(tabId)
+        if (tabId === 1) return Promise.resolve({ ...STATUS, active: true })
+        return new Promise((resolve) => {
+          tab2Resolvers.push(resolve)
+        })
+      }) as never)
+
+      const scope = effectScope()
+      try {
+        const popup = scope.run(() => usePopup())!
+        await settle()
+        expect(popup.tab.value?.id).toBe(1)
+        expect(popup.state.value).toBe('translated')
+        requestedTabs.length = 0
+
+        activeTab = { id: 2, url: `${REPO_URL}/issues` }
+        const loading = popup.load()
+        await vi.waitFor(() => expect(tab2Resolvers).toHaveLength(1))
+
+        await popup.refreshStatus()
+        await popup.refreshStatus()
+        expect(requestedTabs).toEqual([2])
+
+        tab2Resolvers.shift()!({ ...STATUS, active: false, excluded: false })
+        await loading
+        expect(popup.tab.value?.id).toBe(2)
+        expect(popup.state.value).toBe('disabled')
+        await vi.waitFor(() => expect(tab2Resolvers).toHaveLength(1))
+        expect(requestedTabs).toEqual([2, 2])
+
+        tab2Resolvers.shift()!({ ...STATUS, active: false, excluded: true })
+        await settle()
+        expect(popup.state.value).toBe('excluded')
+      } finally {
+        scope.stop()
+      }
+    })
+
+    it('load 期间有待重放的 refreshStatus 时销毁作用域：不重放刷新也不回写状态', async () => {
+      let activeTab = { id: 1, url: REPO_URL }
+      vi.spyOn(fakeBrowser.tabs, 'query').mockImplementation((async () => [activeTab]) as never)
+
+      const tab2Resolvers: Array<(value: unknown) => void> = []
+      const requestedTabs: number[] = []
+      vi.spyOn(fakeBrowser.tabs, 'sendMessage').mockImplementation(((tabId: number) => {
+        requestedTabs.push(tabId)
+        if (tabId === 1) return Promise.resolve({ ...STATUS, active: true })
+        return new Promise((resolve) => {
+          tab2Resolvers.push(resolve)
+        })
+      }) as never)
+
+      const scope = effectScope()
+      try {
+        const popup = scope.run(() => usePopup())!
+        await settle()
+        requestedTabs.length = 0
+
+        activeTab = { id: 2, url: `${REPO_URL}/issues` }
+        const loading = popup.load()
+        await vi.waitFor(() => expect(tab2Resolvers).toHaveLength(1))
+        await popup.refreshStatus()
+
+        scope.stop()
+        tab2Resolvers.shift()!({ ...STATUS, active: false, excluded: true })
+        await loading
+        await settle()
+
+        expect(requestedTabs).toEqual([2])
+        expect(popup.tab.value?.id).toBe(1)
+        expect(popup.state.value).toBe('translated')
+      } finally {
+        scope.stop()
+      }
     })
   })
 })

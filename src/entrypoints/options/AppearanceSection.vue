@@ -25,7 +25,9 @@
           data-test="wt-theme"
           @update:model-value="changeTheme($event as ThemePreference)"
         />
-        <span v-if="settings.uiStyle === 'cyber'" id="wt-theme-hint" class="ui-hint">{{ t('uiStyleCyberDarkOnly') }}</span>
+        <span v-if="settings.uiStyle === 'cyber'" id="wt-theme-hint" class="ui-hint">{{
+          t('uiStyleCyberDarkOnly')
+        }}</span>
       </label>
     </div>
   </section>

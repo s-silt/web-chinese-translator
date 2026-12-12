@@ -59,16 +59,24 @@ describe('DictionarySection', () => {
     expect(INSTALLED).toHaveLength(27)
     expect(OPTIONAL.length).toBeGreaterThanOrEqual(60)
     expect(wrapper.findAll('.wt-builtin-card')).toHaveLength(BUILTIN_DICTIONARY_META.length)
-    expect(wrapper.get('[data-test="wt-dict-group-ai-code"] [data-test="wt-dict-colab"]').text()).toContain('Google Colab')
+    expect(wrapper.get('[data-test="wt-dict-group-ai-code"] [data-test="wt-dict-colab"]').text()).toContain(
+      'Google Colab',
+    )
     for (const meta of BUILTIN_DICTIONARY_META) {
       const switches = wrapper.findAll(`[data-test="wt-dict-${meta.id}"] [role="switch"]`)
       expect(switches).toHaveLength(1)
-      const inGroup = wrapper.get(`[data-test="wt-dict-group-${meta.category}"] [data-test="wt-dict-${meta.id}"] [role="switch"]`)
+      const inGroup = wrapper.get(
+        `[data-test="wt-dict-group-${meta.category}"] [data-test="wt-dict-${meta.id}"] [role="switch"]`,
+      )
       // 未授权的按需站点显示为关闭，打开时再申请权限；原有站点随安装授权默认开启
       expect(inGroup.attributes('aria-checked'), meta.id).toBe(meta.optionalHost === true ? 'false' : 'true')
     }
-    expect(wrapper.find('[data-test="wt-dict-group-ai-model"] [data-test="wt-dict-openrouter"] [role="switch"]').exists()).toBe(true)
-    expect(wrapper.find('[data-test="wt-dict-group-cloud"] [data-test="wt-dict-railway"] [role="switch"]').exists()).toBe(true)
+    expect(
+      wrapper.find('[data-test="wt-dict-group-ai-model"] [data-test="wt-dict-openrouter"] [role="switch"]').exists(),
+    ).toBe(true)
+    expect(
+      wrapper.find('[data-test="wt-dict-group-cloud"] [data-test="wt-dict-railway"] [role="switch"]').exists(),
+    ).toBe(true)
     expect(wrapper.find('[data-test="wt-dict-group-finance"] [data-test="wt-dict-tradingview"]').exists()).toBe(true)
     expect(wrapper.find('[data-test="wt-dict-group-media"] [data-test="wt-dict-x"]').exists()).toBe(true)
     expect(wrapper.findAll('.wt-builtin-access')).toHaveLength(OPTIONAL.length)
@@ -90,7 +98,9 @@ describe('DictionarySection', () => {
     const wrapper = mountSection()
     await flushPromises()
     for (const meta of OPTIONAL) {
-      expect(wrapper.get(`[data-test="wt-dict-${meta.id}"] [role="switch"]`).attributes('aria-checked'), meta.id).toBe('true')
+      expect(wrapper.get(`[data-test="wt-dict-${meta.id}"] [role="switch"]`).attributes('aria-checked'), meta.id).toBe(
+        'true',
+      )
     }
     expect(wrapper.findAll('.wt-builtin-access')).toHaveLength(0)
     wrapper.unmount()
@@ -111,7 +121,9 @@ describe('DictionarySection', () => {
     const chatgpt = wrapper.get('[data-test="wt-dict-chatgpt"] [role="switch"]')
     await chatgpt.trigger('click')
     await flushPromises()
-    expect(request).toHaveBeenLastCalledWith({ origins: ['https://*.chatgpt.com/*', 'https://*.platform.openai.com/*'] })
+    expect(request).toHaveBeenLastCalledWith({
+      origins: ['https://*.chatgpt.com/*', 'https://*.platform.openai.com/*'],
+    })
     expect(chatgpt.attributes('aria-checked')).toBe('false')
     expect(useToasts().value.at(-1)?.key).toBe('wtPermissionDenied')
     expect(patches).toEqual([])
@@ -120,7 +132,9 @@ describe('DictionarySection', () => {
     await chatgpt.trigger('click')
     await flushPromises()
     expect(chatgpt.attributes('aria-checked')).toBe('true')
-    expect(wrapper.find('[data-test="wt-dict-chatgpt"]').element.closest('li')?.querySelector('.wt-builtin-access')).toBeNull()
+    expect(
+      wrapper.find('[data-test="wt-dict-chatgpt"]').element.closest('li')?.querySelector('.wt-builtin-access'),
+    ).toBeNull()
     expect(patches).toEqual([{ disabledDictionaries: [] }])
     wrapper.unmount()
   })
@@ -136,11 +150,15 @@ describe('DictionarySection', () => {
     const search = wrapper.get('input[data-test="wt-dict-search"]')
     await search.setValue('finance.yahoo')
     expect(wrapper.findAll('.wt-builtin-card')).toHaveLength(1)
-    expect(wrapper.findAll('[data-test^="wt-dict-group-"]').map((g) => g.attributes('data-test'))).toEqual(['wt-dict-group-finance'])
+    expect(wrapper.findAll('[data-test^="wt-dict-group-"]').map((g) => g.attributes('data-test'))).toEqual([
+      'wt-dict-group-finance',
+    ])
     expect((wrapper.get('[data-test="wt-dict-group-finance"]').element as HTMLDetailsElement).open).toBe(true)
 
     await search.setValue('GitLab')
-    expect(wrapper.findAll('.wt-builtin-card').map((card) => card.find('[data-test]').attributes('data-test'))).toEqual(['wt-dict-gitlab'])
+    expect(wrapper.findAll('.wt-builtin-card').map((card) => card.find('[data-test]').attributes('data-test'))).toEqual(
+      ['wt-dict-gitlab'],
+    )
 
     await search.setValue('no-such-site.example')
     expect(wrapper.findAll('.wt-builtin-card')).toHaveLength(0)
@@ -201,7 +219,9 @@ describe('DictionarySection', () => {
     await flushPromises()
     expect((wrapper.get('[data-test="wt-dict-name"]').element as HTMLInputElement).value).toBe('Imported')
     expect((wrapper.get('[data-test="wt-dict-hosts"]').element as HTMLInputElement).value).toContain('docs.example.com')
-    expect((wrapper.get('[data-test="wt-dict-entries"]').element as HTMLTextAreaElement).value).toContain('Deploy = 部署')
+    expect((wrapper.get('[data-test="wt-dict-entries"]').element as HTMLTextAreaElement).value).toContain(
+      'Deploy = 部署',
+    )
     expect(wrapper.find('[data-test="wt-dict-import-save-hint"]').exists()).toBe(true)
     wrapper.unmount()
   })
@@ -214,7 +234,8 @@ describe('DictionarySection', () => {
     const wrapper = mountSection()
     try {
       await flushPromises()
-      const messyJson = '\uFEFF// comment\n{"url": "https://app.example.com/dashboard?tab=1", "entries": [{"source": "Watch", "target": "观看"},]}'
+      const messyJson =
+        '\uFEFF// comment\n{"url": "https://app.example.com/dashboard?tab=1", "entries": [{"source": "Watch", "target": "观看"},]}'
       const file = new File([messyJson], 'my-site-dict.json', { type: 'application/json' })
       const input = wrapper.get('input[type="file"]')
       Object.defineProperty(input.element, 'files', { value: [file], configurable: true })
@@ -226,9 +247,13 @@ describe('DictionarySection', () => {
       expect(wrapper.find('[data-test="wt-dict-import-save-hint"]').exists()).toBe(true)
       expect(scrollSpy).toHaveBeenCalled()
 
-      await wrapper.get('[data-test="wt-dict-hosts"]').setValue('https://docs.example.com/guide?x=1，https://sub.example.com/a')
+      await wrapper
+        .get('[data-test="wt-dict-hosts"]')
+        .setValue('https://docs.example.com/guide?x=1，https://sub.example.com/a')
       await wrapper.get('[data-test="wt-dict-hosts"]').trigger('blur')
-      expect((wrapper.get('[data-test="wt-dict-hosts"]').element as HTMLInputElement).value).toBe('docs.example.com, sub.example.com')
+      expect((wrapper.get('[data-test="wt-dict-hosts"]').element as HTMLInputElement).value).toBe(
+        'docs.example.com, sub.example.com',
+      )
 
       await wrapper.get('[data-test="wt-dict-entries"]').setValue('A=B\nbroken line\n| C | D |\n|---|---|\n= empty')
       await flushPromises()
@@ -244,7 +269,9 @@ describe('DictionarySection', () => {
 
       await wrapper.get('[data-test="wt-dict-fill-example"]').trigger('click')
       await flushPromises()
-      expect((wrapper.get('[data-test="wt-dict-entries"]').element as HTMLTextAreaElement).value).toContain('Settings =')
+      expect((wrapper.get('[data-test="wt-dict-entries"]').element as HTMLTextAreaElement).value).toContain(
+        'Settings =',
+      )
 
       await wrapper.get('[data-test="wt-dict-save"]').trigger('submit')
       await flushPromises()

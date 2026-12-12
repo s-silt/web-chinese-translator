@@ -1,13 +1,21 @@
 import type { PageDictionary } from '../../../core/types'
 /** 「Ask Copilot about this file」里的对象类型 */
 const COPILOT_REFERENCE: Readonly<Record<string, string>> = {
-  file: '文件', folder: '文件夹', directory: '目录', symbol: '符号', selection: '所选内容',
+  file: '文件',
+  folder: '文件夹',
+  directory: '目录',
+  symbol: '符号',
+  selection: '所选内容',
 }
 /** 「1 entry was」「12 entries were」→ 条目数 */
 const OMITTED_SOURCE = '([\\d,]+) (?:entries were|entry was) omitted from the list\\.'
 /** 目录列表文件名链接的无障碍名称里的类型：<名称>, (Directory)（与 repository/overview.ts 的 ENTRY_TYPES 同译） */
 const ENTRY_TYPES: Readonly<Record<string, string>> = {
-  Directory: '目录', File: '文件', Submodule: '子模块', 'Symlink to directory': '指向目录的符号链接', 'Symlink to file': '指向文件的符号链接',
+  Directory: '目录',
+  File: '文件',
+  Submodule: '子模块',
+  'Symlink to directory': '指向目录的符号链接',
+  'Symlink to file': '指向文件的符号链接',
 }
 /**
  * 目录列表的文件名链接（每行按窄屏、宽屏各渲染一次）：
@@ -28,23 +36,43 @@ const FILENAME_LINK = '.react-directory-filename-cell a'
 export default {
   static: {
     // 文件树面板
-    'Expand file tree': '展开文件树', 'Collapse file tree': '折叠文件树', 'File Tree Navigation': '文件树导航', 'File navigation': '文件导航', 'File tree unavailable': '文件树不可用',
-    'File navigation could not be loaded right now.': '文件导航加载失败。', 'View file on default branch': '在默认分支上查看文件', 'File does not exist on default branch': '默认分支上不存在此文件', 'Ref is invalid': '引用无效',
-    'There was an error loading the folder contents.': '文件夹内容加载失败。', 'Loading file tree': '正在加载文件树', 'Some files could not be loaded.': '部分文件加载失败。', 'Sign in to see the full file tree.': '登录以查看完整文件树。',
+    'Expand file tree': '展开文件树',
+    'Collapse file tree': '折叠文件树',
+    'File Tree Navigation': '文件树导航',
+    'File navigation': '文件导航',
+    'File tree unavailable': '文件树不可用',
+    'File navigation could not be loaded right now.': '文件导航加载失败。',
+    'View file on default branch': '在默认分支上查看文件',
+    'File does not exist on default branch': '默认分支上不存在此文件',
+    'Ref is invalid': '引用无效',
+    'There was an error loading the folder contents.': '文件夹内容加载失败。',
+    'Loading file tree': '正在加载文件树',
+    'Some files could not be loaded.': '部分文件加载失败。',
+    'Sign in to see the full file tree.': '登录以查看完整文件树。',
     'Search this repository': '搜索此存储库',
     // 目录页头部
-    'Directory actions': '目录操作', 'Path copied!': '已复制路径！', 'Permalink copied!': '已复制永久链接！', 'View runs': '查看运行', 'Delete directory': '删除目录', 'Latest commit info may be omitted.': '最新提交信息可能不完整。',
+    'Directory actions': '目录操作',
+    'Path copied!': '已复制路径！',
+    'Permalink copied!': '已复制永久链接！',
+    'View runs': '查看运行',
+    'Delete directory': '删除目录',
+    'Latest commit info may be omitted.': '最新提交信息可能不完整。',
     // 议题模板目录（.github/ISSUE_TEMPLATE）列表底部：…可使用 <config.yml> 文件。了解如何配置模板选择器。
     'Customize the issue creation experience with a': '自定义议题创建体验可使用',
     // 贡献者（追溯视图头部）
     'Cannot retrieve contributors info at this time.': '暂时无法获取贡献者信息。',
     // 查找文件页（/find，Rails）
-    'File Finder': '文件查找器', 'The name of the file to navigate to.': '要跳转到的文件名。', 'No matching files found.': '未找到匹配的文件。',
+    'File Finder': '文件查找器',
+    'The name of the file to navigate to.': '要跳转到的文件名。',
+    'No matching files found.': '未找到匹配的文件。',
   },
   scoped: {
-    'Find file': '查找文件', 'Copy path': '复制路径', 'Copy permalink': '复制永久链接',
+    'Find file': '查找文件',
+    'Copy path': '复制路径',
+    'Copy permalink': '复制永久链接',
     // 文件树「搜索此存储库」按钮的快捷键提示（屏幕阅读器文字，括号可能与键名拆成不同文本节点）
-    'forward slash': '正斜杠', '(forward slash)': '（正斜杠）',
+    'forward slash': '正斜杠',
+    '(forward slash)': '（正斜杠）',
     // 存储库概述侧栏：推荐工作流的作者（By <作者>，作者名是相邻文本节点）
     By: '来自',
   },

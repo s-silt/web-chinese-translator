@@ -93,9 +93,15 @@ describe('requestTranslation', () => {
   it('自动模式条数不符、全部不合格仍是整批格式错误', async () => {
     const fetcher = vi.spyOn(globalThis, 'fetch')
     fetcher.mockImplementationOnce(async () => reply(['甲']))
-    expect(await requestTranslation(snapshot(), 'auto', ['a', 'b'], allow)).toMatchObject({ ok: false, code: 'bad_output' })
+    expect(await requestTranslation(snapshot(), 'auto', ['a', 'b'], allow)).toMatchObject({
+      ok: false,
+      code: 'bad_output',
+    })
     fetcher.mockImplementationOnce(async () => reply(['', ' ']))
-    expect(await requestTranslation(snapshot(), 'auto', ['a', 'b'], allow)).toMatchObject({ ok: false, code: 'bad_output' })
+    expect(await requestTranslation(snapshot(), 'auto', ['a', 'b'], allow)).toMatchObject({
+      ok: false,
+      code: 'bad_output',
+    })
   })
 
   it('自动模式部分缓存命中而其余条数不符时返回缓存部分', async () => {
@@ -314,7 +320,14 @@ describe('缓存快速路径', () => {
       releaseAuth = r
     })
     const controller = new AbortController()
-    const pending = requestTranslation(snapshot(), 'auto', ['a'], async () => await authGate, undefined, controller.signal)
+    const pending = requestTranslation(
+      snapshot(),
+      'auto',
+      ['a'],
+      async () => await authGate,
+      undefined,
+      controller.signal,
+    )
     controller.abort()
     releaseAuth(true)
     expect((await pending).ok).toBe(false)
@@ -412,8 +425,16 @@ describe('高级请求参数与自定义请求头缓存隔离及转发', () => {
     expect(cached).toEqual({ ok: true, texts: ['译1'], cachedChars: 5 })
     expect(fetcher).toHaveBeenCalledTimes(1)
     for (const include_usage of [true, false]) {
-      const usageOnly = { ...snap1, config: { ...snap1.config, requestParams: { ...snap1.config.requestParams, stream_options: { include_usage } } } }
-      expect(await requestTranslation(usageOnly, 'selection', ['Hello'], allow, undefined, undefined, false)).toEqual(cached)
+      const usageOnly = {
+        ...snap1,
+        config: {
+          ...snap1.config,
+          requestParams: { ...snap1.config.requestParams, stream_options: { include_usage } },
+        },
+      }
+      expect(await requestTranslation(usageOnly, 'selection', ['Hello'], allow, undefined, undefined, false)).toEqual(
+        cached,
+      )
       expect(fetcher).toHaveBeenCalledTimes(1)
     }
 
@@ -439,10 +460,12 @@ describe('高级请求参数与自定义请求头缓存隔离及转发', () => {
       config: { ...snap1.config, customHeadersRevision: rev2 },
       customHeaders: { 'X-Custom-Auth': 'token-2' },
     }
-    expect(await requestTranslation(diffHeaderRev, 'selection', ['Hello'], allow, undefined, undefined, false)).toEqual({
-      ok: true,
-      texts: ['译4'],
-    })
+    expect(await requestTranslation(diffHeaderRev, 'selection', ['Hello'], allow, undefined, undefined, false)).toEqual(
+      {
+        ok: true,
+        texts: ['译4'],
+      },
+    )
     expect(fetcher).toHaveBeenCalledTimes(4)
   })
 
@@ -453,11 +476,15 @@ describe('高级请求参数与自定义请求头缓存隔离及转发', () => {
       config: { ...config, requestParams: { metadata: { padding: 'x'.repeat(15000) } } },
     }
     for (let i = 0; i < 20; i += 1) {
-      expect((await requestTranslation(snap, 'selection', [`Term ${i}`], allow, undefined, undefined, false)).ok).toBe(true)
+      expect((await requestTranslation(snap, 'selection', [`Term ${i}`], allow, undefined, undefined, false)).ok).toBe(
+        true,
+      )
     }
     expect(fetcher).toHaveBeenCalledTimes(20)
-    expect(await requestTranslation(snap, 'selection', ['Term 0'], allow, undefined, undefined, false))
-      .toMatchObject({ ok: true, cachedChars: 6 })
+    expect(await requestTranslation(snap, 'selection', ['Term 0'], allow, undefined, undefined, false)).toMatchObject({
+      ok: true,
+      cachedChars: 6,
+    })
     expect(fetcher).toHaveBeenCalledTimes(20)
   })
 

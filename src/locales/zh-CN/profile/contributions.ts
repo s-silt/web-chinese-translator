@@ -48,37 +48,78 @@ function monthDay(month: string, day: string): string {
 export default {
   static: {
     // 贡献图
-    'Skip to contributions year list': '跳到贡献年份列表', 'Contribution Graph': '贡献图', 'Day of Week': '星期', 'Learn how we count contributions': '了解我们如何统计贡献', 'No contributions.': '无贡献。', 'Low contributions.': '贡献较少。',
-    'Medium-low contributions.': '贡献中等偏少。', 'Medium-high contributions.': '贡献中等偏多。', 'High contributions.': '贡献较多。',
+    'Skip to contributions year list': '跳到贡献年份列表',
+    'Contribution Graph': '贡献图',
+    'Day of Week': '星期',
+    'Learn how we count contributions': '了解我们如何统计贡献',
+    'No contributions.': '无贡献。',
+    'Low contributions.': '贡献较少。',
+    'Medium-low contributions.': '贡献中等偏少。',
+    'Medium-high contributions.': '贡献中等偏多。',
+    'High contributions.': '贡献较多。',
     // 窄屏的年份选择
     'Year:': '年份：',
     // 贡献设置（本人主页）
-    'Contribution settings': '贡献设置', 'Private contributions': '私密贡献', 'Turning on private contributions will show anonymized private activity on your profile.': '开启私密贡献将在你的个人资料中显示匿名化的私密活动。',
-    'Turning off private contributions will show only public activity on your profile.': '关闭私密贡献将在你的个人资料中只显示公开活动。',
-    'Turning on the activity overview will show an overview of your activity across organizations and repositories.': '开启活动概述将显示你在各组织和存储库中的活动概述。',
-    'Turning off the activity overview will hide the section on your profile.': '关闭活动概述将在你的个人资料中隐藏此部分。', 'Visitors will now see your public and anonymized private contributions.': '访客现在会看到你的公开贡献和匿名化的私密贡献。',
-    'Visitors will now see only your public contributions.': '访客现在只会看到你的公开贡献。', "Others will now see 'Activity overview' when they view your profile.": '其他人查看你的个人资料时将看到“活动概述”。',
-    'Others will now see ‘Activity overview’ when they view your profile.': '其他人查看你的个人资料时将看到“活动概述”。', "The 'Activity overview' section will no longer appear on your profile.": '“活动概述”部分将不再显示在你的个人资料中。',
-    'The ‘Activity overview’ section will no longer appear on your profile.': '“活动概述”部分将不再显示在你的个人资料中。',
+    'Contribution settings': '贡献设置',
+    'Private contributions': '私密贡献',
+    'Turning on private contributions will show anonymized private activity on your profile.':
+      '开启私密贡献将在你的个人资料中显示匿名化的私密活动。',
+    'Turning off private contributions will show only public activity on your profile.':
+      '关闭私密贡献将在你的个人资料中只显示公开活动。',
+    'Turning on the activity overview will show an overview of your activity across organizations and repositories.':
+      '开启活动概述将显示你在各组织和存储库中的活动概述。',
+    'Turning off the activity overview will hide the section on your profile.':
+      '关闭活动概述将在你的个人资料中隐藏此部分。',
+    'Visitors will now see your public and anonymized private contributions.':
+      '访客现在会看到你的公开贡献和匿名化的私密贡献。',
+    'Visitors will now see only your public contributions.': '访客现在只会看到你的公开贡献。',
+    "Others will now see 'Activity overview' when they view your profile.":
+      '其他人查看你的个人资料时将看到“活动概述”。',
+    'Others will now see ‘Activity overview’ when they view your profile.':
+      '其他人查看你的个人资料时将看到“活动概述”。',
+    "The 'Activity overview' section will no longer appear on your profile.":
+      '“活动概述”部分将不再显示在你的个人资料中。',
+    'The ‘Activity overview’ section will no longer appear on your profile.':
+      '“活动概述”部分将不再显示在你的个人资料中。',
     // 活动概述
-    'Activity overview': '活动概述', 'Contributed to': '贡献于',
+    'Activity overview': '活动概述',
+    'Contributed to': '贡献于',
     // 按组织筛选后：Activity in <组织>
-    'Activity in': '活动于', 'No activity overview available.': '暂无活动概述。',
+    'Activity in': '活动于',
+    'No activity overview available.': '暂无活动概述。',
     // 贡献活动时间线
-    'Contribution activity': '贡献活动', 'Show more activity': '显示更多活动', 'Created a pull request in': '创建了拉取请求于', 'Created an issue in': '创建了议题于', 'lines changed': '行更改', 'Some pull requests not shown.': '部分拉取请求未显示。',
-    'Some issues not shown.': '部分议题未显示。', 'Created their first repository': '创建了第一个存储库', 'First repository': '第一个存储库', 'Opened their first pull request on GitHub in': '在 GitHub 上首次创建拉取请求于',
-    'Opened their first pull request on GitHub in a private repository': '在 GitHub 上首次创建拉取请求于一个专用存储库', 'First pull request': '第一个拉取请求', 'Opened their first issue on GitHub in': '在 GitHub 上首次打开议题于',
-    'Opened their first issue on GitHub in a private repository': '在 GitHub 上首次打开议题于一个专用存储库', 'a private repository': '一个专用存储库', 'First issue': '第一个议题', 'Joined GitHub': '加入 GitHub',
-    'This repository is public': '此存储库为公共存储库', 'This repository is private': '此存储库为专用存储库',
+    'Contribution activity': '贡献活动',
+    'Show more activity': '显示更多活动',
+    'Created a pull request in': '创建了拉取请求于',
+    'Created an issue in': '创建了议题于',
+    'lines changed': '行更改',
+    'Some pull requests not shown.': '部分拉取请求未显示。',
+    'Some issues not shown.': '部分议题未显示。',
+    'Created their first repository': '创建了第一个存储库',
+    'First repository': '第一个存储库',
+    'Opened their first pull request on GitHub in': '在 GitHub 上首次创建拉取请求于',
+    'Opened their first pull request on GitHub in a private repository': '在 GitHub 上首次创建拉取请求于一个专用存储库',
+    'First pull request': '第一个拉取请求',
+    'Opened their first issue on GitHub in': '在 GitHub 上首次打开议题于',
+    'Opened their first issue on GitHub in a private repository': '在 GitHub 上首次打开议题于一个专用存储库',
+    'a private repository': '一个专用存储库',
+    'First issue': '第一个议题',
+    'Joined GitHub': '加入 GitHub',
+    'This repository is public': '此存储库为公共存储库',
+    'This repository is private': '此存储库为专用存储库',
   },
   scoped: {
     ...CALENDAR_LABELS,
     // 图例「Less … More」；More 由 common 译为“更多”
     Less: '较少',
     // 活动概述的组织筛选
-    'Search by name': '按名称搜索', 'No organizations found': '未找到组织',
+    'Search by name': '按名称搜索',
+    'No organizations found': '未找到组织',
     // 拉取请求 / 议题分组中数字后的状态词（计数作定语：3 个已合并的、1 个打开的）
-    merged: '个已合并的', open: '个打开的', closed: '个已关闭的', 'Joined the': '加入了',
+    merged: '个已合并的',
+    open: '个打开的',
+    closed: '个已关闭的',
+    'Joined the': '加入了',
   },
   regexp: [
     // 贡献图标题与提示；按组织筛选后带「in <组织>」

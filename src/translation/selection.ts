@@ -28,9 +28,7 @@ const MAX_TEXT = 6000
 const CJK = /[\u3040-\u30ff\u31f0-\u31ff\uff66-\uff9f\u3400-\u9fff\uac00-\ud7af]/
 
 export function isAssistanceCandidateText(text: string, source: SourceLanguage = 'auto'): boolean {
-  return source === 'auto'
-    ? /[a-zA-Z]/.test(text) && !CJK.test(text)
-    : /\p{L}/u.test(text)
+  return source === 'auto' ? /[a-zA-Z]/.test(text) && !CJK.test(text) : /\p{L}/u.test(text)
 }
 
 export interface ManualSelectionSnapshot {
@@ -70,9 +68,7 @@ export function readManualSelection(requireFocus = true): ManualSelectionSnapsho
     const start = active.selectionStart
     const end = active.selectionEnd
     const raw =
-      typeof start === 'number' && typeof end === 'number' && end > start
-        ? active.value.slice(start, end).trim()
-        : ''
+      typeof start === 'number' && typeof end === 'number' && end > start ? active.value.slice(start, end).trim() : ''
     return { url, focused, text: raw.slice(0, 6001), frameFocused }
   }
   const rangeIntersectsExtensionRoot = (selection: Selection): boolean => {
@@ -121,9 +117,7 @@ function candidateText(text: string, acceptText?: (text: string) => boolean): st
 function anchorFromRange(range: Range): SelectionAnchor | undefined {
   const whole = range.getBoundingClientRect()
   const rect =
-    whole.width > 0 || whole.height > 0
-      ? whole
-      : [...range.getClientRects()].find((r) => r.width > 0 || r.height > 0)
+    whole.width > 0 || whole.height > 0 ? whole : [...range.getClientRects()].find((r) => r.width > 0 || r.height > 0)
   if (rect === undefined || (rect.width === 0 && rect.height === 0)) return undefined
   return { left: rect.left, top: rect.top, right: rect.right, bottom: rect.bottom }
 }
@@ -144,7 +138,11 @@ interface Snapshot {
 function isEditableContainer(node: Node): boolean {
   const el = node instanceof Element ? node : node.parentElement
   if (el === null) return true
-  return el.closest('input,textarea,select,[contenteditable=""],[contenteditable="true"],[contenteditable="plaintext-only"]') !== null
+  return (
+    el.closest(
+      'input,textarea,select,[contenteditable=""],[contenteditable="true"],[contenteditable="plaintext-only"]',
+    ) !== null
+  )
 }
 
 export function watchSelection(options: WatchOptions): SelectionWatcher {
@@ -279,19 +277,14 @@ export function watchSelection(options: WatchOptions): SelectionWatcher {
     // 先到的是 Control/Meta 本身的 keydown，同样放过；Shift、Alt 仍按页面按键处理，之后的键盘选区才能触发
     if (
       panelInteraction &&
-      (event.key === 'Control' || event.key === 'Meta' ||
+      (event.key === 'Control' ||
+        event.key === 'Meta' ||
         ((event.ctrlKey || event.metaKey) && !event.altKey && event.key.toLowerCase() === 'c'))
     ) {
       return
     }
     panelInteraction = false
-    if (
-      event.isTrusted &&
-      event.key === 'Tab' &&
-      !event.shiftKey &&
-      active !== undefined &&
-      options.focusToolbar?.()
-    ) {
+    if (event.isTrusted && event.key === 'Tab' && !event.shiftKey && active !== undefined && options.focusToolbar?.()) {
       event.preventDefault()
       panelInteraction = true
       return

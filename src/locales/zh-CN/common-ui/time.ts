@@ -60,7 +60,13 @@ export function translateCompactDate(text: string): string {
 }
 /** 时长单位：Last 7 days → 最近 7 天、30 days → 30 天 */
 const DURATION_UNITS: Readonly<Record<string, string>> = {
-  second: '秒', minute: '分钟', hour: '小时', day: '天', week: '周', month: '个月', year: '年',
+  second: '秒',
+  minute: '分钟',
+  hour: '小时',
+  day: '天',
+  week: '周',
+  month: '个月',
+  year: '年',
 }
 /** 2 days → 2 天；1 month → 1 个月 */
 function duration(amount: string, unit: string): string {
@@ -68,7 +74,13 @@ function duration(amount: string, unit: string): string {
 }
 /** 紧凑相对时间的单位：2d ago、1mo ago（m 为分钟，mo 为月） */
 const MICRO_UNITS: Readonly<Record<string, Intl.RelativeTimeFormatUnit>> = {
-  s: 'second', m: 'minute', h: 'hour', d: 'day', w: 'week', mo: 'month', y: 'year',
+  s: 'second',
+  m: 'minute',
+  h: 'hour',
+  d: 'day',
+  w: 'week',
+  mo: 'month',
+  y: 'year',
 }
 /**
  * 完整时间里的时区：GMT±h、GMT（零时区）、UTC，以及 en-US 给美洲时区用的缩写（PST、EDT、AKST、HAST 等）。
@@ -76,9 +88,23 @@ const MICRO_UNITS: Readonly<Record<string, Intl.RelativeTimeFormatUnit>> = {
  */
 const ZONE_SOURCE = 'GMT(?:[+-]\\d{1,2}(?::\\d{2})?)?|UTC|AK[SD]T|HA[SD]T|[ACEHMP][SD]T'
 const ZONE_OFFSETS: Readonly<Record<string, string>> = {
-  AST: 'GMT-4', ADT: 'GMT-3', EST: 'GMT-5', EDT: 'GMT-4', CST: 'GMT-6', CDT: 'GMT-5', MST: 'GMT-7', MDT: 'GMT-6', PST: 'GMT-8', PDT: 'GMT-7', AKST: 'GMT-9', AKDT: 'GMT-8', HST: 'GMT-10', HDT: 'GMT-9',
+  AST: 'GMT-4',
+  ADT: 'GMT-3',
+  EST: 'GMT-5',
+  EDT: 'GMT-4',
+  CST: 'GMT-6',
+  CDT: 'GMT-5',
+  MST: 'GMT-7',
+  MDT: 'GMT-6',
+  PST: 'GMT-8',
+  PDT: 'GMT-7',
+  AKST: 'GMT-9',
+  AKDT: 'GMT-8',
+  HST: 'GMT-10',
+  HDT: 'GMT-9',
   // 阿留申（America/Adak）
-  HAST: 'GMT-10', HADT: 'GMT-9',
+  HAST: 'GMT-10',
+  HADT: 'GMT-9',
 }
 /** 带时刻的完整时间：Oct 26, 2026, 10:03 AM GMT+8 / … PDT / on Oct 26, 2026, 10:03 AM / October 26, 2026 02:03 */
 const DATETIME_RE = new RegExp(
@@ -87,9 +113,25 @@ const DATETIME_RE = new RegExp(
 export default {
   static: {
     // 时间元素前后的片段：Updated <relative-time>、octocat authored <relative-time>
-    Updated: '更新于', updated: '更新于', on: '于', opened: '打开于', authored: '编写于', committed: '提交于', edited: '已编辑', Edited: '已编辑',
+    Updated: '更新于',
+    updated: '更新于',
+    on: '于',
+    opened: '打开于',
+    authored: '编写于',
+    committed: '提交于',
+    edited: '已编辑',
+    Edited: '已编辑',
     // 日期范围
-    Today: '今天', Yesterday: '昨天', 'Just now': '刚刚', 'This week': '本周', 'This month': '本月', 'This year': '今年', 'Last week': '上周', 'Last month': '上个月', 'Last year': '去年', Never: '从不',
+    Today: '今天',
+    Yesterday: '昨天',
+    'Just now': '刚刚',
+    'This week': '本周',
+    'This month': '本月',
+    'This year': '今年',
+    'Last week': '上周',
+    'Last month': '上个月',
+    'Last year': '去年',
+    Never: '从不',
   },
   regexp: [
     // 3 days ago、last week、Oct 26, 2026、on Jul 1

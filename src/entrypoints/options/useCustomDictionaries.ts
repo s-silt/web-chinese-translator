@@ -1,8 +1,22 @@
-import { computed, onScopeDispose, ref, shallowRef, type ComputedRef, type Ref } from 'vue'
+import {
+  computed,
+  onScopeDispose,
+  ref,
+  shallowRef,
+  toValue,
+  watch,
+  type ComputedRef,
+  type MaybeRefOrGetter,
+  type Ref,
+} from 'vue'
 import { browser } from 'wxt/browser'
 import { downloadText } from '../../components/download'
 import { createToastSource } from '../../components/toast'
-import { BUILTIN_DICTIONARY_META, hostMatchPattern, type DictionaryCategory } from '../../translation/dictionaries/index'
+import {
+  BUILTIN_DICTIONARY_META,
+  hostMatchPattern,
+  type DictionaryCategory,
+} from '../../translation/dictionaries/index'
 import {
   LIMITS,
   getCustomDictionaries,
@@ -81,17 +95,19 @@ async function requestOrigins(hosts: readonly string[]): Promise<boolean> {
 /** 尚未获得站点权限的 optionalHost 词典 id；已授「所有网站」时为空 */
 async function optionalWithoutAccess(): Promise<ReadonlySet<string>> {
   const optional = BUILTIN_DICTIONARY_META.filter((d) => d.optionalHost === true)
-  const granted = await Promise.all(optional.map(async (d) => {
-    try {
-      return await browser.permissions.contains({ origins: d.hosts.map(hostMatchPattern) })
-    } catch {
-      return false
-    }
-  }))
+  const granted = await Promise.all(
+    optional.map(async (d) => {
+      try {
+        return await browser.permissions.contains({ origins: d.hosts.map(hostMatchPattern) })
+      } catch {
+        return false
+      }
+    }),
+  )
   return new Set(optional.filter((_, index) => !granted[index]).map((d) => d.id))
 }
 
-export function useCustomDictionaries(): UseCustomDictionaries {
+export function useCustomDictionaries(active: MaybeRefOrGetter<boolean> = true): UseCustomDictionaries {
   const ready = ref(false)
   const busy = ref(false)
   const loadFailed = ref(false)
@@ -103,13 +119,17 @@ export function useCustomDictionaries(): UseCustomDictionaries {
   const draftHosts = ref('')
   const draftEntries = ref('')
   const importedPendingSave = ref(false)
-  const invalidEntryLines = computed<readonly InvalidEntryLine[]>(() => parseEntryLines(draftEntries.value).invalidLines)
+  const invalidEntryLines = computed<readonly InvalidEntryLine[]>(
+    () => parseEntryLines(draftEntries.value).invalidLines,
+  )
   const toast = createToastSource()
   let changed = false
   let configChanged = false
   let importSeq = 0
   let draftSeq = 0
-  let draftBase: { readonly id: string; readonly label: string; readonly hosts: readonly string[]; readonly entriesText: string } | undefined
+  let draftBase:
+    | { readonly id: string; readonly label: string; readonly hosts: readonly string[]; readonly entriesText: string }
+    | undefined
 
   async function withDictLock<T>(task: () => Promise<T>): Promise<T> {
     const locks = typeof navigator !== 'undefined' ? navigator.locks : undefined
@@ -142,14 +162,26 @@ export function useCustomDictionaries(): UseCustomDictionaries {
     }),
   )
 
-  // 权限可能在浏览器的扩展管理页里改动：设置页重新可见时再查一次
+  const isActive = (): boolean => toValue(active)
+  let accessSeq = 0
+  let disposed = false
+
+  // 权限可能在浏览器的扩展管理页里改动：分区可见且页面重新可见时再查一次
   const refreshAccess = (): void => {
-    if (document.visibilityState === 'hidden') return
+    if (disposed || !isActive() || document.visibilityState === 'hidden') return
+    const seq = ++accessSeq
     void optionalWithoutAccess().then((next) => {
+      if (disposed || seq !== accessSeq) return
       withoutAccess.value = next
     })
   }
-  refreshAccess()
+  const stopActiveWatch = watch(
+    isActive,
+    (visible) => {
+      if (visible) refreshAccess()
+    },
+    { immediate: true },
+  )
   document.addEventListener('visibilitychange', refreshAccess)
 
   const stopWatch = watchCustomDictionaries((next) => {
@@ -162,6 +194,9 @@ export function useCustomDictionaries(): UseCustomDictionaries {
     disabledBuiltins.value = next.disabledDictionaries
   })
   onScopeDispose(() => {
+    disposed = true
+    accessSeq += 1
+    stopActiveWatch()
     stopWatch()
     stopConfigWatch()
     document.removeEventListener('visibilitychange', refreshAccess)
@@ -171,6 +206,7 @@ export function useCustomDictionaries(): UseCustomDictionaries {
     sendTranslationMessage({ type: 'wt:get-config' }).catch(() => undefined),
     getCustomDictionaries().catch(() => undefined),
   ]).then(([reply, stored]) => {
+    if (disposed) return
     if (reply?.ok && reply.config !== undefined) {
       if (!configChanged) disabledBuiltins.value = reply.config.disabledDictionaries
     }
@@ -195,6 +231,7 @@ export function useCustomDictionaries(): UseCustomDictionaries {
         return
       }
       if (enabled && withoutAccess.value.has(id)) {
+        accessSeq += 1
         const next = new Set(withoutAccess.value)
         next.delete(id)
         withoutAccess.value = next
@@ -247,7 +284,10 @@ export function useCustomDictionaries(): UseCustomDictionaries {
         if (latest === undefined) return
         const current = latest.find((d) => d.id === id)
         if (current === undefined) return
-        if (enabled && (current.hosts.length !== dictionary.hosts.length || current.hosts.some((h, i) => h !== dictionary.hosts[i]))) {
+        if (
+          enabled &&
+          (current.hosts.length !== dictionary.hosts.length || current.hosts.some((h, i) => h !== dictionary.hosts[i]))
+        ) {
           toast.show('danger', 'saveFailed')
           return
         }
@@ -318,8 +358,12 @@ export function useCustomDictionaries(): UseCustomDictionaries {
     const label = draftLabel.value.trim()
     const hosts = parseDictionaryHostInput(draftHosts.value)
     const { entries, invalid } = parseEntryLines(draftEntries.value)
-    if (label === '' || hosts.length === 0 || hosts.length > LIMITS.hosts ||
-      Object.keys(entries).length > LIMITS.entries) {
+    if (
+      label === '' ||
+      hosts.length === 0 ||
+      hosts.length > LIMITS.hosts ||
+      Object.keys(entries).length > LIMITS.entries
+    ) {
       toast.show('danger', 'wtDictionaryLimit')
       return
     }
@@ -359,7 +403,8 @@ export function useCustomDictionaries(): UseCustomDictionaries {
         let nextHosts = hosts
         let nextEntries = entries
         if (existing !== undefined && baseSnapshot?.id === targetId) {
-          const sameHosts = (a: readonly string[], b: readonly string[]) => a.length === b.length && a.every((v, i) => v === b[i])
+          const sameHosts = (a: readonly string[], b: readonly string[]) =>
+            a.length === b.length && a.every((v, i) => v === b[i])
           if (label === baseSnapshot.label) nextLabel = existing.label
           else if (existing.label !== baseSnapshot.label) {
             toast.show('danger', 'saveFailed')
@@ -384,9 +429,7 @@ export function useCustomDictionaries(): UseCustomDictionaries {
           entries: nextEntries,
           enabled: existing?.enabled ?? true,
         }
-        const list = existing === undefined
-          ? [...latest, next]
-          : latest.map((d) => (d.id === existing.id ? next : d))
+        const list = existing === undefined ? [...latest, next] : latest.map((d) => (d.id === existing.id ? next : d))
         if (list.length > LIMITS.dictionaries) {
           toast.show('danger', 'wtDictionaryLimit')
           return
@@ -397,10 +440,16 @@ export function useCustomDictionaries(): UseCustomDictionaries {
               draftLabel.value === startSnap.label &&
               draftHosts.value === startSnap.hosts &&
               draftEntries.value === startSnap.entries
-            ) clearDraft()
+            )
+              clearDraft()
             else {
               editing.value = next.id
-              draftBase = { id: next.id, label: next.label, hosts: [...next.hosts], entriesText: serializeEntryLines(next.entries) }
+              draftBase = {
+                id: next.id,
+                label: next.label,
+                hosts: [...next.hosts],
+                entriesText: serializeEntryLines(next.entries),
+              }
             }
           }
           toast.show('success', 'wtDictionarySaved')
@@ -455,7 +504,8 @@ export function useCustomDictionaries(): UseCustomDictionaries {
       draftLabel.value !== snap.label ||
       draftHosts.value !== snap.hosts ||
       draftEntries.value !== snap.entries
-    ) return false
+    )
+      return false
     const draft = parseDictionaryJson(text, typeof file.name === 'string' ? file.name : undefined)
     if (draft === undefined) {
       toast.show('danger', 'invalidFormat')
@@ -472,10 +522,28 @@ export function useCustomDictionaries(): UseCustomDictionaries {
   }
 
   return {
-    ready, busy, loadFailed, builtins, custom, editing,
-    draftLabel, draftHosts, draftEntries, importedPendingSave, invalidEntryLines,
-    setBuiltin, setCustomEnabled, startNew, startEdit, cancelEdit,
-    normalizeDraftHosts, stripInvalidLines, fillExampleEntries,
-    saveDraft, removeDictionary, exportDictionary, importFile,
+    ready,
+    busy,
+    loadFailed,
+    builtins,
+    custom,
+    editing,
+    draftLabel,
+    draftHosts,
+    draftEntries,
+    importedPendingSave,
+    invalidEntryLines,
+    setBuiltin,
+    setCustomEnabled,
+    startNew,
+    startEdit,
+    cancelEdit,
+    normalizeDraftHosts,
+    stripInvalidLines,
+    fillExampleEntries,
+    saveDraft,
+    removeDictionary,
+    exportDictionary,
+    importFile,
   }
 }

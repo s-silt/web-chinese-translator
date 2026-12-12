@@ -40,8 +40,7 @@ function evictVerifiedStaleLock(lockPath: string, expectedRaw: string, expectedM
     const claimedRaw = readFileSync(claimPath, 'utf8').trim()
     const claimedStat = statSync(claimPath)
     const sameSnapshot =
-      claimedRaw === expectedRaw &&
-      (expectedRaw !== '' || Math.abs(claimedStat.mtimeMs - expectedMtimeMs) < 50)
+      claimedRaw === expectedRaw && (expectedRaw !== '' || Math.abs(claimedStat.mtimeMs - expectedMtimeMs) < 50)
     if (!sameSnapshot) {
       // 若并发窗口内误移走了其他进程刚创建的新锁，立即原子硬链接恢复原位
       try {

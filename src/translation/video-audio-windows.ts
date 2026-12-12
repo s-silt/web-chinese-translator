@@ -1,6 +1,11 @@
 import {
-  allocatePcm16Wav, isSpeechFrame, MAX_DURATION_SECONDS, Pcm16Resampler,
-  TARGET_SAMPLE_RATE, WAV_BYTES_PER_SAMPLE, WAV_HEADER_BYTES,
+  allocatePcm16Wav,
+  isSpeechFrame,
+  MAX_DURATION_SECONDS,
+  Pcm16Resampler,
+  TARGET_SAMPLE_RATE,
+  WAV_BYTES_PER_SAMPLE,
+  WAV_HEADER_BYTES,
 } from './video-audio-pcm'
 
 const PRE_ROLL = (160 * TARGET_SAMPLE_RATE) / 1000

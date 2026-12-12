@@ -55,7 +55,13 @@ export function useVirtualList<T>(options: VirtualListOptions<T>): VirtualList<T
 
   // 范围不变时返回原对象：不触发重算，滚动不让父组件重渲染
   const range = computed<VirtualRange>((previous) => {
-    const next = virtualRange(toValue(options.source).length,scrollTop.value,viewportHeight.value || window.innerHeight,rowHeight.value,overscan)
+    const next = virtualRange(
+      toValue(options.source).length,
+      scrollTop.value,
+      viewportHeight.value || window.innerHeight,
+      rowHeight.value,
+      overscan,
+    )
     return previous?.start === next.start && previous.end === next.end ? previous : next
   })
 
@@ -75,7 +81,7 @@ export function useVirtualList<T>(options: VirtualListOptions<T>): VirtualList<T
     if (focused.value !== undefined && index === undefined) focused.value = undefined
   })
 
-  const items = computed(() => virtualItems(toValue(options.source),range.value,rowHeight.value,pinned.value))
+  const items = computed(() => virtualItems(toValue(options.source), range.value, rowHeight.value, pinned.value))
 
   function measure(element: HTMLElement): void {
     viewportHeight.value = element.clientHeight

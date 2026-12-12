@@ -12,11 +12,7 @@ import {
   type RequestOptions,
 } from './request-options'
 import { siteScopeFields, type SiteScopeMode } from './site-scope'
-import {
-  INPUT_AUTO_REPLACE_DELAY_DEFAULT,
-  isInputAutoReplaceDelay,
-  type InputReplaceMode,
-} from './input-replace-mode'
+import { INPUT_AUTO_REPLACE_DELAY_DEFAULT, isInputAutoReplaceDelay, type InputReplaceMode } from './input-replace-mode'
 import {
   DEFAULT_BILINGUAL_STYLE,
   DEFAULT_INPUT_TRIGGER_HOTKEY,
@@ -118,7 +114,7 @@ export interface TranslationConfig {
 export function normalizeInputTriggerHotkey(value: unknown): string | undefined {
   if (typeof value !== 'string') return undefined
   const normalized = normalizeHotkey(value)
-  return INPUT_TRIGGER_HOTKEY_PRESETS.find(key => key === normalized)
+  return INPUT_TRIGGER_HOTKEY_PRESETS.find((key) => key === normalized)
 }
 
 /** 单页字符上限的可选档位（0 为不限）。旧版固定 20000，长文常在中途停住 */
@@ -171,9 +167,10 @@ export const DEFAULT_TRANSLATION_CONFIG: TranslationConfig = {
   inputTriggerHotkey: DEFAULT_INPUT_TRIGGER_HOTKEY,
 }
 
-export type CompletionConfig = Pick<TranslationConfig, 'baseUrl' | 'model'> & RequestOptions & {
-  readonly customHeaders?: Readonly<Record<string, string>>
-}
+export type CompletionConfig = Pick<TranslationConfig, 'baseUrl' | 'model'> &
+  RequestOptions & {
+    readonly customHeaders?: Readonly<Record<string, string>>
+  }
 
 export type TranslationModelConfig = CompletionConfig &
   Pick<TranslationConfig, 'targetLanguage'> &
@@ -231,13 +228,7 @@ export function normalizeBaseUrl(value: string): string {
   return normalized
 }
 
-const ENDPOINT_SUFFIXES = [
-  '/chat/completions',
-  '/responses',
-  '/messages',
-  '/models',
-  '/embeddings',
-] as const
+const ENDPOINT_SUFFIXES = ['/chat/completions', '/responses', '/messages', '/models', '/embeddings'] as const
 
 export interface NormalizedBaseUrlInput {
   readonly url: string
@@ -328,7 +319,8 @@ export function modelsUrl(value: string): string {
 }
 
 export function isModelId(value: unknown): value is string {
-  if (typeof value !== 'string' || value.length === 0 || value.length > MAX_MODEL_LENGTH || value.trim() !== value) return false
+  if (typeof value !== 'string' || value.length === 0 || value.length > MAX_MODEL_LENGTH || value.trim() !== value)
+    return false
   for (const char of value) {
     const code = char.charCodeAt(0)
     if (code < 32 || code === 127) return false
@@ -337,8 +329,12 @@ export function isModelId(value: unknown): value is string {
 }
 
 export function isModelList(value: unknown): value is string[] {
-  return Array.isArray(value) && value.length <= MAX_DISCOVERED_MODELS &&
-    value.every(isModelId) && new Set(value).size === value.length
+  return (
+    Array.isArray(value) &&
+    value.length <= MAX_DISCOVERED_MODELS &&
+    value.every(isModelId) &&
+    new Set(value).size === value.length
+  )
 }
 
 function clampModel(value: string): string {
@@ -402,7 +398,7 @@ export function sanitizeTranslationConfig(value: unknown): TranslationConfig {
   const selectionOn = value.selectionPopupEnabled === true
   const toolbarOn = selectionOn && value.selectionToolbarEnabled === true
   const modelProfiles = sanitizeModelProfiles(value.modelProfiles, normalizeBaseUrl, clampModel)
-  const savedProfile = (id: unknown): string => modelProfiles.find(profile => profile.id === id)?.id ?? ''
+  const savedProfile = (id: unknown): string => modelProfiles.find((profile) => profile.id === id)?.id ?? ''
   const selectionProfileId = savedProfile(value.selectionProfileId)
   return {
     baseUrl: typeof value.baseUrl === 'string' ? normalizeBaseUrl(value.baseUrl) : '',
@@ -418,7 +414,7 @@ export function sanitizeTranslationConfig(value: unknown): TranslationConfig {
     inputSourceLanguage: isSourceLanguage(value.inputSourceLanguage) ? value.inputSourceLanguage : 'auto',
     inputReplaceKey:
       typeof value.inputReplaceKey === 'string'
-        ? normalizeHotkey(value.inputReplaceKey) ?? DEFAULT_INPUT_REPLACE_KEY
+        ? (normalizeHotkey(value.inputReplaceKey) ?? DEFAULT_INPUT_REPLACE_KEY)
         : DEFAULT_INPUT_REPLACE_KEY,
     inputReplaceMode: 'auto',
     inputAutoReplaceDelayMs: isInputAutoReplaceDelay(value.inputAutoReplaceDelayMs)

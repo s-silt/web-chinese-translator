@@ -48,19 +48,26 @@ ${LINE_SELECTOR}:focus-visible { outline: 2px solid currentColor; }
 
 export function isBilingualElement(node: Node | null): boolean {
   if (!node) return false
-  if (node instanceof Element) return node.hasAttribute(BILINGUAL_ATTR) || node.closest(`[${BILINGUAL_ATTR}="1"]`) !== null
+  if (node instanceof Element)
+    return node.hasAttribute(BILINGUAL_ATTR) || node.closest(`[${BILINGUAL_ATTR}="1"]`) !== null
   return (node.parentElement?.closest(`[${BILINGUAL_ATTR}="1"]`) ?? null) !== null
 }
 
 export function ensureBilingualStyle(target: Node): void {
   const root = target.getRootNode()
   const doc = target.ownerDocument ?? document
-  const container = root === doc ? doc.head ?? doc.documentElement : root instanceof ShadowRoot ? root : undefined
+  const container = root === doc ? (doc.head ?? doc.documentElement) : root instanceof ShadowRoot ? root : undefined
   if (!container || stylesByContainer.get(container)?.parentNode === container) return
   // 重注入时仅复用本版的有效规则。旧表或网页同名标记均保留原状。
   for (const child of container.children) {
-    if (child instanceof HTMLStyleElement && child.getAttribute(BILINGUAL_STYLE_ATTR) === '1' &&
-      child.attributes.length === 1 && !child.disabled && !child.sheet?.disabled && child.textContent === BILINGUAL_CSS) {
+    if (
+      child instanceof HTMLStyleElement &&
+      child.getAttribute(BILINGUAL_STYLE_ATTR) === '1' &&
+      child.attributes.length === 1 &&
+      !child.disabled &&
+      !child.sheet?.disabled &&
+      child.textContent === BILINGUAL_CSS
+    ) {
       stylesByContainer.set(container, child)
       return
     }
@@ -143,11 +150,12 @@ export function removeBilingualNode(el: HTMLElement | undefined): void {
   const root = el.getRootNode()
   el.remove()
   const container =
-    root instanceof Document ? root.head ?? root.documentElement : root instanceof ShadowRoot ? root : undefined
+    root instanceof Document ? (root.head ?? root.documentElement) : root instanceof ShadowRoot ? root : undefined
   if (!container) return
-  const hasMore = root instanceof Document || root instanceof ShadowRoot
-    ? root.querySelector(`[${BILINGUAL_ATTR}="1"]`) !== null
-    : false
+  const hasMore =
+    root instanceof Document || root instanceof ShadowRoot
+      ? root.querySelector(`[${BILINGUAL_ATTR}="1"]`) !== null
+      : false
   if (!hasMore) {
     const owned = stylesByContainer.get(container)
     if (owned?.parentNode === container) owned.remove()
@@ -156,18 +164,10 @@ export function removeBilingualNode(el: HTMLElement | undefined): void {
 }
 
 /** Replace inline placeholders with standalone source labels when available, stripping paired markers cleanly. */
-export function inlineTranslationText(
-  translated: string,
-  placeholders?: Readonly<Record<number, string>>,
-): string {
+export function inlineTranslationText(translated: string, placeholders?: Readonly<Record<number, string>>): string {
   const expanded = translated.replace(/<(\/?)(\d+)(\/?)>/g, (_match, close: string, idStr: string, self: string) => {
     if (close === '/' || self !== '/') return ''
     return placeholders?.[Number(idStr)] ?? ''
   })
-  return expanded
-    .replaceAll('&lt;', '<')
-    .replaceAll('&gt;', '>')
-    .replaceAll('&amp;', '&')
-    .replace(/ {2,}/g, ' ')
-    .trim()
+  return expanded.replaceAll('&lt;', '<').replaceAll('&gt;', '>').replaceAll('&amp;', '&').replace(/ {2,}/g, ' ').trim()
 }

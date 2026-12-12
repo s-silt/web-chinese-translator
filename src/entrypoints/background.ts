@@ -10,7 +10,11 @@ import { LOCALE_SCRIPT_FILES } from '../shared/locale-loader'
 import { syncLocaleScript } from '../shared/locale-script'
 import { isBackgroundMessage, isContentStatus, type ContentMessage } from '../shared/messages'
 import { getSettings, watchSettings, type Settings } from '../shared/settings'
-import { installTranslationBackground, learningCompletion, saveInitialLanguageDefaults } from '../translation/background'
+import {
+  installTranslationBackground,
+  learningCompletion,
+  saveInitialLanguageDefaults,
+} from '../translation/background'
 import { installLearningBackground } from '../translation/learning-background'
 
 type MessageSender = Browser.runtime.MessageSender

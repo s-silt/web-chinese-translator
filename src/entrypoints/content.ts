@@ -1,7 +1,11 @@
 import { browser } from 'wxt/browser'
 import { defineContentScript } from 'wxt/utils/define-content-script'
 import { createController } from '../core/controller'
-import { readGitHubDictionaryPolicy, watchGitHubDictionaryPolicy, type GitHubDictionaryPolicy } from '../translation/github-dictionary-policy'
+import {
+  readGitHubDictionaryPolicy,
+  watchGitHubDictionaryPolicy,
+  type GitHubDictionaryPolicy,
+} from '../translation/github-dictionary-policy'
 import { createInstanceMark } from '../core/instance-mark'
 import { TURBO_RESET_EVENT, TURBO_REVISIT_EVENT, TURBO_TRANSLATING_EVENT } from '../core/turbo-bridge'
 import type { LocaleBundle } from '../core/types'
@@ -148,7 +152,7 @@ export default defineContentScript({
     let onPolicyChange = (next: GitHubDictionaryPolicy): void => {
       startupPolicy = next
     }
-    const unwatchTranslation = watchGitHubDictionaryPolicy(next => onPolicyChange(next))
+    const unwatchTranslation = watchGitHubDictionaryPolicy((next) => onPolicyChange(next))
     const [settings, customEntries, initialLanguages, initialPolicy] = await Promise.all([
       getSettings().catch(() => DEFAULT_SETTINGS),
       getCustomEntries().catch(() => ({})),
@@ -161,11 +165,16 @@ export default defineContentScript({
     const inScope = (policy: GitHubDictionaryPolicy | undefined): boolean =>
       policy !== undefined && isSiteScopeAllowed(location.href, policy)
     const startingPolicy = startupPolicy ?? initialPolicy
-    const loadAtStartup = !ctx.isInvalid && document.visibilityState !== 'hidden' && settings.enabled &&
-      startingPolicy?.targetAllowed === true && inScope(startingPolicy)
+    const loadAtStartup =
+      !ctx.isInvalid &&
+      document.visibilityState !== 'hidden' &&
+      settings.enabled &&
+      startingPolicy?.targetAllowed === true &&
+      inScope(startingPolicy)
     // 总开关关闭或不在运行范围时不加载语言包，开启且允许时再加载（见 syncLocale）
-    const bundle: LocaleBundle | undefined =
-      loadAtStartup ? await locales.load(locale).catch(() => undefined) : undefined
+    const bundle: LocaleBundle | undefined = loadAtStartup
+      ? await locales.load(locale).catch(() => undefined)
+      : undefined
     const latestPolicy = startupPolicy ?? initialPolicy
     let siteAllowed = inScope(latestPolicy)
     let dictionaryAllowed = siteAllowed && latestPolicy?.targetAllowed === true
@@ -462,7 +471,9 @@ export default defineContentScript({
         invalidationTimer = undefined
       } else if (!hidden && invalidationTimer === undefined) {
         // WXT ContentScriptContext.isValid getter synchronously dispatches onInvalidated once extension context expires.
-        invalidationTimer = window.setInterval(() => { void ctx.isValid }, INVALIDATION_CHECK_MS)
+        invalidationTimer = window.setInterval(() => {
+          void ctx.isValid
+        }, INVALIDATION_CHECK_MS)
       }
       if (!hidden && loadedLocale === undefined && current.enabled && dictionaryAllowed && !pageRestored) {
         requestLocale()

@@ -45,7 +45,9 @@ function createSettings(): UseSettings {
     loaded.value = true
     loadFailed.value = false
     if (pending.value.some((item) => item.resolvedWatchSeq !== undefined && item.resolvedWatchSeq < watchSeq)) {
-      pending.value = pending.value.filter((item) => item.resolvedWatchSeq === undefined || item.resolvedWatchSeq >= watchSeq)
+      pending.value = pending.value.filter(
+        (item) => item.resolvedWatchSeq === undefined || item.resolvedWatchSeq >= watchSeq,
+      )
     }
   })
   onScopeDispose(stopWatch)
@@ -76,7 +78,9 @@ function createSettings(): UseSettings {
     return run.then(
       ({ next, watched }) => {
         changed = true
-        const baseAlreadyHasNext = (Object.keys(patch) as (keyof Settings)[]).every((k) => baseSettings.value[k] === next[k])
+        const baseAlreadyHasNext = (Object.keys(patch) as (keyof Settings)[]).every(
+          (k) => baseSettings.value[k] === next[k],
+        )
         if (!watched) {
           baseSettings.value = next
           pending.value = pending.value.filter((item) => item.id !== id)
@@ -84,7 +88,9 @@ function createSettings(): UseSettings {
           pending.value = pending.value.filter((item) => item.id !== id)
         } else {
           const settledAtSeq = watchSeq
-          pending.value = pending.value.map((item) => (item.id === id ? { ...item, resolvedWatchSeq: settledAtSeq } : item))
+          pending.value = pending.value.map((item) =>
+            item.id === id ? { ...item, resolvedWatchSeq: settledAtSeq } : item,
+          )
         }
         loaded.value = true
         loadFailed.value = false

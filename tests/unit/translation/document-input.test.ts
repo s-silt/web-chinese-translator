@@ -142,9 +142,15 @@ function setup(
     translateCalls,
     manualRequests,
     cancelCalls,
-    setRead: (result) => { readResult = result },
-    setReplace: (result) => { replaceResult = result },
-    setTranslate: (reply) => { translateReply = reply },
+    setRead: (result) => {
+      readResult = result
+    },
+    setReplace: (result) => {
+      replaceResult = result
+    },
+    setTranslate: (reply) => {
+      translateReply = reply
+    },
   }
 }
 
@@ -204,7 +210,7 @@ describe('createDocumentInputTranslation', () => {
       expect(trustedKeydown(editable, trigger).defaultPrevented).toBe(true)
       trustedKeydown(editable, { ...trigger, repeat: true })
       trustedKeydown(editable, trigger)
-      expect(f.editorCalls.map(call => call.action)).toEqual(['read'])
+      expect(f.editorCalls.map((call) => call.action)).toEqual(['read'])
       read.resolve({ status: 'ok', text: '手动草稿', canReplace: true })
       await vi.advanceTimersByTimeAsync(0)
       expect(f.translateCalls).toEqual([['手动草稿']])
@@ -232,7 +238,7 @@ describe('createDocumentInputTranslation', () => {
     outside.focus()
     read.resolve({ status: 'ok', text: '旧的草稿', canReplace: true })
     await vi.waitFor(() => expect(isPopoverOpen()).toBe(false))
-    expect(f.editorCalls.map(call => call.action)).toEqual(['read'])
+    expect(f.editorCalls.map((call) => call.action)).toEqual(['read'])
     expect(f.translateCalls).toHaveLength(0)
   })
 
@@ -244,13 +250,15 @@ describe('createDocumentInputTranslation', () => {
     await watcher.translate()
     await vi.waitFor(() => expect(requireButton('restore').style.display).toBe(''))
     expect(editorCalls.filter((call) => call.action === 'replace')[0]).toMatchObject({
-      expectedText: '源文本', text: 'First\nSecond\nThird',
+      expectedText: '源文本',
+      text: 'First\nSecond\nThird',
     })
     setReplace({ status: 'ok', text: '源文本', canReplace: true })
     trustedClick(requireButton('restore'))
     await vi.waitFor(() => expect(isPopoverOpen()).toBe(false))
     expect(editorCalls.filter((call) => call.action === 'replace')[1]).toMatchObject({
-      expectedText: 'First\nSecond\nThird', text: '源文本',
+      expectedText: 'First\nSecond\nThird',
+      text: '源文本',
     })
   })
 
@@ -292,7 +300,9 @@ describe('createDocumentInputTranslation', () => {
     expect(panel?.getAttribute('role')).toBe('dialog')
     expect(panel?.getAttribute('aria-modal')).toBe('false')
     expect(panel?.getAttribute('aria-labelledby')).toBe('wt-document-input-title')
-    expect(popoverShadow()?.getElementById('wt-document-input-title')?.textContent).toBe('wtInputTranslation · wtSourceAuto → English')
+    expect(popoverShadow()?.getElementById('wt-document-input-title')?.textContent).toBe(
+      'wtInputTranslation · wtSourceAuto → English',
+    )
     expect(requireButton('replace').style.display).toBe('none')
     expect(requireButton('restore').style.display).toBe('')
     expect(isPopoverOpen()).toBe(true)
@@ -535,7 +545,9 @@ describe('createDocumentInputTranslation', () => {
       },
       cancel: () => undefined,
       editor: async (request) =>
-        request.action === 'read' ? { status: 'ok', text: '源文本', canReplace: true } : { status: 'ok', text: '', canReplace: true },
+        request.action === 'read'
+          ? { status: 'ok', text: '源文本', canReplace: true }
+          : { status: 'ok', text: '', canReplace: true },
       t: (key) => key,
     })
     activeWatchers.push(watcher)
@@ -1084,7 +1096,9 @@ describe('createDocumentInputTranslation', () => {
     const preview = setup()
     preview.setRead({ status: 'ok', text: '源文本', canReplace: false })
     await preview.watcher.translate()
-    expect(popoverShadow()?.querySelector<HTMLElement>('[data-action="key-hint"]')?.textContent).toBe('wtInputPanelKeyHint')
+    expect(popoverShadow()?.querySelector<HTMLElement>('[data-action="key-hint"]')?.textContent).toBe(
+      'wtInputPanelKeyHint',
+    )
     await expect(preview.watcher.translate()).resolves.toBe(true)
     expect(preview.translateCalls).toHaveLength(1)
     preview.watcher.dispose()

@@ -18,18 +18,59 @@ const MAX_JSON_NODES = 1024
 const MAX_HEADERS = 32
 const UNSAFE_KEYS = new Set(['__proto__', 'constructor', 'prototype'])
 const RESERVED_PARAMS = new Set([
-  'model', 'messages', 'input', 'instructions', 'stream', 'temperature', 'store',
-  'background', 'previous_response_id', 'conversation', 'tools', 'tool_choice',
-  'parallel_tool_calls', 'headers', 'api_key', 'apiKey', 'authorization',
-  'functions', 'function_call', 'prompt', 'web_search_options', 'modalities',
-  'audio', 'n',
+  'model',
+  'messages',
+  'input',
+  'instructions',
+  'stream',
+  'temperature',
+  'store',
+  'background',
+  'previous_response_id',
+  'conversation',
+  'tools',
+  'tool_choice',
+  'parallel_tool_calls',
+  'headers',
+  'api_key',
+  'apiKey',
+  'authorization',
+  'functions',
+  'function_call',
+  'prompt',
+  'web_search_options',
+  'modalities',
+  'audio',
+  'n',
 ])
 const RESERVED_HEADERS = new Set([
-  'content-type', 'authorization', 'accept-charset', 'accept-encoding',
-  'access-control-request-headers', 'access-control-request-method', 'connection',
-  'content-length', 'cookie', 'cookie2', 'date', 'dnt', 'expect', 'host', 'keep-alive',
-  'origin', 'permissions-policy', 'referer', 'te', 'trailer', 'transfer-encoding',
-  'upgrade', 'via', 'user-agent', 'x-http-method', 'x-http-method-override', 'x-method-override',
+  'content-type',
+  'authorization',
+  'accept-charset',
+  'accept-encoding',
+  'access-control-request-headers',
+  'access-control-request-method',
+  'connection',
+  'content-length',
+  'cookie',
+  'cookie2',
+  'date',
+  'dnt',
+  'expect',
+  'host',
+  'keep-alive',
+  'origin',
+  'permissions-policy',
+  'referer',
+  'te',
+  'trailer',
+  'transfer-encoding',
+  'upgrade',
+  'via',
+  'user-agent',
+  'x-http-method',
+  'x-http-method-override',
+  'x-method-override',
 ])
 
 export function isApiType(value: unknown): value is ApiType {
@@ -70,7 +111,8 @@ export function normalizeRequestParams(value: unknown): JsonObject {
         if (UNSAFE_KEYS.has(key) || (depth === 0 && RESERVED_PARAMS.has(key))) throw invalid()
         if (depth === 0 && key === 'stream_options') {
           const option = item[key]
-          if (!plainObject(option) || Object.keys(option).length !== 1 || typeof option.include_usage !== 'boolean') throw invalid()
+          if (!plainObject(option) || Object.keys(option).length !== 1 || typeof option.include_usage !== 'boolean')
+            throw invalid()
         }
         pairs.push([key, visit(item[key], depth + 1)])
       }
@@ -85,7 +127,8 @@ export function normalizeRequestParams(value: unknown): JsonObject {
 }
 
 export function normalizeCustomHeaders(value: unknown): Readonly<Record<string, string>> {
-  const invalid = (): Error => new Error('自定义请求头须为有效 JSON 对象，值须为字符串，不能包含受限请求头，且不得超过 8 KiB')
+  const invalid = (): Error =>
+    new Error('自定义请求头须为有效 JSON 对象，值须为字符串，不能包含受限请求头，且不得超过 8 KiB')
   if (!plainObject(value) || Object.keys(value).length > MAX_HEADERS) throw invalid()
   const entries = new Map<string, string>()
   for (const [rawName, rawValue] of Object.entries(value)) {
@@ -99,10 +142,11 @@ export function normalizeCustomHeaders(value: unknown): Readonly<Record<string, 
       entries.has(name) ||
       typeof rawValue !== 'string' ||
       !/^[\t\x20-\x7e\x80-\xff]*$/.test(rawValue)
-    ) throw invalid()
+    )
+      throw invalid()
     entries.set(name, rawValue.replace(/^[\t ]+|[\t ]+$/g, ''))
   }
-  const normalized = Object.fromEntries([...entries].sort(([a], [b]) => a < b ? -1 : a > b ? 1 : 0))
+  const normalized = Object.fromEntries([...entries].sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)))
   if (jsonBytes(normalized) > MAX_CUSTOM_HEADERS_BYTES) throw invalid()
   return normalized
 }
@@ -123,7 +167,10 @@ export function translationRequestOptionsKey(config: RequestOptions): string {
 }
 
 /** 内存缓存只保留固定长度摘要，避免每条译文重复占用整份附加参数的空间。 */
-export async function requestOptionsCacheKey(config: RequestOptions, outputOptions?: readonly string[]): Promise<string> {
+export async function requestOptionsCacheKey(
+  config: RequestOptions,
+  outputOptions?: readonly string[],
+): Promise<string> {
   const options = translationRequestOptionsKey(config)
   const material = outputOptions === undefined ? options : JSON.stringify([options, ...outputOptions])
   try {
@@ -166,7 +213,8 @@ export function completionBody(
     ],
     stream: stream !== undefined,
     ...(stream && (plainObject(streamOptions) ? streamOptions.include_usage : stream.includeUsageByDefault)
-      ? { stream_options: { include_usage: true } } : {}),
+      ? { stream_options: { include_usage: true } }
+      : {}),
     ...sampling,
   }
 }

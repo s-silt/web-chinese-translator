@@ -24,8 +24,10 @@ import {
   syncSurfaceVisibility,
 } from './ui-surface'
 
-export interface DocumentInputOptions extends Omit<LiveTranslationOptions, 'translate'>,
-  Pick<InputTranslationOptions, 'translate' | 'sourceLanguage' | 'targetLanguage' | 'triggerMode' | 'triggerHotkey'> {
+export interface DocumentInputOptions
+  extends
+    Omit<LiveTranslationOptions, 'translate'>,
+    Pick<InputTranslationOptions, 'translate' | 'sourceLanguage' | 'targetLanguage' | 'triggerMode' | 'triggerHotkey'> {
   readonly enabled: () => boolean
   readonly autoReplaceDelayMs?: () => number
   readonly editor: (request: DocumentEditorRequest) => Promise<DocumentEditorResult>
@@ -91,10 +93,11 @@ export function createDocumentInputTranslation(options: DocumentInputOptions): D
 
   function ensureDom(): void {
     if (host !== undefined) return
-    const { host: created, shadow: closed, style } = createShadowHost(
-      INPUT_POPOVER_CSS,
-      options.appearance?.() ?? DEFAULT_SURFACE_PREFERENCES,
-    )
+    const {
+      host: created,
+      shadow: closed,
+      style,
+    } = createShadowHost(INPUT_POPOVER_CSS, options.appearance?.() ?? DEFAULT_SURFACE_PREFERENCES)
     const panel = document.createElement('div')
     panel.className = 'popover'
     panel.setAttribute('role', 'dialog')
@@ -118,8 +121,7 @@ export function createDocumentInputTranslation(options: DocumentInputOptions): D
       closeSession(true)
     })
     const iconUrl = options.iconUrl
-    const logo =
-      iconUrl !== undefined && iconUrl !== '' ? document.createElement('img') : undefined
+    const logo = iconUrl !== undefined && iconUrl !== '' ? document.createElement('img') : undefined
     if (logo !== undefined && iconUrl !== undefined) {
       logo.className = 'input-logo'
       logo.alt = ''
@@ -260,7 +262,8 @@ export function createDocumentInputTranslation(options: DocumentInputOptions): D
     replaceButton.disabled = busy
     restoreButton.disabled = busy
     copyButton.style.display = hasTranslation && !armed && !canReplaceDocument ? '' : 'none'
-    copyOriginalButton.style.display = originalText !== '' && (statusFailed || (!busy && !canReplaceDocument)) ? '' : 'none'
+    copyOriginalButton.style.display =
+      originalText !== '' && (statusFailed || (!busy && !canReplaceDocument)) ? '' : 'none'
     if (hintNode !== undefined) {
       hintNode.textContent = armed
         ? ''
@@ -326,8 +329,7 @@ export function createDocumentInputTranslation(options: DocumentInputOptions): D
     verifyAgain = false
     if (disposed) return
     if (epoch === sessionEpoch && token?.id === current.id && !replacing && writes === writeCount) {
-      const unchanged =
-        snapshot.status === 'ok' ? snapshot.text === expected : candidateRoot() !== current.root
+      const unchanged = snapshot.status === 'ok' ? snapshot.text === expected : candidateRoot() !== current.root
       if (!unchanged) {
         invalidateSession()
         return
@@ -366,8 +368,7 @@ export function createDocumentInputTranslation(options: DocumentInputOptions): D
   function closeSession(restoreFocus = false): void {
     if (autoTimer !== undefined) clearTimeout(autoTimer)
     autoTimer = undefined
-    const returnRoot =
-      restoreFocus && host !== undefined && document.activeElement === host ? token?.root : undefined
+    const returnRoot = restoreFocus && host !== undefined && document.activeElement === host ? token?.root : undefined
     sessionEpoch += 1
     cancelInFlight()
     busy = false
@@ -435,12 +436,22 @@ export function createDocumentInputTranslation(options: DocumentInputOptions): D
   function scheduleAutomatic(root: Element): void {
     if (autoTimer !== undefined) clearTimeout(autoTimer)
     autoTimer = undefined
-    if (disposed || !options.enabled() || options.triggerMode?.() === 'manual' || document.hidden || composingRoot !== undefined) return
+    if (
+      disposed ||
+      !options.enabled() ||
+      options.triggerMode?.() === 'manual' ||
+      document.hidden ||
+      composingRoot !== undefined
+    )
+      return
     const delay = options.autoReplaceDelayMs?.()
-    autoTimer = setTimeout(() => {
-      autoTimer = undefined
-      if (candidateRoot() === root && !document.hidden && composingRoot === undefined) void translate(true)
-    }, isInputAutoReplaceDelay(delay) ? delay : INPUT_AUTO_REPLACE_DELAY_DEFAULT)
+    autoTimer = setTimeout(
+      () => {
+        autoTimer = undefined
+        if (candidateRoot() === root && !document.hidden && composingRoot === undefined) void translate(true)
+      },
+      isInputAutoReplaceDelay(delay) ? delay : INPUT_AUTO_REPLACE_DELAY_DEFAULT,
+    )
   }
 
   function onCompositionEnd(event: CompositionEvent): void {
@@ -458,10 +469,19 @@ export function createDocumentInputTranslation(options: DocumentInputOptions): D
     if (event instanceof KeyboardEvent) {
       if (event.defaultPrevented || event.isComposing || event.keyCode === 229 || event.key === 'Process') return
       const restore = insertedText !== undefined && matchesHotkey(event, 'Alt+Z')
-      const manual = options.triggerMode?.() === 'manual' && matchesHotkey(event, options.triggerHotkey?.() ?? DEFAULT_INPUT_TRIGGER_HOTKEY)
+      const manual =
+        options.triggerMode?.() === 'manual' &&
+        matchesHotkey(event, options.triggerHotkey?.() ?? DEFAULT_INPUT_TRIGGER_HOTKEY)
       if (restore || manual) {
         const root = candidateRoot()
-        if (!options.enabled() || document.hidden || composingRoot !== undefined || !root || !event.composedPath().includes(root)) return
+        if (
+          !options.enabled() ||
+          document.hidden ||
+          composingRoot !== undefined ||
+          !root ||
+          !event.composedPath().includes(root)
+        )
+          return
         if (busy || replacing || (restore && token?.root !== root)) return
         if (!restore && token?.root === root && translationText !== '' && !statusFailed) return
         event.preventDefault()
@@ -548,7 +568,9 @@ export function createDocumentInputTranslation(options: DocumentInputOptions): D
 
   function flashButton(button: HTMLButtonElement | undefined, text: string): void {
     if (button === undefined) return
-    copyFeedback.flash(() => { button.textContent = text }, syncLabels)
+    copyFeedback.flash(() => {
+      button.textContent = text
+    }, syncLabels)
   }
 
   async function onCopy(original: boolean): Promise<void> {
@@ -699,8 +721,14 @@ export function createDocumentInputTranslation(options: DocumentInputOptions): D
       snapshot = { status: 'failed' }
     }
     if (disposed || epoch !== sessionEpoch || token?.id !== id) return true
-    if (!options.enabled() || location.href !== startHref || candidateRoot() !== root || document.hidden || composingRoot !== undefined ||
-      (automatic && options.triggerMode?.() === 'manual')) {
+    if (
+      !options.enabled() ||
+      location.href !== startHref ||
+      candidateRoot() !== root ||
+      document.hidden ||
+      composingRoot !== undefined ||
+      (automatic && options.triggerMode?.() === 'manual')
+    ) {
       closeSession()
       return true
     }
@@ -728,7 +756,10 @@ export function createDocumentInputTranslation(options: DocumentInputOptions): D
       syncActions()
       return true
     }
-    if ((automatic || manual) && !isCandidateDraft(snapshot.text, options.sourceLanguage?.() ?? 'auto', options.targetLanguage?.() ?? 'en', manual)) {
+    if (
+      (automatic || manual) &&
+      !isCandidateDraft(snapshot.text, options.sourceLanguage?.() ?? 'auto', options.targetLanguage?.() ?? 'en', manual)
+    ) {
       closeSession()
       return true
     }
@@ -745,7 +776,9 @@ export function createDocumentInputTranslation(options: DocumentInputOptions): D
     }
     let reply: Awaited<ReturnType<DocumentInputOptions['translate']>> | undefined
     try {
-      reply = manual ? await options.translate([snapshot.text], request, true) : await options.translate([snapshot.text], request)
+      reply = manual
+        ? await options.translate([snapshot.text], request, true)
+        : await options.translate([snapshot.text], request)
     } catch {
       reply = undefined
     }
@@ -755,12 +788,15 @@ export function createDocumentInputTranslation(options: DocumentInputOptions): D
       return true
     }
     requestId = undefined
-    if (reply === undefined || !reply.ok || reply.texts === undefined || reply.texts.length !== 1 || (reply.texts[0] ?? '').trim() === '') {
+    if (
+      reply === undefined ||
+      !reply.ok ||
+      reply.texts === undefined ||
+      reply.texts.length !== 1 ||
+      (reply.texts[0] ?? '').trim() === ''
+    ) {
       busy = false
-      setStatus(
-        reply !== undefined && reply.ok === false ? reply.error : options.t('wtInputReplaceFailed'),
-        true,
-      )
+      setStatus(reply !== undefined && reply.ok === false ? reply.error : options.t('wtInputReplaceFailed'), true)
       syncActions()
       return true
     }

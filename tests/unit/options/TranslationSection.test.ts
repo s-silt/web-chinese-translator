@@ -251,16 +251,10 @@ describe('快捷键展示与管理', () => {
     const wrapper = mount(TranslationSection)
     await flushPromises()
     const items = wrapper.get('[data-test="wt-shortcuts"]').findAll('.wt-shortcut-list > li > span')
-    expect(items.map((item) => item.text())).toEqual([
-      zhCN.wtCmdTogglePage,
-      zhCN.wtCmdTranslateSelection,
-    ])
+    expect(items.map((item) => item.text())).toEqual([zhCN.wtCmdTogglePage, zhCN.wtCmdTranslateSelection])
     applyUiPreferences({ uiLanguage: 'en', theme: 'auto', uiStyle: 'classic' })
     await flushPromises()
-    expect(items.map((item) => item.text())).toEqual([
-      en.wtCmdTogglePage,
-      en.wtCmdTranslateSelection,
-    ])
+    expect(items.map((item) => item.text())).toEqual([en.wtCmdTogglePage, en.wtCmdTranslateSelection])
     wrapper.unmount()
   })
 
@@ -268,7 +262,12 @@ describe('快捷键展示与管理', () => {
     replies({ 'wt:get-config': () => ({ ok: true, config: CONFIG, keyState: 'ready' }) })
     const wrapper = mount(TranslationSection)
     await flushPromises()
-    for (const id of ['wt-replace-key-row', 'wt-replace-key-record', 'wt-replace-key-reset', 'wt-replace-key-disable']) {
+    for (const id of [
+      'wt-replace-key-row',
+      'wt-replace-key-record',
+      'wt-replace-key-reset',
+      'wt-replace-key-disable',
+    ]) {
       expect(wrapper.find(`[data-test="${id}"]`).exists()).toBe(false)
     }
     wrapper.unmount()
@@ -376,9 +375,7 @@ describe('输入翻译开关与权限', () => {
       const sourceSelect = wrapper.get('[data-test="wt-input-source-language"]')
       await sourceSelect.trigger('click')
       const listboxId = sourceSelect.attributes('aria-controls')!
-      const enOption = wrapper
-        .findAll(`#${listboxId} [role="option"]`)
-        .find((option) => option.text() === 'English')
+      const enOption = wrapper.findAll(`#${listboxId} [role="option"]`).find((option) => option.text() === 'English')
       await enOption?.trigger('click')
       await flushPromises()
       expect(saved.at(-1)?.patch).toEqual({ inputSourceLanguage: 'en' })
@@ -461,8 +458,12 @@ describe('输入翻译开关与权限', () => {
     const wrapperReloaded = mount(TranslationSection)
     try {
       await flushPromises()
-      expect(wrapperReloaded.get('[data-test="wt-input-auto-delay"]').text()).toContain(zhCN.wtInputAutoReplaceDelayCustom)
-      expect(wrapperReloaded.get<HTMLInputElement>('[data-test="wt-input-auto-delay-custom"]').element.value).toBe('2.5')
+      expect(wrapperReloaded.get('[data-test="wt-input-auto-delay"]').text()).toContain(
+        zhCN.wtInputAutoReplaceDelayCustom,
+      )
+      expect(wrapperReloaded.get<HTMLInputElement>('[data-test="wt-input-auto-delay-custom"]').element.value).toBe(
+        '2.5',
+      )
     } finally {
       wrapperReloaded.unmount()
     }

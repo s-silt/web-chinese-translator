@@ -36,7 +36,9 @@ function failWith(status: number, headers: Record<string, string> = {}): typeof 
 }
 
 async function failure(fetcher: typeof fetch): Promise<TranslationError> {
-  return (await requestCompletion(CONFIG, 's', 'u', '', undefined, fetcher).catch((e: unknown) => e)) as TranslationError
+  return (await requestCompletion(CONFIG, 's', 'u', '', undefined, fetcher).catch(
+    (e: unknown) => e,
+  )) as TranslationError
 }
 
 function completion(texts: readonly string[]): Response {
@@ -80,7 +82,16 @@ describe('退避与 Retry-After', () => {
     for (const code of ['timeout', 'rate_limited', 'server', 'network', 'disconnected'] as const) {
       expect(isTransientFailure(code)).toBe(true)
     }
-    for (const code of ['auth', 'not_found', 'bad_output', 'queue_full', 'queue_paused', 'queue_timeout', 'cancelled', 'unknown'] as const) {
+    for (const code of [
+      'auth',
+      'not_found',
+      'bad_output',
+      'queue_full',
+      'queue_paused',
+      'queue_timeout',
+      'cancelled',
+      'unknown',
+    ] as const) {
       expect(isTransientFailure(code)).toBe(false)
     }
   })
@@ -202,7 +213,10 @@ describe('消息边界', () => {
   it('describeFailure 把各类错误映射为代码且不暴露未知错误内容', () => {
     expect(describeFailure(new CompletionCancelledError())).toEqual({ error: '已取消', code: 'cancelled' })
     expect(describeFailure(new AutomaticPausedError(5000))).toMatchObject({ code: 'queue_paused', retryAfterMs: 5000 })
-    expect(describeFailure(new QueueTimeoutError())).toEqual({ error: '排队等待超时，请稍后重试', code: 'queue_timeout' })
+    expect(describeFailure(new QueueTimeoutError())).toEqual({
+      error: '排队等待超时，请稍后重试',
+      code: 'queue_timeout',
+    })
     expect(isTranslationReply({ ok: false, ...describeFailure(new QueueTimeoutError()) })).toBe(true)
     expect(describeFailure(new Error('sk-secret'))).toEqual({ error: '无法连接翻译服务', code: 'unknown' })
   })
@@ -305,10 +319,14 @@ describe('取消后到达的限流错误', () => {
     const started = new Promise<void>((resolve) => {
       entered = resolve
     })
-    const pending = scheduleModelTask('interactive', async () => {
-      entered()
-      return gate
-    }, abort.signal)
+    const pending = scheduleModelTask(
+      'interactive',
+      async () => {
+        entered()
+        return gate
+      },
+      abort.signal,
+    )
     const result = pending.catch((error: unknown) => error)
     await started
     abort.abort()
@@ -328,9 +346,7 @@ describe('持久化暂停恢复', () => {
     const gate = new Promise<Record<string, unknown>>((resolve) => {
       release = resolve
     })
-    const read = vi
-      .spyOn(fakeBrowser.storage.session, 'get')
-      .mockImplementation(async () => await gate as never)
+    const read = vi.spyOn(fakeBrowser.storage.session, 'get').mockImplementation(async () => (await gate) as never)
     const restoring = fresh.restoreAutomaticPause()
     await Promise.resolve()
     expect(read).toHaveBeenCalledTimes(1)
@@ -406,7 +422,9 @@ describe('后台排队时限', () => {
     const holder = hold('automatic')
     const baseline = vi.getTimerCount()
     const controller = new AbortController()
-    const cancelled = scheduleModelTask('automatic', async () => 'never', controller.signal).catch((error: unknown) => error)
+    const cancelled = scheduleModelTask('automatic', async () => 'never', controller.signal).catch(
+      (error: unknown) => error,
+    )
     const paused = scheduleModelTask('automatic', async () => 'never').catch((error: unknown) => error)
     expect(vi.getTimerCount()).toBe(baseline + 2)
     controller.abort()

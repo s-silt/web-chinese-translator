@@ -85,9 +85,13 @@ export async function startMock(): Promise<{
         status,
       })
       res.writeHead(status, { 'Content-Type': 'application/json' })
-      res.end(JSON.stringify(status === 200
-        ? { data: [{ id: 'fixture-model-b' }, { id: 'fixture-model-a' }] }
-        : { error: { message: 'Synthetic model-list failure' } }))
+      res.end(
+        JSON.stringify(
+          status === 200
+            ? { data: [{ id: 'fixture-model-b' }, { id: 'fixture-model-a' }] }
+            : { error: { message: 'Synthetic model-list failure' } },
+        ),
+      )
       return
     }
     if (new URL(req.url ?? '/', 'http://fixture.test').pathname === '/page') {
@@ -112,13 +116,16 @@ export async function startMock(): Promise<{
       const userText = responsesApi
         ? parsed.input?.find((item) => item.role === 'user')?.content.find((part) => part.type === 'input_text')?.text
         : parsed.messages?.[1]?.content
-      const parsedUser = parsed.stream === true
-        ? { texts: [userText] }
-        : JSON.parse(userText ?? '{}') as Record<string, unknown> | unknown[]
+      const parsedUser =
+        parsed.stream === true
+          ? { texts: [userText] }
+          : (JSON.parse(userText ?? '{}') as Record<string, unknown> | unknown[])
       // 连接测试固定发送 ["Hello"]，仍按 other 统计；字幕、输入翻译等无语境请求也是裸数组，按 texts 处理
       const connectionProbe = Array.isArray(parsedUser) && parsedUser.length === 1 && parsedUser[0] === 'Hello'
       const user: Record<string, unknown> = Array.isArray(parsedUser)
-        ? connectionProbe ? { probe: parsedUser } : { texts: parsedUser }
+        ? connectionProbe
+          ? { probe: parsedUser }
+          : { texts: parsedUser }
         : parsedUser
       const customHeader = req.headers['x-fixture-token']
       const call: MockCall = {
@@ -153,18 +160,20 @@ export async function startMock(): Promise<{
         }
         const texts = (user as { texts: string[] }).texts
         const results = texts.map((text) =>
-          textTranslator !== undefined ? textTranslator(text) :
-          long || text.includes('constrained')
-            ? LONG_RESULT
-            : text.includes('</')
-              // 行内占位：每个文本段译成「中文译文」，占位原样保留以便回填校验通过
-              ? text
-                  .split(/(<\/?\d+\/?>)/)
-                  .map((part) => (part.startsWith('<') || part.trim() === '' ? part : '中文译文'))
-                  .join('')
-              : '中文译文',
+          textTranslator !== undefined
+            ? textTranslator(text)
+            : long || text.includes('constrained')
+              ? LONG_RESULT
+              : text.includes('</')
+                ? // 行内占位：每个文本段译成「中文译文」，占位原样保留以便回填校验通过
+                  text
+                    .split(/(<\/?\d+\/?>)/)
+                    .map((part) => (part.startsWith('<') || part.trim() === '' ? part : '中文译文'))
+                    .join('')
+                : '中文译文',
         )
-        content = parsed.stream === true ? results[0]! : JSON.stringify(wrongCount(texts) ? [...results, '多余条目'] : results)
+        content =
+          parsed.stream === true ? results[0]! : JSON.stringify(wrongCount(texts) ? [...results, '多余条目'] : results)
       } else if (call.kind === 'assist') {
         content = JSON.stringify({
           decision: 'show',
@@ -192,7 +201,10 @@ export async function startMock(): Promise<{
               object: 'response',
               status: 'completed',
               output: [
-                { type: 'reasoning', summary: [{ type: 'summary_text', text: 'Synthetic reasoning is not translation.' }] },
+                {
+                  type: 'reasoning',
+                  summary: [{ type: 'summary_text', text: 'Synthetic reasoning is not translation.' }],
+                },
                 {
                   type: 'message',
                   role: 'assistant',
@@ -204,9 +216,12 @@ export async function startMock(): Promise<{
           : { choices: [{ message: { content } }] }
         res.end(error ? '{"error":"synthetic failure"}' : JSON.stringify(output))
       }
-      const heldText = typeof user.text === 'string'
-        ? user.text
-        : Array.isArray(user.texts) ? user.texts.find((text): text is string => typeof text === 'string' && held.has(text)) : undefined
+      const heldText =
+        typeof user.text === 'string'
+          ? user.text
+          : Array.isArray(user.texts)
+            ? user.texts.find((text): text is string => typeof text === 'string' && held.has(text))
+            : undefined
       if (heldText !== undefined && held.delete(heldText)) responses.set(heldText, respond)
       else if (call.kind === 'texts' && textsDelayMs > 0) setTimeout(respond, textsDelayMs)
       else respond()
@@ -218,22 +233,37 @@ export async function startMock(): Promise<{
     url: `http://127.0.0.1:${port}`,
     calls,
     modelCalls,
-    failModelsNext: (status) => { nextModelsStatus = status },
-    hold: (text) => { held.add(text) },
+    failModelsNext: (status) => {
+      nextModelsStatus = status
+    },
+    hold: (text) => {
+      held.add(text)
+    },
     release: (text, error = false) => {
       const respond = responses.get(text)
       if (respond === undefined) throw new Error(`No held response for fixture: ${text}`)
       respond(error)
       responses.delete(text)
     },
-    longResults: () => { long = true },
-    failNext: (...next) => { faults.push(...next) },
-    wrongCountWhen: (predicate) => { wrongCount = predicate },
-    setTextTranslator: (translator) => { textTranslator = translator },
-    delayTexts: (ms) => { textsDelayMs = ms },
-    close: () => new Promise((resolve) => {
-      server.close(() => resolve())
-      server.closeAllConnections()
-    }),
+    longResults: () => {
+      long = true
+    },
+    failNext: (...next) => {
+      faults.push(...next)
+    },
+    wrongCountWhen: (predicate) => {
+      wrongCount = predicate
+    },
+    setTextTranslator: (translator) => {
+      textTranslator = translator
+    },
+    delayTexts: (ms) => {
+      textsDelayMs = ms
+    },
+    close: () =>
+      new Promise((resolve) => {
+        server.close(() => resolve())
+        server.closeAllConnections()
+      }),
   }
 }

@@ -300,8 +300,7 @@ describe('原生弹层内的暂停条', () => {
     document.body.append(dlg)
     dlg.showModal()
     const bound = dlg.matches.bind(dlg)
-    vi.spyOn(dlg, 'matches').mockImplementation((selector) =>
-      selector === ':modal' ? dlg.open : bound(selector))
+    vi.spyOn(dlg, 'matches').mockImplementation((selector) => (selector === ':modal' ? dlg.open : bound(selector)))
     input.focus()
     return { dlg, input }
   }
@@ -384,7 +383,6 @@ describe('原生弹层内的暂停条', () => {
     expect(() => panel?.dispose()).not.toThrow()
   })
 })
-
 
 function labelsFrom(messages: Messages): PanelLabels {
   return {
@@ -728,7 +726,9 @@ describe('悬浮入口与面板', () => {
       return entry
     })
     const originalRect = HTMLElement.prototype.getBoundingClientRect
-    const bounds = vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (this: HTMLElement) {
+    const bounds = vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (
+      this: HTMLElement,
+    ) {
       if (this.classList.contains('panel')) return new DOMRect(0, 0, 5000, 5000)
       if (this.classList.contains('pause-status')) return new DOMRect(0, 0, 176, 80)
       return originalRect.call(this)
@@ -870,7 +870,9 @@ describe('悬浮入口与面板', () => {
     const added = docAdd.mock.calls.map((call) => String(call[0]))
     const removed = docRemove.mock.calls.map((call) => String(call[0]))
     for (const type of new Set(added)) {
-      expect(removed.filter((item) => item === type).length).toBeGreaterThanOrEqual(added.filter((item) => item === type).length)
+      expect(removed.filter((item) => item === type).length).toBeGreaterThanOrEqual(
+        added.filter((item) => item === type).length,
+      )
     }
     const addedWindow = winAdd.mock.calls.map((call) => String(call[0]))
     const removedWindow = winRemove.mock.calls.map((call) => String(call[0]))
