@@ -2443,6 +2443,44 @@ describe('弹出页站点控制', () => {
     }
   })
 
+  it('切页等待新标签状态时不轮询旧标签，提交后继续查询新标签', async () => {
+    vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] })
+    try {
+      await settingsItem.setValue(DEFAULT_SETTINGS)
+      let id = 9
+      const reply = (spent: number) => progressStatus({ spent, budget: 20000, translated: 1, queued: 0 })
+      let release!: (value: unknown) => void
+      const gate = new Promise((resolve) => {
+        release = resolve
+      })
+      const activated = vi.spyOn(fakeBrowser.tabs.onActivated, 'addListener')
+      vi.spyOn(fakeBrowser.tabs, 'query').mockImplementation(async () => [{ id, url: 'https://example.com/' }] as never)
+      const send = vi
+        .spyOn(fakeBrowser.tabs, 'sendMessage')
+        .mockImplementation(async (tabId) => (tabId === 9 ? reply(100) : gate))
+      replies({ 'wt:get-config': () => ({ ok: true, config: CONFIG }) })
+      const wrapper = mountStatusCard()
+      try {
+        await flushPromises()
+        id = 10
+        activated.mock.calls[0]![0]({ tabId: id, windowId: 1 })
+        await flushPromises()
+        vi.advanceTimersByTime(STATUS_POLL_MS)
+        await flushPromises()
+        release(reply(200))
+        await flushPromises()
+        expect(wrapper.get('[data-test="wt-progress-text"]').text()).toContain('200 / 20K')
+        vi.advanceTimersByTime(STATUS_POLL_MS)
+        await flushPromises()
+        expect(send.mock.calls.map(([tabId]) => tabId)).toEqual([9, 10, 10])
+      } finally {
+        wrapper.unmount()
+      }
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
   it('轮询请求未返回时不重叠发起', async () => {
     vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] })
     try {

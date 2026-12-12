@@ -184,6 +184,7 @@ export function useTranslationControls(): UseTranslationControls {
     pageError = ref('')
   let disposed = false,
     loadEpoch = 0,
+    committedEpoch = 0,
     statusSeq = 0,
     appliedSeq = 0,
     pollTimer: ReturnType<typeof setInterval> | undefined,
@@ -300,8 +301,20 @@ export function useTranslationControls(): UseTranslationControls {
     tab.value = active
     config.value = reply.ok && reply.config ? reply.config : undefined
     applyStatus(seq, nextStatus)
+    committedEpoch = epoch
     loaded.value = true
   }
+
+  // 切页期间 tab 仍指向上一个页面。轮询和操作回查只属于已提交的页面。
+  async function refreshPageStatus(cur: ActiveTab, reason: 'action' | 'poll'): Promise<void> {
+    const epoch = committedEpoch
+    const current = () => !disposed && epoch === loadEpoch && tab.value?.id === cur.id && tab.value.url === cur.url
+    if (!current()) return
+    const seq = ++statusSeq
+    const next = await queryStatus(cur.id)
+    if (current() && (reason === 'action' || next !== undefined)) applyStatus(seq, next)
+  }
+
   async function runBusy(onFail: (() => void) | undefined, task: () => Promise<void>): Promise<void> {
     if (disposed || busy.value) return
     busy.value = true
@@ -402,8 +415,7 @@ export function useTranslationControls(): UseTranslationControls {
         if (disposed) return
         if (reply.ok && reply.config) {
           config.value = reply.config
-          const seq = ++statusSeq
-          applyStatus(seq, await queryStatus(cur.id))
+          await refreshPageStatus(cur, 'action')
         } else autoError.value = 'saveFailed'
       },
     )
@@ -429,8 +441,7 @@ export function useTranslationControls(): UseTranslationControls {
         return
       }
       if (action === 'restore') toast.show('success', 'wtRestored')
-      const seq = ++statusSeq
-      applyStatus(seq, await queryStatus(cur.id))
+      await refreshPageStatus(cur, 'action')
     })
   const excludeSite = (excluded: boolean) =>
     runBusy(
@@ -487,18 +498,10 @@ export function useTranslationControls(): UseTranslationControls {
     const cur = tab.value
     if (disposed || polling || busy.value || !cur) return
     polling = true
-    const epoch = loadEpoch,
-      seq = ++statusSeq,
-      next = await queryStatus(cur.id)
-    polling = false
-    if (
-      !disposed &&
-      epoch === loadEpoch &&
-      tab.value?.id === cur.id &&
-      tab.value?.url === cur.url &&
-      next !== undefined
-    ) {
-      applyStatus(seq, next)
+    try {
+      await refreshPageStatus(cur, 'poll')
+    } finally {
+      polling = false
     }
   }
   onMounted(() => {
