@@ -1264,6 +1264,34 @@ describe('已译文字被追加', () => {
     expect(node.data).toBe('The moon rises over the sea tonight')
   })
 
+  it('单记录预算下后缀失败仍可单独重试，不重复计入已译前缀', async () => {
+    document.body.innerHTML = '<p>The moon rises</p>'
+    engine = makeEngine({ auto: true, recordBudget: 1 })
+    engine.start()
+    await settle()
+    batches[0]!.apply(['月亮升起'])
+    await settle()
+    const node = document.querySelector('p')!.firstChild as Text
+    node.appendData(' over the sea')
+    await settle()
+    const reject = ({ apply }: Batch) => apply(undefined, { code: 'bad_output' })
+    expect(reject(batches[1]!)).toBe('retrying')
+    await settle()
+    expect(reject(batches[2]!)).toBe('skipped')
+    await settle()
+    expect(engine.failedCount()).toBe(1)
+    expect(engine.isCapped()).toBe(false)
+    expect(engine.retryFailed()).toBe(true)
+    await settle()
+    expect(batches[3]?.texts).toEqual(['over the sea'])
+    batches[3]!.apply(['在海面上'])
+    await settle()
+    expect(engine.failedCount()).toBe(0)
+    expect(node.data).toBe('月亮升起在海面上')
+    engine.restore()
+    expect(node.data).toBe('The moon rises over the sea')
+  })
+
   function poemEngine(): DomEngine {
     return createDomEngine({
       targetLanguage: () => 'zh-CN',

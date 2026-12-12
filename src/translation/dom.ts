@@ -339,6 +339,8 @@ export function createDomEngine(options: DomEngineOptions): DomEngine {
   let failedStreak = 0
   let batchCharLimit = MAX_BATCH_CHARS
   const failedItems = new Map<Text, string>()
+  // 同一节点的前缀需要还原，后缀需要重试。两个索引共用一个节点额度。
+  let failedTailCount = 0
   let flushTimer: ReturnType<typeof setTimeout> | undefined
   let tasks = new AbortController()
   let applyWork: (() => boolean) | undefined
@@ -886,15 +888,25 @@ export function createDomEngine(options: DomEngineOptions): DomEngine {
   function restoreAppends(): void {
     for (const [node, tail] of appendedTails) restorePrefix(node, tail)
     appendedTails.clear()
+    failedTailCount = 0
+  }
+
+  function forgetTail(node: Text): void {
+    if (appendedTails.delete(node) && failedItems.has(node)) failedTailCount--
+  }
+
+  function forgetFailure(node: Text): void {
+    if (failedItems.delete(node) && appendedTails.has(node)) failedTailCount--
   }
 
   function forgetChangedText(node: Text, record: NodeRecord): void {
     // A streaming page can append original text to a translated prefix, even while observation is suspended.
     const value = textValue(node)
     if (isAppended(node, record, value)) {
+      if (failedItems.has(node) && !appendedTails.has(node)) failedTailCount++
       appendedTails.set(node, { applied: record.applied, original: record.original })
     } else {
-      appendedTails.delete(node)
+      forgetTail(node)
     }
     forgetNode(node)
     releaseRecordCap()
@@ -1101,7 +1113,7 @@ export function createDomEngine(options: DomEngineOptions): DomEngine {
     const tail = appendedTails.get(node)
     if (tail === undefined) return undefined
     if (isAppended(node, tail, source)) return tail
-    appendedTails.delete(node)
+    forgetTail(node)
     releaseRecordCap()
     return undefined
   }
@@ -1603,7 +1615,7 @@ export function createDomEngine(options: DomEngineOptions): DomEngine {
   }
 
   function retainedRecordCount(): number {
-    return modifiedTexts.size + modifiedElements.size + failedItems.size + appendedTails.size
+    return modifiedTexts.size + modifiedElements.size + failedItems.size + appendedTails.size - failedTailCount
   }
 
   function trackedCount(): number {
@@ -1616,7 +1628,7 @@ export function createDomEngine(options: DomEngineOptions): DomEngine {
     let changed = false
     for (const [node, source] of failedItems) {
       if (node.isConnected && textValue(node) === source) continue
-      failedItems.delete(node)
+      forgetFailure(node)
       changed = true
     }
     if (changed) releaseRecordCap()
@@ -1626,13 +1638,14 @@ export function createDomEngine(options: DomEngineOptions): DomEngine {
   function clearFailed(): void {
     if (failedItems.size === 0) return
     failedItems.clear()
+    failedTailCount = 0
     releaseRecordCap()
     options.onFailedChanged?.()
   }
 
   function recordFailures(entries: readonly AutoEntry[]): void {
     pruneFailed()
-    outer: for (const entry of entries) {
+    for (const entry of entries) {
       const items =
         entry.unit === undefined
           ? [{ node: entry.node, source: entry.source }]
@@ -1643,16 +1656,16 @@ export function createDomEngine(options: DomEngineOptions): DomEngine {
       }
       for (const item of items) {
         if (!item.node.isConnected || textValue(item.node) !== item.source || records.has(item.node)) continue
-        if (!failedItems.has(item.node) && trackedCount() >= recordBudget) {
+        const tail = appendedTails.has(item.node)
+        const fresh = !failedItems.has(item.node)
+        if (fresh && !tail && trackedCount() >= recordBudget) {
           markCapped('records')
-          break outer
+          continue
         }
+        if (fresh && tail) failedTailCount++
         failedItems.set(item.node, item.source)
         if (entry.chunk !== undefined) longTexts.delete(entry.node)
-        if (trackedCount() >= recordBudget) {
-          markCapped('records')
-          break outer
-        }
+        if (!tail && trackedCount() >= recordBudget) markCapped('records')
       }
     }
     options.onFailedChanged?.()
@@ -2048,7 +2061,7 @@ export function createDomEngine(options: DomEngineOptions): DomEngine {
             if (writeNode(entry.node, entry.source, `${append.applied}${translated}${trail}`) > 0) {
               const record = records.get(entry.node)
               if (record !== undefined) record.original = `${append.original}${added}`
-              appendedTails.delete(entry.node)
+              forgetTail(entry.node)
               rememberReplay(entry.node)
             }
             continue
@@ -2090,7 +2103,7 @@ export function createDomEngine(options: DomEngineOptions): DomEngine {
       }
       const failedSource = failedItems.get(node)
       if (failedSource !== undefined && failedSource !== textValue(node)) {
-        failedItems.delete(node)
+        forgetFailure(node)
         releaseRecordCap()
         options.onFailedChanged?.()
       }
@@ -2210,7 +2223,7 @@ export function createDomEngine(options: DomEngineOptions): DomEngine {
       const parent = node.parentElement
       if (!node.isConnected || !parent || isExcludedElement(parent, node)) {
         restorePrefix(node, tail)
-        appendedTails.delete(node)
+        forgetTail(node)
         releaseRecordCap()
       } else {
         appendedTail(node, textValue(node))
