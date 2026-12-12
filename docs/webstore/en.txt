@@ -1,0 +1,25 @@
+Read menus and buttons with offline dictionaries, or connect your own translation service to read pages, write drafts and follow live captions in 30 languages.
+
+Offline dictionaries
+GitHub has separate Simplified and Traditional Chinese dictionaries. For 101 other sites, built-in dictionaries cover common interface text in 14 languages. Access to 27 site groups is included at installation. The other 74 need permission as you use them. Dictionary matches are processed locally without a model.
+
+Translate with your own service
+Model translation is off by default. Configure an endpoint compatible with OpenAI Chat Completions or Responses, model and credentials. No API key is included. Your provider sets fees and data retention.
+
+Translate a page on demand or automatically for selected sites. Read the translation alongside the original, look up selected text or save vocabulary locally. In supported fields, translate a draft after a typing pause or with a shortcut. You decide when to send the message.
+
+Access and privacy
+Grant access to the sites and endpoints you use. Selection and input tools may request access across HTTP and HTTPS sites. Depending on your settings, your model may receive visible text, selections, nearby context, page titles, drafts or captions. Optional Smart reading can send passages you pause on and up to four recent context snippets from other tabs or sites.
+
+API keys are stored locally in plain text, tied to the service origin and never synced. Some preferences may sync. Ordinary page translations may be cached locally in plain text. Clear the cache in Settings.
+
+Captions and tab audio
+Native captions need no audio capture. To interpret tab audio, start it manually and grant separate access. Speech clips from the selected tab go to your transcription service. The transcript goes to your model. The extension does not save audio or access your microphone or camera. Before interpreting calls or copying transcripts, follow applicable laws and obtain informed consent where required.
+
+Limits
+Site and editor support varies. The extension skips Incognito windows. Sensitive-page detection can miss pages. Exclude confidential sites from model processing and check what you paste into the text translator.
+
+Under Chrome Web Store Limited Use, user data is used only to provide and improve localization, translation and language learning. The extension does not send content or keys to the developer. Your data is never sold. This independent project is unaffiliated with the sites and brands mentioned.
+
+What's new in 0.6.4
+The popup now tracks progress for the current tab. When a reply streams in, you can retry failed text and restore the full original. The dictionary and language learning panels now load when you open them.
